@@ -3150,6 +3150,13 @@ export function getTestPurchasePriceVnd(test, _paymentConfig = null) {
   return 0;
 }
 
+export function isPerAttemptPaidTest(test, paymentConfig = null) {
+  if (!test || typeof test !== 'object' || test.testMode === 'single_skill') return false;
+  const price = getTestPurchasePriceVnd(test, paymentConfig);
+  if (price <= 0) return false;
+  return test.examCategory !== 'periodic_mock' && price < PERIODIC_MOCK_PRICE_VND;
+}
+
 export function hasTestPurchaseAccess(user, test, _nowMs = Date.now()) {
   if (!test || typeof test !== 'object' || test.testMode === 'single_skill') return true;
   const price = getTestPurchasePriceVnd(test);

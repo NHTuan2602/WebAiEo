@@ -66,6 +66,7 @@ import {
   hasUnlockedAvatarFrame,
   hasVipFriendRoomAccess,
   isAnimatedDataUrl,
+  isPerAttemptPaidTest,
   isStaffOrAdminUser,
   isSyncMediaUrl,
   isWebpBufferAnimated,
@@ -6545,6 +6546,20 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         store.attempts[idx] = attempt;
       } else {
         store.attempts = [attempt, ...store.attempts];
+        // Mock Test 100k is per-attempt: consume the test ticket on submit so the next retry requires a new credit/ticket
+        if (!isTeacher && viewer) {
+          const testObj = (store.tests || []).find(t => t.id === attempt.testId);
+          if (testObj && isPerAttemptPaidTest(testObj, store.paymentConfig)) {
+            const uname = findUserKeyInStore(store, viewer.username) || viewer.username;
+            const uRec = uname ? store.users?.[uname] : null;
+            if (uRec && Array.isArray(uRec.purchasedTestIds) && uRec.purchasedTestIds.map(String).includes(String(testObj.id))) {
+              store.users[uname] = {
+                ...uRec,
+                purchasedTestIds: uRec.purchasedTestIds.filter(id => String(id) !== String(testObj.id))
+              };
+            }
+          }
+        }
       }
       changed = true;
       break;

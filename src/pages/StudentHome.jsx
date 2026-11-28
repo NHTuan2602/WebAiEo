@@ -36,6 +36,7 @@ import {
   getRealExamCredits,
   getTestPurchasePriceVnd,
   hasTestPurchaseAccess,
+  isPerAttemptPaidTest,
   normalizePaymentConfig,
   resolveUserVipNameVisual,
   resolveVisibleTitleBadge
@@ -615,11 +616,12 @@ export default function StudentHome({
                 const myTestAttempts = studentAttempts.filter(a => a.testId === test.id);
                 const myUsedCount = myTestAttempts.length;
                 const latestAttempt = myTestAttempts[0] || null;
-                const effectiveMaxAttempts = cfg.maxAttempts > 0 ? cfg.maxAttempts : 1;
-                const isExhausted = !isTeacher && myUsedCount >= effectiveMaxAttempts;
-                const isLockedBySchedule = !isTeacher && schedule.lockedBySchedule;
                 const testPrice = getTestPurchasePriceVnd(test, paymentConfig);
                 const isPeriodicMockCard = cfg.examCategory === 'periodic_mock' || testPrice >= PERIODIC_MOCK_PRICE_VND;
+                const isPerAttemptMock = isPerAttemptPaidTest(test, paymentConfig);
+                const effectiveMaxAttempts = isPerAttemptMock ? 0 : (cfg.maxAttempts > 0 ? cfg.maxAttempts : 1);
+                const isExhausted = !isTeacher && effectiveMaxAttempts > 0 && myUsedCount >= effectiveMaxAttempts;
+                const isLockedBySchedule = !isTeacher && schedule.lockedBySchedule;
                 const isPurchasedTest = hasTestPurchaseAccess(currentUser, test);
                 const isPaidLocked = !isTeacher && testPrice > 0 && !isPurchasedTest;
                 const canUseComboCredit = isPaidLocked && !isPeriodicMockCard && myRealExamCredits > 0;
@@ -632,7 +634,9 @@ export default function StudentHome({
                 const trackCount = getListeningTracks(test.listening).length;
                 const passageCount = getReadingPassages(test.reading).length;
                 const assignedClassNames = getAssignedClassNames(cfg.assignedClassIds, classesDb);
-                const attemptSummaryText = `Thi thật ${myUsedCount}/${effectiveMaxAttempts} lượt`;
+                const attemptSummaryText = isPerAttemptMock
+                  ? `Đã thi ${myUsedCount} lượt · Tính theo từng lượt mới`
+                  : `Thi thật ${myUsedCount}/${effectiveMaxAttempts} lượt`;
                 const scheduleSummaryText = cfg.scheduleMode === 'flexible'
                   ? 'Làm bất kỳ lúc nào'
                   : schedule.lockedBySchedule
@@ -666,7 +670,11 @@ export default function StudentHome({
                             <ShoppingBag className="w-3.5 h-3.5" />
                             <span>
                               {isPurchasedTest || isTeacher
-                                ? `Đã mở (${formatVndCurrency(testPrice)}) · 1 lượt`
+                                ? isPerAttemptMock
+                                  ? `Đã mở 1 lượt (${formatVndCurrency(testPrice)})`
+                                  : `Đã mở (${formatVndCurrency(testPrice)}) · 1 lượt`
+                                : isPerAttemptMock
+                                ? `${formatVndCurrency(testPrice)} / lượt thi`
                                 : `Chi phí test: ${formatVndCurrency(testPrice)} · 1 lượt`}
                             </span>
                           </span>
@@ -765,6 +773,35 @@ export default function StudentHome({
                         </p>
                       </div>
 
+                      {isPerAttemptMock && latestAttempt && !isExhausted && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedAttemptId?.(latestAttempt.id);
+                            setPreviousView?.('HOME');
+                            setView('RESULT_VIEW');
+                          }}
+                          className="w-full font-semibold py-2 rounded-lg text-xs transition flex items-center justify-center gap-1.5 bg-[#F1F5F9] hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-[#0F172B] dark:text-zinc-100 border border-slate-200 dark:border-zinc-700"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#0F766E] dark:text-teal-400" />
+                          <span>
+                            {latestAttempt.teacherGraded
+                              ? `Xem kết quả lần gần nhất (Band ${latestAttempt.overallBand})`
+                              : (() => {
+                                  const lb = latestAttempt.scores?.listening?.band;
+                                  const rb = latestAttempt.scores?.reading?.band;
+                                  const lrLabel = [
+                                    typeof lb === 'number' ? `Nghe ${lb}` : '',
+                                    typeof rb === 'number' ? `Đọc ${rb}` : ''
+                                  ].filter(Boolean).join(' · ');
+                                  return lrLabel
+                                    ? `Lần gần nhất (${myUsedCount} lượt): ${lrLabel} (W/S chờ chấm)`
+                                    : `Xem kết quả lần gần nhất (Đã nộp ${myUsedCount} lượt)`;
+                                })()}
+                          </span>
+                        </button>
+                      )}
+
                       {isExhausted && latestAttempt ? (
                         <button
                           type="button"
@@ -804,6 +841,8 @@ export default function StudentHome({
                             <span>
                               {redeemingTestId === test.id
                                 ? 'Đang trừ lượt & mở đề...'
+                                : isPerAttemptMock && myUsedCount > 0
+                                ? `Thi Lượt Mới (-1 Lượt · Còn ${myRealExamCredits} lượt)`
                                 : `Dùng 1 Lượt Mở Đề Này (Còn ${myRealExamCredits} lượt)`}
                             </span>
                           </button>
@@ -819,7 +858,9 @@ export default function StudentHome({
                             }
                             className="w-full font-semibold py-2 rounded-lg text-xs transition bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-[#334155] dark:text-zinc-300 hover:bg-slate-50 dark:hover:bg-zinc-800"
                           >
-                            Hoặc mua đề lẻ trực tiếp ({formatVndCurrency(testPrice)})
+                            {isPerAttemptMock && myUsedCount > 0
+                              ? `Hoặc mua lẻ 1 lượt mới (${formatVndCurrency(testPrice)})`
+                              : `Hoặc mua đề lẻ trực tiếp (${formatVndCurrency(testPrice)})`}
                           </button>
                         </div>
                       ) : (
@@ -861,7 +902,9 @@ export default function StudentHome({
                                 <span>
                                   {isPeriodicMockCard
                                     ? `Đăng Ký Mock Định Kỳ (${formatVndCurrency(testPrice)})`
-                                    : `Mua Đề Lẻ Trực Tiếp (${formatVndCurrency(testPrice)})`}
+                                    : isPerAttemptMock && myUsedCount > 0
+                                    ? `Mua Lượt Thi Mới (${formatVndCurrency(testPrice)})`
+                                    : `Mua Đề Lẻ (${formatVndCurrency(testPrice)} / 1 lượt)`}
                                 </span>
                               </>
                             ) : requiresPasswordPrompt ? (

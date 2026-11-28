@@ -15,6 +15,7 @@ import {
   getTestPurchasePriceVnd,
   hasActiveAieoVip,
   hasTestPurchaseAccess,
+  isPerAttemptPaidTest,
   hasVipFriendRoomAccess,
   isAnimatedDataUrl,
   normalizePaymentConfig,
@@ -4434,7 +4435,7 @@ export default function App() {
         showToast(
           isPeriodicMock
             ? `Mock Test Định Kỳ "${test.title}" có chi phí test ${testPrice.toLocaleString('vi-VN')}đ (1 lượt thi thật).`
-            : `Đề Thực Chiến "${test.title}" có chi phí test ${testPrice.toLocaleString('vi-VN')}đ (1 lượt thi thật 4 kỹ năng - hoặc mua Combo 3/5/10 đề tiết kiệm hơn!).`,
+            : `Đề "${test.title}" tính ${testPrice.toLocaleString('vi-VN')}đ / 1 lượt thi mới (có thể thi lại nhiều lần theo từng lượt hoặc dùng Combo).`,
           'info'
         );
         openGlobalCheckoutModal({
@@ -4447,7 +4448,13 @@ export default function App() {
       }
     }
 
-    const effectiveMaxAttempts = cfg.testMode !== 'single_skill' ? (cfg.maxAttempts > 0 ? cfg.maxAttempts : 1) : cfg.maxAttempts;
+    const isPerAttemptMock = isPerAttemptPaidTest(test, paymentConfig);
+    const effectiveMaxAttempts =
+      cfg.testMode !== 'single_skill' && !isPerAttemptMock
+        ? (cfg.maxAttempts > 0 ? cfg.maxAttempts : 1)
+        : isPerAttemptMock
+        ? 0
+        : cfg.maxAttempts;
     if (currentUser?.role !== 'teacher' && effectiveMaxAttempts > 0) {
       const usedCount = attempts.filter(
         a => (a.studentId === currentUser?.username || a.studentUsername === currentUser?.username) && a.testId === testId
@@ -4785,6 +4792,17 @@ export default function App() {
 
       if (syncedSnap) {
         clearExamDraft(currentUser?.username, activeTest.id);
+        if (
+          currentUser?.role !== 'teacher' &&
+          isPerAttemptPaidTest(activeTest, paymentConfig) &&
+          !syncedSnap.users?.[currentUser?.username]
+        ) {
+          setCurrentUser(prev =>
+            prev && Array.isArray(prev.purchasedTestIds)
+              ? { ...prev, purchasedTestIds: prev.purchasedTestIds.filter(id => String(id) !== String(activeTest.id)) }
+              : prev
+          );
+        }
       } else {
         saveExamDraft(currentUser?.username, activeTest.id, examState);
       }
