@@ -5354,13 +5354,22 @@ export default function App() {
 
     try {
       const aiResult = await runWritingGradingEngine(targetAttempt);
+      const updatedWithAi = {
+        ...targetAttempt,
+        aiGraded: true,
+        aiDetails: aiResult,
+        aiWritingTicket: aiResult.aiWritingTicket || targetAttempt.aiWritingTicket || undefined
+      };
+      setGradingAttempt(prev => (prev && prev.id === targetAttempt.id ? updatedWithAi : prev));
+      setAttempts(prev => prev.map(att => (att.id === targetAttempt.id ? updatedWithAi : att)));
+      dispatchSyncAction('UPSERT_ATTEMPT', { attempt: updatedWithAi });
       setGradingScores(prev => ({
         ...prev,
         task1Band: aiResult.task1Band,
         task2Band: aiResult.task2Band,
         feedback: aiResult.feedback
       }));
-      showToast(`Đã điền gợi ý điểm từ ${aiResult._engineLabel}!`);
+      showToast(`Đã điền gợi ý điểm & bảng phân tích chi tiết từ ${aiResult._engineLabel}!`);
     } catch (err) {
       alert('Lỗi chấm AI: ' + err.message);
     } finally {

@@ -187,14 +187,17 @@ html.dark .apple-seg-indicator {
 @keyframes appleRoutePillHold {
   0% {
     opacity: 0;
+    visibility: visible;
     transform: translate3d(-50%, -6px, 0) scale(0.96);
   }
   20%, 62% {
     opacity: 1;
+    visibility: visible;
     transform: translate3d(-50%, 0, 0) scale(1);
   }
   100% {
     opacity: 0;
+    visibility: hidden;
     transform: translate3d(-50%, -4px, 0) scale(0.98);
   }
 }
@@ -248,6 +251,8 @@ html.dark .apple-popover-origin {
   top: 72px;
   left: 50%;
   z-index: 115;
+  opacity: 0;
+  visibility: hidden;
   pointer-events: none;
   animation: appleRoutePillHold 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
@@ -447,6 +452,7 @@ html.dark .vip-color-pink { color: #f472b6 !important; }
   .apple-route-progress-bar,
   .apple-route-pill {
     animation: none !important;
+    display: none !important;
   }
   .apple-seg-indicator {
     transition: none !important;
