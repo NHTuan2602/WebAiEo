@@ -448,7 +448,9 @@ html.dark .vip-color-pink { color: #f472b6 !important; }
   .apple-modal-sheet,
   .apple-popover-origin,
   .apple-view-enter,
-  .apple-tab-enter,
+  .apple-tab-enter {
+    animation: none !important;
+  }
   .apple-route-progress-bar,
   .apple-route-pill {
     animation: none !important;
