@@ -158,6 +158,59 @@ export default function ResultView({
     ? resultReviewTab
     : (availableReviewTabs[0] || 'listening');
 
+  const renderHighlightedTokens = (text, highlightVariant = 'default') => {
+    if (!text) return null;
+    const str = String(text);
+    const segments = str.split(/(\*\*[^*]+\*\*|\[GR\]|\[LR\]|\[OK\])/g).filter(Boolean);
+    return segments.map((part, idx) => {
+      if (part === '[GR]') {
+        return (
+          <span
+            key={idx}
+            className="inline-block px-1.5 py-0.5 mx-0.5 rounded bg-rose-100 dark:bg-rose-500/25 text-rose-700 dark:text-rose-300 font-black text-[11px]"
+          >
+            [GR]
+          </span>
+        );
+      }
+      if (part === '[LR]') {
+        return (
+          <span
+            key={idx}
+            className="inline-block px-1.5 py-0.5 mx-0.5 rounded bg-amber-100 dark:bg-amber-500/25 text-amber-800 dark:text-amber-300 font-black text-[11px]"
+          >
+            [LR]
+          </span>
+        );
+      }
+      if (part === '[OK]') {
+        return (
+          <span
+            key={idx}
+            className="inline-block px-1.5 py-0.5 mx-0.5 rounded bg-emerald-100 dark:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-black text-[11px]"
+          >
+            [OK]
+          </span>
+        );
+      }
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        const inner = part.slice(2, -2);
+        const cls =
+          highlightVariant === 'error'
+            ? 'font-extrabold text-rose-700 dark:text-rose-300 bg-rose-100/80 dark:bg-rose-500/20 px-1 rounded underline decoration-rose-400/70'
+            : highlightVariant === 'correction'
+            ? 'font-extrabold text-emerald-800 dark:text-emerald-200 bg-emerald-100/85 dark:bg-emerald-500/25 px-1 rounded'
+            : 'font-extrabold text-slate-900 dark:text-white';
+        return (
+          <strong key={idx} className={cls}>
+            {inner}
+          </strong>
+        );
+      }
+      return <span key={idx}>{part}</span>;
+    });
+  };
+
   const renderWritingCriteriaBox = (label, band, criteria, colorClass, firstCriterionKey, firstCriterionLabel) => (
     <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
       <div className="flex justify-between items-center mb-2">
@@ -244,30 +297,34 @@ export default function ResultView({
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-slate-100/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
-                  <th className="py-2.5 px-3 font-extrabold w-[32%]">Sentence</th>
+                  <th className="py-2.5 px-2.5 font-extrabold w-10 text-center">#</th>
+                  <th className="py-2.5 px-3 font-extrabold w-[31%]">Sentence</th>
                   <th className="py-2.5 px-3 font-extrabold w-[34%]">Grammatical or Vocabulary Error</th>
-                  <th className="py-2.5 px-3 font-extrabold w-[34%]">Correction</th>
+                  <th className="py-2.5 px-3 font-extrabold w-[31%]">Correction</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
                 {aiD.sentenceAnalysis.map((row, idx) => (
                   <tr key={idx} className="align-top hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                    <td className="py-2.5 px-2.5 text-center font-black text-slate-500 dark:text-slate-400">
+                      {row.sentenceNumber ?? idx + 1}
+                    </td>
                     <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200 leading-relaxed">
-                      <span className="inline-block text-xs font-black uppercase px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 mr-1.5">
+                      <span className="inline-block text-[11px] font-black uppercase px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 mr-1.5">
                         {row.task || 'Essay'}
                       </span>
-                      {row.sentence}
+                      {renderHighlightedTokens(row.sentence, 'error')}
                     </td>
-                    <td className="py-2.5 px-3 text-rose-700 dark:text-rose-300 leading-relaxed">
-                      {row.errorType && (
-                        <span className="block text-xs font-bold uppercase text-rose-500 dark:text-rose-400 mb-0.5">
+                    <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300 leading-relaxed">
+                      {row.errorType && !String(row.errorDescription || '').includes('[GR]') && !String(row.errorDescription || '').includes('[LR]') && (
+                        <span className="block text-[11px] font-bold uppercase text-rose-500 dark:text-rose-400 mb-0.5">
                           {row.errorType}
                         </span>
                       )}
-                      {row.errorDescription}
+                      {renderHighlightedTokens(row.errorDescription, 'default')}
                     </td>
                     <td className="py-2.5 px-3 text-emerald-800 dark:text-emerald-300 font-medium leading-relaxed">
-                      {row.correction}
+                      {renderHighlightedTokens(row.correction, 'correction')}
                     </td>
                   </tr>
                 ))}
@@ -365,6 +422,53 @@ export default function ResultView({
               <p className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-line leading-relaxed">{aiD.revisedTask2}</p>
             </div>
           )}
+          {Array.isArray(aiD.revisionKeyImprovementsVi) && aiD.revisionKeyImprovementsVi.length > 0 && (
+            <div className="bg-indigo-50/80 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-500/30 rounded-2xl p-4 space-y-2">
+              <h4 className="text-xs font-extrabold text-indigo-900 dark:text-indigo-300 uppercase">
+                Điểm Nâng Cấp Chính (TA/TR &amp; Coherence/Cohesion)
+              </h4>
+              <ul className="list-disc pl-5 space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                {aiD.revisionKeyImprovementsVi.map((pt, i) => (
+                  <li key={i}>{pt}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Vietnamese [GR] Grammar Error Summary */}
+      {Array.isArray(aiD.grErrorSummaryVi) && aiD.grErrorSummaryVi.length > 0 && (
+        <div className="bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-500/30 rounded-2xl p-4 space-y-3">
+          <h4 className="text-xs font-extrabold text-rose-900 dark:text-rose-300 uppercase tracking-wide flex items-center gap-1.5">
+            <XCircle className="w-4 h-4 shrink-0" /> Tổng Hợp Toàn Bộ Lỗi Sai Ngữ Pháp ([GR]) Trong Bài ({aiD.grErrorSummaryVi.length} nhóm)
+          </h4>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {aiD.grErrorSummaryVi.map((grp, idx) => (
+              <div key={idx} className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-rose-200/80 dark:border-rose-500/20 text-xs space-y-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <span className="font-extrabold text-rose-800 dark:text-rose-300">{grp.categoryVi}</span>
+                  {Array.isArray(grp.sentenceNumbers) && grp.sentenceNumbers.length > 0 && (
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300">
+                      Câu: {grp.sentenceNumbers.map(n => `#${n}`).join(', ')}
+                    </span>
+                  )}
+                </div>
+                {grp.explanationVi && (
+                  <p className="text-slate-700 dark:text-slate-300 leading-relaxed">{grp.explanationVi}</p>
+                )}
+                {Array.isArray(grp.examples) && grp.examples.length > 0 && (
+                  <ul className="space-y-1 pt-1 border-t border-slate-100 dark:border-slate-800">
+                    {grp.examples.map((ex, eIdx) => (
+                      <li key={eIdx} className="text-[11px] font-mono text-slate-700 dark:text-slate-300">
+                        • {ex}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

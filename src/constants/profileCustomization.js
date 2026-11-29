@@ -3111,7 +3111,8 @@ export function hasGamePracticeAccess(user, nowMs = Date.now()) {
 }
 
 export function getRealExamComboMeta(itemType, paymentConfig = null) {
-  const found = REAL_EXAM_COMBOS.find(c => c.id === String(itemType || '').trim());
+  const normalizedId = String(itemType || '').trim().replace(/^real_exam_combo_/, 'exam_combo_');
+  const found = REAL_EXAM_COMBOS.find(c => c.id === normalizedId);
   if (!found) return null;
   const cfg = normalizePaymentConfig(paymentConfig || {});
   const priceVnd = Number(cfg[found.priceKey]) > 0 ? Number(cfg[found.priceKey]) : found.defaultPriceVnd;
