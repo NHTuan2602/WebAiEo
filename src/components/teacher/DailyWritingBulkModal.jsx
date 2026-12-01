@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Bot,
+  Check,
   CheckCircle2,
   ClipboardCopy,
   ClipboardPaste,
@@ -10,14 +10,12 @@ import {
   FileText,
   Folder,
   FolderOpen,
-  Globe,
   History,
   Image as ImageIcon,
   Key,
   Loader2,
   RefreshCw,
   Search,
-  Sparkles,
   Trash2,
   Upload,
   Wand2,
@@ -485,24 +483,19 @@ export default function DailyWritingBulkModal({
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800 rounded-2xl max-w-6xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden text-[#0F172B] dark:text-slate-100"
+        className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl max-w-6xl w-full max-h-[94vh] flex flex-col shadow-xl overflow-hidden text-[#0F172A] dark:text-[#FAFAFA]"
       >
         {/* Modal Header */}
-        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#EDFFFD] via-white to-emerald-50/70 dark:from-slate-900 dark:via-[#0F172B] dark:to-emerald-950/30">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#007A7A] text-white text-[11px] font-black uppercase">
-                <Bot className="w-3.5 h-3.5" /> Daily Zone • AI Tạo Đề Hàng Loạt Nhanh
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold">
-                <Globe className="w-3 h-3" /> Công khai • Làm lại nhiều lần • P1: 20p / P2: 40p
-              </span>
-            </div>
-            <h2 className="text-base sm:text-xl font-extrabold text-[#0F172B] dark:text-white">
+        <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] dark:border-[#27272A] flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#18181B]">
+          <div className="space-y-0.5">
+            <h2 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA]">
               {mode === 'task1'
-                ? 'Con AI Phần 1: Ném Word (.docx) / ZIP Google Drive / Ảnh / PDF → Tạo Hàng Loạt Đề Task 1'
-                : 'Con AI Phần 2: Ném Word (.docx) / ZIP / PDF 350+ Câu Hỏi → Tự Phân Loại Chủ Đề · Dạng Đề'}
+                ? 'Tạo Đề Writing Task 1 Hàng Loạt'
+                : 'Tạo Đề Writing Task 2 Hàng Loạt'}
             </h2>
+            <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+              Công khai · Làm lại nhiều lần · {mode === 'task1' ? 'Task 1: 20 phút' : 'Task 2: 40 phút'}
+            </p>
           </div>
 
           <div className="flex items-center gap-2">
@@ -510,12 +503,12 @@ export default function DailyWritingBulkModal({
               type="button"
               data-testid="toggle-bulk-import-history-btn"
               onClick={() => setShowHistoryPanel(prev => !prev)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 border transition ${
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors ${
                 showHistoryPanel
                   ? 'bg-amber-600 text-white border-amber-600'
                   : totalBadgeErrorCount > 0
-                  ? 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-600/50 hover:bg-amber-100'
-                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#007A7A]'
+                  ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60 hover:bg-amber-100 dark:hover:bg-amber-950/70'
+                  : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
               }`}
               title="Xem lịch sử các lần nhập hàng loạt và danh sách những đề bị cảnh báo / lỗi để mở sửa lại"
             >
@@ -532,7 +525,7 @@ export default function DailyWritingBulkModal({
                   setApiTestState?.({ testing: false, ok: null, message: '', model: '' });
                   setShowApiKeyModal(true);
                 }}
-                className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition"
+                className="px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 text-[#09090B] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
               >
                 <Key className="w-3.5 h-3.5" /> Cấu hình Gemini Key
               </button>
@@ -540,7 +533,7 @@ export default function DailyWritingBulkModal({
             <button
               type="button"
               onClick={handleCloseModal}
-              className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition"
+              className="p-1.5 rounded-md bg-[#F8FAFC] hover:bg-slate-100 dark:bg-[#09090B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] transition-colors"
               aria-label="Đóng"
             >
               <X className="w-4 h-4" />
@@ -548,8 +541,8 @@ export default function DailyWritingBulkModal({
           </div>
         </div>
 
-        {/* 2-Part AI Switcher Tabs */}
-        <div className="px-4 sm:px-6 pt-3 pb-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 flex flex-wrap items-center justify-between gap-2">
+        {/* 2-Part Switcher Tabs */}
+        <div className="px-4 sm:px-6 py-2.5 border-b border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] flex flex-wrap items-center justify-between gap-2">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full lg:w-auto">
             <button
               type="button"
@@ -559,14 +552,14 @@ export default function DailyWritingBulkModal({
                 setMode('task1');
                 setErrorMsg('');
               }}
-              className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 border transition ${
+              className={`px-3.5 py-2 rounded-md text-xs font-semibold flex items-center gap-2 border transition-colors ${
                 mode === 'task1'
-                  ? 'bg-[#007A7A] text-white border-[#007A7A] shadow-sm'
-                  : 'bg-white dark:bg-slate-800 text-[#334155] dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#007A7A]'
+                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                  : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
               }`}
             >
               <ImageIcon className="w-4 h-4 shrink-0" />
-              <span>Phần 1: AI Task 1 — Word (.docx) / ZIP / Ảnh / PDF (20p)</span>
+              <span>Task 1 — Word (.docx) / ZIP / Ảnh / PDF (20p)</span>
             </button>
 
             <button
@@ -577,20 +570,20 @@ export default function DailyWritingBulkModal({
                 setMode('task2');
                 setErrorMsg('');
               }}
-              className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 border transition ${
+              className={`px-3.5 py-2 rounded-md text-xs font-semibold flex items-center gap-2 border transition-colors ${
                 mode === 'task2'
-                  ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                  : 'bg-white dark:bg-slate-800 text-[#334155] dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-emerald-600'
+                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                  : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
               }`}
             >
               <FileText className="w-4 h-4 shrink-0" />
-              <span>Phần 2: AI Task 2 — Word (.docx) / PDF 350+ Đề (40p)</span>
+              <span>Task 2 — Word (.docx) / PDF 350+ Đề (40p)</span>
             </button>
           </div>
 
-          <div className="flex items-center gap-2 text-[11px] font-bold text-[#475569] dark:text-slate-400">
-            <Clock className="w-3.5 h-3.5 text-[#007A7A] dark:text-[#1EE1D6]" />
-            <span>Tên đề tự đặt theo Cụm Danh Từ (Noun Phrase) • Mở Công Khai • Làm nhiều lần</span>
+          <div className="flex items-center gap-1.5 text-xs font-medium text-[#475569] dark:text-[#A1A1AA]">
+            <Clock className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
+            <span>Tự đặt tên Cụm Danh Từ · Công khai · Làm lại nhiều lần</span>
           </div>
         </div>
 
@@ -600,13 +593,13 @@ export default function DailyWritingBulkModal({
           {showHistoryPanel && (
             <div
               data-testid="bulk-import-history-panel"
-              className="rounded-2xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/70 dark:bg-amber-950/25 p-4 space-y-3"
+              className="rounded-lg border border-amber-300 dark:border-amber-700/60 bg-amber-50/70 dark:bg-amber-950/25 p-4 space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <History className="w-4 h-4 text-amber-700 dark:text-amber-300" />
-                  <h3 className="text-xs sm:text-sm font-extrabold text-amber-950 dark:text-amber-200">
-                    Lịch Sử Nhập Đề Hàng Loạt &amp; Danh Sách Đề Bị Lỗi / Cần Sửa ({importHistory.length} đợt)
+                  <h3 className="text-xs sm:text-sm font-bold text-amber-950 dark:text-amber-200">
+                    Lịch Sử Nhập Đề Hàng Loạt &amp; Đề Cần Sửa ({importHistory.length} đợt)
                   </h3>
                 </div>
                 <div className="flex items-center gap-2">
@@ -628,7 +621,7 @@ export default function DailyWritingBulkModal({
                         navigator.clipboard?.writeText(lines.join('\n'));
                         showToast?.('Đã copy toàn bộ lịch sử lỗi nhập đề vào Clipboard!', 'info');
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-amber-300 dark:border-amber-700 text-[11px] font-bold text-amber-900 dark:text-amber-200 inline-flex items-center gap-1 hover:bg-amber-100/70"
+                      className="px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] border border-amber-300 dark:border-amber-700/60 text-[11px] font-semibold text-amber-900 dark:text-amber-200 inline-flex items-center gap-1 hover:bg-amber-100/70 dark:hover:bg-amber-950/60"
                     >
                       <ClipboardCopy className="w-3 h-3" /> Copy log lỗi
                     </button>
@@ -640,7 +633,7 @@ export default function DailyWritingBulkModal({
                         setImportHistory(clearBulkWritingImportHistory());
                         showToast?.('Đã xóa lịch sử nhập đề trên trình duyệt này.', 'info');
                       }}
-                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-800 text-[11px] font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50"
+                      className="px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] border border-rose-200 dark:border-rose-800/60 text-[11px] font-semibold text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                     >
                       Xóa lịch sử
                     </button>
@@ -648,7 +641,7 @@ export default function DailyWritingBulkModal({
                   <button
                     type="button"
                     onClick={() => setShowHistoryPanel(false)}
-                    className="p-1 rounded-lg text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40"
+                    className="p-1 rounded-md text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40"
                     aria-label="Đóng lịch sử"
                   >
                     <X className="w-4 h-4" />
@@ -657,25 +650,25 @@ export default function DailyWritingBulkModal({
               </div>
 
               {liveBrokenWritingTests.length > 0 && (
-                <div className="rounded-xl bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700/70 p-3 space-y-2">
+                <div className="rounded-lg bg-white dark:bg-[#18181B] border border-amber-300 dark:border-amber-700/60 p-3 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
                       <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                      Đề Writing hiện có trên hệ thống đang bị lỗi / thiếu ảnh ({liveBrokenWritingTests.length} bài):
+                      Đề Writing đang bị lỗi / thiếu ảnh ({liveBrokenWritingTests.length} bài):
                     </span>
                   </div>
                   <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                     {liveBrokenWritingTests.map(({ test, issue }) => (
                       <div
                         key={test.id}
-                        className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs"
+                        className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-md bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs"
                       >
                         <div className="min-w-0 flex-1 space-y-0.5">
-                          <p className="font-extrabold text-[#0F172B] dark:text-white truncate">
+                          <p className="font-semibold text-[#0F172A] dark:text-[#FAFAFA] truncate">
                             [{getDailySubCategoryLabel(test.dailySubCategory) || 'Writing'}] {test.title}
                           </p>
                           {issue.sourceFile && (
-                            <p className="font-mono text-[10px] text-slate-600 dark:text-slate-400 truncate">
+                            <p className="font-mono text-[10px] text-[#475569] dark:text-[#A1A1AA] truncate">
                               File gốc: {issue.sourceFile}
                             </p>
                           )}
@@ -688,9 +681,9 @@ export default function DailyWritingBulkModal({
                               onClose?.();
                               onOpenTestForEdit(test);
                             }}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#007A7A] hover:bg-[#065B5B] text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
+                            className="px-2.5 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 transition-colors"
                           >
-                            <Edit className="w-3 h-3" /> Mở sửa ngay
+                            <Edit className="w-3 h-3" /> Mở sửa
                           </button>
                         )}
                       </div>
@@ -701,7 +694,7 @@ export default function DailyWritingBulkModal({
 
               {importHistory.length === 0 ? (
                 <p className="text-xs text-amber-900/80 dark:text-amber-200/80">
-                  Chưa có đợt nhập hàng loạt nào được lưu. Từ giờ, mỗi lần bạn bấm <b>Đăng Công Khai</b>, hệ thống sẽ tự ghi lại toàn bộ file nào bị lỗi AI / thiếu ảnh kèm nút bấm mở thẳng vào sửa đề đó.
+                  Chưa có đợt nhập hàng loạt nào được lưu.
                 </p>
               ) : (
                 <div className="space-y-2.5 max-h-72 overflow-y-auto pr-1">
@@ -710,32 +703,32 @@ export default function DailyWritingBulkModal({
                     return (
                       <div
                         key={entry.id}
-                        className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-3 space-y-2"
+                        className="rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] p-3 space-y-2"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-extrabold text-[#0F172B] dark:text-white">
+                            <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                               {entry.summaryLabel || (entry.mode === 'task1' ? 'Writing Task 1' : 'Writing Task 2')}
                             </span>
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold">
+                            <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 text-[11px] font-semibold tabular-nums">
                               +{entry.totalSaved} đề
                             </span>
                             {warnCount > 0 ? (
-                              <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[11px] font-bold">
-                                ⚠️ {warnCount} cảnh báo
+                              <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-semibold inline-flex items-center gap-1 tabular-nums">
+                                <AlertTriangle className="w-3 h-3 shrink-0" /> {warnCount} cảnh báo
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-bold">
-                                ✓ Sạch lỗi
+                              <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-medium inline-flex items-center gap-1">
+                                <Check className="w-3 h-3 shrink-0" /> Sạch lỗi
                               </span>
                             )}
                           </div>
-                          <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                            <span>{new Date(entry.createdAt).toLocaleString('vi-VN')}</span>
+                          <div className="flex items-center gap-2 text-[11px] text-[#475569] dark:text-[#A1A1AA]">
+                            <span className="tabular-nums">{new Date(entry.createdAt).toLocaleString('vi-VN')}</span>
                             <button
                               type="button"
                               onClick={() => setImportHistory(deleteBulkWritingImportHistoryEntry(entry.id))}
-                              className="text-slate-400 hover:text-rose-500"
+                              className="text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400"
                               title="Xóa mục lịch sử này"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -751,17 +744,24 @@ export default function DailyWritingBulkModal({
                               return (
                                 <div
                                   key={`${wi.testId || idx}`}
-                                  className={`flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg border text-xs ${
+                                  className={`flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-md border text-xs ${
                                     alreadyFixed
-                                      ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/50'
-                                      : 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60'
+                                      ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-800/50'
+                                      : 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60'
                                   }`}
                                 >
                                   <div className="min-w-0 flex-1 space-y-0.5">
-                                    <p className="font-extrabold text-[#0F172B] dark:text-white truncate">
-                                      {alreadyFixed ? '✓ Đã sửa: ' : '⚠️ '}
-                                      {wi.sourceLabel}
-                                      {wi.title && wi.title !== wi.sourceLabel ? ` → ${wi.title}` : ''}
+                                    <p className="font-semibold text-[#0F172A] dark:text-[#FAFAFA] truncate inline-flex items-center gap-1.5">
+                                      {alreadyFixed ? (
+                                        <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                      ) : (
+                                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                                      )}
+                                      <span className="truncate">
+                                        {alreadyFixed ? 'Đã sửa: ' : ''}
+                                        {wi.sourceLabel}
+                                        {wi.title && wi.title !== wi.sourceLabel ? ` → ${wi.title}` : ''}
+                                      </span>
                                     </p>
                                     <p className="text-[11px] text-amber-800 dark:text-amber-300">{wi.reason}</p>
                                   </div>
@@ -772,13 +772,13 @@ export default function DailyWritingBulkModal({
                                         onClose?.();
                                         onOpenTestForEdit(liveTest);
                                       }}
-                                      className="px-2.5 py-1.5 rounded-lg bg-[#007A7A] hover:bg-[#065B5B] text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0"
+                                      className="px-2.5 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 transition-colors"
                                     >
-                                      <Edit className="w-3 h-3" /> {alreadyFixed ? 'Xem lại' : 'Mở sửa ngay'}
+                                      <Edit className="w-3 h-3" /> {alreadyFixed ? 'Xem lại' : 'Mở sửa'}
                                     </button>
                                   )}
                                   {!liveTest && (
-                                    <span className="text-[11px] text-slate-400 italic">Đã xóa đề</span>
+                                    <span className="text-[11px] text-[#64748B] dark:text-[#A1A1AA] italic">Đã xóa đề</span>
                                   )}
                                 </div>
                               );
@@ -807,15 +807,15 @@ export default function DailyWritingBulkModal({
           {mode === 'task1' && (
             <div className="space-y-4">
               {/* Step 1: Target Folder Selection (Map / Process / Dynamic / Static) */}
-              <div className="rounded-xl border border-teal-200 dark:border-teal-800/70 bg-[#EDFFFD]/60 dark:bg-teal-950/25 p-3.5 space-y-2.5">
+              <div className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] p-3.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold text-[#0F766E] dark:text-[#1EE1D6] flex items-center gap-1.5">
-                    <Folder className="w-4 h-4" />
-                    1. Thư mục nhận đề Task 1 (Giáo viên bấm chọn sẵn — không cần chia từng bài):
+                  <span className="text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                    <Folder className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                    1. Thư mục nhận đề Task 1:
                   </span>
-                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
-                    Đang vào thư mục:{' '}
-                    <b className="text-[#007A7A] dark:text-[#1EE1D6]">
+                  <span className="text-xs font-medium text-[#475569] dark:text-[#A1A1AA]">
+                    Đích:{' '}
+                    <b className="font-semibold text-[#0369A1] dark:text-[#38BDF8]">
                       {t1SubCategory === 'auto'
                         ? 'AI Tự nhận diện (Map/Process/Dynamic/Static)'
                         : getDailySubCategoryLabel(t1SubCategory)}
@@ -832,10 +832,10 @@ export default function DailyWritingBulkModal({
                         type="button"
                         data-testid={`bulk-w1-target-folder-${sub.id}`}
                         onClick={() => handleSelectT1FolderPill(sub.id)}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border inline-flex items-center gap-1.5 transition ${
+                        className={`px-3 py-1.5 rounded-md text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors ${
                           active
-                            ? 'bg-[#007A7A] text-white border-[#007A7A] shadow-xs'
-                            : 'bg-white dark:bg-slate-900 text-[#0F172B] dark:text-slate-200 border-slate-300 dark:border-slate-700 hover:border-[#007A7A]'
+                            ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                            : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                         }`}
                       >
                         <Folder className="w-3.5 h-3.5" />
@@ -847,13 +847,13 @@ export default function DailyWritingBulkModal({
                     type="button"
                     data-testid="bulk-w1-target-folder-auto"
                     onClick={() => handleSelectT1FolderPill('auto')}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border inline-flex items-center gap-1.5 transition ${
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors ${
                       t1SubCategory === 'auto'
-                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                        : 'bg-white dark:bg-slate-900 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-700 hover:border-indigo-500'
+                        ? 'bg-[#0F172A] dark:bg-[#FAFAFA] text-white dark:text-[#09090B] border-[#0F172A] dark:border-[#FAFAFA]'
+                        : 'bg-white dark:bg-[#18181B] text-[#0369A1] dark:text-[#38BDF8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                     }`}
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
+                    <Wand2 className="w-3.5 h-3.5" />
                     <span>Để AI Tự Chia Thư Mục</span>
                   </button>
                 </div>
@@ -862,15 +862,17 @@ export default function DailyWritingBulkModal({
               {/* Step 2: Drop Word (.docx), Google Drive .ZIP, Folder, Images or PDF */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
                 <div className="lg:col-span-8 flex flex-col gap-2.5">
-                  <label className="flex-1 cursor-pointer rounded-2xl border-2 border-dashed border-[#007A7A]/60 dark:border-teal-500/50 bg-slate-50/90 dark:bg-slate-900/70 hover:border-[#007A7A] p-5 flex flex-col items-center justify-center text-center gap-2 transition">
-                    <div className="w-11 h-11 rounded-2xl bg-[#EDFFFD] dark:bg-teal-500/20 text-[#007A7A] dark:text-[#1EE1D6] flex items-center justify-center">
-                      {t1Unpacking ? <Loader2 className="w-5 h-5 animate-spin" /> : <Upload className="w-5 h-5" />}
-                    </div>
-                    <p className="text-xs sm:text-sm font-extrabold text-[#0F172B] dark:text-white">
-                      Chọn File Word (.docx), File .ZIP tải từ Google Drive, Hình Ảnh hoặc PDF Task 1
+                  <label className="flex-1 cursor-pointer rounded-lg border border-dashed border-[#0369A1]/60 dark:border-[#38BDF8]/50 bg-[#F8FAFC] dark:bg-[#09090B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] p-5 flex flex-col items-center justify-center text-center gap-2 transition-colors">
+                    {t1Unpacking ? (
+                      <Loader2 className="w-5 h-5 text-[#0369A1] dark:text-[#38BDF8] animate-spin" />
+                    ) : (
+                      <Upload className="w-5 h-5 text-[#0369A1] dark:text-[#38BDF8]" />
+                    )}
+                    <p className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                      Chọn file Word (.docx), .ZIP Google Drive, Hình ảnh hoặc PDF Task 1
                     </p>
-                    <p className="text-xs text-[#475569] dark:text-slate-400 max-w-xl leading-relaxed">
-                      <b>Mẹo nhanh nhất từ Google Drive:</b> Bấm chuột phải vào thư mục <b>KHO ĐỀ TASK 1</b> → <b>Tải xuống (.zip)</b> rồi ném nguyên file <code className="px-1 py-0.5 rounded bg-slate-200/70 dark:bg-slate-800 font-bold">.zip</code> vào đây! Web tự giải nén mọi file Word, lấy chữ đề bài + ảnh biểu đồ sắc nét &amp; chia đúng 4 thư mục (Map / Process / Dynamic / Static) trong vài giây!
+                    <p className="text-xs text-[#475569] dark:text-[#A1A1AA] max-w-xl leading-relaxed">
+                      Hỗ trợ .docx, .zip Google Drive, hình ảnh hoặc PDF. Tự tách đề &amp; ảnh vào 4 thư mục Map / Process / Dynamic / Static.
                     </p>
                     <input
                       type="file"
@@ -887,10 +889,10 @@ export default function DailyWritingBulkModal({
                       type="button"
                       disabled={running || saving || t1Unpacking}
                       onClick={() => t1FolderInputRef.current?.click()}
-                      className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-[#007A7A]/50 hover:border-[#007A7A] text-[#0F766E] dark:text-[#1EE1D6] text-xs font-extrabold inline-flex items-center gap-2 transition"
+                      className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold inline-flex items-center gap-2 transition-colors"
                     >
-                      <FolderOpen className="w-4 h-4" />
-                      <span>Hoặc chọn nguyên Thư Mục từ máy tính (đã giải nén)</span>
+                      <FolderOpen className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                      <span>Hoặc chọn nguyên thư mục từ máy tính</span>
                     </button>
                     <input
                       ref={t1FolderInputRef}
@@ -903,7 +905,7 @@ export default function DailyWritingBulkModal({
                       className="hidden"
                     />
                     {t1DetectedFolders.length > 0 && (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 text-xs font-medium">
                         <Zap className="w-3.5 h-3.5" />
                         Tự nhận diện thư mục: {t1DetectedFolders.map(id => getDailySubCategoryLabel(id) || id).join(', ')}
                       </span>
@@ -911,30 +913,30 @@ export default function DailyWritingBulkModal({
                   </div>
                 </div>
 
-                <div className="lg:col-span-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-4 flex flex-col justify-between gap-3">
+                <div className="lg:col-span-4 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] p-4 flex flex-col justify-between gap-3">
                   <div className="space-y-1.5 text-xs">
-                    <p className="font-extrabold text-[#0F172B] dark:text-white">
+                    <p className="font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
                       Đã nạp chờ xử lý:{' '}
-                      <span className="text-[#007A7A] dark:text-[#1EE1D6]">
+                      <span className="text-[#0369A1] dark:text-[#38BDF8]">
                         {t1DocxItems.length} Word (.docx)
                       </span>{' '}
                       + {t1Images.length} hình + {t1PdfFiles.length} PDF
                     </p>
-                    <p className="text-[11px] text-[#475569] dark:text-slate-400 leading-relaxed">
+                    <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA] leading-relaxed">
                       • Thời gian mặc định: <b>20 phút / bài</b>
-                      <br />• Chế độ: <b>Công khai • Làm lại nhiều lần</b>
-                      <br />• File Word (.docx) tự tách chuẩn <b>đề bài + ảnh biểu đồ gốc</b> siêu nhanh.
+                      <br />• Chế độ: <b>Công khai · Làm lại nhiều lần</b>
+                      <br />• File Word (.docx) tự tách đề bài &amp; ảnh biểu đồ gốc.
                     </p>
                     {t1DocxItems.length > 0 && (
-                      <label className="flex items-start gap-2 pt-1 text-[11px] font-bold text-[#334155] dark:text-slate-200 cursor-pointer">
+                      <label className="flex items-start gap-2 pt-1 text-[11px] font-medium text-[#334155] dark:text-[#D4D4D8] cursor-pointer">
                         <input
                           type="checkbox"
                           checked={t1UseAiForDocx}
                           onChange={e => setT1UseAiForDocx(e.target.checked)}
-                          className="w-3.5 h-3.5 mt-0.5 rounded accent-[#007A7A]"
+                          className="w-3.5 h-3.5 mt-0.5 rounded accent-[#0369A1]"
                         />
                         <span>
-                          Dùng AI chuẩn hóa Tên Cụm Danh Từ cho file Word (bỏ chọn để nhập tức thì 100% không cần đợi AI)
+                          Dùng AI chuẩn hóa Tên Cụm Danh Từ cho file Word (bỏ chọn để nhập tức thì)
                         </span>
                       </label>
                     )}
@@ -950,7 +952,7 @@ export default function DailyWritingBulkModal({
                           setT1PdfFiles([]);
                           setT1DetectedFolders([]);
                         }}
-                        className="w-full py-1.5 px-3 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition"
+                        className="w-full py-1.5 px-3 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
                       >
                         Xóa danh sách file đang chọn
                       </button>
@@ -966,7 +968,7 @@ export default function DailyWritingBulkModal({
                         (t1DocxItems.length === 0 && t1Images.length === 0 && t1PdfFiles.length === 0)
                       }
                       onClick={handleRunTask1Ai}
-                      className="w-full py-3 px-4 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] disabled:opacity-50 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-md transition"
+                      className="w-full py-2.5 px-4 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                     >
                       {running || t1Unpacking ? (
                         <>
@@ -976,7 +978,7 @@ export default function DailyWritingBulkModal({
                       ) : (
                         <>
                           <Wand2 className="w-4 h-4" />
-                          <span>Soạn Hàng Loạt Đề Task 1 Ngay</span>
+                          <span>Soạn Hàng Loạt Đề Task 1</span>
                         </>
                       )}
                     </button>
@@ -986,23 +988,23 @@ export default function DailyWritingBulkModal({
 
               {/* Queued Files Strip */}
               {(t1DocxItems.length > 0 || t1Images.length > 0 || t1PdfFiles.length > 0) && (
-                <div className="flex flex-wrap items-center gap-2 max-h-32 overflow-y-auto p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <div className="flex flex-wrap items-center gap-2 max-h-32 overflow-y-auto p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">
                   {t1DocxItems.map((doc, idx) => (
                     <span
                       key={doc.id}
-                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-blue-300 dark:border-blue-700 text-xs font-bold"
+                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium"
                     >
                       {doc.primaryImageUrl ? (
                         <img
                           src={doc.primaryImageUrl}
                           alt={doc.fileName}
-                          className="w-6 h-6 rounded object-cover border border-slate-200"
+                          className="w-6 h-6 rounded object-cover border border-[#E2E8F0] dark:border-[#27272A]"
                         />
                       ) : (
-                        <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                        <FileText className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
                       )}
                       {doc.matchedFromFolder && (
-                        <span className="px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-900/50 text-[#0F766E] dark:text-[#1EE1D6] text-[10px] font-black">
+                        <span className="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] text-[10px] font-semibold">
                           {getDailySubCategoryLabel(doc.inferredSubCategory) || doc.inferredSubCategory}
                         </span>
                       )}
@@ -1010,7 +1012,7 @@ export default function DailyWritingBulkModal({
                       <button
                         type="button"
                         onClick={() => setT1DocxItems(prev => prev.filter(x => x.id !== doc.id))}
-                        className="text-slate-400 hover:text-rose-500"
+                        className="text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -1019,15 +1021,15 @@ export default function DailyWritingBulkModal({
                   {t1PdfFiles.map((pdf, idx) => (
                     <span
                       key={`${pdf.name}-${idx}`}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-teal-300 dark:border-teal-700 text-xs font-bold"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium"
                     >
-                      <FileText className="w-3.5 h-3.5 text-[#007A7A]" />
+                      <FileText className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
                       <span className="max-w-[180px] truncate">{pdf.name}</span>
-                      <span className="text-[10px] text-slate-400">({formatBytes(pdf.size)})</span>
+                      <span className="text-[10px] text-[#64748B] dark:text-[#A1A1AA]">({formatBytes(pdf.size)})</span>
                       <button
                         type="button"
                         onClick={() => setT1PdfFiles(prev => prev.filter((_, i) => i !== idx))}
-                        className="text-slate-400 hover:text-rose-500"
+                        className="text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -1036,14 +1038,14 @@ export default function DailyWritingBulkModal({
                   {t1Images.map((img, idx) => (
                     <span
                       key={img.id}
-                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium"
                     >
-                      <img src={img.dataUrl} alt={img.name} className="w-6 h-6 rounded object-cover border border-slate-200" />
+                      <img src={img.dataUrl} alt={img.name} className="w-6 h-6 rounded object-cover border border-[#E2E8F0] dark:border-[#27272A]" />
                       <span className="max-w-[130px] truncate">#{idx + 1} {img.name}</span>
                       <button
                         type="button"
                         onClick={() => setT1Images(prev => prev.filter(x => x.id !== img.id))}
-                        className="text-slate-400 hover:text-rose-500"
+                        className="text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -1054,15 +1056,15 @@ export default function DailyWritingBulkModal({
 
               {/* Task 1 AI Draft Preview Cards */}
               {t1Drafts.length > 0 && (
-                <div className="space-y-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+                <div className="space-y-3 pt-3 border-t border-[#E2E8F0] dark:border-[#27272A]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs sm:text-sm font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                      <span className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                         <CheckCircle2 className="w-4 h-4" />
                         Đã soạn {t1Drafts.length} đề Task 1 (Đã chọn {selectedT1Count}/{t1Drafts.length})
                       </span>
                       {usedModelLabel && (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                        <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-mono text-[#475569] dark:text-[#A1A1AA]">
                           {usedModelLabel}
                         </span>
                       )}
@@ -1075,10 +1077,10 @@ export default function DailyWritingBulkModal({
                             setT1OnlyWarnings(prev => !prev);
                             setT1Page(1);
                           }}
-                          className={`px-2.5 py-1 rounded-lg font-extrabold border inline-flex items-center gap-1 transition ${
+                          className={`px-2.5 py-1 rounded-md font-semibold border inline-flex items-center gap-1 transition-colors ${
                             t1OnlyWarnings
                               ? 'bg-amber-600 text-white border-amber-600'
-                              : 'bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-600/60 hover:bg-amber-100'
+                              : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60 hover:bg-amber-100'
                           }`}
                         >
                           <AlertTriangle className="w-3.5 h-3.5" />
@@ -1090,15 +1092,15 @@ export default function DailyWritingBulkModal({
                       <button
                         type="button"
                         onClick={() => setT1Drafts(prev => prev.map(d => ({ ...d, selected: true })))}
-                        className="font-bold text-[#007A7A] dark:text-[#1EE1D6] hover:underline"
+                        className="font-semibold text-[#0369A1] dark:text-[#38BDF8] hover:underline"
                       >
                         Chọn tất cả
                       </button>
-                      <span className="text-slate-300">|</span>
+                      <span className="text-[#CBD5E1] dark:text-zinc-700">|</span>
                       <button
                         type="button"
                         onClick={() => setT1Drafts(prev => prev.map(d => ({ ...d, selected: false })))}
-                        className="font-bold text-slate-500 hover:underline"
+                        className="font-semibold text-[#475569] dark:text-[#A1A1AA] hover:underline"
                       >
                         Bỏ chọn
                       </button>
@@ -1122,23 +1124,23 @@ export default function DailyWritingBulkModal({
                         <div
                           key={draft.id}
                           data-testid={`bulk-w1-draft-card-${globalIdx}`}
-                          className={`rounded-xl border p-3.5 grid grid-cols-1 md:grid-cols-12 gap-3.5 transition ${
+                          className={`rounded-lg border p-3.5 grid grid-cols-1 md:grid-cols-12 gap-3.5 transition-colors ${
                             draft.selected === false
-                              ? 'bg-slate-50/60 dark:bg-slate-900/40 border-slate-200/60 dark:border-slate-800 opacity-60'
+                              ? 'bg-[#F8FAFC] dark:bg-[#09090B]/50 border-[#E2E8F0] dark:border-[#27272A] opacity-60'
                               : draft.importWarning
                               ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-400 dark:border-amber-600/70'
-                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
+                              : 'bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A]'
                           }`}
                         >
                           {draft.importWarning && (
-                            <div className="md:col-span-12 px-3 py-1.5 rounded-lg bg-amber-100/90 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700 text-[11px] font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                            <div className="md:col-span-12 px-3 py-1.5 rounded-md bg-amber-100/90 dark:bg-amber-900/40 border border-amber-300 dark:border-amber-700 text-[11px] font-semibold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
                               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                               <span>Cần kiểm tra lại ({draft.sourceLabel}): {draft.importWarning}</span>
                             </div>
                           )}
                           <div className="md:col-span-4 flex flex-col gap-2">
                             <div className="flex items-center justify-between gap-2">
-                              <label className="inline-flex items-center gap-2 text-xs font-extrabold cursor-pointer">
+                              <label className="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
                                 <input
                                   type="checkbox"
                                   checked={draft.selected !== false}
@@ -1147,14 +1149,14 @@ export default function DailyWritingBulkModal({
                                       prev.map(x => (x.id === draft.id ? { ...x, selected: e.target.checked } : x))
                                     )
                                   }
-                                  className="w-4 h-4 rounded accent-[#007A7A]"
+                                  className="w-4 h-4 rounded accent-[#0369A1]"
                                 />
                                 <span>Đề #{globalIdx + 1}</span>
                               </label>
-                              <span className="text-[11px] text-slate-500 truncate max-w-[160px]">{draft.sourceLabel}</span>
+                              <span className="text-[11px] text-[#475569] dark:text-[#A1A1AA] truncate max-w-[160px]">{draft.sourceLabel}</span>
                             </div>
 
-                            <div className="h-36 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950/60 flex items-center justify-center p-1.5 overflow-hidden">
+                            <div className="h-36 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] flex items-center justify-center p-1.5 overflow-hidden">
                               {draft.imageUrl ? (
                                 <img
                                   src={draft.imageUrl}
@@ -1162,9 +1164,9 @@ export default function DailyWritingBulkModal({
                                   className="max-h-full max-w-full object-contain"
                                 />
                               ) : (
-                                <div className="text-center px-3 space-y-1 text-slate-400">
-                                  <ImageIcon className="w-6 h-6 mx-auto opacity-60" />
-                                  <p className="text-[11px] font-semibold">Chưa có ảnh biểu đồ trong file Word</p>
+                                <div className="text-center px-3 space-y-1 text-[#64748B] dark:text-[#A1A1AA]">
+                                  <ImageIcon className="w-5 h-5 mx-auto opacity-60" />
+                                  <p className="text-[11px] font-medium">Chưa có ảnh biểu đồ trong file Word</p>
                                 </div>
                               )}
                             </div>
@@ -1182,10 +1184,10 @@ export default function DailyWritingBulkModal({
                                       )
                                     )
                                   }
-                                  className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold border ${
+                                  className={`flex-1 py-1 px-2 rounded-md text-[11px] font-semibold border transition-colors ${
                                     draft.usingCropped
-                                      ? 'bg-[#007A7A] text-white border-[#007A7A]'
-                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                      ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                                      : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A]'
                                   }`}
                                 >
                                   Ảnh cắt biểu đồ
@@ -1201,10 +1203,10 @@ export default function DailyWritingBulkModal({
                                       )
                                     )
                                   }
-                                  className={`flex-1 py-1 px-2 rounded-lg text-[11px] font-bold border ${
+                                  className={`flex-1 py-1 px-2 rounded-md text-[11px] font-semibold border transition-colors ${
                                     !draft.usingCropped
-                                      ? 'bg-[#007A7A] text-white border-[#007A7A]'
-                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                      ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                                      : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A]'
                                   }`}
                                 >
                                   Ảnh gốc
@@ -1216,8 +1218,8 @@ export default function DailyWritingBulkModal({
                           <div className="md:col-span-8 space-y-2.5">
                             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                               <div className="sm:col-span-8">
-                                <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-0.5">
-                                  Tên bài (Đặt theo cụm danh từ của bài):
+                                <label className="block text-[11px] font-medium text-[#475569] dark:text-[#A1A1AA] mb-0.5">
+                                  Tên bài (Cụm danh từ):
                                 </label>
                                 <input
                                   type="text"
@@ -1227,12 +1229,12 @@ export default function DailyWritingBulkModal({
                                       prev.map(x => (x.id === draft.id ? { ...x, title: e.target.value } : x))
                                     )
                                   }
-                                  className="w-full px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-extrabold text-[#0F172B] dark:text-white"
+                                  className="w-full px-3 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
                                 />
                               </div>
 
                               <div className="sm:col-span-4">
-                                <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-0.5">
+                                <label className="block text-[11px] font-medium text-[#475569] dark:text-[#A1A1AA] mb-0.5">
                                   Thư mục Task 1:
                                 </label>
                                 <select
@@ -1244,7 +1246,7 @@ export default function DailyWritingBulkModal({
                                       )
                                     )
                                   }
-                                  className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-[#0F172B] dark:text-white"
+                                  className="w-full px-2.5 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
                                 >
                                   {DAILY_WRITING_T1_SUBCATEGORIES.map(s => (
                                     <option key={s.id} value={s.id}>
@@ -1256,8 +1258,8 @@ export default function DailyWritingBulkModal({
                             </div>
 
                             <div>
-                              <label className="block text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-0.5">
-                                Câu hỏi đề bài Writing Task 1 (Tối thiểu 150 từ • 20 phút):
+                              <label className="block text-[11px] font-medium text-[#475569] dark:text-[#A1A1AA] mb-0.5">
+                                Câu hỏi đề bài Writing Task 1 (Tối thiểu 150 từ · 20 phút):
                               </label>
                               <textarea
                                 rows={3}
@@ -1267,16 +1269,16 @@ export default function DailyWritingBulkModal({
                                     prev.map(x => (x.id === draft.id ? { ...x, prompt: e.target.value } : x))
                                   )
                                 }
-                                className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-[#0F172B] dark:text-slate-100 leading-relaxed"
+                                className="w-full px-3 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#0F172A] dark:text-[#FAFAFA] leading-relaxed"
                               />
                             </div>
 
-                            <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                              <span>🌐 Công khai • ⏱️ 20 phút • ♾️ Làm lại nhiều lần</span>
+                            <div className="flex items-center justify-between text-[11px] text-[#475569] dark:text-[#A1A1AA]">
+                              <span>Công khai · 20 phút · Làm lại nhiều lần</span>
                               <button
                                 type="button"
                                 onClick={() => setT1Drafts(prev => prev.filter(x => x.id !== draft.id))}
-                                className="text-rose-600 dark:text-rose-400 font-bold inline-flex items-center gap-1 hover:underline"
+                                className="text-rose-700 dark:text-rose-400 font-semibold inline-flex items-center gap-1 hover:underline"
                               >
                                 <Trash2 className="w-3 h-3" /> Xóa bài này
                               </button>
@@ -1299,15 +1301,13 @@ export default function DailyWritingBulkModal({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
                 {/* PDF Uploader */}
                 <div className="lg:col-span-6 flex flex-col gap-2.5">
-                  <label className="flex-1 cursor-pointer rounded-2xl border-2 border-dashed border-emerald-400/80 dark:border-emerald-600/60 bg-emerald-50/40 dark:bg-emerald-950/20 hover:border-emerald-600 p-5 flex flex-col items-center justify-center text-center gap-2 transition">
-                    <div className="w-11 h-11 rounded-2xl bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-center justify-center">
-                      <Upload className="w-5 h-5" />
-                    </div>
-                    <p className="text-xs sm:text-sm font-extrabold text-[#0F172B] dark:text-white">
-                      Bấm chọn File Word (.docx), .ZIP hoặc .PDF Bộ Đề Task 2 (Hỗ trợ 350+ đề)
+                  <label className="flex-1 cursor-pointer rounded-lg border border-dashed border-[#0369A1]/60 dark:border-[#38BDF8]/50 bg-[#F8FAFC] dark:bg-[#09090B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] p-5 flex flex-col items-center justify-center text-center gap-2 transition-colors">
+                    <Upload className="w-5 h-5 text-[#0369A1] dark:text-[#38BDF8]" />
+                    <p className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                      Chọn file Word (.docx), .ZIP hoặc .PDF bộ đề Task 2 (350+ đề)
                     </p>
-                    <p className="text-xs text-[#475569] dark:text-slate-400 max-w-md">
-                      Tự động đọc file Word / PDF, tách từng câu hỏi 1..350+, phân loại vào đúng <b>24 Chủ đề</b> &amp; <b>5 Dạng bài</b>, tự dán đề và đặt tên bài theo <b>Cụm Danh Từ</b>!
+                    <p className="text-xs text-[#475569] dark:text-[#A1A1AA] max-w-md">
+                      Hỗ trợ .docx, .zip hoặc .pdf (350+ đề). Tự tách câu hỏi, phân loại 24 Chủ đề &amp; 5 Dạng bài.
                     </p>
                     <input
                       type="file"
@@ -1320,18 +1320,18 @@ export default function DailyWritingBulkModal({
                   </label>
 
                   {(t2DocxItems.length > 0 || t2PdfFiles.length > 0) && (
-                    <div className="flex flex-wrap items-center gap-2 max-h-28 overflow-y-auto p-2.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center gap-2 max-h-28 overflow-y-auto p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">
                       {t2DocxItems.map((doc, idx) => (
                         <span
                           key={doc.id}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-blue-300 dark:border-blue-700 text-xs font-bold"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium"
                         >
-                          <FileText className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
+                          <FileText className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
                           <span className="max-w-[200px] truncate">#{idx + 1} {doc.fileName}</span>
                           <button
                             type="button"
                             onClick={() => setT2DocxItems(prev => prev.filter(x => x.id !== doc.id))}
-                            className="text-slate-400 hover:text-rose-500"
+                            className="text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -1340,15 +1340,15 @@ export default function DailyWritingBulkModal({
                       {t2PdfFiles.map((pdf, idx) => (
                         <span
                           key={`${pdf.name}-${idx}`}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 text-xs font-bold"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium"
                         >
-                          <FileText className="w-3.5 h-3.5 text-emerald-600" />
+                          <FileText className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
                           <span className="max-w-[200px] truncate">{pdf.name}</span>
-                          <span className="text-[10px] text-slate-400">({formatBytes(pdf.size)})</span>
+                          <span className="text-[10px] text-[#64748B] dark:text-[#A1A1AA]">({formatBytes(pdf.size)})</span>
                           <button
                             type="button"
                             onClick={() => setT2PdfFiles(prev => prev.filter((_, i) => i !== idx))}
-                            className="text-slate-400 hover:text-rose-500"
+                            className="text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -1359,18 +1359,18 @@ export default function DailyWritingBulkModal({
                 </div>
 
                 {/* Optional Paste Raw Text + AI Controls */}
-                <div className="lg:col-span-6 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-4 flex flex-col justify-between gap-3">
+                <div className="lg:col-span-6 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] p-4 flex flex-col justify-between gap-3">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-extrabold text-[#0F172B] dark:text-white flex items-center justify-between gap-2">
+                    <label className="text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] flex items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5">
-                        <ClipboardPaste className="w-3.5 h-3.5 text-emerald-600" />
-                        Hoặc dán nhanh danh sách câu hỏi Task 2 (tùy chọn):
+                        <ClipboardPaste className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
+                        Hoặc dán danh sách câu hỏi Task 2 (tùy chọn):
                       </span>
                       {t2RawText.trim() && (
                         <button
                           type="button"
                           onClick={() => setT2RawText('')}
-                          className="text-[11px] text-rose-500 hover:underline font-bold"
+                          className="text-[11px] text-rose-700 dark:text-rose-400 hover:underline font-semibold"
                         >
                           Xóa ô dán
                         </button>
@@ -1382,20 +1382,20 @@ export default function DailyWritingBulkModal({
                       value={t2RawText}
                       onChange={e => setT2RawText(e.target.value)}
                       placeholder={'1. Everyone should stay at school until the age of 18. Agree/disagree?\n2. In many countries, people are choosing other means of transport...'}
-                      className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs text-[#0F172B] dark:text-slate-100"
+                      className="w-full px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#0F172A] dark:text-[#FAFAFA]"
                     />
                   </div>
 
                   <div className="space-y-2.5">
-                    <label className="flex items-center gap-2 text-xs font-bold text-[#334155] dark:text-slate-200 cursor-pointer">
+                    <label className="flex items-center gap-2 text-xs font-medium text-[#334155] dark:text-[#D4D4D8] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={t2UseAi}
                         onChange={e => setT2UseAi(e.target.checked)}
-                        className="w-4 h-4 rounded accent-emerald-600"
+                        className="w-4 h-4 rounded accent-[#0369A1]"
                       />
                       <span>
-                        Dùng Gemini AI đặt tên Cụm Danh Từ học thuật C1 &amp; phân loại sâu Chủ đề / Dạng bài
+                        Dùng Gemini AI đặt tên Cụm Danh Từ &amp; phân loại Chủ đề / Dạng bài
                       </span>
                     </label>
 
@@ -1404,7 +1404,7 @@ export default function DailyWritingBulkModal({
                       data-testid="run-bulk-w2-ai-btn"
                       disabled={running || saving || t1Unpacking || (t2DocxItems.length === 0 && t2PdfFiles.length === 0 && !t2RawText.trim())}
                       onClick={handleRunTask2Ai}
-                      className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-md transition"
+                      className="w-full py-2.5 px-4 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-50 text-white text-xs font-semibold flex items-center justify-center gap-2 transition-colors"
                     >
                       {running ? (
                         <>
@@ -1414,7 +1414,7 @@ export default function DailyWritingBulkModal({
                       ) : (
                         <>
                           <Wand2 className="w-4 h-4" />
-                          <span>AI Đọc Đề, Phân Loại Chủ Đề · Dạng Bài &amp; Đặt Tên Ngay</span>
+                          <span>Đọc Đề, Phân Loại Chủ Đề · Dạng Bài</span>
                         </>
                       )}
                     </button>
@@ -1424,15 +1424,15 @@ export default function DailyWritingBulkModal({
 
               {/* Task 2 Drafts Review Table (Supports 350+ items smoothly) */}
               {t2Drafts.length > 0 && (
-                <div className="space-y-3 pt-3 border-t border-slate-200 dark:border-slate-800">
+                <div className="space-y-3 pt-3 border-t border-[#E2E8F0] dark:border-[#27272A]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-xs sm:text-sm font-extrabold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                      <span className="text-xs sm:text-sm font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                         <CheckCircle2 className="w-4 h-4" />
                         Đã trích xuất &amp; phân loại {t2Drafts.length} đề Task 2 (Đã chọn {selectedT2Count}/{t2Drafts.length})
                       </span>
                       {usedModelLabel && (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-mono text-slate-600 dark:text-slate-300">
+                        <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-mono text-[#475569] dark:text-[#A1A1AA]">
                           {usedModelLabel}
                         </span>
                       )}
@@ -1442,15 +1442,15 @@ export default function DailyWritingBulkModal({
                       <button
                         type="button"
                         onClick={() => setT2Drafts(prev => prev.map(d => ({ ...d, selected: true })))}
-                        className="font-bold text-emerald-700 dark:text-emerald-300 hover:underline"
+                        className="font-semibold text-[#0369A1] dark:text-[#38BDF8] hover:underline"
                       >
                         Chọn tất cả ({t2Drafts.length})
                       </button>
-                      <span className="text-slate-300">|</span>
+                      <span className="text-[#CBD5E1] dark:text-zinc-700">|</span>
                       <button
                         type="button"
                         onClick={() => setT2Drafts(prev => prev.map(d => ({ ...d, selected: false })))}
-                        className="font-bold text-slate-500 hover:underline"
+                        className="font-semibold text-[#475569] dark:text-[#A1A1AA] hover:underline"
                       >
                         Bỏ chọn hết
                       </button>
@@ -1458,9 +1458,9 @@ export default function DailyWritingBulkModal({
                   </div>
 
                   {/* Filter & Search Bar inside Preview */}
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 bg-slate-50 dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800">
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 bg-[#F8FAFC] dark:bg-[#09090B] p-3 rounded-lg border border-[#E2E8F0] dark:border-[#27272A]">
                     <div className="sm:col-span-5 relative">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Search className="w-3.5 h-3.5 text-[#64748B] dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
                         value={t2Search}
@@ -1469,7 +1469,7 @@ export default function DailyWritingBulkModal({
                           setT2Page(1);
                         }}
                         placeholder="Tìm theo số thứ tự, tên danh từ hoặc nội dung đề..."
-                        className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-[#0F172B] dark:text-white"
+                        className="w-full pl-8 pr-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#0F172A] dark:text-[#FAFAFA]"
                       />
                     </div>
                     <div className="sm:col-span-4">
@@ -1479,7 +1479,7 @@ export default function DailyWritingBulkModal({
                           setT2TopicFilter(e.target.value);
                           setT2Page(1);
                         }}
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-[#0F172B] dark:text-white"
+                        className="w-full px-2.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
                       >
                         <option value="all">Tất cả Chủ đề ({t2Drafts.length})</option>
                         {DAILY_WRITING_T2_TOPICS.map(t => {
@@ -1500,7 +1500,7 @@ export default function DailyWritingBulkModal({
                           setT2TypeFilter(e.target.value);
                           setT2Page(1);
                         }}
-                        className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-[#0F172B] dark:text-white"
+                        className="w-full px-2.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
                       >
                         <option value="all">Tất cả Dạng bài ({t2Drafts.length})</option>
                         {DAILY_WRITING_T2_QUESTION_TYPES.map(qt => {
@@ -1532,10 +1532,10 @@ export default function DailyWritingBulkModal({
                         <div
                           key={draft.id}
                           data-testid={`bulk-w2-draft-row-${paginatedT2.startIdx + idxOnPage}`}
-                          className={`rounded-xl border p-3 space-y-2 transition ${
+                          className={`rounded-lg border p-3 space-y-2 transition-colors ${
                             draft.selected !== false
-                              ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
-                              : 'bg-slate-50/60 dark:bg-slate-900/40 border-slate-200/60 dark:border-slate-800 opacity-60'
+                              ? 'bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A]'
+                              : 'bg-[#F8FAFC] dark:bg-[#09090B]/50 border-[#E2E8F0] dark:border-[#27272A] opacity-60'
                           }`}
                         >
                           <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
@@ -1548,9 +1548,9 @@ export default function DailyWritingBulkModal({
                                     prev.map(x => (x.id === draft.id ? { ...x, selected: e.target.checked } : x))
                                   )
                                 }
-                                className="w-4 h-4 rounded accent-emerald-600 shrink-0"
+                                className="w-4 h-4 rounded accent-[#0369A1] shrink-0"
                               />
-                              <span className="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-[11px] font-black shrink-0">
+                              <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8] text-[11px] font-bold shrink-0 tabular-nums">
                                 #{displayNum}
                               </span>
                               <input
@@ -1561,7 +1561,7 @@ export default function DailyWritingBulkModal({
                                     prev.map(x => (x.id === draft.id ? { ...x, title: e.target.value } : x))
                                   )
                                 }
-                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-extrabold text-[#0F172B] dark:text-white"
+                                className="w-full px-2.5 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
                                 title="Tên đề đặt dựa trên danh từ của bài"
                               />
                             </div>
@@ -1576,7 +1576,7 @@ export default function DailyWritingBulkModal({
                                     )
                                   )
                                 }
-                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-[#0F172B] dark:text-white"
+                                className="w-full px-2.5 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
                               >
                                 {DAILY_WRITING_T2_TOPICS.map(t => (
                                   <option key={t.id} value={t.id}>
@@ -1598,7 +1598,7 @@ export default function DailyWritingBulkModal({
                                     )
                                   )
                                 }
-                                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-[#0F172B] dark:text-white"
+                                className="w-full px-2.5 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
                               >
                                 {DAILY_WRITING_T2_QUESTION_TYPES.map(qt => (
                                   <option key={qt.id} value={qt.id}>
@@ -1609,7 +1609,7 @@ export default function DailyWritingBulkModal({
                               <button
                                 type="button"
                                 onClick={() => setT2Drafts(prev => prev.filter(x => x.id !== draft.id))}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 shrink-0"
+                                className="p-1.5 rounded-md text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400 shrink-0"
                                 title="Xóa đề này"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1625,7 +1625,7 @@ export default function DailyWritingBulkModal({
                                 prev.map(x => (x.id === draft.id ? { ...x, prompt: e.target.value } : x))
                               )
                             }
-                            className="w-full px-3 py-1.5 rounded-lg bg-slate-50/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs text-[#334155] dark:text-slate-200 leading-relaxed"
+                            className="w-full px-3 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#334155] dark:text-[#D4D4D8] leading-relaxed"
                           />
                         </div>
                       );
@@ -1648,8 +1648,8 @@ export default function DailyWritingBulkModal({
 
           {/* Live AI Progress Bar */}
           {running && (
-            <div className="rounded-xl border border-teal-300 dark:border-teal-700 bg-[#EDFFFD] dark:bg-teal-950/40 p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-[#0F766E] dark:text-[#1EE1D6]">
+            <div className="rounded-lg border border-sky-200 dark:border-sky-800/60 bg-sky-50/70 dark:bg-sky-950/35 p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8]">
                 <span className="flex items-center gap-2">
                   <Loader2 className="w-4 h-4 animate-spin shrink-0" />
                   <span>{progress.message || 'AI đang xử lý...'}</span>
@@ -1659,15 +1659,15 @@ export default function DailyWritingBulkModal({
                   <button
                     type="button"
                     onClick={() => abortRef.current?.abort()}
-                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold"
+                    className="px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-semibold"
                   >
                     Dừng
                   </button>
                 </div>
               </div>
-              <div className="w-full h-2.5 rounded-full bg-white dark:bg-slate-800 overflow-hidden border border-teal-200 dark:border-teal-800">
+              <div className="w-full h-2 rounded-full bg-white dark:bg-[#18181B] overflow-hidden border border-sky-200 dark:border-sky-800/60">
                 <div
-                  className="h-full bg-gradient-to-r from-[#007A7A] to-emerald-500 transition-all duration-200"
+                  className="h-full bg-[#0369A1] dark:bg-[#38BDF8] transition-[width] duration-200"
                   style={{ width: `${Math.max(5, progressPct)}%` }}
                 />
               </div>
@@ -1675,15 +1675,15 @@ export default function DailyWritingBulkModal({
           )}
 
           {errorMsg && (
-            <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-700 text-xs font-bold text-rose-700 dark:text-rose-200 flex items-start gap-2">
+            <div className="p-3.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs font-semibold text-rose-700 dark:text-rose-200 flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {warnings.length > 0 && (
-            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/60 text-xs text-amber-800 dark:text-amber-200 space-y-1">
-              <p className="font-extrabold">Lưu ý xử lý tự động ({warnings.length}):</p>
+            <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/60 text-xs text-amber-800 dark:text-amber-200 space-y-1">
+              <p className="font-bold">Lưu ý xử lý tự động ({warnings.length}):</p>
               <ul className="list-disc pl-5 space-y-0.5 max-h-24 overflow-y-auto">
                 {warnings.map((w, idx) => (
                   <li key={idx}>{w}</li>
@@ -1694,18 +1694,18 @@ export default function DailyWritingBulkModal({
         </div>
 
         {/* Sticky Bottom Publish Bar */}
-        <div className="px-4 sm:px-6 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
+        <div className="px-4 sm:px-6 py-3 border-t border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-bold text-[#334155] dark:text-slate-300">Hashtag gắn kèm:</span>
+            <span className="font-semibold text-[#334155] dark:text-[#D4D4D8]">Hashtag gắn kèm:</span>
             <input
               type="text"
               value={hashtagsInput}
               onChange={e => setHashtagsInput(e.target.value)}
               placeholder="#ThiThật, #DailyZone"
-              className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-[#0F172B] dark:text-white w-52"
+              className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] w-52"
             />
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              • Chế độ: <b>Công khai</b> • <b>{mode === 'task1' ? 'P1: 20 phút' : 'P2: 40 phút'}</b> • <b>Làm lại nhiều lần</b>
+            <span className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
+              · Công khai · {mode === 'task1' ? '20 phút' : '40 phút'} · Làm lại nhiều lần
             </span>
           </div>
 
@@ -1714,7 +1714,7 @@ export default function DailyWritingBulkModal({
               type="button"
               disabled={saving}
               onClick={handleCloseModal}
-              className="px-4 py-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-[#334155] dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition"
+              className="px-4 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors"
             >
               Đóng
             </button>
@@ -1725,13 +1725,13 @@ export default function DailyWritingBulkModal({
                 data-testid="confirm-save-bulk-w1-btn"
                 disabled={running || saving || selectedT1Count === 0}
                 onClick={handleConfirmSaveTask1}
-                className="px-5 py-2.5 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] disabled:opacity-45 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-md transition"
+                className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
               >
-                {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                 <span>
                   {saving
                     ? 'Đang đăng lên Daily Zone...'
-                    : `Đăng Công Khai ${selectedT1Count} Đề Task 1 (20p • Nhiều Lần)`}
+                    : `Đăng Công Khai ${selectedT1Count} Đề Task 1 (20p)`}
                 </span>
               </button>
             ) : (
@@ -1740,13 +1740,13 @@ export default function DailyWritingBulkModal({
                 data-testid="confirm-save-bulk-w2-btn"
                 disabled={running || saving || selectedT2Count === 0}
                 onClick={handleConfirmSaveTask2}
-                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs font-extrabold inline-flex items-center gap-2 shadow-md transition"
+                className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
               >
-                {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                 <span>
                   {saving
                     ? 'Đang đăng lên Daily Zone...'
-                    : `Đăng Công Khai ${selectedT2Count} Đề Task 2 (40p • Nhiều Lần)`}
+                    : `Đăng Công Khai ${selectedT2Count} Đề Task 2 (40p)`}
                 </span>
               </button>
             )}

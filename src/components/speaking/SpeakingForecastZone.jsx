@@ -475,15 +475,15 @@ export default function SpeakingForecastZone({
   const partTitleLabel = `Part ${activePartNumber}`;
 
   return (
-    <section className="bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
-      {/* GOOGLE DRIVE TOP BAR: Part Tabs + Mode Pill */}
-      <div className="px-4 sm:px-6 py-3.5 bg-slate-50/90 dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
+    <section className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg overflow-hidden">
+      {/* DRIVE TOP BAR: Part Tabs + Mode Note */}
+      <div className="px-4 sm:px-5 py-3 bg-[#F8FAFC] dark:bg-[#09090B] border-b border-[#E2E8F0] dark:border-[#27272A] flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {[
             { id: 'part1', label: 'Part 1', count: `${(zoneData?.part1 || []).length} thư mục` },
             { id: 'part2', label: 'Part 2', count: `${(zoneData?.part2 || []).length} thư mục` },
             { id: 'part3', label: 'Part 3', count: `${(zoneData?.part3 || []).length} thư mục` },
-            { id: 'part3_random', label: '🎲 Random Part 3', count: `${randomPart3Pool.length} câu` }
+            { id: 'part3_random', label: 'Random Part 3', isRandom: true, count: `${randomPart3Pool.length} câu` }
           ].map(tab => {
             const active = partTab === tab.id;
             return (
@@ -495,18 +495,17 @@ export default function SpeakingForecastZone({
                   setSearchQuery('');
                   setShowImportPanel(false);
                 }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition inline-flex items-center gap-1.5 ${
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors inline-flex items-center gap-1.5 ${
                   active
-                    ? tab.id === 'part3_random'
-                      ? 'bg-[#007A7A] text-white border-[#007A7A] shadow-sm'
-                      : 'bg-[#B91C1C] text-white border-[#B91C1C] shadow-sm'
-                    : 'bg-white dark:bg-slate-800/90 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                    ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                    : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                 }`}
               >
+                {tab.isRandom && <Shuffle className="w-3.5 h-3.5 shrink-0" />}
                 <span>{tab.label}</span>
                 <span
-                  className={`text-[11px] px-1.5 py-0.5 rounded-full ${
-                    active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-900 text-slate-500 dark:text-slate-400'
+                  className={`text-[11px] px-1.5 py-0.5 rounded tabular-nums ${
+                    active ? 'bg-white/20 text-white' : 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA]'
                   }`}
                 >
                   {tab.count}
@@ -516,31 +515,31 @@ export default function SpeakingForecastZone({
           })}
         </div>
 
-        <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs font-bold">
-          Không đếm ngược · Xem câu hỏi · Thu âm lại thoải mái
+        <span className="px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium">
+          Không đếm ngược · Thu âm lại tự do
         </span>
       </div>
 
       {/* DRIVE CONTENT BODY */}
-      <div className="p-4 sm:p-6 space-y-5">
+      <div className="p-4 sm:p-5 space-y-4">
         {partTab === 'part3_random' ? (
           /* SPECIAL MODE: PART 3 RANDOM PRACTICE */
           <div className="space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">
               <div>
-                <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Shuffle className="w-4 h-4 text-[#007A7A] dark:text-[#1EE1D6]" />
-                  Luyện Câu Hỏi Random — Speaking Part 3 ({part3Groups.length} Nhóm)
+                <h3 className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+                  <Shuffle className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
+                  <span>Luyện Random — Speaking Part 3 ({part3Groups.length} nhóm)</span>
                 </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
-                  Chọn 1 hoặc nhiều thư mục bên dưới (hoặc để trống để trộn toàn bộ), hệ thống tự bốc câu hỏi ngẫu nhiên để luyện nói tự do.
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">
+                  Chọn nhóm bên dưới hoặc để trống để trộn toàn bộ.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <select
                   value={randomCount}
                   onChange={e => setRandomCount(Number(e.target.value) || 6)}
-                  className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white"
+                  className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
                 >
                   {[3, 5, 6, 8, 10, 15, 20].map(n => (
                     <option key={n} value={n}>{n} câu ngẫu nhiên</option>
@@ -549,7 +548,7 @@ export default function SpeakingForecastZone({
                 <button
                   type="button"
                   onClick={() => setRandomSeed(s => s + 1)}
-                  className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
+                  className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:bg-slate-50 dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Shuffle className="w-3.5 h-3.5" /> Trộn lại
                 </button>
@@ -557,7 +556,7 @@ export default function SpeakingForecastZone({
                   type="button"
                   onClick={handleStartRandomPart3}
                   disabled={previewRandomPart3Questions.length === 0}
-                  className="px-4 py-2 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-40 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm"
+                  className="px-3.5 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" /> Bắt đầu Random
                 </button>
@@ -568,10 +567,10 @@ export default function SpeakingForecastZone({
               <button
                 type="button"
                 onClick={() => setRandomScopeGroupIds([])}
-                className={`px-3 py-2.5 rounded-xl text-xs font-bold border text-left flex items-center gap-2 transition ${
+                className={`px-3 py-2 rounded-md text-xs font-semibold border text-left flex items-center gap-2 transition-colors ${
                   randomScopeGroupIds.length === 0
-                    ? 'bg-[#007A7A] text-white border-[#007A7A]'
-                    : 'bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#007A7A]'
+                    ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                    : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                 }`}
               >
                 <Folder className="w-4 h-4 shrink-0" />
@@ -589,17 +588,17 @@ export default function SpeakingForecastZone({
                         prev.includes(g.id) ? prev.filter(id => id !== g.id) : [...prev, g.id]
                       )
                     }
-                    className={`px-3 py-2.5 rounded-xl text-xs font-bold border text-left flex items-center justify-between gap-2 transition ${
+                    className={`px-3 py-2 rounded-md text-xs font-semibold border text-left flex items-center justify-between gap-2 transition-colors ${
                       selected
-                        ? 'bg-teal-600 text-white border-teal-600'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-teal-500'
+                        ? 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-[#0369A1] dark:border-[#38BDF8]'
+                        : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                     }`}
                   >
                     <span className="flex items-center gap-2 min-w-0">
-                      <Folder className={`w-4 h-4 shrink-0 ${selected ? 'text-teal-100' : 'text-amber-500'}`} />
+                      <Folder className={`w-4 h-4 shrink-0 ${selected ? 'text-[#0369A1] dark:text-[#38BDF8]' : 'text-[#475569] dark:text-[#A1A1AA]'}`} />
                       <span className="truncate">{g.name}</span>
                     </span>
-                    <span className={`text-[11px] shrink-0 px-1.5 py-0.5 rounded-full ${selected ? 'bg-white/20' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}`}>
+                    <span className={`text-[11px] shrink-0 px-1.5 py-0.5 rounded tabular-nums ${selected ? 'bg-sky-100 dark:bg-sky-900/60 text-[#0369A1] dark:text-[#38BDF8]' : 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA]'}`}>
                       {qTotal}
                     </span>
                   </button>
@@ -608,7 +607,7 @@ export default function SpeakingForecastZone({
             </div>
 
             {previewRandomPart3Questions.length === 0 ? (
-              <div className="p-8 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-center text-xs text-slate-500 dark:text-slate-400">
+              <div className="p-8 rounded-lg border border-dashed border-[#CBD5E1] dark:border-[#27272A] text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
                 Chưa có câu hỏi Part 3 nào trong phạm vi đã chọn.
               </div>
             ) : (
@@ -616,17 +615,17 @@ export default function SpeakingForecastZone({
                 {previewRandomPart3Questions.map((q, idx) => (
                   <div
                     key={`${q.id}_${idx}`}
-                    className="p-4 rounded-xl bg-slate-50/70 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800 space-y-1.5"
+                    className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="w-6 h-6 rounded-full bg-teal-100 dark:bg-teal-500/20 text-teal-800 dark:text-teal-300 text-xs font-extrabold flex items-center justify-center shrink-0">
+                      <span className="w-5 h-5 rounded bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8] text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
                         {idx + 1}
                       </span>
-                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                      <span className="text-[11px] font-medium text-[#475569] dark:text-[#A1A1AA] truncate">
                         {q.topic}
                       </span>
                     </div>
-                    <p className="text-sm font-medium text-slate-800 dark:text-slate-100 leading-relaxed">
+                    <p className="text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA] leading-relaxed">
                       {q.prompt}
                     </p>
                   </div>
@@ -635,47 +634,47 @@ export default function SpeakingForecastZone({
             )}
           </div>
         ) : (
-          /* GOOGLE DRIVE FILE EXPLORER */
+          /* DRIVE FILE EXPLORER */
           <>
-            {/* Drive Breadcrumb + Search + View Toggle + Bulk Assign Toolbar */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+            {/* Breadcrumb + Search + View Toggle + Bulk Assign Toolbar */}
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0] dark:border-[#27272A]">
               {/* Breadcrumb */}
-              <div className="flex items-center flex-wrap gap-1.5 text-xs sm:text-sm font-bold min-w-0">
+              <div className="flex items-center flex-wrap gap-1 text-xs font-semibold min-w-0">
                 <button
                   type="button"
                   onClick={() => {
                     setOpenedGroupIdByPart(prev => ({ ...prev, [activePartKey]: null }));
                     setShowImportPanel(false);
                   }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors ${
                     !activeGroup
-                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#0F172A] dark:text-[#FAFAFA]'
+                      : 'text-[#475569] dark:text-[#A1A1AA] hover:bg-slate-100 dark:hover:bg-[#27272A]'
                   }`}
                 >
-                  <HardDrive className="w-4 h-4 text-[#007A7A] dark:text-[#1EE1D6]" />
+                  <HardDrive className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
                   <span>{zoneTitle}</span>
                 </button>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                <ChevronRight className="w-3.5 h-3.5 text-[#94A3B8] dark:text-zinc-500 shrink-0" />
                 <button
                   type="button"
                   onClick={() => {
                     setOpenedGroupIdByPart(prev => ({ ...prev, [activePartKey]: null }));
                     setShowImportPanel(false);
                   }}
-                  className={`px-2.5 py-1.5 rounded-lg transition ${
+                  className={`px-2.5 py-1 rounded-md transition-colors ${
                     !activeGroup
-                      ? 'bg-teal-50 dark:bg-teal-500/15 text-[#0F766E] dark:text-[#1EE1D6]'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8]'
+                      : 'text-[#475569] dark:text-[#A1A1AA] hover:bg-slate-100 dark:hover:bg-[#27272A]'
                   }`}
                 >
                   {partTitleLabel} ({groups.length} thư mục)
                 </button>
                 {activeGroup && (
                   <>
-                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span className="px-2.5 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-500/15 text-[#0F766E] dark:text-[#1EE1D6] inline-flex items-center gap-1.5 truncate max-w-[260px]">
-                      <FolderOpen className="w-4 h-4 shrink-0" />
+                    <ChevronRight className="w-3.5 h-3.5 text-[#94A3B8] dark:text-zinc-500 shrink-0" />
+                    <span className="px-2.5 py-1 rounded-md bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] inline-flex items-center gap-1.5 truncate max-w-[260px]">
+                      <FolderOpen className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">{activeGroup.name}</span>
                     </span>
                   </>
@@ -685,26 +684,26 @@ export default function SpeakingForecastZone({
               {/* Right Drive Controls */}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative flex-1 sm:flex-none sm:w-56">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-[#64748B] dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
-                    placeholder={activeGroup ? 'Tìm topic hoặc câu hỏi...' : 'Tìm thư mục trong Drive...'}
-                    className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#007A7A]"
+                    placeholder={activeGroup ? 'Tìm topic hoặc câu hỏi...' : 'Tìm thư mục...'}
+                    className="w-full pl-8 pr-3 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                   />
                 </div>
 
                 {!activeGroup && (
-                  <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-slate-50 dark:bg-slate-900">
+                  <div className="inline-flex rounded-md border border-[#E2E8F0] dark:border-[#27272A] overflow-hidden bg-[#F8FAFC] dark:bg-[#09090B]">
                     <button
                       type="button"
                       onClick={() => setViewMode('grid')}
                       title="Hiển thị dạng lưới thư mục"
-                      className={`p-2 transition ${
+                      className={`p-1.5 transition-colors ${
                         viewMode === 'grid'
-                          ? 'bg-[#007A7A] text-white'
-                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                          : 'text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
                       }`}
                     >
                       <LayoutGrid className="w-3.5 h-3.5" />
@@ -713,10 +712,10 @@ export default function SpeakingForecastZone({
                       type="button"
                       onClick={() => setViewMode('list')}
                       title="Hiển thị dạng danh sách"
-                      className={`p-2 transition ${
+                      className={`p-1.5 transition-colors ${
                         viewMode === 'list'
-                          ? 'bg-[#007A7A] text-white'
-                          : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                          ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                          : 'text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
                       }`}
                     >
                       <List className="w-3.5 h-3.5" />
@@ -737,37 +736,37 @@ export default function SpeakingForecastZone({
                           initialClassIds: []
                         })
                       }
-                      className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                      className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                       title="Giao toàn bộ các nhóm trong Part này cho 1 hoặc nhiều lớp"
                     >
-                      <Share2 className="w-3.5 h-3.5" /> Giao Cả {partTitleLabel} Cho Lớp
+                      <Share2 className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Giao Cả {partTitleLabel}
                     </button>
                     <button
                       type="button"
                       onClick={handleAddGroup}
-                      className="px-3 py-1.5 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-bold inline-flex items-center gap-1.5 transition"
+                      className="px-3 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                     >
-                      <FolderPlus className="w-3.5 h-3.5" /> + Tạo Thư Mục
+                      <FolderPlus className="w-3.5 h-3.5" /> Tạo Thư Mục
                     </button>
                   </>
                 )}
               </div>
             </div>
 
-            {/* LEVEL 1: GOOGLE DRIVE FOLDER GRID / LIST (ALL GROUPS IN PART) */}
+            {/* LEVEL 1: FOLDER GRID / LIST (ALL GROUPS IN PART) */}
             {!activeGroup ? (
               filteredGroups.length === 0 ? (
-                <div className="p-10 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-2">
-                  <Folder className="w-9 h-9 mx-auto text-slate-400" />
-                  <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                <div className="p-8 rounded-lg border border-dashed border-[#CBD5E1] dark:border-[#27272A] text-center space-y-1.5">
+                  <Folder className="w-8 h-8 mx-auto text-[#475569] dark:text-[#A1A1AA]" />
+                  <p className="text-sm font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
                     Không tìm thấy thư mục nào phù hợp.
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {searchQuery ? 'Thử xóa từ khóa tìm kiếm để xem toàn bộ thư mục.' : 'Chưa có thư mục nào được giao cho lớp bạn trong mục này.'}
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+                    {searchQuery ? 'Xóa từ khóa tìm kiếm để xem toàn bộ thư mục.' : 'Chưa có thư mục nào trong mục này.'}
                   </p>
                 </div>
               ) : viewMode === 'grid' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                   {filteredGroups.map(g => {
                     const folderCount = (g.folders || []).length;
                     const qCount = (g.folders || []).reduce((sum, f) => sum + (f.questions?.length || 0), 0);
@@ -777,15 +776,16 @@ export default function SpeakingForecastZone({
                     return (
                       <div
                         key={g.id}
-                        className="group rounded-2xl bg-slate-50/75 dark:bg-slate-900/75 hover:bg-white dark:hover:bg-slate-800/90 border border-slate-200 dark:border-slate-800 hover:border-[#007A7A] dark:hover:border-[#1EE1D6] p-4 flex flex-col justify-between gap-3 transition shadow-2xs"
+                        className="group rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] hover:bg-white dark:hover:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-slate-300 dark:hover:border-zinc-600 p-4 flex flex-col justify-between gap-3 transition-colors"
                       >
-                        <div className="flex items-start gap-3">
+                        <div className="flex items-start gap-2.5">
                           <button
                             type="button"
                             onClick={() => setOpenedGroupIdByPart(prev => ({ ...prev, [activePartKey]: g.id }))}
-                            className="w-11 h-11 rounded-xl bg-amber-100/90 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 group-hover:scale-105 transition"
+                            className="mt-0.5 text-[#475569] dark:text-[#A1A1AA] group-hover:text-[#0369A1] dark:group-hover:text-[#38BDF8] shrink-0 transition-colors"
+                            aria-label={`Mở ${g.name}`}
                           >
-                            <Folder className="w-6 h-6 fill-current/25" />
+                            <Folder className="w-4 h-4" />
                           </button>
 
                           <div className="min-w-0 flex-1">
@@ -800,12 +800,12 @@ export default function SpeakingForecastZone({
                                     if (e.key === 'Enter') handleRenameGroup(g.id);
                                     if (e.key === 'Escape') setEditingGroupId(null);
                                   }}
-                                  className="w-full px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-[#007A7A] text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
+                                  className="w-full px-2 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#0369A1] dark:border-[#38BDF8] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none"
                                 />
                                 <button
                                   type="button"
                                   onClick={() => handleRenameGroup(g.id)}
-                                  className="p-1.5 rounded-lg bg-emerald-600 text-white"
+                                  className="p-1.5 rounded-md bg-emerald-600 text-white"
                                 >
                                   <Check className="w-3.5 h-3.5" />
                                 </button>
@@ -816,11 +816,11 @@ export default function SpeakingForecastZone({
                                 onClick={() => setOpenedGroupIdByPart(prev => ({ ...prev, [activePartKey]: g.id }))}
                                 className="text-left w-full"
                               >
-                                <p className="text-sm font-extrabold text-slate-900 dark:text-white group-hover:text-[#0F766E] dark:group-hover:text-[#1EE1D6] line-clamp-2 leading-snug">
+                                <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] group-hover:text-[#0369A1] dark:group-hover:text-[#38BDF8] line-clamp-2 leading-snug transition-colors">
                                   {g.name}
                                 </p>
-                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                                  {folderCount} thư mục con · <b>{qCount}</b> câu hỏi
+                                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5 tabular-nums">
+                                  {folderCount} thư mục con · <b className="font-semibold text-[#0F172A] dark:text-[#FAFAFA]">{qCount}</b> câu hỏi
                                 </p>
                               </button>
                             )}
@@ -830,14 +830,14 @@ export default function SpeakingForecastZone({
                         {/* Class assignment pills */}
                         <div className="flex flex-wrap items-center gap-1.5">
                           {assignedClasses.length === 0 ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA]">
                               <Globe className="w-3 h-3" /> Tất cả HS
                             </span>
                           ) : (
                             assignedClasses.map(cls => (
                               <span
                                 key={cls.id}
-                                className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-500/40"
+                                className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60"
                               >
                                 <Users className="w-3 h-3" /> Lớp {cls.name}
                               </span>
@@ -846,12 +846,12 @@ export default function SpeakingForecastZone({
                         </div>
 
                         {/* Drive Card Actions */}
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-200/80 dark:border-slate-800">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#E2E8F0] dark:border-[#27272A]">
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
                               onClick={() => setOpenedGroupIdByPart(prev => ({ ...prev, [activePartKey]: g.id }))}
-                              className="px-3 py-1.5 rounded-lg bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-bold whitespace-nowrap transition"
+                              className="px-3 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold whitespace-nowrap transition-colors"
                             >
                               Mở thư mục
                             </button>
@@ -859,7 +859,7 @@ export default function SpeakingForecastZone({
                               <button
                                 type="button"
                                 onClick={() => handleStartGroupRandomPractice(g)}
-                                className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap transition"
+                                className="px-2.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:bg-slate-50 dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-[#334155] dark:text-[#D4D4D8] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                                 title="Luyện random câu hỏi trong nhóm này"
                               >
                                 <Shuffle className="w-3 h-3 shrink-0" /> Random
@@ -881,10 +881,10 @@ export default function SpeakingForecastZone({
                                     initialClassIds: g.assignedClassIds || []
                                   })
                                 }
-                                className="px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/25 text-indigo-700 dark:text-indigo-300 border border-indigo-200/70 dark:border-indigo-500/30 text-xs font-bold inline-flex items-center gap-1 whitespace-nowrap transition"
+                                className="px-2 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0369A1] dark:text-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
                                 title="Giao cả thư mục này cho lớp"
                               >
-                                <Share2 className="w-3.5 h-3.5 shrink-0" /> Giao lớp
+                                <Share2 className="w-3 h-3 shrink-0" /> Giao lớp
                               </button>
                               <button
                                 type="button"
@@ -892,7 +892,7 @@ export default function SpeakingForecastZone({
                                   setEditingGroupId(g.id);
                                   setEditingGroupName(g.name);
                                 }}
-                                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-700 transition"
+                                className="p-1.5 rounded-md text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-slate-200/70 dark:hover:bg-[#27272A] transition-colors"
                                 title="Đổi tên thư mục"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
@@ -901,7 +901,7 @@ export default function SpeakingForecastZone({
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteGroup(g.id)}
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/20 transition"
+                                  className="p-1.5 rounded-md text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                                   title="Xóa thư mục"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -915,9 +915,9 @@ export default function SpeakingForecastZone({
                   })}
                 </div>
               ) : (
-                /* GOOGLE DRIVE LIST VIEW */
-                <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden divide-y divide-slate-200 dark:divide-slate-800">
-                  <div className="hidden sm:grid sm:grid-cols-12 gap-3 px-4 py-2.5 bg-slate-50 dark:bg-slate-900 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                /* DRIVE LIST VIEW */
+                <div className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] overflow-hidden divide-y divide-[#E2E8F0] dark:divide-[#27272A]">
+                  <div className="hidden sm:grid sm:grid-cols-12 gap-3 px-4 py-2.5 bg-[#F8FAFC] dark:bg-[#09090B] text-[11px] font-semibold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
                     <span className="col-span-5">Tên thư mục</span>
                     <span className="col-span-2">Nội dung</span>
                     <span className="col-span-3">Lớp được giao</span>
@@ -930,36 +930,36 @@ export default function SpeakingForecastZone({
                     return (
                       <div
                         key={g.id}
-                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-3 px-4 py-3 items-center bg-white dark:bg-[#0F172B] hover:bg-slate-50 dark:hover:bg-slate-900/70 transition"
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 sm:gap-3 px-4 py-3 items-center bg-white dark:bg-[#18181B] hover:bg-[#F8FAFC] dark:hover:bg-[#27272A]/40 transition-colors"
                       >
                         <button
                           type="button"
                           onClick={() => setOpenedGroupIdByPart(prev => ({ ...prev, [activePartKey]: g.id }))}
-                          className="sm:col-span-5 flex items-center gap-2.5 text-left min-w-0"
+                          className="sm:col-span-5 flex items-center gap-2 text-left min-w-0"
                         >
-                          <Folder className="w-5 h-5 text-amber-500 fill-amber-500/20 shrink-0" />
-                          <span className="text-sm font-bold text-slate-900 dark:text-white truncate hover:text-[#0F766E] dark:hover:text-[#1EE1D6]">
+                          <Folder className="w-4 h-4 text-[#475569] dark:text-[#A1A1AA] shrink-0" />
+                          <span className="text-sm font-semibold text-[#0F172A] dark:text-[#FAFAFA] truncate hover:text-[#0369A1] dark:hover:text-[#38BDF8] transition-colors">
                             {g.name}
                           </span>
                         </button>
-                        <div className="sm:col-span-2 text-xs text-slate-500 dark:text-slate-400">
+                        <div className="sm:col-span-2 text-xs text-[#475569] dark:text-[#A1A1AA] tabular-nums">
                           {folderCount} mục · {qCount} câu
                         </div>
                         <div className="sm:col-span-3 flex flex-wrap gap-1">
                           {assignedClasses.length === 0 ? (
-                            <span className="text-xs text-slate-500 dark:text-slate-400">Tất cả HS</span>
+                            <span className="text-xs text-[#475569] dark:text-[#A1A1AA]">Tất cả HS</span>
                           ) : (
                             assignedClasses.map(c => (
                               <span
                                 key={c.id}
-                                className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-200"
+                                className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60"
                               >
                                 Lớp {c.name}
                               </span>
                             ))
                           )}
                         </div>
-                        <div className="sm:col-span-2 flex items-center sm:justify-end gap-1">
+                        <div className="sm:col-span-2 flex items-center sm:justify-end gap-1.5">
                           {isTeacher && (
                             <button
                               type="button"
@@ -973,7 +973,7 @@ export default function SpeakingForecastZone({
                                   initialClassIds: g.assignedClassIds || []
                                 })
                               }
-                              className="px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-xs font-bold"
+                              className="px-2 py-1 rounded-md bg-white dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#0369A1] dark:text-[#38BDF8] text-xs font-semibold"
                             >
                               Giao lớp
                             </button>
@@ -981,7 +981,7 @@ export default function SpeakingForecastZone({
                           <button
                             type="button"
                             onClick={() => setOpenedGroupIdByPart(prev => ({ ...prev, [activePartKey]: g.id }))}
-                            className="px-2.5 py-1 rounded-lg bg-[#007A7A] text-white text-xs font-bold"
+                            className="px-2.5 py-1 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors"
                           >
                             Mở
                           </button>
@@ -992,10 +992,10 @@ export default function SpeakingForecastZone({
                 </div>
               )
             ) : (
-              /* LEVEL 2: INSIDE AN OPENED GROUP FOLDER (SUBFOLDERS + SPACIOUS QUESTION VIEW) */
-              <div className="space-y-5">
+              /* LEVEL 2: INSIDE AN OPENED GROUP FOLDER (SUBFOLDERS + QUESTION VIEW) */
+              <div className="space-y-4">
                 {/* Group Action Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800">
+                <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">
                   <div className="flex items-center gap-2.5 min-w-0 flex-wrap">
                     <button
                       type="button"
@@ -1003,24 +1003,24 @@ export default function SpeakingForecastZone({
                         setOpenedGroupIdByPart(prev => ({ ...prev, [activePartKey]: null }));
                         setShowImportPanel(false);
                       }}
-                      className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
+                      className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:bg-slate-50 dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] inline-flex items-center gap-1.5 transition-colors"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" /> Tất cả thư mục
                     </button>
-                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white truncate">
+                    <h3 className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">
                       {activeGroup.name}
                     </h3>
                     {(() => {
                       const clsList = getAssignedClassLabels(activeGroup.assignedClassIds, classesDb);
                       return clsList.length === 0 ? (
-                        <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA]">
                           Tất cả HS
                         </span>
                       ) : (
                         clsList.map(cls => (
                           <span
                             key={cls.id}
-                            className="text-xs font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-500/40"
+                            className="text-xs font-medium px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60"
                           >
                             Lớp {cls.name}
                           </span>
@@ -1044,29 +1044,29 @@ export default function SpeakingForecastZone({
                               initialClassIds: activeGroup.assignedClassIds || []
                             })
                           }
-                          className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                          className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                         >
-                          <Share2 className="w-3.5 h-3.5" /> Giao Nhóm Cho Lớp
+                          <Share2 className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Giao Nhóm Cho Lớp
                         </button>
                         <button
                           type="button"
                           onClick={() => setShowImportPanel(v => !v)}
-                          className={`px-3 py-1.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition ${
+                          className={`px-3 py-1.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
                             showImportPanel
-                              ? 'bg-[#007A7A] text-white border-[#007A7A]'
-                              : 'bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#007A7A]'
+                              ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                              : 'bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A] text-[#334155] dark:text-[#D4D4D8] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                           }`}
                         >
-                          <Upload className="w-3.5 h-3.5" /> Ném PDF / Copy Câu Hỏi
+                          <Upload className="w-3.5 h-3.5" /> Thêm PDF / Dán Câu Hỏi
                         </button>
                       </>
                     )}
                     <button
                       type="button"
                       onClick={() => handleStartGroupRandomPractice(activeGroup)}
-                      className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
+                      className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:bg-slate-50 dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] inline-flex items-center gap-1.5 transition-colors"
                     >
-                      <Shuffle className="w-3.5 h-3.5 text-[#007A7A] dark:text-[#1EE1D6]" /> Random nhóm này
+                      <Shuffle className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Random nhóm này
                     </button>
                   </div>
                 </div>
@@ -1074,14 +1074,14 @@ export default function SpeakingForecastZone({
                 {/* Subfolder Drive Chips Row */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
                       Thư mục con / Topics ({filteredFolders.length})
                     </span>
                     {isTeacher && (
                       <button
                         type="button"
                         onClick={handleAddFolder}
-                        className="px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-500/15 hover:bg-teal-100 dark:hover:bg-teal-500/25 border border-teal-200 dark:border-teal-500/40 text-xs font-extrabold text-[#0F766E] dark:text-[#1EE1D6] inline-flex items-center gap-1 transition"
+                        className="px-2.5 py-1 rounded-md bg-sky-50 dark:bg-sky-950/50 hover:bg-sky-100/70 dark:hover:bg-sky-950/70 border border-sky-200 dark:border-sky-800/60 text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8] inline-flex items-center gap-1 transition-colors"
                       >
                         <Plus className="w-3.5 h-3.5" /> Tạo thư mục con
                       </button>
@@ -1096,10 +1096,10 @@ export default function SpeakingForecastZone({
                       return (
                         <div
                           key={f.id}
-                          className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 transition ${
+                          className={`rounded-lg border px-3 py-2.5 flex items-center justify-between gap-2 transition-colors ${
                             isActive
-                              ? 'bg-teal-50/90 dark:bg-teal-500/15 border-[#007A7A] dark:border-[#1EE1D6] shadow-2xs'
-                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-400'
+                              ? 'bg-sky-50/80 dark:bg-sky-950/35 border-[#0369A1] dark:border-[#38BDF8]'
+                              : 'bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A] hover:border-slate-300 dark:hover:border-zinc-600'
                           }`}
                         >
                           {isEditing ? (
@@ -1113,12 +1113,12 @@ export default function SpeakingForecastZone({
                                   if (e.key === 'Enter') handleRenameFolder(f.id);
                                   if (e.key === 'Escape') setEditingFolderId(null);
                                 }}
-                                className="w-full px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-[#007A7A] text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
+                                className="w-full px-2 py-1 rounded-md bg-white dark:bg-[#09090B] border border-[#0369A1] dark:border-[#38BDF8] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none"
                               />
                               <button
                                 type="button"
                                 onClick={() => handleRenameFolder(f.id)}
-                                className="p-1 rounded-lg bg-emerald-600 text-white"
+                                className="p-1 rounded-md bg-emerald-600 text-white"
                               >
                                 <Check className="w-3.5 h-3.5" />
                               </button>
@@ -1127,18 +1127,18 @@ export default function SpeakingForecastZone({
                             <button
                               type="button"
                               onClick={() => setSelectedFolderIdByGroup(prev => ({ ...prev, [activeGroup.id]: f.id }))}
-                              className="flex items-center gap-2.5 text-left min-w-0 flex-1"
+                              className="flex items-center gap-2 text-left min-w-0 flex-1"
                             >
                               {isActive ? (
-                                <FolderOpen className="w-4 h-4 text-[#007A7A] dark:text-[#1EE1D6] shrink-0" />
+                                <FolderOpen className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
                               ) : (
-                                <Folder className="w-4 h-4 text-amber-500 shrink-0" />
+                                <Folder className="w-4 h-4 text-[#475569] dark:text-[#A1A1AA] shrink-0" />
                               )}
                               <div className="min-w-0">
-                                <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                                <p className="text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] truncate">
                                   {f.name}
                                 </p>
-                                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA] truncate tabular-nums">
                                   {(f.questions || []).length} câu hỏi
                                   {fClasses.length > 0 ? ` · ${fClasses.map(c => `Lớp ${c.name}`).join(', ')}` : ''}
                                 </p>
@@ -1161,7 +1161,7 @@ export default function SpeakingForecastZone({
                                     initialClassIds: f.assignedClassIds || []
                                   })
                                 }
-                                className="p-1.5 rounded-lg text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-500/20"
+                                className="p-1.5 rounded-md text-[#0369A1] dark:text-[#38BDF8] hover:bg-sky-50 dark:hover:bg-sky-950/50 transition-colors"
                                 title="Giao riêng thư mục con này cho lớp"
                               >
                                 <Share2 className="w-3.5 h-3.5" />
@@ -1172,7 +1172,7 @@ export default function SpeakingForecastZone({
                                   setEditingFolderId(f.id);
                                   setEditingFolderName(f.name);
                                 }}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                                className="p-1.5 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
                                 title="Đổi tên thư mục con"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
@@ -1180,7 +1180,7 @@ export default function SpeakingForecastZone({
                               <button
                                 type="button"
                                 onClick={() => handleDeleteFolder(f.id)}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600"
+                                className="p-1.5 rounded-md text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400"
                                 title="Xóa thư mục con"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1195,16 +1195,16 @@ export default function SpeakingForecastZone({
 
                 {/* Teacher PDF Drop & Copy-Paste Drawer */}
                 {isTeacher && showImportPanel && (
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 space-y-4">
+                  <div className="p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-4">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-extrabold uppercase tracking-wider text-[#0F766E] dark:text-[#1EE1D6] flex items-center gap-1.5">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-[#0369A1] dark:text-[#38BDF8] flex items-center gap-1.5">
                         <FileText className="w-4 h-4" />
                         Nhập câu hỏi cho {activeGroup.name} (Part {activePartNumber})
                       </span>
                       <button
                         type="button"
                         onClick={() => setShowImportPanel(false)}
-                        className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                        className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -1212,22 +1212,22 @@ export default function SpeakingForecastZone({
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                       {/* PDF Upload / Drop */}
-                      <label className="cursor-pointer rounded-xl border-2 border-dashed border-teal-300 dark:border-teal-600/60 bg-white dark:bg-slate-950/60 hover:border-teal-500 p-4 flex flex-col items-center justify-center text-center gap-2 transition">
+                      <label className="cursor-pointer rounded-lg border border-dashed border-[#0369A1]/60 dark:border-[#38BDF8]/50 bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] p-4 flex flex-col items-center justify-center text-center gap-2 transition-colors">
                         {pdfExtracting ? (
                           <>
-                            <Loader2 className="w-6 h-6 text-[#007A7A] animate-spin" />
-                            <p className="text-xs font-extrabold text-[#007A7A] dark:text-[#1EE1D6]">
-                              AI đang đọc PDF &amp; tách thư mục câu hỏi...
+                            <Loader2 className="w-5 h-5 text-[#0369A1] dark:text-[#38BDF8] animate-spin" />
+                            <p className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8]">
+                              Đang đọc PDF &amp; tách thư mục câu hỏi...
                             </p>
                           </>
                         ) : (
                           <>
-                            <Upload className="w-6 h-6 text-[#007A7A] dark:text-[#1EE1D6]" />
-                            <p className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                              Ném / Chọn File PDF Đề Speaking Part {activePartNumber}
+                            <Upload className="w-5 h-5 text-[#0369A1] dark:text-[#38BDF8]" />
+                            <p className="text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
+                              Chọn file PDF đề Speaking Part {activePartNumber}
                             </p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                              AI tự nhận diện từng Topic thành thư mục con &amp; trích toàn bộ câu hỏi.
+                            <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
+                              Tự tách từng Topic thành thư mục con &amp; trích toàn bộ câu hỏi.
                             </p>
                           </>
                         )}
@@ -1247,13 +1247,13 @@ export default function SpeakingForecastZone({
                       {/* Direct Copy-Paste */}
                       <div className="space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-extrabold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1">
-                            <ClipboardPaste className="w-3.5 h-3.5 text-[#007A7A]" /> Hoặc Copy-Paste thẳng vào đây:
+                          <span className="font-semibold text-[#334155] dark:text-[#D4D4D8] inline-flex items-center gap-1">
+                            <ClipboardPaste className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Dán câu hỏi trực tiếp:
                           </span>
                           <select
                             value={importMode}
                             onChange={e => setImportMode(e.target.value)}
-                            className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-white"
+                            className="px-2 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
                           >
                             <option value="append_folder">Thêm vào "{activeFolder?.name || 'thư mục hiện tại'}"</option>
                             <option value="new_folder">Tạo thư mục con mới</option>
@@ -1266,7 +1266,7 @@ export default function SpeakingForecastZone({
                             value={newImportFolderName}
                             onChange={e => setNewImportFolderName(e.target.value)}
                             placeholder="Tên thư mục con mới (VD: Watches, Dreams...)..."
-                            className="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white"
+                            className="w-full px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA]"
                           />
                         )}
 
@@ -1279,7 +1279,7 @@ export default function SpeakingForecastZone({
                               ? 'Dán Cue Card Part 2 (cách nhau bởi dòng trống):\nDescribe a quiet place you like...\n- Where it is\n- How often you go there'
                               : 'Dán mỗi câu hỏi 1 dòng:\n1. Do you like wearing watches?\n2. Have you ever received a watch as a gift?'
                           }
-                          className="w-full p-2.5 rounded-xl bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#007A7A]"
+                          className="w-full p-2.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                         />
 
                         <div className="flex justify-end">
@@ -1287,9 +1287,9 @@ export default function SpeakingForecastZone({
                             type="button"
                             onClick={handleApplyPastedQuestions}
                             disabled={!pasteText.trim()}
-                            className="px-4 py-2 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] disabled:opacity-40 text-white text-xs font-extrabold transition"
+                            className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-40 text-white text-xs font-semibold transition-colors"
                           >
-                            + Lưu Câu Hỏi Đã Dán
+                            Lưu Câu Hỏi Đã Dán
                           </button>
                         </div>
                       </div>
@@ -1297,16 +1297,16 @@ export default function SpeakingForecastZone({
                   </div>
                 )}
 
-                {/* Active Subfolder Question Cards (Spacious 1-2 col Drive Preview) */}
+                {/* Active Subfolder Question Cards (div.grid > div preserved for E2E) */}
                 {activeFolder && (
-                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/50 p-4 sm:p-5 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
-                      <div className="flex items-center gap-2.5">
-                        <FolderOpen className="w-5 h-5 text-[#007A7A] dark:text-[#1EE1D6]" />
-                        <h4 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                  <div className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] p-4 sm:p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0] dark:border-[#27272A]">
+                      <div className="flex items-center gap-2">
+                        <FolderOpen className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
+                        <h4 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                           {activeFolder.name}
                         </h4>
-                        <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                        <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] tabular-nums">
                           {(activeFolder.questions || []).length} câu hỏi
                         </span>
                       </div>
@@ -1315,24 +1315,24 @@ export default function SpeakingForecastZone({
                         type="button"
                         onClick={() => handleStartFolderPractice(activeFolder)}
                         disabled={!(activeFolder.questions || []).length}
-                        className="px-5 py-2 rounded-xl bg-[#B91C1C] hover:bg-[#991B1B] disabled:opacity-40 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition"
+                        className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                       >
                         <Play className="w-3.5 h-3.5 fill-current" /> Bắt đầu luyện Topic này
                       </button>
                     </div>
 
                     {(activeFolder.questions || []).length === 0 ? (
-                      <div className="p-8 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 text-center space-y-2">
-                        <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                      <div className="p-8 rounded-lg border border-dashed border-[#CBD5E1] dark:border-[#27272A] text-center space-y-2.5">
+                        <p className="text-sm font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
                           Thư mục "{activeFolder.name}" chưa có câu hỏi nào.
                         </p>
                         {isTeacher && (
                           <button
                             type="button"
                             onClick={() => setShowImportPanel(true)}
-                            className="px-3.5 py-2 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                            className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                           >
-                            <Upload className="w-3.5 h-3.5" /> Ném PDF hoặc Copy câu hỏi vào ngay
+                            <Upload className="w-3.5 h-3.5" /> Thêm PDF hoặc dán câu hỏi
                           </button>
                         )}
                       </div>
@@ -1341,18 +1341,18 @@ export default function SpeakingForecastZone({
                         {(activeFolder.questions || []).map((q, qIdx) => (
                           <div
                             key={q.id || qIdx}
-                            className="group relative p-4 rounded-xl bg-slate-50/80 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-[#007A7A] transition space-y-2"
+                            className="group relative p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-slate-300 dark:hover:border-zinc-600 transition-colors space-y-2"
                           >
-                            <div className="flex items-start gap-3">
-                              <span className="w-6 h-6 rounded-full bg-teal-100 dark:bg-teal-500/20 text-teal-800 dark:text-teal-300 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                            <div className="flex items-start gap-2.5">
+                              <span className="w-5 h-5 rounded bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                                 {qIdx + 1}
                               </span>
-                              <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 leading-relaxed flex-1 pr-5">
+                              <p className="text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA] leading-relaxed flex-1 pr-5">
                                 {q.prompt}
                               </p>
                             </div>
                             {Array.isArray(q.bullets) && q.bullets.length > 0 && (
-                              <ul className="pl-9 space-y-1 text-xs text-slate-600 dark:text-slate-400 list-disc">
+                              <ul className="pl-8 space-y-1 text-xs text-[#475569] dark:text-[#A1A1AA] list-disc">
                                 {q.bullets.map((b, bIdx) => (
                                   <li key={bIdx}>{b}</li>
                                 ))}
@@ -1362,7 +1362,7 @@ export default function SpeakingForecastZone({
                               <button
                                 type="button"
                                 onClick={() => handleDeleteQuestion(q.id)}
-                                className="opacity-0 group-hover:opacity-100 absolute top-2.5 right-2.5 p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/20 transition"
+                                className="opacity-0 group-hover:opacity-100 absolute top-2.5 right-2.5 p-1 rounded-md text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                                 title="Xóa câu hỏi này"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />

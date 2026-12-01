@@ -468,7 +468,7 @@ export default function SkillPracticeHub({
           onSelect={setSingleHubSkill}
           tone="accent"
           ariaLabel="Lọc kỹ năng đề lẻ"
-          containerClassName="flex-wrap max-w-full gap-1 bg-white dark:bg-[#18181B] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold w-fit"
+          containerClassName="flex-nowrap overflow-x-auto max-w-full whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-1 bg-white dark:bg-[#18181B] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold w-fit"
           buttonClassName="px-2.5 sm:px-3 py-1.5"
         />
 
