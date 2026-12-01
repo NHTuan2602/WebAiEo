@@ -8,9 +8,12 @@ import {
   CheckCircle,
   Clock,
   Copy,
+  Cpu,
   Edit,
+  FileText,
   FileUp,
   FolderPlus,
+  Image,
   Keyboard,
   Loader2,
   Plus,
@@ -18,7 +21,6 @@ import {
   Save,
   Search,
   Shuffle,
-  Sparkles,
   Trash2,
   Upload,
   X
@@ -426,22 +428,22 @@ export default function GameVocabBankModal({
 
   return (
     <div
-      className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm z-50 flex items-center justify-center p-2 sm:p-4 overflow-hidden"
+      className="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-xs z-50 flex items-center justify-center p-2 sm:p-4 overflow-hidden"
       data-testid="game-vocab-bank-modal"
     >
-      <div className="bg-white dark:bg-slate-900 rounded-2xl sm:rounded-3xl max-w-6xl w-full h-[92vh] max-h-[860px] shadow-2xl border border-slate-200 dark:border-slate-700 flex flex-col overflow-hidden">
+      <div className="bg-white dark:bg-[#18181B] rounded-xl max-w-6xl w-full h-[92vh] max-h-[860px] border border-[#E2E8F0] dark:border-[#27272A] flex flex-col overflow-hidden">
         {/* Top Modal Header */}
-        <div className="shrink-0 px-4 sm:px-6 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-950/80 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#007A7A] text-white flex items-center justify-center shadow-sm">
-              <BookOpen className="w-5 h-5" />
+        <div className="shrink-0 px-4 sm:px-5 py-3 border-b border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-md bg-[#0369A1] dark:bg-[#0284C7] text-white flex items-center justify-center shrink-0">
+              <BookOpen className="w-4 h-4" />
             </div>
-            <div>
-              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white leading-tight">
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] leading-tight truncate">
                 Soạn &amp; Quản Lý Bộ Câu Hỏi Game 4 Màn {currentRoomPin ? `(Phòng #${currentRoomPin})` : ''}
               </h3>
-              <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">
-                Màn 1–2 Từ &amp; Nghĩa • <b>Màn 3 Đồng/Trái nghĩa (hoặc Trắc nghiệm 4 đáp án)</b> • <b>Màn 4 Hiện câu hỏi &amp; HS gõ đáp án</b>
+              <p className="text-[11px] sm:text-xs text-[#475569] dark:text-[#A1A1AA] truncate">
+                Màn 1–2: Từ &amp; Nghĩa • Màn 3: Đồng/Trái nghĩa hoặc MCQ • Màn 4: Gõ đáp án
               </p>
             </div>
           </div>
@@ -450,14 +452,14 @@ export default function GameVocabBankModal({
             <button
               type="button"
               onClick={() => setShowLibrarySidebar(v => !v)}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#007A7A] transition"
+              className="px-2.5 py-1.5 rounded-md border border-[#E2E8F0] dark:border-[#27272A] bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] transition-colors"
             >
-              {showLibrarySidebar ? 'Ẩn Kho Chủ Đề' : 'Hiện 14 Kho Chủ Đề'}
+              {showLibrarySidebar ? 'Ẩn Kho Chủ Đề' : 'Hiện Kho Chủ Đề'}
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition"
+              className="p-1.5 rounded-md text-[#475569] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] hover:bg-slate-200/70 dark:hover:bg-[#27272A] transition-colors"
               aria-label="Đóng cửa sổ soạn câu hỏi"
             >
               <X className="w-5 h-5" />
@@ -466,43 +468,43 @@ export default function GameVocabBankModal({
         </div>
 
         {/* Mode Switcher Bar */}
-        <div className="shrink-0 px-4 sm:px-6 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2">
+        <div className="shrink-0 px-4 sm:px-5 py-2.5 border-b border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               onClick={() => setActiveTab('cards')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 ${
                 activeTab === 'cards'
-                  ? 'bg-[#007A7A] text-white shadow-sm'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                  : 'bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
               }`}
             >
               <Edit className="w-3.5 h-3.5" />
-              <span>Danh Sách Thẻ Câu Hỏi ({items.length})</span>
+              <span>Thẻ Câu Hỏi ({items.length})</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('bulk')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 ${
                 activeTab === 'bulk'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                  : 'bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
               }`}
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>Nhập Nhanh (Copy-Paste / Excel)</span>
+              <span>Nhập Nhanh (Excel / Text)</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('ai')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition flex items-center gap-1.5 ${
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 ${
                 activeTab === 'ai'
-                  ? 'bg-violet-600 text-white shadow-sm'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                  : 'bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
               }`}
             >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>AI Tạo Đề Từ Văn Bản / PDF / Ảnh</span>
+              <Cpu className="w-3.5 h-3.5" />
+              <span>Tạo Đề AI (Văn Bản / PDF / Ảnh)</span>
             </button>
           </div>
 
@@ -511,27 +513,27 @@ export default function GameVocabBankModal({
               type="button"
               onClick={openNewCardForm}
               data-testid="game-bank-add-btn"
-              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition"
+              className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
             >
               <Plus className="w-3.5 h-3.5" /> Thêm Câu Mới
             </button>
           </div>
         </div>
 
-        {/* Body: Left Topic Library Sidebar + Right Main Editor */}
-        <div className="flex-1 min-h-0 flex overflow-hidden">
+        {/* Body: Responsive Topic Library Sidebar + Main Editor */}
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
           {showLibrarySidebar && (
-            <aside className="w-64 sm:w-72 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 flex flex-col overflow-hidden">
-              <div className="p-3 border-b border-slate-200 dark:border-slate-800 space-y-2">
+            <aside className="w-full md:w-64 lg:w-72 max-h-48 md:max-h-none shrink-0 border-b md:border-b-0 md:border-r border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] flex flex-col overflow-hidden">
+              <div className="p-3 border-b border-[#E2E8F0] dark:border-[#27272A] space-y-2 shrink-0">
                 <div className="flex items-center justify-between gap-1">
-                  <span className="text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    Kho Chủ Đề Của Bạn ({customVocabTopics.length})
+                  <span className="text-xs font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
+                    Kho Của Bạn ({customVocabTopics.length})
                   </span>
                   {isTeacher && (
                     <button
                       type="button"
                       onClick={() => setShowSaveTopicBox(v => !v)}
-                      className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold inline-flex items-center gap-1 transition"
+                      className="px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold inline-flex items-center gap-1 transition-colors"
                       title="Lưu danh sách đang mở thành Kho chủ đề dùng lâu dài"
                     >
                       <FolderPlus className="w-3 h-3" /> Lưu Kho
@@ -540,26 +542,26 @@ export default function GameVocabBankModal({
                 </div>
 
                 {showSaveTopicBox && isTeacher && (
-                  <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-700/60 space-y-2">
+                  <div className="p-2.5 rounded-md bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/60 space-y-2">
                     <input
                       type="text"
                       value={topicNameDraft}
                       onChange={e => setTopicNameDraft(e.target.value)}
                       placeholder="Tên kho mới (VD: Environment B2+)"
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      className="w-full px-2.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-emerald-300 dark:border-emerald-700 text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                     <div className="flex justify-end gap-1.5">
                       <button
                         type="button"
                         onClick={() => setShowSaveTopicBox(false)}
-                        className="px-2 py-1 text-[11px] font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                        className="px-2 py-1 text-[11px] font-semibold text-[#475569] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
                       >
                         Hủy
                       </button>
                       <button
                         type="button"
                         onClick={handleSaveAsCustomTopic}
-                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold"
+                        className="px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold"
                       >
                         Lưu ({items.length} câu)
                       </button>
@@ -574,27 +576,27 @@ export default function GameVocabBankModal({
                       const serialized = serializeVocabItemsToRawText(items);
                       onSaveCustomVocabTopic?.({ label: activeCustomTopicObj.label, text: serialized });
                     }}
-                    className="w-full py-1.5 px-2.5 rounded-lg bg-teal-50 dark:bg-teal-500/15 hover:bg-teal-100 dark:hover:bg-teal-500/25 border border-teal-300 dark:border-teal-500/40 text-[#007A7A] dark:text-[#1EE1D6] text-[11px] font-extrabold flex items-center justify-center gap-1 transition"
+                    className="w-full py-1.5 px-2.5 rounded-md bg-[#F0F9FF] dark:bg-sky-950/40 hover:bg-sky-100/70 dark:hover:bg-sky-950/60 border border-[#BAE6FD] dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8] text-[11px] font-semibold flex items-center justify-center gap-1 transition-colors"
                   >
-                    <Save className="w-3 h-3" /> Cập Nhật Lại Kho &ldquo;{activeCustomTopicObj.label}&rdquo;
+                    <Save className="w-3 h-3" /> Cập Nhật Kho &ldquo;{activeCustomTopicObj.label}&rdquo;
                   </button>
                 )}
               </div>
 
-              <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
+              <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-3">
                 {/* Custom Topics */}
                 {customVocabTopics.length > 0 && (
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     {customVocabTopics.map(topic => {
                       const count = parseRawVocabText(topic.text).length;
                       const isActive = activeTopicId === topic.id;
                       return (
                         <div
                           key={topic.id}
-                          className={`group rounded-xl border p-2 transition ${
+                          className={`group rounded-md border p-2 transition-colors ${
                             isActive
-                              ? 'bg-teal-50 dark:bg-teal-500/15 border-[#007A7A]'
-                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-teal-400'
+                              ? 'bg-[#F0F9FF] dark:bg-sky-950/40 border-[#0369A1] dark:border-[#38BDF8]'
+                              : 'bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1]/60'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-1">
@@ -603,16 +605,16 @@ export default function GameVocabBankModal({
                               onClick={() => handleLoadSourceText(topic.text, topic.label, 'replace', topic.id)}
                               className="flex-1 text-left min-w-0"
                             >
-                              <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                                ⭐ {topic.label}
+                              <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">
+                                {topic.label}
                               </p>
-                              <p className="text-[10px] text-slate-500 dark:text-slate-400">{count} câu hỏi</p>
+                              <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">{count} câu hỏi</p>
                             </button>
                             <div className="flex items-center gap-0.5 shrink-0">
                               <button
                                 type="button"
                                 onClick={() => handleLoadSourceText(topic.text, topic.label, 'append', activeTopicId)}
-                                className="p-1 rounded-md text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-500/20"
+                                className="p-1 rounded-md text-[#475569] dark:text-[#A1A1AA] hover:text-[#0369A1] dark:hover:text-[#38BDF8] hover:bg-[#F0F9FF] dark:hover:bg-sky-950/40"
                                 title="Ghép thêm vào danh sách hiện tại"
                               >
                                 <Plus className="w-3.5 h-3.5" />
@@ -624,7 +626,7 @@ export default function GameVocabBankModal({
                                     onDeleteCustomVocabTopic(topic);
                                     if (activeTopicId === topic.id) setActiveTopicId('');
                                   }}
-                                  className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/20"
+                                  className="p-1 rounded-md text-[#475569] dark:text-[#A1A1AA] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                                   title={`Xóa kho "${topic.label}"`}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -648,7 +650,7 @@ export default function GameVocabBankModal({
                   return (
                     <div className="space-y-1.5">
                       <div className="px-1 flex items-center justify-between gap-1 flex-wrap">
-                        <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
                           Kho Mẫu IELTS ({visiblePresetEntries.length})
                         </p>
                         {isTeacher && (
@@ -662,7 +664,7 @@ export default function GameVocabBankModal({
                                     onHideAllPresetVocabKeys();
                                   }
                                 }}
-                                className="px-1.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 text-rose-700 dark:text-rose-300 text-[10px] font-extrabold transition"
+                                className="px-1.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-400 text-[10px] font-semibold transition-colors"
                                 title="Xóa toàn bộ các kho mẫu có sẵn"
                               >
                                 Xóa tất cả mẫu
@@ -673,7 +675,7 @@ export default function GameVocabBankModal({
                                 type="button"
                                 data-testid="vocab-restore-presets-btn"
                                 onClick={onRestorePresetVocabKeys}
-                                className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 text-[10px] font-extrabold inline-flex items-center gap-0.5 transition"
+                                className="px-1.5 py-0.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] hover:bg-slate-50 dark:hover:bg-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-[10px] font-semibold inline-flex items-center gap-0.5 transition-colors"
                                 title="Khôi phục lại các kho mẫu đã xóa"
                               >
                                 <RotateCcw className="w-2.5 h-2.5" /> Khôi phục ({hiddenCount})
@@ -684,14 +686,14 @@ export default function GameVocabBankModal({
                       </div>
 
                       {visiblePresetEntries.length === 0 ? (
-                        <div className="px-2.5 py-3 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 text-center">
-                          Đã ẩn toàn bộ kho mẫu. Hãy bấm <strong>Lưu Kho</strong> ở trên để tạo kho từ vựng riêng của giáo viên!
+                        <div className="px-2.5 py-3 rounded-md border border-dashed border-[#CBD5E1] dark:border-[#27272A] text-[11px] text-[#475569] dark:text-[#A1A1AA] text-center">
+                          Đã ẩn toàn bộ kho mẫu. Bấm <strong>Lưu Kho</strong> để tạo kho riêng.
                         </div>
                       ) : (
                         visiblePresetEntries.map(([key, preset]) => (
                           <div
                             key={key}
-                            className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-purple-400 p-2 flex items-center justify-between gap-1 transition"
+                            className="rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1]/60 p-2 flex items-center justify-between gap-1 transition-colors"
                           >
                             <button
                               type="button"
@@ -699,7 +701,7 @@ export default function GameVocabBankModal({
                               className="flex-1 text-left min-w-0"
                               title="Bấm để nạp thay thế danh sách hiện tại"
                             >
-                              <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
+                              <p className="text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] truncate">
                                 {preset.label}
                               </p>
                             </button>
@@ -707,7 +709,7 @@ export default function GameVocabBankModal({
                               <button
                                 type="button"
                                 onClick={() => handleLoadSourceText(preset.text, preset.label, 'append', activeTopicId)}
-                                className="px-1.5 py-0.5 rounded-md bg-purple-50 dark:bg-purple-500/15 hover:bg-purple-100 text-purple-700 dark:text-purple-300 text-[10px] font-extrabold shrink-0"
+                                className="px-1.5 py-0.5 rounded-md bg-[#F0F9FF] dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-950/60 text-[#0369A1] dark:text-[#38BDF8] text-[10px] font-semibold shrink-0"
                                 title="Ghép thêm vào danh sách hiện tại"
                               >
                                 + Ghép
@@ -717,7 +719,7 @@ export default function GameVocabBankModal({
                                   type="button"
                                   data-testid={`vocab-delete-preset-btn-${key}`}
                                   onClick={() => onHidePresetVocabKey(key, preset.label)}
-                                  className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/20 transition"
+                                  className="p-1 rounded-md text-[#475569] dark:text-[#A1A1AA] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                                   title={`Xóa kho mẫu "${preset.label}"`}
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -735,20 +737,20 @@ export default function GameVocabBankModal({
           )}
 
           {/* Right Main Workspace */}
-          <div className="flex-1 min-w-0 flex flex-col overflow-hidden bg-slate-100/70 dark:bg-slate-950/80">
-            {/* TAB 1: VISUAL CARD LIST (Blooket/Quizizz-style) */}
+          <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-[#F8FAFC] dark:bg-[#09090B]">
+            {/* TAB 1: VISUAL CARD LIST */}
             {activeTab === 'cards' && (
               <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
                 {/* Search + Quick Controls Bar */}
-                <div className="shrink-0 px-4 py-2.5 bg-white dark:bg-slate-900/90 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-                  <div className="relative flex-1 min-w-[200px] max-w-sm">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <div className="shrink-0 px-3 sm:px-4 py-2.5 bg-white dark:bg-[#18181B] border-b border-[#E2E8F0] dark:border-[#27272A] flex flex-wrap items-center justify-between gap-2">
+                  <div className="relative flex-1 min-w-[180px] max-w-sm">
+                    <Search className="w-3.5 h-3.5 text-[#94A3B8] dark:text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={searchQuery}
                       onChange={e => setSearchQuery(e.target.value)}
                       placeholder="Tìm từ vựng, đồng nghĩa, câu hỏi Màn 4..."
-                      className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#007A7A]"
+                      className="w-full pl-8 pr-3 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8]"
                     />
                   </div>
 
@@ -757,7 +759,7 @@ export default function GameVocabBankModal({
                       <button
                         type="button"
                         onClick={handleUndoDelete}
-                        className="px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-200 text-xs font-bold inline-flex items-center gap-1"
+                        className="px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 text-xs font-semibold inline-flex items-center gap-1"
                       >
                         <RotateCcw className="w-3 h-3" /> Hoàn tác xóa
                       </button>
@@ -765,7 +767,7 @@ export default function GameVocabBankModal({
                     <button
                       type="button"
                       onClick={() => handleLoadSourceText(DEFAULT_VOCAB_TEXT, '12 từ mặc định', 'replace', '')}
-                      className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-slate-400"
+                      className="px-2.5 py-1 rounded-md border border-[#E2E8F0] dark:border-[#27272A] bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]"
                     >
                       Mặc định
                     </button>
@@ -774,12 +776,12 @@ export default function GameVocabBankModal({
                         type="button"
                         onClick={() => setConfirmClearAll(true)}
                         disabled={items.length === 0}
-                        className="px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-500/35 bg-rose-50 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300 text-xs font-bold hover:bg-rose-100 disabled:opacity-40 inline-flex items-center gap-1"
+                        className="px-2.5 py-1 rounded-md border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/35 text-rose-700 dark:text-rose-400 text-xs font-semibold hover:bg-rose-100 dark:hover:bg-rose-950/55 disabled:opacity-40 inline-flex items-center gap-1"
                       >
                         <Trash2 className="w-3 h-3" /> Xóa hết
                       </button>
                     ) : (
-                      <div className="inline-flex items-center gap-1 bg-rose-600 text-white px-2 py-1 rounded-lg text-xs font-bold">
+                      <div className="inline-flex items-center gap-1 bg-rose-600 text-white px-2 py-1 rounded-md text-xs font-semibold">
                         <span>Xóa cả {items.length} câu?</span>
                         <button
                           type="button"
@@ -788,7 +790,7 @@ export default function GameVocabBankModal({
                             setEditingIndex(null);
                             showToast?.('Đã xóa trắng danh sách câu hỏi!', 'info');
                           }}
-                          className="px-1.5 py-0.5 rounded bg-white text-rose-700 font-black"
+                          className="px-1.5 py-0.5 rounded bg-white text-rose-700 font-bold"
                         >
                           Xóa
                         </button>
@@ -805,22 +807,22 @@ export default function GameVocabBankModal({
                 </div>
 
                 {/* Scrollable Cards + Inline Structured Editor */}
-                <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-3">
+                <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3">
                   {/* Inline Editor Drawer (shown when adding a new card or editing an existing card) */}
                   {editingIndex !== null && (
                     <div
-                      className="rounded-2xl bg-white dark:bg-slate-900 border-2 border-[#007A7A] shadow-xl p-4 sm:p-5 space-y-4"
+                      className="rounded-lg bg-white dark:bg-[#18181B] border-2 border-[#0369A1] dark:border-[#38BDF8] p-4 sm:p-5 space-y-4"
                       data-testid="game-card-editor-form"
                     >
-                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-                        <h4 className="text-sm font-extrabold text-[#007A7A] dark:text-[#1EE1D6] flex items-center gap-1.5">
+                      <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E2E8F0] dark:border-[#27272A]">
+                        <h4 className="text-sm font-bold text-[#0369A1] dark:text-[#38BDF8] flex items-center gap-1.5">
                           <Edit className="w-4 h-4" />
                           {editingIndex === -1 ? 'Thêm Câu Hỏi / Từ Vựng Mới' : `Chỉnh Sửa Câu #${editingIndex + 1}`}
                         </h4>
                         <button
                           type="button"
                           onClick={() => setEditingIndex(null)}
-                          className="text-xs font-bold text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                          className="text-xs font-semibold text-[#475569] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
                         >
                           Đóng ×
                         </button>
@@ -829,7 +831,7 @@ export default function GameVocabBankModal({
                       {/* Block 1: Core Vocab (Round 1 & 2) */}
                       <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                         <div className="sm:col-span-5">
-                          <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA] mb-1">
                             Từ vựng / Cụm từ chính (Màn 1 &amp; 2) *
                           </label>
                           <input
@@ -838,11 +840,11 @@ export default function GameVocabBankModal({
                             value={draft.word}
                             onChange={e => setDraft(prev => ({ ...prev, word: e.target.value }))}
                             placeholder="VD: ENFORCE hoặc SUSTAINABLE DEVELOPMENT"
-                            className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-[#007A7A] focus:outline-none"
+                            className="w-full px-3 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8] focus:outline-none"
                           />
                         </div>
                         <div className="sm:col-span-5">
-                          <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA] mb-1">
                             Nghĩa tiếng Việt (Gợi ý) *
                           </label>
                           <input
@@ -851,11 +853,11 @@ export default function GameVocabBankModal({
                             value={draft.prompt}
                             onChange={e => setDraft(prev => ({ ...prev, prompt: e.target.value }))}
                             placeholder="VD: thực thi, áp dụng quy định"
-                            className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white focus:ring-2 focus:ring-[#007A7A] focus:outline-none"
+                            className="w-full px-3 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA] focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8] focus:outline-none"
                           />
                         </div>
                         <div className="sm:col-span-2">
-                          <label className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1">
+                          <label className="block text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA] mb-1">
                             Phiên âm
                           </label>
                           <input
@@ -863,25 +865,25 @@ export default function GameVocabBankModal({
                             value={draft.ipa}
                             onChange={e => setDraft(prev => ({ ...prev, ipa: e.target.value }))}
                             placeholder="/ɪnˈfɔːs/"
-                            className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 text-xs font-mono text-slate-900 dark:text-white focus:ring-2 focus:ring-[#007A7A] focus:outline-none"
+                            className="w-full px-2.5 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-mono text-[#0F172A] dark:text-[#FAFAFA] focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8] focus:outline-none"
                           />
                         </div>
                       </div>
 
                       {/* Block 2: Round 3 (Synonym / Antonym OR 4-Option Context MCQ) */}
-                      <div className="p-3.5 rounded-xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200 dark:border-sky-800/60 space-y-3">
+                      <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-extrabold text-sky-900 dark:text-sky-200">
-                            🎯 MÀN 3: ĐỒNG NGHĨA · TRÁI NGHĨA (hoặc Trắc nghiệm 4 đáp án)
+                          <span className="text-xs font-bold text-[#0369A1] dark:text-[#38BDF8]">
+                            MÀN 3: ĐỒNG NGHĨA · TRÁI NGHĨA (hoặc Trắc nghiệm 4 đáp án)
                           </span>
-                          <div className="inline-flex rounded-lg overflow-hidden border border-sky-300 dark:border-sky-700 text-[11px] font-extrabold">
+                          <div className="inline-flex rounded-md overflow-hidden border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-semibold">
                             <button
                               type="button"
                               onClick={() => setDraft(prev => ({ ...prev, v3CustomMode: 'syn_ant' }))}
-                              className={`px-2.5 py-1 transition ${
+                              className={`px-2.5 py-1 transition-colors ${
                                 draft.v3CustomMode !== 'mcq'
-                                  ? 'bg-sky-600 text-white'
-                                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+                                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                                  : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA]'
                               }`}
                             >
                               Đồng / Trái nghĩa
@@ -889,10 +891,10 @@ export default function GameVocabBankModal({
                             <button
                               type="button"
                               onClick={() => setDraft(prev => ({ ...prev, v3CustomMode: 'mcq' }))}
-                              className={`px-2.5 py-1 transition ${
+                              className={`px-2.5 py-1 transition-colors ${
                                 draft.v3CustomMode === 'mcq'
-                                  ? 'bg-sky-600 text-white'
-                                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+                                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                                  : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA]'
                               }`}
                             >
                               Trắc nghiệm 4 lựa chọn
@@ -903,7 +905,7 @@ export default function GameVocabBankModal({
                         {draft.v3CustomMode !== 'mcq' ? (
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
-                              <label className="block text-[11px] font-bold text-emerald-700 dark:text-emerald-300 mb-1">
+                              <label className="block text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 mb-1">
                                 Từ ĐỒNG NGHĨA (Synonym)
                               </label>
                               <input
@@ -912,11 +914,11 @@ export default function GameVocabBankModal({
                                 value={draft.syn}
                                 onChange={e => setDraft(prev => ({ ...prev, syn: e.target.value }))}
                                 placeholder="VD: IMPOSE / IMPLEMENT"
-                                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                className="w-full px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-emerald-300 dark:border-emerald-800/70 text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-emerald-500"
                               />
                             </div>
                             <div>
-                              <label className="block text-[11px] font-bold text-rose-700 dark:text-rose-300 mb-1">
+                              <label className="block text-[11px] font-semibold text-rose-700 dark:text-rose-400 mb-1">
                                 Từ TRÁI NGHĨA (Antonym)
                               </label>
                               <input
@@ -925,16 +927,16 @@ export default function GameVocabBankModal({
                                 value={draft.ant}
                                 onChange={e => setDraft(prev => ({ ...prev, ant: e.target.value }))}
                                 placeholder="VD: IGNORE / NEGLECT"
-                                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                                className="w-full px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-rose-300 dark:border-rose-800/70 text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-rose-500"
                               />
                             </div>
                           </div>
                         ) : (
                           <div className="space-y-2.5">
                             <div>
-                              <div className="flex items-center justify-between mb-1">
-                                <label className="text-[11px] font-bold text-slate-700 dark:text-slate-300">
-                                  Câu hỏi trắc nghiệm (VD: The government needs to _______ stricter environmental regulations...)
+                              <div className="flex items-center justify-between mb-1 gap-2 flex-wrap">
+                                <label className="text-[11px] font-semibold text-[#475569] dark:text-[#A1A1AA]">
+                                  Câu hỏi trắc nghiệm
                                 </label>
                                 <button
                                   type="button"
@@ -944,7 +946,7 @@ export default function GameVocabBankModal({
                                       v3CustomQuestion: `${prev.v3CustomQuestion}${prev.v3CustomQuestion ? ' ' : ''}_______`
                                     }))
                                   }
-                                  className="text-[11px] font-extrabold text-sky-700 dark:text-sky-300 hover:underline"
+                                  className="text-[11px] font-semibold text-[#0369A1] dark:text-[#38BDF8] hover:underline"
                                 >
                                   + Chèn _______
                                 </button>
@@ -954,7 +956,7 @@ export default function GameVocabBankModal({
                                 value={draft.v3CustomQuestion}
                                 onChange={e => setDraft(prev => ({ ...prev, v3CustomQuestion: e.target.value }))}
                                 placeholder="The government needs to _______ stricter environmental regulations on factories."
-                                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                                className="w-full px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8]"
                               />
                             </div>
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -964,10 +966,10 @@ export default function GameVocabBankModal({
                                 return (
                                   <div
                                     key={cIdx}
-                                    className={`flex items-center gap-1.5 p-1.5 rounded-xl border transition ${
+                                    className={`flex items-center gap-1.5 p-1.5 rounded-md border transition-colors ${
                                       isCorrect
-                                        ? 'bg-emerald-50 dark:bg-emerald-500/20 border-emerald-500'
-                                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
+                                        ? 'bg-emerald-50 dark:bg-emerald-950/35 border-emerald-500'
+                                        : 'bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A]'
                                     }`}
                                   >
                                     <button
@@ -975,10 +977,10 @@ export default function GameVocabBankModal({
                                       onClick={() => {
                                         if (val.trim()) setDraft(prev => ({ ...prev, v3CustomAnswer: val.trim() }));
                                       }}
-                                      className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-xs font-black transition ${
+                                      className={`w-7 h-7 rounded-md flex items-center justify-center shrink-0 text-xs font-bold transition-colors ${
                                         isCorrect
                                           ? 'bg-emerald-600 text-white'
-                                          : 'bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-emerald-600'
+                                          : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#94A3B8] hover:text-emerald-600'
                                       }`}
                                       title="Đánh dấu đây là đáp án đúng"
                                     >
@@ -1003,7 +1005,7 @@ export default function GameVocabBankModal({
                                         });
                                       }}
                                       placeholder={`Đáp án ${String.fromCharCode(65 + cIdx)}`}
-                                      className="flex-1 bg-transparent text-xs font-bold text-slate-900 dark:text-white focus:outline-none px-1"
+                                      className="flex-1 min-w-0 bg-transparent text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none px-1"
                                     />
                                   </div>
                                 );
@@ -1013,11 +1015,11 @@ export default function GameVocabBankModal({
                         )}
                       </div>
 
-                      {/* Block 3: Round 4 (Sentence Cloze + Multiple Accepted Typing Answers — Screenshot 3!) */}
-                      <div className="p-3.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/60 space-y-3">
+                      {/* Block 3: Round 4 (Sentence Cloze + Multiple Accepted Typing Answers) */}
+                      <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-emerald-200 dark:border-emerald-900/60 space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-xs font-extrabold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
-                            <Keyboard className="w-4 h-4" /> MÀN 4 (TYPING DIỆT BOSS): HIỆN CÂU HỎI &amp; HS GÕ ĐÁP ÁN
+                          <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                            <Keyboard className="w-4 h-4" /> MÀN 4 (GÕ ĐÁP ÁN DIỆT BOSS)
                           </span>
                           <button
                             type="button"
@@ -1027,15 +1029,15 @@ export default function GameVocabBankModal({
                                 v4CustomSentence: `${prev.v4CustomSentence}${prev.v4CustomSentence ? ' ' : ''}____________`
                               }))
                             }
-                            className="px-2 py-0.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                            className="px-2 py-0.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold"
                           >
                             + Chèn chỗ trống ____________
                           </button>
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                            Câu hỏi hiển thị cho học sinh (để trống sẽ tự ẩn từ trong câu ví dụ):
+                          <label className="block text-[11px] font-semibold text-[#475569] dark:text-[#A1A1AA] mb-1">
+                            Câu hỏi hiển thị (để trống sẽ tự ẩn từ trong câu ví dụ):
                           </label>
                           <textarea
                             rows={2}
@@ -1043,14 +1045,14 @@ export default function GameVocabBankModal({
                             value={draft.v4CustomSentence}
                             onChange={e => setDraft(prev => ({ ...prev, v4CustomSentence: e.target.value }))}
                             placeholder="VD: Environmental issues like climate change are difficult to solve because they ____________, making it impossible for a single nation to tackle them alone."
-                            className="w-full p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 text-xs font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                            className="w-full p-2.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-emerald-500"
                           />
                         </div>
 
                         <div className="space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <label className="text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
-                              Các đáp án HS gõ đúng (có thể thêm nhiều đáp án đồng nghĩa như Blooket):
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <label className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                              Các đáp án gõ đúng được chấp nhận:
                             </label>
                             <button
                               type="button"
@@ -1061,7 +1063,7 @@ export default function GameVocabBankModal({
                                   v4AcceptedAnswers: [...(prev.v4AcceptedAnswers || []), '']
                                 }))
                               }
-                              className="text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300 hover:underline inline-flex items-center gap-0.5"
+                              className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 hover:underline inline-flex items-center gap-0.5"
                             >
                               <Plus className="w-3.5 h-3.5" /> Thêm đáp án tương đương
                             </button>
@@ -1070,7 +1072,7 @@ export default function GameVocabBankModal({
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {(draft.v4AcceptedAnswers || ['']).map((ans, aIdx) => (
                               <div key={aIdx} className="flex items-center gap-1.5">
-                                <div className="flex-1 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white shadow-sm">
+                                <div className="flex-1 flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-emerald-600 text-white">
                                   <Keyboard className="w-3.5 h-3.5 shrink-0 opacity-85" />
                                   <input
                                     type="text"
@@ -1085,7 +1087,7 @@ export default function GameVocabBankModal({
                                       });
                                     }}
                                     placeholder={aIdx === 0 ? 'VD: unified global framework' : 'Đáp án tương đương khác...'}
-                                    className="w-full bg-transparent text-xs font-bold text-white placeholder:text-emerald-100/80 focus:outline-none"
+                                    className="w-full bg-transparent text-xs font-semibold text-white placeholder:text-emerald-100/80 focus:outline-none"
                                   />
                                 </div>
                                 {(draft.v4AcceptedAnswers || []).length > 1 && (
@@ -1097,7 +1099,7 @@ export default function GameVocabBankModal({
                                         v4AcceptedAnswers: prev.v4AcceptedAnswers.filter((_, i) => i !== aIdx)
                                       }))
                                     }
-                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/20"
+                                    className="p-1.5 rounded-md text-[#475569] dark:text-[#A1A1AA] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                                     title="Xóa đáp án này"
                                   >
                                     <X className="w-3.5 h-3.5" />
@@ -1113,7 +1115,7 @@ export default function GameVocabBankModal({
                         <button
                           type="button"
                           onClick={() => setEditingIndex(null)}
-                          className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          className="px-4 py-2 rounded-md text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:bg-slate-100 dark:hover:bg-[#27272A]"
                         >
                           Hủy
                         </button>
@@ -1121,7 +1123,7 @@ export default function GameVocabBankModal({
                           type="button"
                           data-testid="card-save-btn"
                           onClick={handleSaveCardDraft}
-                          className="px-5 py-2 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-extrabold shadow-sm inline-flex items-center gap-1.5"
+                          className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                         >
                           <Save className="w-3.5 h-3.5" /> {editingIndex === -1 ? 'Thêm Vào Bộ Đề' : 'Lưu Thay Đổi Câu Này'}
                         </button>
@@ -1131,8 +1133,8 @@ export default function GameVocabBankModal({
 
                   {/* Empty State */}
                   {filteredEntries.length === 0 ? (
-                    <div className="rounded-2xl bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center space-y-3">
-                      <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                    <div className="rounded-lg bg-white dark:bg-[#18181B] border border-dashed border-[#CBD5E1] dark:border-[#27272A] p-8 text-center space-y-3">
+                      <p className="text-sm font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
                         {items.length === 0
                           ? 'Chưa có câu hỏi nào trong bộ đề này.'
                           : `Không tìm thấy câu nào khớp "${searchQuery}".`}
@@ -1141,23 +1143,23 @@ export default function GameVocabBankModal({
                         <button
                           type="button"
                           onClick={openNewCardForm}
-                          className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                          className="px-3.5 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                         >
                           <Plus className="w-3.5 h-3.5" /> Thêm Câu Mới
                         </button>
                         <button
                           type="button"
                           onClick={() => setActiveTab('bulk')}
-                          className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                          className="px-3.5 py-2 rounded-md bg-white hover:bg-slate-50 dark:bg-[#09090B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                         >
                           <Upload className="w-3.5 h-3.5" /> Dán Từ Excel / Text
                         </button>
                         <button
                           type="button"
                           onClick={() => setActiveTab('ai')}
-                          className="px-4 py-2 rounded-xl bg-violet-600 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                          className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                         >
-                          <Sparkles className="w-3.5 h-3.5" /> Tạo Bằng AI
+                          <Cpu className="w-3.5 h-3.5" /> Tạo Bằng AI
                         </button>
                       </div>
                     </div>
@@ -1172,20 +1174,20 @@ export default function GameVocabBankModal({
                         <div
                           key={`${item.id || item.word}-${idx}`}
                           data-testid={`game-question-card-${idx}`}
-                          className={`rounded-2xl bg-white dark:bg-slate-900 border p-4 shadow-sm transition ${
+                          className={`rounded-lg bg-white dark:bg-[#18181B] border p-3.5 sm:p-4 transition-colors ${
                             isBeingEdited
-                              ? 'border-[#007A7A] ring-2 ring-[#007A7A]/20'
-                              : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                              ? 'border-[#0369A1] dark:border-[#38BDF8] ring-1 ring-[#0369A1]/30'
+                              : 'border-[#E2E8F0] dark:border-[#27272A]'
                           }`}
                         >
                           <div className="flex gap-3 sm:gap-4">
-                            {/* Left Action Rail (Blooket/Quizizz style: Edit / Delete / Duplicate / Order) */}
+                            {/* Left Action Rail */}
                             <div className="shrink-0 flex flex-col items-center gap-1.5 w-16 sm:w-20">
                               <button
                                 type="button"
                                 onClick={() => openEditCardForm(idx)}
                                 data-testid={`game-card-edit-${idx}`}
-                                className="w-full py-1.5 px-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:border-[#007A7A] hover:text-[#007A7A] dark:hover:text-[#1EE1D6] text-slate-700 dark:text-slate-200 text-xs font-extrabold flex items-center justify-center gap-1 shadow-xs transition"
+                                className="w-full py-1.5 px-2 rounded-md border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#09090B] hover:border-[#0369A1] hover:text-[#0369A1] dark:hover:border-[#38BDF8] dark:hover:text-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold flex items-center justify-center gap-1 transition-colors"
                               >
                                 <Edit className="w-3.5 h-3.5" /> Sửa
                               </button>
@@ -1194,7 +1196,7 @@ export default function GameVocabBankModal({
                                   type="button"
                                   onClick={() => handleDeleteCard(idx)}
                                   data-testid={`game-card-delete-${idx}`}
-                                  className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/20 transition"
+                                  className="p-1.5 rounded-md text-[#475569] dark:text-[#A1A1AA] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                                   title="Xóa câu này"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -1202,7 +1204,7 @@ export default function GameVocabBankModal({
                                 <button
                                   type="button"
                                   onClick={() => handleDuplicateCard(idx)}
-                                  className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-500/20 transition"
+                                  className="p-1.5 rounded-md text-[#475569] dark:text-[#A1A1AA] hover:text-[#0369A1] dark:hover:text-[#38BDF8] hover:bg-[#F0F9FF] dark:hover:bg-sky-950/40 transition-colors"
                                   title="Nhân bản câu này"
                                 >
                                   <Copy className="w-3.5 h-3.5" />
@@ -1213,7 +1215,7 @@ export default function GameVocabBankModal({
                                   type="button"
                                   disabled={idx === 0}
                                   onClick={() => handleMoveCard(idx, -1)}
-                                  className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-white disabled:opacity-25"
+                                  className="p-1 rounded text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] disabled:opacity-25"
                                   title="Đẩy lên"
                                 >
                                   <ArrowUp className="w-3 h-3" />
@@ -1222,7 +1224,7 @@ export default function GameVocabBankModal({
                                   type="button"
                                   disabled={idx === items.length - 1}
                                   onClick={() => handleMoveCard(idx, 1)}
-                                  className="p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-white disabled:opacity-25"
+                                  className="p-1 rounded text-[#94A3B8] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] disabled:opacity-25"
                                   title="Đẩy xuống"
                                 >
                                   <ArrowDown className="w-3 h-3" />
@@ -1231,62 +1233,62 @@ export default function GameVocabBankModal({
                             </div>
 
                             {/* Main Card Body */}
-                            <div className="flex-1 min-w-0 space-y-3">
+                            <div className="flex-1 min-w-0 space-y-2.5">
                               {/* Card Top Row: Question Number + Word/Meaning + Badges */}
                               <div className="flex flex-wrap items-start justify-between gap-2">
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-2 flex-wrap">
-                                    <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
-                                      Question {idx + 1}
+                                    <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]">
+                                      Câu {idx + 1}
                                     </span>
-                                    <span className="px-2 py-0.5 rounded-md bg-slate-900 dark:bg-slate-800 text-white text-xs font-black tracking-wide">
+                                    <span className="px-2 py-0.5 rounded-md bg-[#0F172A] dark:bg-[#27272A] text-white text-xs font-bold tracking-wide">
                                       {item.word}
                                     </span>
                                     {item.ipa && (
-                                      <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                                      <span className="text-[11px] font-mono text-[#475569] dark:text-[#A1A1AA]">
                                         {item.ipa}
                                       </span>
                                     )}
                                   </div>
-                                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 mt-0.5">
+                                  <p className="text-xs font-medium text-[#475569] dark:text-[#A1A1AA] mt-0.5">
                                     Nghĩa: {item.prompt}
                                   </p>
                                 </div>
 
                                 <div className="flex items-center gap-1.5 shrink-0">
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 dark:bg-slate-700 text-white text-[11px] font-bold">
-                                    {isMcq ? <Shuffle className="w-3 h-3" /> : <Keyboard className="w-3 h-3" />}
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-[11px] font-semibold">
+                                    {isMcq ? <Shuffle className="w-3 h-3 text-[#0369A1] dark:text-[#38BDF8]" /> : <Keyboard className="w-3 h-3 text-[#0369A1] dark:text-[#38BDF8]" />}
                                     {isMcq ? 'MCQ + Typing' : 'Syn/Ant + Typing'}
                                   </span>
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-700 dark:bg-slate-800 text-white text-[11px] font-bold">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] text-[11px] font-semibold tabular-nums">
                                     <Clock className="w-3 h-3" /> {item.timeSec || 20}s
                                   </span>
                                 </div>
                               </div>
 
-                              {/* Round 3 Section Preview (Screenshot 4 style if MCQ, or Syn/Ant pills) */}
-                              <div className="rounded-xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-2.5 space-y-2">
-                                <div className="text-[10px] font-black uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                              {/* Round 3 Section Preview */}
+                              <div className="rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] p-2.5 space-y-2">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#0369A1] dark:text-[#38BDF8]">
                                   Màn 3 • {isMcq ? 'Trắc nghiệm 4 đáp án' : 'Từ Đồng Nghĩa / Trái Nghĩa'}
                                 </div>
                                 {isMcq ? (
                                   <>
-                                    <p className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 leading-snug">
+                                    <p className="text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA] leading-snug">
                                       {renderBlankSentencePreview(item.v3CustomQuestion)}
                                     </p>
-                                    <div className="grid grid-cols-2 gap-1.5">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                                       {item.v3CustomChoices.map((ch, cIdx) => {
                                         const isRight = ch.trim().toLowerCase() === String(item.v3CustomAnswer || '').trim().toLowerCase();
                                         return (
                                           <div
                                             key={cIdx}
-                                            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 ${
+                                            className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-1.5 ${
                                               isRight
-                                                ? 'bg-emerald-500 text-white shadow-xs'
-                                                : 'bg-slate-200/75 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                                ? 'bg-emerald-600 text-white'
+                                                : 'bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA]'
                                             }`}
                                           >
-                                            {isRight && <Check className="w-3.5 h-3.5 shrink-0 stroke-[3]" />}
+                                            {isRight && <Check className="w-3.5 h-3.5 shrink-0 stroke-[2.5]" />}
                                             <span className="truncate">{ch}</span>
                                           </div>
                                         );
@@ -1295,29 +1297,29 @@ export default function GameVocabBankModal({
                                   </>
                                 ) : (
                                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-200 font-bold">
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 font-semibold">
                                       Đồng nghĩa: {item.syn || <em className="opacity-60 font-normal">(chưa nhập)</em>}
                                     </span>
-                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/35 text-rose-800 dark:text-rose-200 font-bold">
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-300 font-semibold">
                                       Trái nghĩa: {item.ant || <em className="opacity-60 font-normal">(chưa nhập)</em>}
                                     </span>
                                   </div>
                                 )}
                               </div>
 
-                              {/* Round 4 Section Preview (Screenshot 3 style: Sentence with blank + Vivid Green Typing Chips!) */}
-                              <div className="rounded-xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-2.5 space-y-2">
-                                <div className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                                  Màn 4 • Hiện câu hỏi &amp; HS gõ đáp án ({v4Answers.length} đáp án chấp nhận)
+                              {/* Round 4 Section Preview */}
+                              <div className="rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] p-2.5 space-y-2">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                                  Màn 4 • Gõ đáp án ({v4Answers.length} đáp án chấp nhận)
                                 </div>
-                                <p className="text-xs sm:text-sm font-medium text-slate-800 dark:text-slate-100 leading-relaxed">
+                                <p className="text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA] leading-relaxed">
                                   {renderBlankSentencePreview(v4Sentence)}
                                 </p>
                                 <div className="flex flex-wrap gap-1.5">
                                   {v4Answers.map((ans, aIdx) => (
                                     <span
                                       key={aIdx}
-                                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500 text-white text-xs font-extrabold shadow-xs"
+                                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-600 text-white text-xs font-semibold"
                                     >
                                       <Keyboard className="w-3.5 h-3.5 shrink-0 opacity-90" />
                                       <span>{ans}</span>
@@ -1337,24 +1339,24 @@ export default function GameVocabBankModal({
 
             {/* TAB 2: QUICK BULK COPY-PASTE / EXCEL */}
             {activeTab === 'bulk' && (
-              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
-                <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 space-y-3">
-                  <div className="space-y-1">
-                    <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                      Dán Nhanh Từ Excel / Google Sheets / Word (Hỗ trợ nhiều kiểu định dạng!)
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
+                <div className="rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] p-4 space-y-3">
+                  <div className="space-y-1.5">
+                    <h4 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                      Dán Nhanh Từ Excel / Google Sheets / Text
                     </h4>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-slate-600 dark:text-slate-300 pt-1">
-                      <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                        <b className="text-[#007A7A] dark:text-[#1EE1D6]">Kiểu 1 (Đơn giản):</b>
-                        <div className="font-mono mt-0.5">ENFORCE - thực thi luật</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-[#475569] dark:text-[#A1A1AA] pt-1">
+                      <div className="p-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">
+                        <b className="text-[#0369A1] dark:text-[#38BDF8]">Kiểu 1 (Đơn giản):</b>
+                        <div className="font-mono mt-0.5 break-all">ENFORCE - thực thi luật</div>
                       </div>
-                      <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                        <b className="text-sky-600 dark:text-sky-400">Kiểu 2 (Đầy đủ Đồng/Trái nghĩa):</b>
-                        <div className="font-mono mt-0.5">ENFORCE | thực thi | /.../ | Ví dụ | IMPOSE | IGNORE</div>
+                      <div className="p-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">
+                        <b className="text-[#0369A1] dark:text-[#38BDF8]">Kiểu 2 (Đồng / Trái nghĩa):</b>
+                        <div className="font-mono mt-0.5 break-all">ENFORCE | thực thi | /.../ | Ví dụ | IMPOSE | IGNORE</div>
                       </div>
-                      <div className="p-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                        <b className="text-emerald-600 dark:text-emerald-400">Kiểu 3 (Câu Màn 4 nhiều đáp án):</b>
-                        <div className="font-mono mt-0.5">The lack of a ____ hinders action. | unified global framework ;; cohesive global strategy</div>
+                      <div className="p-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">
+                        <b className="text-emerald-700 dark:text-emerald-400">Kiểu 3 (Màn 4 nhiều đáp án):</b>
+                        <div className="font-mono mt-0.5 break-all">The lack of a ____ hinders action. | unified global framework ;; cohesive global strategy</div>
                       </div>
                     </div>
                   </div>
@@ -1365,37 +1367,37 @@ export default function GameVocabBankModal({
                     value={bulkText}
                     onChange={e => setBulkText(e.target.value)}
                     placeholder={`Dán danh sách của bạn vào đây...\nVí dụ:\nMITIGATE | Giảm thiểu | /ˈmɪtɪɡeɪt/ | Policies help mitigate climate change. | ALLEVIATE | AGGRAVATE | mitigate climate change\nThe lack of a ____________ often hinders coordinated action. | unified global framework ;; cohesive global strategy ;; legally binding agreement`}
-                    className="w-full p-3 font-mono text-xs bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    className="w-full p-3 font-mono text-xs bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] rounded-md focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8] focus:outline-none"
                   />
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-3 text-xs">
-                      <span className="inline-flex items-center gap-1 font-extrabold text-emerald-600 dark:text-emerald-400">
-                        <CheckCircle className="w-4 h-4" /> Nhận diện hợp lệ: {bulkParsedPreview.length} câu
+                    <div className="flex items-center gap-3 text-xs flex-wrap">
+                      <span className="inline-flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
+                        <CheckCircle className="w-4 h-4" /> Hợp lệ: {bulkParsedPreview.length} câu
                       </span>
                       {bulkRawLinesCount > bulkParsedPreview.length && (
-                        <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400">
+                        <span className="inline-flex items-center gap-1 font-semibold text-amber-700 dark:text-amber-400">
                           <AlertTriangle className="w-3.5 h-3.5" /> {bulkRawLinesCount - bulkParsedPreview.length} dòng chưa đúng định dạng
                         </span>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <button
                         type="button"
                         onClick={() => handleApplyBulk('append')}
                         disabled={bulkParsedPreview.length === 0}
-                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-extrabold transition"
+                        className="px-3.5 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-semibold transition-colors"
                       >
-                        + Thêm Vào Danh Sách Hiện Có ({items.length} → {items.length + bulkParsedPreview.length})
+                        + Thêm ({items.length} → {items.length + bulkParsedPreview.length})
                       </button>
                       <button
                         type="button"
                         onClick={() => handleApplyBulk('replace')}
                         disabled={bulkParsedPreview.length === 0}
-                        className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white text-xs font-extrabold transition"
+                        className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-40 text-white text-xs font-semibold transition-colors"
                       >
-                        Thay Thế Toàn Bộ Danh Sách
+                        Thay Thế Toàn Bộ
                       </button>
                     </div>
                   </div>
@@ -1405,30 +1407,30 @@ export default function GameVocabBankModal({
 
             {/* TAB 3: AI AUTO-GENERATE / EXTRACT FROM TEXT, IMAGE OR PDF */}
             {activeTab === 'ai' && (
-              <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+              <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
                 <div
                   onPaste={handleAiPaste}
-                  className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 space-y-4"
+                  className="rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] p-4 sm:p-5 space-y-4"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <div>
-                      <h4 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4 text-violet-600 dark:text-violet-400" />
-                        AI Tự Tạo Bộ Câu Hỏi 4 Màn Từ Tài Liệu / Ảnh Chụp / PDF
+                      <h4 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                        <Cpu className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                        Tạo Bộ Câu Hỏi 4 Màn Bằng AI
                       </h4>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Ném danh sách từ thô, bài đọc, hoặc <b>Ctrl+V ảnh chụp đề Blooket / Quizizz / PDF</b> — AI tự tách câu hỏi Màn 3 &amp; câu gõ Màn 4 nhiều đáp án!
+                      <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">
+                        Dán danh sách từ, bài đọc hoặc <b>Ctrl+V ảnh chụp / PDF</b> để AI tách câu hỏi 4 màn.
                       </p>
                     </div>
 
-                    <div className="inline-flex rounded-xl overflow-hidden border border-violet-300 dark:border-violet-700 text-xs font-bold">
+                    <div className="inline-flex rounded-md overflow-hidden border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold">
                       <button
                         type="button"
                         onClick={() => setAiMode('auto_4_rounds')}
-                        className={`px-3 py-1.5 transition ${
+                        className={`px-3 py-1.5 transition-colors ${
                           aiMode === 'auto_4_rounds'
-                            ? 'bg-violet-600 text-white'
-                            : 'bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300'
+                            ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                            : 'bg-white dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA]'
                         }`}
                       >
                         Tự tạo đủ 4 Màn
@@ -1436,10 +1438,10 @@ export default function GameVocabBankModal({
                       <button
                         type="button"
                         onClick={() => setAiMode('extract_exact')}
-                        className={`px-3 py-1.5 transition ${
+                        className={`px-3 py-1.5 transition-colors ${
                           aiMode === 'extract_exact'
-                            ? 'bg-violet-600 text-white'
-                            : 'bg-white dark:bg-slate-950 text-slate-600 dark:text-slate-300'
+                            ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                            : 'bg-white dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA]'
                         }`}
                       >
                         Trích y nguyên từ Ảnh / PDF
@@ -1448,15 +1450,15 @@ export default function GameVocabBankModal({
                   </div>
 
                   {/* Upload / Paste Image & PDF Dropzone */}
-                  <div className="p-3.5 rounded-xl border-2 border-dashed border-violet-300 dark:border-violet-700 bg-violet-50/50 dark:bg-violet-950/20 space-y-2">
+                  <div className="p-3.5 rounded-lg border border-dashed border-[#CBD5E1] dark:border-[#3F3F46] bg-[#F8FAFC] dark:bg-[#09090B] space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-violet-900 dark:text-violet-200 flex items-center gap-1.5">
-                        <FileUp className="w-4 h-4" /> Ảnh chụp màn hình hoặc File PDF ({aiMediaFiles.length}/8)
+                      <span className="text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                        <FileUp className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" /> Ảnh chụp màn hình hoặc File PDF ({aiMediaFiles.length}/8)
                       </span>
                       <button
                         type="button"
                         onClick={() => aiFileInputRef.current?.click()}
-                        className="px-3 py-1.5 rounded-lg bg-violet-600 hover:bg-violet-700 text-white text-xs font-extrabold transition"
+                        className="px-3 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors"
                       >
                         + Chọn Ảnh / PDF
                       </button>
@@ -1472,21 +1474,26 @@ export default function GameVocabBankModal({
                         }}
                       />
                     </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Mẹo: Chụp màn hình câu hỏi Blooket/Quizizz rồi bấm <b>Ctrl+V</b> trực tiếp vào khung này!
+                    <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
+                      Hỗ trợ dán trực tiếp ảnh bằng <b>Ctrl+V</b> vào khung này (tối đa 15MB/file).
                     </p>
                     {aiMediaFiles.length > 0 && (
                       <div className="flex flex-wrap gap-2 pt-1">
                         {aiMediaFiles.map((f, fIdx) => (
                           <div
                             key={`${f.name}-${fIdx}`}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-violet-200 dark:border-violet-700 text-xs font-bold text-slate-700 dark:text-slate-200"
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA]"
                           >
-                            <span className="truncate max-w-[160px]">{f.type === 'application/pdf' ? '📄' : '🖼️'} {f.name}</span>
+                            {f.type === 'application/pdf' ? (
+                              <FileText className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
+                            ) : (
+                              <Image className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
+                            )}
+                            <span className="truncate max-w-[160px]">{f.name}</span>
                             <button
                               type="button"
                               onClick={() => setAiMediaFiles(prev => prev.filter((_, i) => i !== fIdx))}
-                              className="text-slate-400 hover:text-rose-500"
+                              className="text-[#94A3B8] hover:text-rose-600 dark:hover:text-rose-400"
                             >
                               <X className="w-3.5 h-3.5" />
                             </button>
@@ -1500,12 +1507,12 @@ export default function GameVocabBankModal({
                     rows={6}
                     value={aiRawText}
                     onChange={e => setAiRawText(e.target.value)}
-                    placeholder="Hoặc dán danh sách từ tiếng Anh, bài đọc IELTS, ghi chú từ vựng bất kỳ vào đây (không cần dấu |)..."
-                    className="w-full p-3 text-xs bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl focus:ring-2 focus:ring-violet-500 focus:outline-none"
+                    placeholder="Dán danh sách từ tiếng Anh, bài đọc IELTS hoặc ghi chú từ vựng bất kỳ vào đây..."
+                    className="w-full p-3 text-xs bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] rounded-md focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8] focus:outline-none"
                   />
 
                   {aiError && (
-                    <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-700 text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center gap-2">
+                    <div className="p-3 rounded-md bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-800/60 text-xs font-semibold text-rose-700 dark:text-rose-400 flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
                       <span>{aiError}</span>
                     </div>
@@ -1516,18 +1523,18 @@ export default function GameVocabBankModal({
                       type="button"
                       disabled={aiLoading || (!aiRawText.trim() && aiMediaFiles.length === 0)}
                       onClick={() => handleRunAiGenerate('append')}
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition"
+                      className="px-4 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                     >
-                      {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                      {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Cpu className="w-3.5 h-3.5" />}
                       <span>AI Tạo &amp; Thêm Vào Danh Sách</span>
                     </button>
                     <button
                       type="button"
                       disabled={aiLoading || (!aiRawText.trim() && aiMediaFiles.length === 0)}
                       onClick={() => handleRunAiGenerate('replace')}
-                      className="px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-700 disabled:opacity-40 text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition"
+                      className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                     >
-                      {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                      {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Cpu className="w-3.5 h-3.5" />}
                       <span>AI Tạo &amp; Thay Thế Toàn Bộ</span>
                     </button>
                   </div>
@@ -1538,13 +1545,10 @@ export default function GameVocabBankModal({
         </div>
 
         {/* Sticky Footer */}
-        <div className="shrink-0 px-4 sm:px-6 py-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-2">
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/35">
-              <CheckCircle className="w-3.5 h-3.5" /> Đang có {items.length} câu hỏi sẵn sàng
-            </span>
-            <span className="hidden md:inline text-slate-400">
-              Áp dụng đồng bộ cho Màn 1, Màn 2, Màn 3 (Đồng/Trái nghĩa &amp; MCQ) và Màn 4 (Typing)
+        <div className="shrink-0 px-4 sm:px-5 py-3 border-t border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/35 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 tabular-nums">
+              <CheckCircle className="w-3.5 h-3.5" /> {items.length} câu hỏi sẵn sàng
             </span>
           </div>
 
@@ -1552,7 +1556,7 @@ export default function GameVocabBankModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              className="px-4 py-2 rounded-md text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors"
             >
               Hủy
             </button>
@@ -1561,7 +1565,7 @@ export default function GameVocabBankModal({
               data-testid="game-bank-save-room-btn"
               onClick={handleFinalSaveToRoom}
               disabled={items.length === 0}
-              className="px-5 py-2 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] disabled:opacity-40 text-white text-xs font-extrabold shadow-md inline-flex items-center gap-1.5 transition"
+              className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
             >
               <Save className="w-4 h-4" />
               <span>Lưu &amp; Áp Dụng Vào Phòng {currentRoomPin ? `#${currentRoomPin}` : ''}</span>
