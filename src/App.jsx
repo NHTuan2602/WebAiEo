@@ -3962,7 +3962,11 @@ export default function App() {
     fullscreenRequiredLock,
     fullscreenExitCount,
     isWindowBlurred,
-    enterFullscreen: enterExamFullscreen
+    enterFullscreen: enterExamFullscreen,
+    beginPermissionGrace: beginExamPermissionGrace,
+    endPermissionGrace: endExamPermissionGrace,
+    suspendForExit: suspendExamAntiCheatForExit,
+    resumeAfterExitCancel: resumeExamAntiCheatAfterCancel
   } = useExamAntiCheat({
     enabled: isExamAntiCheatEnabled,
     enforceFullscreen: shouldEnforceExamFullscreen,
@@ -4515,6 +4519,7 @@ export default function App() {
       });
     }
     if (cfg.antiCheatEnabled && currentUser?.role !== 'teacher') {
+      resumeExamAntiCheatAfterCancel();
       requestExamFullscreen();
     }
     setView('EXAM_MODE');
@@ -4555,6 +4560,7 @@ export default function App() {
       return;
     }
     stopExamAudio();
+    suspendExamAntiCheatForExit();
     exitExamFullscreen();
     setShowSubmitConfirmModal(false);
     const exitingTestId = selectedTestId;
@@ -4577,7 +4583,7 @@ export default function App() {
     const currentPlays = examState.audioPlays[audioKey] || 0;
 
     if (currentPlays >= maxPlays) {
-      alert(`Bạn đã dùng hết số lần nghe cho phép (${maxPlays} lần).`);
+      showToast(`Bạn đã dùng hết số lần nghe cho phép (${maxPlays} lần).`, 'info');
       return;
     }
 
@@ -4656,12 +4662,12 @@ export default function App() {
 
   const handleFinalExamSubmit = async (speakingRecordingsMap = null) => {
     if (examSubmitLockRef.current) return;
-    stopExamAudio();
-    exitExamFullscreen();
-    setShowSubmitConfirmModal(false);
     const activeTest = tests.find(t => t.id === selectedTestId);
     if (!activeTest) return;
     examSubmitLockRef.current = true;
+    stopExamAudio();
+    // Suspend anti-cheat BEFORE any async upload / view switch so exiting fullscreen never triggers a false violation overlay
+    suspendExamAntiCheatForExit();
     const cfg = normalizeExamConfig(activeTest);
 
     let listeningRaw = 0;
@@ -4787,6 +4793,8 @@ export default function App() {
       const syncedSnap = await dispatchSyncAction('UPSERT_ATTEMPT', { attempt: newAttempt });
       const rejectedStatus = lastSyncRejectionStatusRef.current;
       if (!syncedSnap && rejectedStatus >= 400 && rejectedStatus < 500) {
+        setShowSubmitConfirmModal(false);
+        resumeExamAntiCheatAfterCancel();
         return;
       }
 
@@ -4820,6 +4828,8 @@ export default function App() {
         setResultReviewTab('listening');
         setPreviousView(validOriginView || (currentUser?.role === 'teacher' ? 'TEACHER_DASHBOARD' : 'HOME'));
       }
+      setShowSubmitConfirmModal(false);
+      exitExamFullscreen();
       setView('RESULT_VIEW');
 
       if (!syncedSnap) {
@@ -4829,6 +4839,10 @@ export default function App() {
       } else {
         showToast('Đã nộp bài thành công! Điểm Nghe & Đọc hiển thị ngay, Writing/Speaking chờ Ms. Như duyệt.');
       }
+    } catch (submitErr) {
+      setShowSubmitConfirmModal(false);
+      resumeExamAntiCheatAfterCancel();
+      showToast(submitErr?.message || 'Có lỗi khi nộp bài. Vui lòng thử bấm Nộp Bài lại.', 'error');
     } finally {
       examSubmitLockRef.current = false;
     }
@@ -8578,8 +8592,10 @@ export default function App() {
           addNote={addNote}
           advanceToNextExamSection={advanceToNextExamSection}
           audioProgress={audioProgress}
+          beginPermissionGrace={beginExamPermissionGrace}
           currentUser={currentUser}
           darkMode={darkMode}
+          endPermissionGrace={endExamPermissionGrace}
           enterExamFullscreen={enterExamFullscreen}
           examState={examState}
           fullscreenExitCount={fullscreenExitCount}

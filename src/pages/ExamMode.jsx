@@ -67,8 +67,10 @@ export default function ExamMode({
   addNote,
   advanceToNextExamSection,
   audioProgress = { currentTime: 0, duration: 0 },
+  beginPermissionGrace = null,
   currentUser,
   darkMode,
+  endPermissionGrace = null,
   enterExamFullscreen = null,
   examState,
   fullscreenExitCount = 0,
@@ -1369,6 +1371,9 @@ export default function ExamMode({
             autoExaminerMode={cfg.testMode === 'full_exam' && ['real_exam', 'periodic_mock'].includes(cfg.examCategory)}
             candidateName={currentUser?.name || ''}
             initialQuestionIdx={Number(examState.speakingCurrentIdx) || 0}
+            onAfterMicPermissionRequest={endPermissionGrace}
+            onBeforeMicPermissionRequest={beginPermissionGrace}
+            onReenterFullscreen={enterExamFullscreen}
             test={activeTest}
             recordingsMap={speakingRecordingsMap}
             speakingNotes={speakingNotes}

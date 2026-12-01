@@ -232,8 +232,13 @@ export function useExamAntiCheat({
   const internalClipboardRef = useRef('');
   const lastValidInternalPasteAtRef = useRef(0);
   const hadEnteredFullscreenRef = useRef(false);
+  const systemPermissionGraceRef = useRef(false);
+  const permissionGraceTimerRef = useRef(null);
+  const exitSuspendedRef = useRef(false);
   const [isFullscreen, setIsFullscreen] = useState(() => isDocumentInFullscreen());
   const [fullscreenGracePending, setFullscreenGracePending] = useState(false);
+  const [isPermissionGraceActive, setIsPermissionGraceActive] = useState(false);
+  const [isExitSuspended, setIsExitSuspended] = useState(false);
   const [fullscreenExitCount, setFullscreenExitCount] = useState(0);
   const [isWindowBlurred, setIsWindowBlurred] = useState(false);
 
@@ -250,6 +255,52 @@ export function useExamAntiCheat({
       setIsWindowBlurred(false);
     }
     return ok;
+  }, []);
+
+  // Temporarily suspend fullscreen/blur violation recording while browser displays a native
+  // permission prompt (e.g. Microphone getUserMedia in Cốc Cốc / Chrome / Edge)
+  const beginPermissionGrace = useCallback(() => {
+    if (permissionGraceTimerRef.current) {
+      clearTimeout(permissionGraceTimerRef.current);
+      permissionGraceTimerRef.current = null;
+    }
+    systemPermissionGraceRef.current = true;
+    setIsPermissionGraceActive(true);
+    setIsWindowBlurred(false);
+  }, []);
+
+  const endPermissionGrace = useCallback(async ({ reenterFullscreen = true } = {}) => {
+    if (permissionGraceTimerRef.current) {
+      clearTimeout(permissionGraceTimerRef.current);
+      permissionGraceTimerRef.current = null;
+    }
+    if (reenterFullscreen && enforceFullscreen && isFullscreenApiSupported() && !isDocumentInFullscreen()) {
+      const ok = await requestExamFullscreen();
+      if (ok) {
+        hadEnteredFullscreenRef.current = true;
+        setIsFullscreen(true);
+      }
+    }
+    permissionGraceTimerRef.current = setTimeout(() => {
+      permissionGraceTimerRef.current = null;
+      systemPermissionGraceRef.current = false;
+      setIsPermissionGraceActive(false);
+      setIsWindowBlurred(false);
+      setIsFullscreen(isDocumentInFullscreen());
+    }, 350);
+  }, [enforceFullscreen]);
+
+  // Synchronously suspend anti-cheat when student is submitting or intentionally exiting the exam
+  const suspendForExit = useCallback(() => {
+    exitSuspendedRef.current = true;
+    setIsExitSuspended(true);
+    setIsWindowBlurred(false);
+  }, []);
+
+  const resumeAfterExitCancel = useCallback(() => {
+    exitSuspendedRef.current = false;
+    setIsExitSuspended(false);
+    setIsFullscreen(isDocumentInFullscreen());
   }, []);
 
   const recordInternalCopy = useCallback(async (rawText) => {
@@ -269,7 +320,15 @@ export function useExamAntiCheat({
   useEffect(() => {
     if (!enabled) {
       hadEnteredFullscreenRef.current = false;
+      systemPermissionGraceRef.current = false;
+      exitSuspendedRef.current = false;
+      if (permissionGraceTimerRef.current) {
+        clearTimeout(permissionGraceTimerRef.current);
+        permissionGraceTimerRef.current = null;
+      }
       setFullscreenGracePending(false);
+      setIsPermissionGraceActive(false);
+      setIsExitSuspended(false);
       setIsWindowBlurred(false);
       return;
     }
@@ -373,6 +432,9 @@ export function useExamAntiCheat({
         if (typeof navigator !== 'undefined' && navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
           navigator.keyboard.lock(['Escape', 'F11']).catch(() => {});
         }
+      } else if (systemPermissionGraceRef.current || exitSuspendedRef.current) {
+        // Ignore fullscreen exit caused by browser's native Mic permission prompt or intentional exam submit/exit
+        return;
       } else if (enforceFullscreen && hadEnteredFullscreenRef.current) {
         setFullscreenExitCount(c => c + 1);
         notifyRestricted('⚠️ Bạn vừa thoát chế độ Toàn Màn Hình! Hệ thống đã khóa đề và ghi nhận vi phạm.');
@@ -389,12 +451,14 @@ export function useExamAntiCheat({
     // Chỉ đếm khi cửa sổ trình duyệt thực sự mất focus (không dùng capture=true để tránh bắt nhầm click nút/input bên trong bài thi)
     const handleWindowBlur = (e) => {
       if (e?.target && e.target !== window) return;
+      if (systemPermissionGraceRef.current || exitSuspendedRef.current) return;
       if (blurConfirmTimer) {
         clearTimeout(blurConfirmTimer);
         pendingTimers.delete(blurConfirmTimer);
       }
       blurConfirmTimer = trackTimer(() => {
         blurConfirmTimer = null;
+        if (systemPermissionGraceRef.current || exitSuspendedRef.current) return;
         if (document.visibilityState === 'hidden' || !document.hasFocus()) {
           if (enforceFullscreen) setIsWindowBlurred(true);
           if (awayAlreadyRecorded) return;
@@ -409,6 +473,7 @@ export function useExamAntiCheat({
     };
 
     const handleVisibility = () => {
+      if (systemPermissionGraceRef.current || exitSuspendedRef.current) return;
       if (document.visibilityState === 'hidden') {
         if (enforceFullscreen) setIsWindowBlurred(true);
         if (awayAlreadyRecorded) return;
@@ -696,6 +761,11 @@ export function useExamAntiCheat({
     // Fallback phát hiện mất focus liên tục nếu Extension chặn sự kiện blur/visibilitychange
     let tickCounter = 0;
     const heartbeatTimer = setInterval(() => {
+      if (systemPermissionGraceRef.current || exitSuspendedRef.current) {
+        awayAlreadyRecorded = false;
+        unfocusedStreak = 0;
+        return;
+      }
       if (!document.hidden && document.hasFocus()) {
         awayAlreadyRecorded = false;
         unfocusedStreak = 0;
@@ -735,6 +805,10 @@ export function useExamAntiCheat({
 
     return () => {
       if (fsGraceTimer) clearTimeout(fsGraceTimer);
+      if (permissionGraceTimerRef.current) {
+        clearTimeout(permissionGraceTimerRef.current);
+        permissionGraceTimerRef.current = null;
+      }
       clearInterval(heartbeatTimer);
       pendingTimers.forEach(id => clearTimeout(id));
       pendingTimers.clear();
@@ -759,7 +833,13 @@ export function useExamAntiCheat({
   }, [enabled, enforceFullscreen, allowInternalCopyPaste]);
 
   const fullscreenRequiredLock = Boolean(
-    enabled && enforceFullscreen && isFullscreenApiSupported() && !isFullscreen && !fullscreenGracePending
+    enabled &&
+      enforceFullscreen &&
+      isFullscreenApiSupported() &&
+      !isFullscreen &&
+      !fullscreenGracePending &&
+      !isPermissionGraceActive &&
+      !isExitSuspended
   );
 
   return {
@@ -767,8 +847,14 @@ export function useExamAntiCheat({
     isFullscreen,
     fullscreenRequiredLock,
     fullscreenExitCount,
-    isWindowBlurred: Boolean(enabled && enforceFullscreen && isWindowBlurred),
+    isWindowBlurred: Boolean(
+      enabled && enforceFullscreen && isWindowBlurred && !isPermissionGraceActive && !isExitSuspended
+    ),
     enterFullscreen,
-    exitFullscreen: exitExamFullscreen
+    exitFullscreen: exitExamFullscreen,
+    beginPermissionGrace,
+    endPermissionGrace,
+    suspendForExit,
+    resumeAfterExitCancel
   };
 }

@@ -41,6 +41,9 @@ export default function IntegratedSpeakingSection({
   autoExaminerMode = false,
   candidateName = '',
   initialQuestionIdx = 0,
+  onAfterMicPermissionRequest = null,
+  onBeforeMicPermissionRequest = null,
+  onReenterFullscreen = null,
   test,
   recordingsMap = {},
   onQuestionIndexChange,
@@ -68,6 +71,7 @@ export default function IntegratedSpeakingSection({
   const [isSpeakingSectionStarted, setIsSpeakingSectionStarted] = useState(!autoExaminerMode);
   const [micLevel, setMicLevel] = useState(0);
   const [isSpeakingPrompt, setIsSpeakingPrompt] = useState(false);
+  const [playedPromptIds, setPlayedPromptIds] = useState({});
   const [autoRecordCountdown, setAutoRecordCountdown] = useState(null);
   const [part2PrepCountdown, setPart2PrepCountdown] = useState(null);
   const [promptPlayBlocked, setPromptPlayBlocked] = useState(false);
@@ -89,6 +93,7 @@ export default function IntegratedSpeakingSection({
   const recognitionRef = useRef(null);
   const liveTranscriptRef = useRef('');
   const isRecordingRef = useRef(isRecording);
+  const isSpeakingPromptRef = useRef(isSpeakingPrompt);
   const hasMicPermissionRef = useRef(hasMicPermission);
   const isSpeakingSectionStartedRef = useRef(isSpeakingSectionStarted);
   const recordingsMapRef = useRef(recordingsMap);
@@ -169,11 +174,12 @@ export default function IntegratedSpeakingSection({
 
   useEffect(() => {
     isRecordingRef.current = isRecording;
+    isSpeakingPromptRef.current = isSpeakingPrompt;
     hasMicPermissionRef.current = hasMicPermission;
     isSpeakingSectionStartedRef.current = isSpeakingSectionStarted;
     recordingsMapRef.current = recordingsMap;
     currentQuestionIdRef.current = currentQ?.id || '';
-  }, [isRecording, hasMicPermission, isSpeakingSectionStarted, recordingsMap, currentQ?.id]);
+  }, [isRecording, isSpeakingPrompt, hasMicPermission, isSpeakingSectionStarted, recordingsMap, currentQ?.id]);
 
   const stopHardwareAndTimers = useCallback(({ releaseStream = false } = {}) => {
     if (recordTimerRef.current) {
@@ -317,6 +323,7 @@ export default function IntegratedSpeakingSection({
       return false;
     }
 
+    onBeforeMicPermissionRequest?.();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       mediaStreamRef.current = stream;
@@ -333,6 +340,7 @@ export default function IntegratedSpeakingSection({
       return false;
     } finally {
       setIsCheckingMic(false);
+      onAfterMicPermissionRequest?.({ reenterFullscreen: true });
     }
   };
 
@@ -405,6 +413,7 @@ export default function IntegratedSpeakingSection({
       // ignore
     }
     promptAudioRef.current = null;
+    isSpeakingPromptRef.current = false;
     setIsSpeakingPrompt(false);
   };
 
@@ -467,7 +476,9 @@ export default function IntegratedSpeakingSection({
         clearTimeout(promptFallbackTimerRef.current);
         promptFallbackTimerRef.current = null;
       }
+      isSpeakingPromptRef.current = false;
       setIsSpeakingPrompt(false);
+      setPlayedPromptIds(prev => (prev[questionId] ? prev : { ...prev, [questionId]: true }));
       if (question.part === 2 && !isRecordingComplete(recordingsMapRef.current?.[questionId])) {
         if (!part2PrepTimerRef.current) {
           startPart2PrepTimer(questionId, question.prepSec || 60);
@@ -481,6 +492,7 @@ export default function IntegratedSpeakingSection({
       if (cycle !== promptCycleRef.current || currentQuestionIdRef.current !== questionId || ttsFallbackStarted) return;
       ttsFallbackStarted = true;
       if (!spokenPayload || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+        isSpeakingPromptRef.current = false;
         setIsSpeakingPrompt(false);
         setPromptPlayBlocked(true);
         if (question.part === 2 && !recordingsMapRef.current?.[questionId] && !part2PrepTimerRef.current) {
@@ -500,6 +512,7 @@ export default function IntegratedSpeakingSection({
           if (cycle !== promptCycleRef.current) return;
           if (promptFallbackTimerRef.current) clearTimeout(promptFallbackTimerRef.current);
           promptFallbackTimerRef.current = null;
+          isSpeakingPromptRef.current = false;
           setIsSpeakingPrompt(false);
           setPromptPlayBlocked(true);
           if (question.part === 2 && !recordingsMapRef.current?.[questionId] && !part2PrepTimerRef.current) {
@@ -510,9 +523,12 @@ export default function IntegratedSpeakingSection({
         const estimatedReadMs = Math.min(48000, Math.max(2500, wordCount * 460 + 1200));
         promptFallbackTimerRef.current = setTimeout(finishPrompt, estimatedReadMs + 1200);
         setPromptPlayBlocked(false);
+        isSpeakingPromptRef.current = true;
         setIsSpeakingPrompt(true);
+        setPlayedPromptIds(prev => (prev[questionId] ? prev : { ...prev, [questionId]: true }));
         window.speechSynthesis.speak(utterance);
       } catch {
+        isSpeakingPromptRef.current = false;
         setIsSpeakingPrompt(false);
         setPromptPlayBlocked(true);
       }
@@ -525,7 +541,9 @@ export default function IntegratedSpeakingSection({
         audio.onended = finishPrompt;
         audio.onerror = speakPromptText;
         setPromptPlayBlocked(false);
+        isSpeakingPromptRef.current = true;
         setIsSpeakingPrompt(true);
+        setPlayedPromptIds(prev => (prev[questionId] ? prev : { ...prev, [questionId]: true }));
         const playPromise = audio.play();
         if (playPromise?.catch) playPromise.catch(speakPromptText);
         return;
@@ -539,6 +557,8 @@ export default function IntegratedSpeakingSection({
 
   const startRecording = useCallback(async () => {
     if (!currentQ || isRecordingRef.current) return;
+    // Strict real exam guard: never allow recording to start while the examiner is still reading the question
+    if (autoExaminerMode && isSpeakingPromptRef.current) return;
     if (autoExaminerMode && !hasMicPermissionRef.current) {
       setMicError('Hãy kiểm tra và cho phép Micro trước khi bắt đầu phần Speaking.');
       return;
@@ -548,12 +568,21 @@ export default function IntegratedSpeakingSection({
       setMicError('Trình duyệt hiện tại không hỗ trợ ghi âm Micro. Vui lòng dùng Chrome/Edge/Safari và cấp quyền Micro.');
       return;
     }
+    let openedMicGrace = false;
     try {
+      cancelPromptPlayback();
       clearPart2PrepTimer();
       clearAutoRecordTimer();
       const existingStream = mediaStreamRef.current;
       const hasLiveAudioTrack = existingStream?.getAudioTracks().some(track => track.readyState === 'live');
-      const stream = hasLiveAudioTrack ? existingStream : await navigator.mediaDevices.getUserMedia({ audio: true });
+      let stream = existingStream;
+      if (!hasLiveAudioTrack) {
+        openedMicGrace = true;
+        onBeforeMicPermissionRequest?.();
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        onAfterMicPermissionRequest?.({ reenterFullscreen: true });
+        openedMicGrace = false;
+      }
       mediaStreamRef.current = stream;
       audioChunksRef.current = [];
       liveTranscriptRef.current = '';
@@ -675,6 +704,9 @@ export default function IntegratedSpeakingSection({
         }
       }, 300);
     } catch (err) {
+      if (openedMicGrace) {
+        onAfterMicPermissionRequest?.({ reenterFullscreen: true });
+      }
       stopHardwareAndTimers();
       setIsRecording(false);
       setMicError(
@@ -683,7 +715,7 @@ export default function IntegratedSpeakingSection({
           : `Không thể mở Micro: ${err?.message || 'Lỗi thiết bị'}`
       );
     }
-  }, [autoExaminerMode, currentQ, onUpdateRecording, questions, stopHardwareAndTimers, test?.id]);
+  }, [autoExaminerMode, currentQ, onAfterMicPermissionRequest, onBeforeMicPermissionRequest, onUpdateRecording, questions, stopHardwareAndTimers, test?.id]);
   const startRecordingRef = useRef(startRecording);
   useEffect(() => {
     startRecordingRef.current = startRecording;
@@ -738,6 +770,7 @@ export default function IntegratedSpeakingSection({
       setMicError('Hãy kiểm tra và cho phép Micro trước khi bắt đầu.');
       return;
     }
+    onReenterFullscreen?.();
     const firstUnanswered = questions.findIndex(q => !isRecordingComplete(recordingsMapRef.current?.[q.id]));
     const targetIdx = firstUnanswered >= 0 ? firstUnanswered : safeIdx;
     const targetQ = questions[targetIdx] || currentQ;
@@ -948,7 +981,15 @@ export default function IntegratedSpeakingSection({
             </h3>
           </div>
 
-          {(!speakingCfg.disableAiTts || currentQ.audioUrl) && currentQ.prompt && (!autoExaminerMode || !currentRec) && (
+          {(!speakingCfg.disableAiTts || currentQ.audioUrl) &&
+            currentQ.prompt &&
+            (!autoExaminerMode
+              ? true
+              : promptPlayBlocked &&
+                !playedPromptIds[currentQ.id] &&
+                !isSpeakingPrompt &&
+                !isRecording &&
+                !isRecordingComplete(currentRec)) && (
             <button
               type="button"
               onClick={handleReadCurrentPrompt}
@@ -962,9 +1003,7 @@ export default function IntegratedSpeakingSection({
               {isSpeakingPrompt
                 ? 'Đang đọc câu hỏi...'
                 : autoExaminerMode
-                ? promptPlayBlocked
-                  ? 'Bấm để nghe câu hỏi'
-                  : 'Đọc lại câu hỏi'
+                ? 'Bấm để nghe câu hỏi'
                 : 'Nghe câu hỏi'}
             </button>
           )}
@@ -976,21 +1015,11 @@ export default function IntegratedSpeakingSection({
               <Mic className="w-4 h-4 shrink-0" />
               <span>Tự bật Micro ghi âm sau {autoRecordCountdown} giây...</span>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                clearAutoRecordTimer();
-                startRecordingRef.current?.();
-              }}
-              className="px-3 py-1.5 rounded-lg bg-white text-rose-800 text-xs font-extrabold hover:bg-rose-50"
-            >
-              Nói ngay
-            </button>
           </div>
         )}
 
-        {/* Teacher Audio Prompt (if uploaded) */}
-        {currentQ.audioUrl && (
+        {/* Teacher Audio Prompt (if uploaded — hidden in strict Real Exam so student cannot replay) */}
+        {!autoExaminerMode && currentQ.audioUrl && (
           <div className="p-3 rounded-lg bg-slate-50 dark:bg-zinc-950 border border-slate-200 dark:border-zinc-800">
             <p className="text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1.5">
               Audio câu hỏi từ Ms. Như:
@@ -1124,17 +1153,57 @@ export default function IntegratedSpeakingSection({
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                     Đã ghi âm xong
                   </span>
+                ) : autoExaminerMode ? (
+                  isSpeakingPrompt ||
+                  part2PrepCountdown !== null ||
+                  autoRecordCountdown !== null ||
+                  !playedPromptIds[currentQ.id] ? (
+                    <span className="px-4 py-2.5 rounded-lg bg-slate-200/90 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-not-allowed select-none">
+                      {isSpeakingPrompt || !playedPromptIds[currentQ.id] ? (
+                        <>
+                          <Volume2 className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] animate-pulse" />
+                          Giám khảo đang đọc câu hỏi — vui lòng nghe hết...
+                        </>
+                      ) : part2PrepCountdown !== null ? (
+                        <>
+                          <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                          Đang chuẩn bị Part 2 — tự bật ghi âm khi hết giờ
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="w-4 h-4 text-rose-600 dark:text-rose-400" />
+                          Tự bật ghi âm sau {autoRecordCountdown}s...
+                        </>
+                      )}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isSpeakingPrompt}
+                      onClick={() => {
+                        if (isSpeakingPromptRef.current) return;
+                        clearAutoRecordTimer();
+                        startRecordingRef.current?.();
+                      }}
+                      className="px-4 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-bold flex items-center gap-2 transition"
+                    >
+                      <Mic className="w-4 h-4" />
+                      Bắt Đầu Ghi Âm
+                    </button>
+                  )
                 ) : (
                   <button
                     type="button"
+                    disabled={isSpeakingPrompt}
                     onClick={() => {
+                      if (isSpeakingPromptRef.current) return;
                       clearAutoRecordTimer();
                       startRecordingRef.current?.();
                     }}
-                    className="px-4 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold flex items-center gap-2 transition"
+                    className="px-4 py-2.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-sm font-bold flex items-center gap-2 transition"
                   >
                     <Mic className="w-4 h-4" />
-                    {currentRec ? 'Ghi Âm Lại Câu Này' : 'Bắt Đầu Ghi Âm'}
+                    {isSpeakingPrompt ? 'Đang nghe câu hỏi...' : currentRec ? 'Ghi Âm Lại Câu Này' : 'Bắt Đầu Ghi Âm'}
                   </button>
                 )
               ) : (
@@ -1171,7 +1240,7 @@ export default function IntegratedSpeakingSection({
             </div>
           )}
 
-          {(currentRec?.previewUrl || currentRec?.audioUrl) && !isRecording && (
+          {!autoExaminerMode && (currentRec?.previewUrl || currentRec?.audioUrl) && !isRecording && (
             <div className="pt-2 border-t border-slate-200 dark:border-zinc-800 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-700 dark:text-zinc-300">
