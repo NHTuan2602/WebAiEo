@@ -2575,495 +2575,553 @@ Write ONE WORD AND/OR A NUMBER for each answer.
             })()}
           </section>
 
-          {/* Visibility & Max Attempts Row */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* Visibility Setting */}
-            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
-              <div>
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-                  {cfg.visibility === 'private' ? <EyeOff className="w-4 h-4 text-amber-500" /> : <Globe className="w-4 h-4 text-emerald-500" />}
-                  Chế Độ Hiển Thị Đề Thi
-                </h3>
-                <p className="text-xs text-[#475569] dark:text-slate-400 mt-1">
-                  Chọn <b>Chỉ mình tôi</b> khi đang soạn thảo để học viên không nhìn thấy hoặc bấm nhầm.
-                </p>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTestForm(prev => ({ ...prev, visibility: 'public' }))}
-                  className={`px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition ${
-                    cfg.visibility === 'public'
-                      ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                  }`}
-                >
-                  <Globe className="w-3.5 h-3.5" /> Công khai (HS thấy)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTestForm(prev => ({ ...prev, visibility: 'private' }))}
-                  className={`px-3 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 border transition ${
-                    cfg.visibility === 'private'
-                      ? 'bg-amber-600 text-white border-amber-600 shadow-sm'
-                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                  }`}
-                >
-                  <EyeOff className="w-3.5 h-3.5" /> Chỉ mình tôi (Ẩn)
-                </button>
-              </div>
-            </div>
-
-            {/* Attempt Limit Setting */}
-            <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
-              <div>
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-                  <SlidersHorizontal className="w-4 h-4 text-indigo-500" /> Số Lần Học Viên Được Làm Bài
-                </h3>
-                <p className="text-xs text-[#475569] dark:text-slate-400 mt-1">
-                  Đặt <b>0</b> để ôn tập tự do không giới hạn, hoặc <b>1</b> nếu dùng để kiểm tra / thi thật.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTestForm(prev => ({ ...prev, maxAttempts: 0 }))}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
-                    cfg.maxAttempts === 0
-                      ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                  }`}
-                >
-                  ∞ Thi Thử (Nhiều lần)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTestForm(prev => ({ ...prev, maxAttempts: 1 }))}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
-                    cfg.maxAttempts === 1
-                      ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
-                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
-                  }`}
-                >
-                  🔒 Thi Thật (1 lần)
-                </button>
-                <div className="flex items-center gap-1.5 ml-auto">
-                  <span className="text-xs text-[#475569] dark:text-slate-400 font-semibold">Tùy chỉnh:</span>
-                  <input
-                    type="number"
-                    min={0}
-                    max={99}
-                    value={cfg.maxAttempts}
-                    onChange={e => setTestForm(prev => ({ ...prev, maxAttempts: Math.max(0, Number(e.target.value) || 0) }))}
-                    className="w-16 px-2.5 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-center"
-                  />
+          {/* 4. Visibility, Attempt Limit & Class Assignment */}
+          <section className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Visibility Setting */}
+              <div className="p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-3 min-w-0">
+                <div>
+                  <h3 className="font-extrabold text-sm text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                    {cfg.visibility === 'private' ? (
+                      <EyeOff className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    ) : (
+                      <Globe className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    )}
+                    Chế Độ Hiển Thị Đề Thi
+                  </h3>
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1">
+                    Chọn <b>Chỉ mình tôi</b> khi đang soạn thảo để học viên chưa thấy đề.
+                  </p>
                 </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Class Scope Assignment Card */}
-          {(() => {
-            const classList = Object.values(classesDb || {}).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-            const assignedIds = Array.isArray(cfg.assignedClassIds) ? cfg.assignedClassIds : [];
-            const isAllClasses = assignedIds.length === 0;
-            const toggleAssignedClass = (cid) => {
-              setTestForm(prev => {
-                const curr = Array.isArray(prev.assignedClassIds) ? prev.assignedClassIds : [];
-                const next = curr.includes(cid) ? curr.filter(x => x !== cid) : [...curr, cid];
-                return { ...prev, assignedClassIds: next };
-              });
-            };
-            return (
-              <div className="p-5 rounded-2xl bg-sky-50/60 dark:bg-sky-950/20 border border-sky-200 dark:border-sky-500/30 space-y-3">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-                      <Layers className="w-4 h-4 text-sky-600 dark:text-sky-400" />
-                      Giao Đề / Bài Tập Theo Lớp Học
-                    </h3>
-                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                      Chọn <strong>Tất cả học viên</strong> hoặc chỉ định riêng một vài lớp (chỉ học viên trong lớp được chọn mới nhìn thấy bài và nhận thông báo).
-                    </p>
-                  </div>
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setTestForm(prev => ({ ...prev, assignedClassIds: [] }))}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${
-                      isAllClasses
-                        ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700'
+                    onClick={() => setTestForm(prev => ({ ...prev, visibility: 'public' }))}
+                    className={`px-3 py-2 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 border transition-colors ${
+                      cfg.visibility === 'public'
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-emerald-500'
                     }`}
                   >
-                    <Globe className="w-3.5 h-3.5 inline mr-1" />
-                    Tất cả học viên
+                    <Globe className="w-3.5 h-3.5 shrink-0" /> Công khai (HS thấy)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTestForm(prev => ({ ...prev, visibility: 'private' }))}
+                    className={`px-3 py-2 rounded-md text-xs font-bold flex items-center justify-center gap-1.5 border transition-colors ${
+                      cfg.visibility === 'private'
+                        ? 'bg-amber-600 text-white border-amber-600'
+                        : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-amber-500'
+                    }`}
+                  >
+                    <EyeOff className="w-3.5 h-3.5 shrink-0" /> Chỉ mình tôi (Ẩn)
                   </button>
                 </div>
+              </div>
 
-                {classList.length === 0 ? (
-                  <p className="text-xs text-[#475569] dark:text-slate-400 italic">
-                    Chưa có lớp học nào. Giáo viên có thể tạo lớp tại tab <strong>6. Quản Lý Lớp Học</strong> trên Bảng Điều Khiển.
+              {/* Attempt Limit Setting */}
+              <div className="p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-3 min-w-0">
+                <div>
+                  <h3 className="font-extrabold text-sm text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                    <SlidersHorizontal className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" /> Số Lần Học Viên Được Làm Bài
+                  </h3>
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1">
+                    Đặt <b>0</b> để luyện tự do không giới hạn, hoặc <b>1</b> cho bài thi thật.
                   </p>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {classList.map(cls => {
-                      const active = assignedIds.includes(cls.id);
-                      return (
-                        <button
-                          key={cls.id}
-                          type="button"
-                          onClick={() => toggleAssignedClass(cls.id)}
-                          className={`px-3 py-2 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${
-                            active
-                              ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
-                              : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-sky-400'
-                          }`}
-                        >
-                          <Users className="w-3.5 h-3.5" />
-                          <span>{cls.name}</span>
-                          <span className={`text-xs px-1.5 py-0.5 rounded-md ${active ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-[#475569] dark:text-slate-400'}`}>
-                            {cls.studentUsernames?.length || 0} HS
-                          </span>
-                        </button>
-                      );
-                    })}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTestForm(prev => ({ ...prev, maxAttempts: 0 }))}
+                    className={`px-3 py-2 rounded-md text-xs font-bold border transition-colors ${
+                      cfg.maxAttempts === 0
+                        ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                        : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
+                    }`}
+                  >
+                    Thi Thử (Nhiều lần)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTestForm(prev => ({ ...prev, maxAttempts: 1 }))}
+                    className={`px-3 py-2 rounded-md text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${
+                      cfg.maxAttempts === 1
+                        ? 'bg-rose-600 text-white border-rose-600'
+                        : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-rose-500'
+                    }`}
+                  >
+                    <Lock className="w-3.5 h-3.5" /> Thi Thật (1 lần)
+                  </button>
+                  <div className="flex items-center gap-1.5 sm:ml-auto">
+                    <span className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold">Tùy chỉnh:</span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={99}
+                      value={cfg.maxAttempts}
+                      onChange={e => setTestForm(prev => ({ ...prev, maxAttempts: Math.max(0, Number(e.target.value) || 0) }))}
+                      className="w-16 px-2.5 py-1.5 bg-white dark:bg-[#18181B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs font-bold text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+                    />
                   </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Class Scope Assignment Card */}
+            {(() => {
+              const classList = Object.values(classesDb || {}).sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+              const assignedIds = Array.isArray(cfg.assignedClassIds) ? cfg.assignedClassIds : [];
+              const isAllClasses = assignedIds.length === 0;
+              const toggleAssignedClass = (cid) => {
+                setTestForm(prev => {
+                  const curr = Array.isArray(prev.assignedClassIds) ? prev.assignedClassIds : [];
+                  const next = curr.includes(cid) ? curr.filter(x => x !== cid) : [...curr, cid];
+                  return { ...prev, assignedClassIds: next };
+                });
+              };
+              return (
+                <div className="p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-3 min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="font-extrabold text-sm text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                        <Layers className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                        Giao Đề / Bài Tập Theo Lớp Học
+                      </h3>
+                      <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">
+                        Chọn <strong>Tất cả học viên</strong> hoặc chỉ định riêng các lớp được nhìn thấy và nhận thông báo.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTestForm(prev => ({ ...prev, assignedClassIds: [] }))}
+                      className={`px-3 py-1.5 rounded-md text-xs font-bold border inline-flex items-center gap-1.5 shrink-0 transition-colors ${
+                        isAllClasses
+                          ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                          : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
+                      }`}
+                    >
+                      <Globe className="w-3.5 h-3.5" />
+                      Tất cả học viên
+                    </button>
+                  </div>
+
+                  {classList.length === 0 ? (
+                    <p className="text-xs text-[#64748B] dark:text-[#A1A1AA] italic">
+                      Chưa có lớp học nào. Tạo lớp tại tab <strong>6. Quản Lý Lớp Học</strong> trên Bảng Điều Khiển.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-2">
+                      {classList.map(cls => {
+                        const active = assignedIds.includes(cls.id);
+                        return (
+                          <button
+                            key={cls.id}
+                            type="button"
+                            onClick={() => toggleAssignedClass(cls.id)}
+                            className={`px-3 py-1.5 rounded-md text-xs font-bold border transition-colors inline-flex items-center gap-1.5 ${
+                              active
+                                ? 'bg-[#F0F9FF] dark:bg-[#0284C7]/20 text-[#0369A1] dark:text-[#38BDF8] border-[#0369A1] dark:border-[#38BDF8]'
+                                : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
+                            }`}
+                          >
+                            <Users className="w-3.5 h-3.5 shrink-0" />
+                            <span>{cls.name}</span>
+                            <span
+                              className={`text-[11px] px-1.5 py-0.5 rounded tabular-nums ${
+                                active
+                                  ? 'bg-[#0369A1]/10 dark:bg-[#38BDF8]/20 text-[#0369A1] dark:text-[#38BDF8]'
+                                  : 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#64748B] dark:text-[#A1A1AA]'
+                              }`}
+                            >
+                              {cls.studentUsernames?.length || 0} HS
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+          </section>
+
+          {/* 5. Advanced Settings Divider & Group */}
+          <section className="pt-5 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-extrabold uppercase tracking-wider text-[#64748B] dark:text-[#A1A1AA]">
+                Cài Đặt Nâng Cao (Hẹn Giờ · Thời Lượng · Quyền Xem &amp; Giám Sát)
+              </h2>
+            </div>
+
+            {/* Schedule / Deadline Configuration */}
+            <div className="p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-4 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="font-extrabold text-sm text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" /> Hẹn Giờ Mở Đề &amp; Hạn Chót Nộp Bài
+                  </h3>
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">
+                    Mở tự do 24/7 hoặc đặt hạn chót nộp bài (luôn ghi nhận giờ vào, giờ nộp và thời gian làm).
+                  </p>
+                </div>
+                {cfg.scheduleMode !== 'flexible' && cfg.dueAt && (
+                  <span className="text-xs font-bold tabular-nums px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 shrink-0">
+                    Hạn: {formatViDateTime(cfg.dueAt)}
+                  </span>
                 )}
               </div>
-            );
-          })()}
 
-          {/* Schedule / Deadline Configuration */}
-          <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-[#007A7A] dark:text-[#1EE1D6]" /> Hẹn Giờ Mở Đề &amp; Hạn Chót Nộp Bài
-                </h3>
-                <p className="text-xs text-[#475569] dark:text-slate-400 mt-1">
-                  Chọn khóa hẳn bài khi quá giờ, hoặc cho làm bất kỳ lúc nào (hệ thống luôn ghi nhận ngày giờ bắt đầu, lúc nộp &amp; tổng thời gian làm của từng học viên).
-                </p>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                {[
+                  {
+                    id: 'flexible',
+                    icon: Clock,
+                    title: 'Làm khi nào cũng được',
+                    desc: 'Mở tự do 24/7, vẫn ghi lại thời gian làm và lúc nộp.'
+                  },
+                  {
+                    id: 'deadline_lock',
+                    icon: Lock,
+                    title: 'Hẹn giờ — Khóa khi quá giờ',
+                    desc: 'Hết hạn hệ thống tự khóa, học viên không vào làm hay nộp được nữa.'
+                  },
+                  {
+                    id: 'deadline_track',
+                    icon: Calendar,
+                    title: 'Hẹn giờ — Quá giờ vẫn cho làm',
+                    desc: 'Vượt hạn vẫn cho nộp nhưng bảng điểm đánh dấu nộp muộn.'
+                  }
+                ].map(opt => {
+                  const active = cfg.scheduleMode === opt.id;
+                  const OptIcon = opt.icon;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() =>
+                        setTestForm(prev => {
+                          const defaultDue = prev.dueAt || Date.now() + 24 * 60 * 60 * 1000;
+                          return {
+                            ...prev,
+                            scheduleMode: opt.id,
+                            dueAt: opt.id === 'flexible' ? null : defaultDue
+                          };
+                        })
+                      }
+                      className={`p-3 rounded-md border text-left transition-colors ${
+                        active
+                          ? 'bg-[#F0F9FF] dark:bg-[#0284C7]/15 border-[#0369A1] dark:border-[#38BDF8]'
+                          : 'bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
+                      }`}
+                    >
+                      <p className="text-xs font-extrabold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                        <OptIcon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#0369A1] dark:text-[#38BDF8]' : 'text-[#64748B] dark:text-[#A1A1AA]'}`} />
+                        <span>{opt.title}</span>
+                      </p>
+                      <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 leading-relaxed">{opt.desc}</p>
+                    </button>
+                  );
+                })}
               </div>
-              {cfg.scheduleMode !== 'flexible' && cfg.dueAt && (
-                <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-500/30 shrink-0">
-                  Hạn: {formatViDateTime(cfg.dueAt)}
-                </span>
+
+              {cfg.scheduleMode !== 'flexible' && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 min-w-0">
+                  <div className="space-y-1.5 min-w-0">
+                    <label className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                      Hạn Chót Nộp Bài (Ngày &amp; Giờ) *
+                    </label>
+                    <input
+                      type="datetime-local"
+                      value={toDatetimeLocalInputValue(cfg.dueAt)}
+                      onChange={e =>
+                        setTestForm(prev => ({
+                          ...prev,
+                          dueAt: parseScheduleTimestamp(e.target.value)
+                        }))
+                      }
+                      className="w-full max-w-full min-w-0 dark:[color-scheme:dark] px-3 py-2 bg-white dark:bg-[#18181B] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs font-bold tabular-nums text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+                    />
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {[
+                        { label: '+1 giờ', ms: 3_600_000 },
+                        { label: '+24 giờ', ms: 86_400_000 },
+                        { label: '+3 ngày', ms: 3 * 86_400_000 },
+                        { label: '+7 ngày', ms: 7 * 86_400_000 }
+                      ].map(preset => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => setTestForm(prev => ({ ...prev, dueAt: Date.now() + preset.ms }))}
+                          className="px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-xs font-bold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] transition-colors"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                        Giờ Bắt Đầu Mở Đề (Tùy chọn)
+                      </label>
+                      {cfg.openAt && (
+                        <button
+                          type="button"
+                          onClick={() => setTestForm(prev => ({ ...prev, openAt: null }))}
+                          className="text-xs font-bold text-rose-600 dark:text-rose-400 hover:underline"
+                        >
+                          Mở ngay lập tức
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      type="datetime-local"
+                      value={toDatetimeLocalInputValue(cfg.openAt)}
+                      onChange={e =>
+                        setTestForm(prev => ({
+                          ...prev,
+                          openAt: parseScheduleTimestamp(e.target.value)
+                        }))
+                      }
+                      className="w-full max-w-full min-w-0 dark:[color-scheme:dark] px-3 py-2 bg-white dark:bg-[#18181B] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs font-bold tabular-nums text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+                    />
+                    <p className="text-xs text-[#64748B] dark:text-[#A1A1AA]">
+                      {cfg.openAt ? `Học viên vào làm từ ${formatViDateTime(cfg.openAt)}.` : 'Bỏ trống để học viên làm ngay sau khi công khai.'}
+                    </p>
+                  </div>
+                </div>
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-              {[
-                {
-                  id: 'flexible',
-                  title: '🕒 Làm khi nào cũng được',
-                  desc: 'Mở tự do 24/7, vẫn ghi lại thời gian làm & lúc nộp của từng học viên.'
-                },
-                {
-                  id: 'deadline_lock',
-                  title: '🔒 Hẹn giờ - Khóa khi quá giờ',
-                  desc: 'Hết giờ quy định hệ thống tự khóa, học viên không vào làm hoặc nộp được nữa.'
-                },
-                {
-                  id: 'deadline_track',
-                  title: '⏱️ Hẹn giờ - Quá giờ vẫn cho làm',
-                  desc: 'Vượt hạn vẫn cho nộp, nhưng bảng điểm tự đánh dấu nộp muộn (trễ bao nhiêu phút).'
-                }
-              ].map(opt => {
-                const active = cfg.scheduleMode === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() =>
-                      setTestForm(prev => {
-                        const defaultDue = prev.dueAt || Date.now() + 24 * 60 * 60 * 1000;
-                        return {
-                          ...prev,
-                          scheduleMode: opt.id,
-                          dueAt: opt.id === 'flexible' ? null : defaultDue
-                        };
-                      })
-                    }
-                    className={`p-3.5 rounded-xl border text-left transition ${
-                      active
-                        ? 'bg-[#EDFFFD] dark:bg-teal-950/45 border-[#007A7A] dark:border-[#1EE1D6] ring-2 ring-[#007A7A]/20'
-                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 hover:border-slate-400'
-                    }`}
-                  >
-                    <p className="text-xs font-extrabold text-slate-900 dark:text-white">{opt.title}</p>
-                    <p className="text-xs text-[#475569] dark:text-slate-400 mt-1 leading-relaxed">{opt.desc}</p>
-                  </button>
-                );
-              })}
-            </div>
-
-            {cfg.scheduleMode !== 'flexible' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-                <div className="space-y-1.5">
-                  <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                    Hạn Chót Nộp Bài (Ngày &amp; Giờ) *
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={toDatetimeLocalInputValue(cfg.dueAt)}
-                    onChange={e =>
-                      setTestForm(prev => ({
-                        ...prev,
-                        dueAt: parseScheduleTimestamp(e.target.value)
-                      }))
-                    }
-                    className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-[#007A7A] focus:outline-none"
-                  />
-                  <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    {[
-                      { label: '+1 giờ', ms: 3_600_000 },
-                      { label: '+24 giờ', ms: 86_400_000 },
-                      { label: '+3 ngày', ms: 3 * 86_400_000 },
-                      { label: '+7 ngày', ms: 7 * 86_400_000 }
-                    ].map(preset => (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() => setTestForm(prev => ({ ...prev, dueAt: Date.now() + preset.ms }))}
-                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-[#007A7A] text-xs font-bold text-slate-700 dark:text-slate-200 transition"
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                      Giờ Bắt Đầu Mở Đề (Tùy chọn)
-                    </label>
-                    {cfg.openAt && (
-                      <button
-                        type="button"
-                        onClick={() => setTestForm(prev => ({ ...prev, openAt: null }))}
-                        className="text-xs font-bold text-rose-600 dark:text-rose-400 hover:underline"
-                      >
-                        Mở ngay lập tức
-                      </button>
-                    )}
-                  </div>
-                  <input
-                    type="datetime-local"
-                    value={toDatetimeLocalInputValue(cfg.openAt)}
-                    onChange={e =>
-                      setTestForm(prev => ({
-                        ...prev,
-                        openAt: parseScheduleTimestamp(e.target.value)
-                      }))
-                    }
-                    className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-[#007A7A] focus:outline-none"
-                  />
-                  <p className="text-xs text-slate-400">
-                    {cfg.openAt ? `Học viên sẽ vào làm được từ ${formatViDateTime(cfg.openAt)}.` : 'Bỏ trống để học viên làm được ngay sau khi công khai.'}
+            {/* Per-Skill Durations & Sequential Section Order */}
+            <div className="p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-3.5 min-w-0">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="font-extrabold text-sm text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" /> Thời Gian Từng Kỹ Năng &amp; Thứ Tự Thi Luân Phiên
+                  </h3>
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">
+                    Đặt số phút cho từng kỹ năng và sắp xếp thứ tự làm bài từ trên xuống dưới.
                   </p>
                 </div>
+                <span className="text-xs font-bold tabular-nums bg-[#F0F9FF] dark:bg-[#0284C7]/20 text-[#0369A1] dark:text-[#38BDF8] border border-[#BAE6FD] dark:border-[#0284C7]/40 px-2.5 py-1 rounded-md shrink-0 self-start sm:self-auto">
+                  Tổng thời gian: {cfg.order.reduce((acc, s) => acc + cfg.durations[s], 0)} phút
+                </span>
               </div>
-            )}
-          </div>
 
-          {/* Per-Skill Durations & Sequential Section Order */}
-          <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Thời Gian Từng Kỹ Năng & Thứ Tự Thi Luân Phiên
-                </h3>
-                <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5">
-                  Đặt số phút riêng cho mỗi kỹ năng (VD: Reading 30p, Listening 15p) và sắp xếp thứ tự làm bài từ trên xuống dưới.
-                </p>
-              </div>
-              <span className="text-xs font-bold bg-blue-100 dark:bg-blue-500/20 text-blue-800 dark:text-blue-200 px-3 py-1 rounded-full shrink-0">
-                Tổng thời gian: {cfg.order.reduce((acc, s) => acc + cfg.durations[s], 0)} phút
-              </span>
-            </div>
-
-            <div className="space-y-2.5">
-              {cfg.order.map((sId, idx) => {
-                const meta = skillLabels[sId];
-                const IconComp = meta.icon;
-                return (
-                  <div
-                    key={sId}
-                    className="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-700"
-                  >
-                    <div className="flex items-center gap-3">
-                      <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-black text-xs flex items-center justify-center">
-                        {idx + 1}
-                      </span>
-                      <IconComp className={`w-4 h-4 ${meta.color}`} />
-                      <span className="font-extrabold text-xs text-slate-900 dark:text-white">{meta.name}</span>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="number"
-                          min={1}
-                          max={180}
-                          value={cfg.durations[sId]}
-                          onChange={e => {
-                            const mins = Math.max(1, Number(e.target.value) || 1);
-                            setTestForm(prev => ({
-                              ...prev,
-                              sectionDurations: { ...normalizeExamConfig(prev).durations, [sId]: mins }
-                            }));
-                          }}
-                          className="w-16 px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border border-slate-300 dark:border-slate-700 rounded-lg text-xs font-extrabold text-center"
-                        />
-                        <span className="text-xs text-[#475569] dark:text-slate-400 font-semibold">phút</span>
+              <div className="space-y-2 min-w-0">
+                {cfg.order.map((sId, idx) => {
+                  const meta = skillLabels[sId];
+                  const IconComp = meta.icon;
+                  return (
+                    <div
+                      key={sId}
+                      className="flex flex-wrap items-center justify-between gap-2.5 bg-white dark:bg-[#18181B] px-3.5 py-2.5 rounded-md border border-[#E2E8F0] dark:border-[#27272A] min-w-0"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-6 h-6 rounded-md bg-[#F1F5F9] dark:bg-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] font-extrabold text-xs tabular-nums flex items-center justify-center shrink-0">
+                          {idx + 1}
+                        </span>
+                        <IconComp className={`w-4 h-4 shrink-0 ${meta.color}`} />
+                        <span className="font-bold text-xs text-[#0F172A] dark:text-[#FAFAFA] truncate">{meta.name}</span>
                       </div>
 
-                      <div className="flex items-center gap-1 border-l border-slate-200 dark:border-slate-700 pl-3">
-                        <button
-                          type="button"
-                          disabled={idx === 0}
-                          onClick={() => moveSectionOrder(idx, -1)}
-                          title="Đưa lên trước"
-                          className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 text-slate-700 dark:text-slate-200 transition"
-                        >
-                          <ArrowUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={idx === cfg.order.length - 1}
-                          onClick={() => moveSectionOrder(idx, 1)}
-                          title="Đưa xuống sau"
-                          className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-30 text-slate-700 dark:text-slate-200 transition"
-                        >
-                          <ArrowDown className="w-3.5 h-3.5" />
-                        </button>
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={1}
+                            max={180}
+                            value={cfg.durations[sId]}
+                            onChange={e => {
+                              const mins = Math.max(1, Number(e.target.value) || 1);
+                              setTestForm(prev => ({
+                                ...prev,
+                                sectionDurations: { ...normalizeExamConfig(prev).durations, [sId]: mins }
+                              }));
+                            }}
+                            className="w-16 px-2 py-1.5 bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs font-extrabold text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+                          />
+                          <span className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold">phút</span>
+                        </div>
+
+                        <div className="flex items-center gap-1 border-l border-[#E2E8F0] dark:border-[#27272A] pl-2.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveSectionOrder(idx, -1)}
+                            title="Đưa lên trước"
+                            className="p-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] disabled:opacity-35 disabled:cursor-not-allowed text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] transition-colors"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === cfg.order.length - 1}
+                            onClick={() => moveSectionOrder(idx, 1)}
+                            title="Đưa xuống sau"
+                            className="p-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] disabled:opacity-35 disabled:cursor-not-allowed text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] transition-colors"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-slate-200 dark:border-slate-700">
-              <label className="flex items-center gap-2.5 cursor-pointer text-xs font-bold text-slate-800 dark:text-slate-100">
-                <input
-                  type="checkbox"
-                  checked={cfg.sequentialMode}
-                  onChange={e => setTestForm(prev => ({ ...prev, sequentialMode: e.target.checked }))}
-                  className="w-4 h-4 rounded text-indigo-600"
-                />
-                <span>Khóa tuần tự theo từng phần (Làm xong kỹ năng này sang kỹ năng khác - không thể quay lại kỹ năng cũ)</span>
-              </label>
-
-              {cfg.sequentialMode && (
-                <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-2.5 border-t border-[#E2E8F0] dark:border-[#27272A]">
+                <label className="flex items-start gap-2 cursor-pointer text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                   <input
                     type="checkbox"
-                    checked={cfg.allowEarlyNextSection}
-                    onChange={e => setTestForm(prev => ({ ...prev, allowEarlyNextSection: e.target.checked }))}
-                    className="w-4 h-4 rounded text-indigo-600"
+                    checked={cfg.sequentialMode}
+                    onChange={e => setTestForm(prev => ({ ...prev, sequentialMode: e.target.checked }))}
+                    className="mt-0.5 w-4 h-4 rounded accent-[#0369A1] dark:accent-[#38BDF8] shrink-0"
                   />
-                  <span>Cho phép chuyển sớm sang phần sau (báo thời gian còn lại &amp; khóa phần cũ)</span>
+                  <span>Khóa tuần tự theo từng phần (xong kỹ năng này mới sang kỹ năng sau, không quay lại)</span>
                 </label>
-              )}
-            </div>
-          </div>
 
-          {/* Permission Control Card */}
-          <div className="p-5 rounded-2xl bg-gradient-to-r from-indigo-50 via-blue-50 to-slate-50 dark:from-indigo-950/50 dark:via-slate-800/80 dark:to-slate-900 border border-indigo-200 dark:border-indigo-500/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3.5">
-              <div className={`p-3 rounded-2xl ${testForm.allowViewAnswers ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-amber-300'}`}>
-                {testForm.allowViewAnswers ? <Unlock className="w-5 h-5" /> : <Lock className="w-5 h-5" />}
-              </div>
-              <div>
-                <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
-                  Quyền Xem Đáp Án Đúng Khi Xem Lại Điểm (Dành Cho Học Sinh)
-                </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed max-w-xl">
-                  Khi bật tính năng này, học sinh sau khi nộp bài có thể nhìn thấy đáp án đúng của từng câu Listening, Reading và bài mẫu Writing. Nếu tắt, học sinh chỉ biết câu trả lời của mình là Đúng/Sai còn đáp án đúng sẽ bị khóa.
-                </p>
+                {cfg.sequentialMode && (
+                  <label className="flex items-start gap-2 cursor-pointer text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]">
+                    <input
+                      type="checkbox"
+                      checked={cfg.allowEarlyNextSection}
+                      onChange={e => setTestForm(prev => ({ ...prev, allowEarlyNextSection: e.target.checked }))}
+                      className="mt-0.5 w-4 h-4 rounded accent-[#0369A1] dark:accent-[#38BDF8] shrink-0"
+                    />
+                    <span>Cho phép chuyển sớm sang phần sau (khóa phần cũ)</span>
+                  </label>
+                )}
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setTestForm(prev => ({ ...prev, allowViewAnswers: !prev.allowViewAnswers }))}
-              className={`px-5 py-3 rounded-xl text-xs font-extrabold flex items-center gap-2 transition shadow-sm flex-shrink-0 ${
+            {/* Permission Control Card */}
+            <div
+              className={`p-4 rounded-lg border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5 ${
                 testForm.allowViewAnswers
-                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                  : 'bg-slate-900 hover:bg-slate-800 text-amber-300 border border-slate-700'
+                  ? 'bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-200 dark:border-emerald-500/30'
+                  : 'bg-amber-50/40 dark:bg-amber-950/15 border-amber-200 dark:border-amber-500/30'
               }`}
             >
-              {testForm.allowViewAnswers ? (
-                <>
-                  <Unlock className="w-4 h-4" /> Đang Bật Cho Phép Xem Đáp Án
-                </>
-              ) : (
-                <>
-                  <Lock className="w-4 h-4" /> Đang Khóa Đáp Án Với Học Sinh
-                </>
-              )}
-            </button>
-          </div>
-
-          {/* Stealth Anti-Cheat Control Card (Hidden from Student UI) */}
-          <div className="p-5 rounded-2xl bg-gradient-to-r from-rose-50 via-amber-50/70 to-slate-50 dark:from-rose-950/35 dark:via-slate-800/80 dark:to-slate-900 border border-rose-200 dark:border-rose-500/30 space-y-4">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="flex items-start gap-3.5">
-                <div className={`p-3 rounded-2xl ${cfg.antiCheatEnabled ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'}`}>
-                  {cfg.antiCheatEnabled ? <ShieldCheck className="w-5 h-5" /> : <EyeOff className="w-5 h-5" />}
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-sm text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
-                    Chế Độ Chống Gian Lận &amp; Kiểm Tra Extension
-                    <span className="text-xs font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-900 text-amber-300 dark:bg-slate-800 border border-slate-700">
-                      Ẩn với học sinh
-                    </span>
-                  </h3>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed max-w-xl">
-                    Khi bật, hệ thống đếm số lần rời tab/mất focus, phát hiện mở panel bên hông trình duyệt (từ điển/dịch), khóa DevTools &amp; Extension can thiệp, đồng thời chặn dán văn bản từ bên ngoài (web/ChatGPT/Google Dịch).
-                  </p>
-                </div>
+              <div className="min-w-0 space-y-1">
+                <h3 className="font-extrabold text-sm text-[#0F172A] dark:text-[#FAFAFA] flex flex-wrap items-center gap-2">
+                  {testForm.allowViewAnswers ? (
+                    <Unlock className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                  ) : (
+                    <Lock className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                  )}
+                  <span>Quyền Xem Đáp Án Đúng Sau Khi Nộp Bài</span>
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${
+                      testForm.allowViewAnswers
+                        ? 'bg-emerald-100/80 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
+                        : 'bg-amber-100/80 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
+                    }`}
+                  >
+                    {testForm.allowViewAnswers ? 'Đang bật' : 'Đang khóa'}
+                  </span>
+                </h3>
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed max-w-xl">
+                  Bật để học sinh xem đáp án đúng Listening, Reading và bài mẫu Writing sau khi nộp; tắt để chỉ hiện Đúng/Sai.
+                </p>
               </div>
 
               <button
                 type="button"
-                onClick={() => setTestForm(prev => ({ ...prev, antiCheatEnabled: !cfg.antiCheatEnabled }))}
-                className={`px-5 py-3 rounded-xl text-xs font-extrabold flex items-center gap-2 transition shadow-sm flex-shrink-0 ${
-                  cfg.antiCheatEnabled
-                    ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                    : 'bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700'
+                onClick={() => setTestForm(prev => ({ ...prev, allowViewAnswers: !prev.allowViewAnswers }))}
+                className={`px-3.5 py-2 rounded-md text-xs font-bold inline-flex items-center gap-1.5 transition-colors shrink-0 ${
+                  testForm.allowViewAnswers
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-amber-600 hover:bg-amber-700 text-white'
                 }`}
               >
-                {cfg.antiCheatEnabled ? (
+                {testForm.allowViewAnswers ? (
                   <>
-                    <ShieldCheck className="w-4 h-4" /> Đang Bật Chống Gian Lận
+                    <Unlock className="w-3.5 h-3.5" /> Đang Bật Cho Phép Xem Đáp Án
                   </>
                 ) : (
                   <>
-                    <EyeOff className="w-4 h-4" /> Đang Tắt (Luyện Tập Tự Do)
+                    <Lock className="w-3.5 h-3.5" /> Đang Khóa Đáp Án Với Học Sinh
                   </>
                 )}
               </button>
             </div>
 
-            {cfg.antiCheatEnabled && (
-              <div className="pt-3 border-t border-rose-200/70 dark:border-rose-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <label className="flex items-start gap-2.5 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={cfg.allowInternalCopyPaste}
-                    onChange={e => setTestForm(prev => ({ ...prev, allowInternalCopyPaste: e.target.checked }))}
-                    className="mt-0.5 w-4 h-4 accent-indigo-600 rounded"
-                  />
-                  <span className="text-xs text-slate-700 dark:text-slate-200 leading-snug">
-                    <strong>Cho phép Copy/Paste NỘI BỘ trong bài thi</strong> - Học viên có thể Ctrl+C / Ctrl+V văn bản từ chính Đề đọc, Ngữ cảnh, Câu hỏi sang ô trả lời Writing/Fill-blank, nhưng vẫn <strong>CẤM 100%</strong> mọi thao tác dán văn bản copy từ web/app bên ngoài.
-                  </span>
-                </label>
+            {/* Stealth Anti-Cheat Control Card (Hidden from Student UI) */}
+            <div
+              className={`p-4 rounded-lg border space-y-3 ${
+                cfg.antiCheatEnabled
+                  ? 'bg-rose-50/40 dark:bg-rose-950/15 border-rose-200 dark:border-rose-500/30'
+                  : 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A]'
+              }`}
+            >
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5">
+                <div className="min-w-0 space-y-1">
+                  <h3 className="font-extrabold text-sm text-[#0F172A] dark:text-[#FAFAFA] flex flex-wrap items-center gap-2">
+                    {cfg.antiCheatEnabled ? (
+                      <ShieldCheck className="w-4 h-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                    ) : (
+                      <EyeOff className="w-4 h-4 shrink-0 text-[#64748B] dark:text-[#A1A1AA]" />
+                    )}
+                    <span>Chế Độ Chống Gian Lận &amp; Kiểm Tra Extension</span>
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#0F172A] dark:bg-[#27272A] text-[#FAFAFA]">
+                      Ẩn với học sinh
+                    </span>
+                    <span
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${
+                        cfg.antiCheatEnabled
+                          ? 'bg-rose-100/80 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-500/30'
+                          : 'bg-white dark:bg-[#18181B] text-[#64748B] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A]'
+                      }`}
+                    >
+                      {cfg.antiCheatEnabled ? 'Đang bật' : 'Đang tắt'}
+                    </span>
+                  </h3>
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed max-w-xl">
+                    Ghi nhận rời tab/mất focus, phát hiện side-panel &amp; extension can thiệp, chặn dán văn bản từ bên ngoài.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setTestForm(prev => ({ ...prev, antiCheatEnabled: !cfg.antiCheatEnabled }))}
+                  className={`px-3.5 py-2 rounded-md text-xs font-bold inline-flex items-center gap-1.5 transition-colors shrink-0 ${
+                    cfg.antiCheatEnabled
+                      ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                      : 'bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-[#27272A]'
+                  }`}
+                >
+                  {cfg.antiCheatEnabled ? (
+                    <>
+                      <ShieldCheck className="w-3.5 h-3.5" /> Đang Bật Chống Gian Lận
+                    </>
+                  ) : (
+                    <>
+                      <EyeOff className="w-3.5 h-3.5" /> Đang Tắt (Luyện Tập Tự Do)
+                    </>
+                  )}
+                </button>
               </div>
-            )}
-          </div>
+
+              {cfg.antiCheatEnabled && (
+                <div className="pt-3 border-t border-rose-200/70 dark:border-rose-500/20">
+                  <label className="flex items-start gap-2.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={cfg.allowInternalCopyPaste}
+                      onChange={e => setTestForm(prev => ({ ...prev, allowInternalCopyPaste: e.target.checked }))}
+                      className="mt-0.5 w-4 h-4 accent-[#0369A1] dark:accent-[#38BDF8] rounded shrink-0"
+                    />
+                    <span className="text-xs text-[#334155] dark:text-[#D4D4D8] leading-snug">
+                      <strong>Cho phép Copy/Paste NỘI BỘ trong bài thi</strong> — được copy từ đề đọc/câu hỏi sang ô trả lời, vẫn <strong>CẤM 100%</strong> dán từ web/app bên ngoài.
+                    </span>
+                  </label>
+                </div>
+              )}
+            </div>
+          </section>
         </div>
         );
       })()}
