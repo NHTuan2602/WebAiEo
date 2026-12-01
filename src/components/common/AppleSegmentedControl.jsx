@@ -51,10 +51,10 @@ export default function AppleSegmentedControl({
 
   const indicatorToneClass =
     tone === 'accent'
-      ? 'bg-[#F0F9FF] dark:bg-[#0C4A6E]/35 border border-[#BAE6FD] dark:border-[#0369A1]/60 rounded-md'
+      ? 'bg-white dark:bg-[#27272A] border border-[#E2E8F0] dark:border-zinc-700 shadow-sm rounded-md'
       : tone === 'teal'
       ? 'bg-[#0F766E] border border-[#0F766E] rounded-lg'
-      : 'bg-[#F1F5F9] dark:bg-[#27272A] border border-[#E2E8F0] dark:border-zinc-700 rounded-lg';
+      : 'bg-white dark:bg-[#27272A] border border-[#E2E8F0] dark:border-zinc-700 shadow-sm rounded-lg';
 
   return (
     <div
@@ -79,10 +79,10 @@ export default function AppleSegmentedControl({
         const activeFallbackBg =
           !indicator.ready && isActive
             ? tone === 'accent'
-              ? 'bg-[#F0F9FF] dark:bg-[#0C4A6E]/35'
+              ? 'bg-white dark:bg-[#27272A] shadow-sm'
               : tone === 'teal'
               ? 'bg-[#0F766E] text-white'
-              : 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#1E293B] dark:text-[#E4E4E7]'
+              : 'bg-white dark:bg-[#27272A] shadow-sm text-[#0F172A] dark:text-[#FAFAFA]'
             : '';
         const textTone = isActive
           ? tone === 'accent'
