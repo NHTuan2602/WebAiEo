@@ -27,7 +27,6 @@ import {
   ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
-  Sparkles,
   Trash2,
   Unlock,
   Upload,
@@ -3181,61 +3180,73 @@ Write ONE WORD AND/OR A NUMBER for each answer.
         };
 
         return (
-        <div className="space-y-6">
+        <div className="space-y-5 min-w-0">
           {/* Listening Topics, Audio & Optional Diagram Card (mirroring Reading) */}
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
-              <div>
-                <h2 className="text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2 flex-wrap">
-                  <Headphones className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+          <div className="bg-white dark:bg-[#18181B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A] p-4 sm:p-6 space-y-5 min-w-0">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E2E8F0] dark:border-[#27272A] pb-4">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-extrabold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2 flex-wrap tabular-nums">
+                  <Headphones className="w-5 h-5 shrink-0 text-[#0369A1] dark:text-[#38BDF8]" />
                   <span>Nội Dung Bài Nghe Listening ({tracks.length} Bài · {countExamQuestionSlots(testForm.listening?.questions)}/40 câu)</span>
                 </h2>
-                <p className="text-xs text-[#475569] dark:text-slate-400 mt-1">
-                  Chuẩn IELTS Listening gồm 4 bài (Part 1: Q1–10 · Part 2: Q11–20 · Part 3: Q21–30 · Part 4: Q31–40). Nếu là bài luyện lẻ Daily Zone, bạn có thể dùng 1 bài hoặc thêm tùy ý.
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1">
+                  Chuẩn IELTS gồm 4 Part (Q1–10, Q11–20, Q21–30, Q31–40); Daily Zone dùng 1 hoặc nhiều bài tùy ý.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={handleQuickSplitListening4Parts}
-                  className="bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/60 dark:hover:bg-blue-900/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 text-xs font-extrabold px-3.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-1.5"
+                  className="bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-bold px-3 py-2 rounded-md transition-colors inline-flex items-center gap-1.5"
                   title="Tạo đủ 4 Part chuẩn IELTS Listening và tự động chia Q1–10, Q11–20, Q21–30, Q31–40"
                 >
-                  <Layers className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                  <Layers className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
                   <span>Chia Chuẩn 4 Part (1–40)</span>
                 </button>
                 <button
                   type="button"
                   onClick={addListeningTrack}
-                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-sm transition flex items-center gap-1.5"
+                  className="bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-bold px-3.5 py-2 rounded-md transition-colors inline-flex items-center gap-1.5 tabular-nums"
                 >
-                  <Plus className="w-4 h-4" /> Thêm Bài Nghe #{tracks.length + 1}
+                  <Plus className="w-3.5 h-3.5" /> Thêm Bài Nghe #{tracks.length + 1}
                 </button>
               </div>
             </div>
 
             {/* Numbered Topic Selector Bar (1, 2, 3...) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-800/70 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[#F8FAFC] dark:bg-[#09090B] p-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] min-w-0">
+              <div className="flex flex-nowrap overflow-x-auto max-w-full gap-1.5 whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0 flex-1">
                 {tracks.map((tr, trIdx) => (
                   <button
                     key={tr.id || trIdx}
                     type="button"
                     onClick={() => setBuilderListeningIdx(trIdx)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 border transition ${
+                    className={`px-3 py-1.5 rounded-md text-xs font-bold shrink-0 inline-flex items-center gap-1.5 border transition-colors ${
                       trIdx === activeIdx
-                        ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-blue-50 dark:hover:bg-blue-500/15'
+                        ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                        : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
                     }`}
                   >
-                    <span className={`w-5 h-5 rounded-full text-xs font-black flex items-center justify-center ${
-                      trIdx === activeIdx ? 'bg-white text-blue-600' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
-                    }`}>
+                    <span
+                      className={`w-5 h-5 rounded text-xs font-extrabold tabular-nums inline-flex items-center justify-center shrink-0 ${
+                        trIdx === activeIdx
+                          ? 'bg-white/20 text-white'
+                          : 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#0F172A] dark:text-[#FAFAFA]'
+                      }`}
+                    >
                       {trIdx + 1}
                     </span>
                     <span className="max-w-[160px] truncate">{tr.title || `Chủ đề ${trIdx + 1}`}</span>
-                    {tr.audioUrl && <span title="Đã có file audio">🎵</span>}
-                    {tr.imageUrl && <span title="Đã có ảnh minh họa">🖼️</span>}
+                    {tr.audioUrl && (
+                      <span title="Đã có file audio" className="inline-flex items-center">
+                        <Headphones className="w-3 h-3 shrink-0 opacity-85" />
+                      </span>
+                    )}
+                    {tr.imageUrl && (
+                      <span title="Đã có ảnh minh họa" className="inline-flex items-center">
+                        <Image className="w-3 h-3 shrink-0 opacity-85" />
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -3244,42 +3255,42 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                 <button
                   type="button"
                   onClick={() => removeListeningTrack(activeIdx)}
-                  className="text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/20 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-500/30 transition flex items-center gap-1"
+                  className="text-xs font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 px-2.5 py-1.5 rounded-md border border-rose-200 dark:border-rose-500/30 transition-colors inline-flex items-center gap-1 shrink-0 tabular-nums"
                 >
                   <Trash2 className="w-3.5 h-3.5" /> Xóa Chủ Đề #{activeIdx + 1}
                 </button>
               )}
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            <div className="min-w-0">
+              <label className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1.5 tabular-nums">
                 Tiêu Đề Chủ Đề / Bài Nghe #{activeIdx + 1}
               </label>
               <input
                 type="text"
                 value={activeTrack?.title || ''}
                 onChange={e => updateListeningTrackField(activeIdx, { title: e.target.value })}
-                className="w-full px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                className="w-full min-w-0 px-3.5 py-2.5 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                 placeholder={`VD: Chủ đề ${activeIdx + 1}: Everyday Conversation / Campus Map`}
               />
             </div>
 
             {/* Audio Upload & URL */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
               {/* Upload File Box */}
-              <div className="border-2 border-dashed border-blue-200 dark:border-blue-500/40 bg-blue-50/40 dark:bg-blue-500/10 rounded-2xl p-5 flex flex-col justify-between">
+              <div className="border border-dashed border-[#CBD5E1] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] rounded-lg p-4 flex flex-col justify-between gap-3 min-w-0">
                 <div>
-                  <span className="text-xs font-extrabold text-blue-900 dark:text-blue-300 uppercase tracking-wider flex items-center gap-1.5 mb-2">
-                    <Upload className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Tải File Ghi Âm Chủ Đề #{activeIdx + 1} Từ Máy Tính
+                  <span className="text-xs font-extrabold text-[#0F172A] dark:text-[#FAFAFA] uppercase tracking-wide flex items-center gap-1.5 mb-1 tabular-nums">
+                    <Upload className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Tải File Ghi Âm Chủ Đề #{activeIdx + 1}
                   </span>
-                  <p className="text-xs text-[#475569] dark:text-slate-400 mb-4">
-                    Hỗ trợ MP3, WAV, OGG, M4A (Tối đa 100MB/file).
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+                    Hỗ trợ MP3, WAV, OGG, M4A (tối đa 100MB/file).
                   </p>
                 </div>
 
-                <div className="space-y-3">
-                  <label className="cursor-pointer inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-sm transition">
-                    <Upload className="w-4 h-4" />
+                <div className="space-y-2.5 min-w-0">
+                  <label className="cursor-pointer inline-flex items-center gap-1.5 bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-bold px-3.5 py-2 rounded-md transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
                     <span>Chọn File Ghi Âm (.mp3 / .wav)</span>
                     <input
                       key={`audio-upload-${activeIdx}`}
@@ -3291,14 +3302,15 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                   </label>
 
                   {activeTrack?.audioFileName && (
-                    <div className="flex items-center justify-between bg-white dark:bg-slate-800 px-3.5 py-2 rounded-xl border border-blue-200 dark:border-blue-500/30 text-xs">
-                      <span className="font-bold text-blue-800 dark:text-blue-300 truncate">
-                        🎵 {activeTrack.audioFileName}
+                    <div className="flex items-center justify-between gap-2 bg-white dark:bg-[#18181B] px-3 py-2 rounded-md border border-[#E2E8F0] dark:border-[#27272A] text-xs min-w-0">
+                      <span className="font-bold text-[#0369A1] dark:text-[#38BDF8] truncate inline-flex items-center gap-1.5 min-w-0">
+                        <Headphones className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{activeTrack.audioFileName}</span>
                       </span>
                       <button
                         type="button"
                         onClick={() => updateListeningTrackField(activeIdx, { audioUrl: '', audioFileName: '' })}
-                        className="text-rose-600 dark:text-rose-400 hover:underline font-bold ml-2 shrink-0"
+                        className="text-rose-600 dark:text-rose-400 hover:underline font-bold shrink-0"
                       >
                         Xóa file
                       </button>
@@ -3308,10 +3320,10 @@ Write ONE WORD AND/OR A NUMBER for each answer.
               </div>
 
               {/* Direct Audio URL & Preview */}
-              <div className="space-y-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                    Hoặc Dán Đường Dẫn URL File Audio Chủ Đề #{activeIdx + 1} (.mp3)
+              <div className="space-y-3 min-w-0">
+                <div className="min-w-0">
+                  <label className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1.5 tabular-nums">
+                    Hoặc Dán URL File Audio Chủ Đề #{activeIdx + 1} (.mp3)
                   </label>
                   <input
                     type="text"
@@ -3323,16 +3335,21 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                       })
                     }
                     placeholder={`https://example.com/ielts-listening-topic-${activeIdx + 1}.mp3`}
-                    className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                    className="w-full min-w-0 px-3 py-2 bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                   />
                 </div>
 
                 {activeTrack?.audioUrl && (
-                  <div className="bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700">
-                    <p className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-2">
+                  <div className="bg-[#F8FAFC] dark:bg-[#09090B] p-3 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] min-w-0">
+                    <p className="text-xs font-bold text-[#475569] dark:text-[#A1A1AA] mb-2 tabular-nums">
                       Nghe thử file ghi âm Chủ đề #{activeIdx + 1}:
                     </p>
-                    <audio key={`preview-${activeIdx}-${activeTrack.audioUrl.slice(0, 32)}`} controls src={activeTrack.audioUrl} className="w-full h-9" />
+                    <audio
+                      key={`preview-${activeIdx}-${activeTrack.audioUrl.slice(0, 32)}`}
+                      controls
+                      src={activeTrack.audioUrl}
+                      className="w-full max-w-full min-w-0 h-9"
+                    />
                   </div>
                 )}
               </div>
@@ -3343,36 +3360,36 @@ Write ONE WORD AND/OR A NUMBER for each answer.
               const hasListeningExtras = Boolean(activeTrack?.imageUrl || activeTrack?.contextText?.trim());
               const isExtrasOpen = hasListeningExtras || showAdvancedListeningExtras;
               return (
-                <div className="rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 overflow-hidden">
+                <div className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] overflow-hidden min-w-0">
                   <button
                     type="button"
                     onClick={() => setShowAdvancedListeningExtras(v => !v)}
-                    className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-slate-100/80 dark:hover:bg-slate-800 transition"
+                    className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#F1F5F9] dark:hover:bg-[#18181B] transition-colors"
                   >
-                    <div className="flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                      <Image className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                      <span>Tùy chọn phụ: Ảnh Sơ Đồ / Bản Đồ &amp; Đề Dẫn Riêng Cho Chủ Đề #{activeIdx + 1}</span>
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold">
-                        {hasListeningExtras ? 'Đang có dữ liệu' : 'Bỏ qua nếu không có'}
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] min-w-0">
+                      <Image className="w-4 h-4 shrink-0 text-[#0369A1] dark:text-[#38BDF8]" />
+                      <span className="tabular-nums">Tùy chọn phụ: Ảnh Sơ Đồ / Bản Đồ &amp; Đề Dẫn Chủ Đề #{activeIdx + 1}</span>
+                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] font-semibold">
+                        {hasListeningExtras ? 'Đang có dữ liệu' : 'Tùy chọn'}
                       </span>
                     </div>
-                    {isExtrasOpen ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
+                    {isExtrasOpen ? <ChevronUp className="w-4 h-4 shrink-0 text-[#64748B]" /> : <ChevronDown className="w-4 h-4 shrink-0 text-[#64748B]" />}
                   </button>
 
                   {isExtrasOpen && (
-                    <div className="p-4 sm:p-5 border-t border-slate-200 dark:border-slate-700 space-y-5 bg-white/70 dark:bg-slate-900/50">
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-blue-50/40 dark:bg-blue-500/10 p-4 rounded-2xl border border-blue-100 dark:border-blue-500/30">
-                        <div className="space-y-3">
-                          <span className="text-xs font-extrabold text-blue-950 dark:text-blue-200 uppercase flex items-center gap-1.5">
-                            <Image className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Ảnh Sơ Đồ / Map Chủ Đề #{activeIdx + 1}
+                    <div className="p-4 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-4 bg-white dark:bg-[#18181B] min-w-0">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-[#F8FAFC] dark:bg-[#09090B] p-4 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] min-w-0">
+                        <div className="space-y-3 min-w-0">
+                          <span className="text-xs font-extrabold text-[#0F172A] dark:text-[#FAFAFA] uppercase flex items-center gap-1.5 tabular-nums">
+                            <Image className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Ảnh Sơ Đồ / Map Chủ Đề #{activeIdx + 1}
                           </span>
-                          <p className="text-xs text-[#475569] dark:text-slate-400">
-                            Chỉ cần tải lên khi bài nghe có hình bản đồ (Map), sơ đồ máy móc (Diagram)...
+                          <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+                            Tải lên khi bài nghe có hình bản đồ (Map) hoặc sơ đồ (Diagram).
                           </p>
 
-                          <div className="flex flex-wrap items-center gap-2 pt-1">
-                            <label className="cursor-pointer inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-sm transition">
-                              <Upload className="w-4 h-4" />
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className="cursor-pointer inline-flex items-center gap-1.5 bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-bold px-3.5 py-2 rounded-md transition-colors tabular-nums">
+                              <Upload className="w-3.5 h-3.5" />
                               <span>Tải Ảnh Chủ Đề #{activeIdx + 1}</span>
                               <input
                                 key={`listening-img-upload-${activeIdx}`}
@@ -3387,15 +3404,15 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                               <button
                                 type="button"
                                 onClick={() => updateListeningTrackField(activeIdx, { imageUrl: '', imageFileName: '' })}
-                                className="px-3 py-2 text-xs font-bold text-rose-600 dark:text-rose-400 bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-500/20 rounded-xl border border-rose-200 dark:border-rose-500/30 transition"
+                                className="px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 rounded-md border border-rose-200 dark:border-rose-500/30 transition-colors"
                               >
                                 Xóa Ảnh
                               </button>
                             )}
                           </div>
 
-                          <div>
-                            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                          <div className="min-w-0">
+                            <label className="block text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] mb-1">
                               Hoặc dán Link URL hình ảnh:
                             </label>
                             <input
@@ -3403,37 +3420,37 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                               value={activeTrack?.imageUrl?.startsWith('data:') || activeTrack?.imageUrl?.startsWith('/api/sync/') ? '' : (activeTrack?.imageUrl || '')}
                               onChange={e => updateListeningTrackField(activeIdx, { imageUrl: e.target.value })}
                               placeholder="https://example.com/listening-map.png"
-                              className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                              className="w-full min-w-0 px-3 py-2 bg-white dark:bg-[#18181B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                             />
                           </div>
                         </div>
 
-                        <div className="flex items-center justify-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-3 min-h-[140px]">
+                        <div className="flex items-center justify-center bg-white dark:bg-[#18181B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A] p-3 min-h-[140px] min-w-0">
                           {activeTrack?.imageUrl ? (
                             <img
                               src={activeTrack.imageUrl}
                               alt={`Listening Preview ${activeIdx + 1}`}
                               onClick={() => setZoomedReadingImg(activeTrack.imageUrl)}
-                              className="max-h-44 object-contain rounded-lg cursor-zoom-in"
+                              className="max-h-44 max-w-full object-contain rounded-md border border-[#E2E8F0] dark:border-[#27272A] cursor-zoom-in"
                             />
                           ) : (
-                            <div className="text-center text-xs text-slate-400">
-                              <Image className="w-7 h-7 mx-auto mb-1 text-slate-300 dark:text-slate-600" />
-                              <span>Chưa có hình ảnh cho Chủ đề #{activeIdx + 1}</span>
+                            <div className="text-center text-xs text-[#64748B] dark:text-[#A1A1AA]">
+                              <Image className="w-6 h-6 mx-auto mb-1 opacity-60" />
+                              <span className="tabular-nums">Chưa có hình ảnh cho Chủ đề #{activeIdx + 1}</span>
                             </div>
                           )}
                         </div>
                       </div>
 
-                      <div>
-                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+                      <div className="min-w-0">
+                        <label className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1.5 tabular-nums">
                           Văn Bản Đề Dẫn Phụ Cho Chủ Đề #{activeIdx + 1} (Tùy chọn)
                         </label>
                         <textarea
                           rows={3}
                           value={activeTrack?.contextText || ''}
                           onChange={e => updateListeningTrackField(activeIdx, { contextText: e.target.value })}
-                          className="w-full p-3.5 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl text-xs leading-relaxed font-serif focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                          className="w-full min-w-0 p-3 bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs leading-relaxed resize-y font-serif focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                           placeholder="Chỉ điền nếu muốn hiển thị thêm đoạn hướng dẫn dài ở cột trái..."
                         />
                       </div>
@@ -3444,18 +3461,18 @@ Write ONE WORD AND/OR A NUMBER for each answer.
             })()}
 
             {/* Transcript Box (Clear Standalone Explanation for Teachers without MP3) */}
-            <div>
-              <label className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            <div className="min-w-0">
+              <label className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1.5 tabular-nums">
                 <span>Lời Thoại Audio / Transcript Chủ Đề #{activeIdx + 1}</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300 font-bold">
-                  Không có file MP3? Chỉ cần dán đoạn văn vào đây máy tự đọc!
+                <span className="text-[11px] px-2 py-0.5 rounded-md bg-[#F0F9FF] dark:bg-[#0284C7]/20 text-[#0369A1] dark:text-[#38BDF8] border border-[#BAE6FD] dark:border-[#0284C7]/40 font-semibold">
+                  Không có MP3? Dán văn bản vào đây máy tự đọc
                 </span>
               </label>
               <textarea
                 rows={4}
                 value={activeTrack?.transcript || ''}
                 onChange={e => updateListeningTrackField(activeIdx, { transcript: e.target.value })}
-                className="w-full p-3.5 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl text-xs leading-relaxed focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                className="w-full min-w-0 p-3 bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                 placeholder={`Dán lời thoại bài nghe tiếng Anh cho Chủ đề ${activeIdx + 1} tại đây (hoặc bỏ trống nếu đã tải file MP3 ở trên)...`}
               />
             </div>
@@ -3550,55 +3567,60 @@ Write ONE WORD AND/OR A NUMBER for each answer.
         };
 
         return (
-        <div className="space-y-6">
+        <div className="space-y-5 min-w-0">
           {/* Reading Passage & Image Upload Card */}
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 shadow-sm space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                  <BookOpen className="w-5 h-5 text-[#007A7A] dark:text-[#1EE1D6]" /> Nội Dung Bài Đọc Reading ({passages.length} Chủ Đề / Bài)
+          <div className="bg-white dark:bg-[#18181B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A] p-4 sm:p-6 space-y-5 min-w-0">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E2E8F0] dark:border-[#27272A] pb-4">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-extrabold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2 flex-wrap tabular-nums">
+                  <BookOpen className="w-5 h-5 shrink-0 text-[#0369A1] dark:text-[#38BDF8]" />
+                  <span>Nội Dung Bài Đọc Reading ({passages.length} Chủ Đề / Bài)</span>
                 </h2>
-                <p className="text-xs text-[#475569] dark:text-slate-400 mt-1">
-                  Tạo nhiều bài đọc / chủ đề đánh số 1, 2, 3... để học sinh chuyển qua lại dễ dàng khi có nhiều ảnh hoặc nhiều đoạn đọc.
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1">
+                  Chia nhiều Passage đánh số 1, 2, 3... để nhập đoạn đọc hoặc ảnh riêng từng bài.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setShowPassageSplitModal(true)}
-                  className="bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 text-xs font-extrabold px-3.5 py-2.5 rounded-xl shadow-xs transition flex items-center gap-1.5"
+                  className="bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-bold px-3 py-2 rounded-md transition-colors inline-flex items-center gap-1.5"
                   title="Tự động phân chia câu hỏi theo số thứ tự vào 3 Passage"
                 >
-                  <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                  <Layers className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
                   <span>Chia Nhanh Câu Theo Passage</span>
                 </button>
                 <button
                   type="button"
                   onClick={addReadingPassage}
-                  className="bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-sm transition flex items-center gap-1.5"
+                  className="bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-bold px-3.5 py-2 rounded-md transition-colors inline-flex items-center gap-1.5 tabular-nums"
                 >
-                  <Plus className="w-4 h-4" /> Thêm Chủ Đề / Bài Đọc #{passages.length + 1}
+                  <Plus className="w-3.5 h-3.5" /> Thêm Chủ Đề / Bài Đọc #{passages.length + 1}
                 </button>
               </div>
             </div>
 
             {/* Numbered Passage Selector Bar (1, 2, 3...) */}
-            <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-50 dark:bg-slate-800/70 p-3 rounded-2xl border border-slate-200 dark:border-slate-700">
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[#F8FAFC] dark:bg-[#09090B] p-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] min-w-0">
+              <div className="flex flex-nowrap overflow-x-auto max-w-full gap-1.5 whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0 flex-1">
                 {passages.map((p, pIdx) => (
                   <button
                     key={p.id || pIdx}
                     type="button"
                     onClick={() => setBuilderReadingIdx(pIdx)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-2 border transition ${
+                    className={`px-3 py-1.5 rounded-md text-xs font-bold shrink-0 inline-flex items-center gap-1.5 border transition-colors ${
                       pIdx === activeIdx
-                        ? 'bg-[#007A7A] text-white border-[#007A7A] shadow-sm'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-[#EDFFFD] dark:hover:bg-teal-500/15'
+                        ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                        : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
                     }`}
                   >
-                    <span className={`w-5 h-5 rounded-full text-xs font-black flex items-center justify-center ${
-                      pIdx === activeIdx ? 'bg-white text-[#007A7A]' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
-                    }`}>
+                    <span
+                      className={`w-5 h-5 rounded text-xs font-extrabold tabular-nums inline-flex items-center justify-center shrink-0 ${
+                        pIdx === activeIdx
+                          ? 'bg-white/20 text-white'
+                          : 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#0F172A] dark:text-[#FAFAFA]'
+                      }`}
+                    >
                       {pIdx + 1}
                     </span>
                     <span className="max-w-[160px] truncate">{p.title || `Bài đọc ${pIdx + 1}`}</span>
@@ -3610,22 +3632,22 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                 <button
                   type="button"
                   onClick={() => removeReadingPassage(activeIdx)}
-                  className="text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/20 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-500/30 transition flex items-center gap-1"
+                  className="text-xs font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 px-2.5 py-1.5 rounded-md border border-rose-200 dark:border-rose-500/30 transition-colors inline-flex items-center gap-1 shrink-0 tabular-nums"
                 >
                   <Trash2 className="w-3.5 h-3.5" /> Xóa Bài #{activeIdx + 1}
                 </button>
               )}
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            <div className="min-w-0">
+              <label className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1.5 tabular-nums">
                 Tiêu Đề Bài Đọc / Chủ Đề #{activeIdx + 1}
               </label>
               <input
                 type="text"
                 value={activePassage?.title || ''}
                 onChange={e => updateReadingPassageField(activeIdx, { title: e.target.value })}
-                className="w-full px-4 py-2.5 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                className="w-full min-w-0 px-3.5 py-2.5 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                 placeholder={`VD: Bài ${activeIdx + 1}: The Evolution of Urban Architecture`}
               />
             </div>
@@ -3635,35 +3657,35 @@ Write ONE WORD AND/OR A NUMBER for each answer.
               const hasReadingImg = Boolean(activePassage?.imageUrl);
               const isImgOpen = hasReadingImg || showAdvancedReadingImg;
               return (
-                <div className="rounded-2xl border border-indigo-100 dark:border-indigo-500/30 bg-indigo-50/35 dark:bg-indigo-500/10 overflow-hidden">
+                <div className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] overflow-hidden min-w-0">
                   <button
                     type="button"
                     onClick={() => setShowAdvancedReadingImg(v => !v)}
-                    className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-indigo-50/80 dark:hover:bg-indigo-500/15 transition"
+                    className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-[#F1F5F9] dark:hover:bg-[#18181B] transition-colors"
                   >
-                    <div className="flex items-center gap-2 text-xs font-extrabold text-indigo-950 dark:text-indigo-200">
-                      <Image className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                      <span>Tùy chọn phụ: Ảnh Minh Họa / Đề Chụp Kèm Bài Đọc #{activeIdx + 1}</span>
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-white/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold">
-                        {hasReadingImg ? 'Đang có ảnh' : 'Bỏ qua nếu bạn nhập chữ'}
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] min-w-0">
+                      <Image className="w-4 h-4 shrink-0 text-[#0369A1] dark:text-[#38BDF8]" />
+                      <span className="tabular-nums">Tùy chọn phụ: Ảnh Minh Họa / Đề Chụp Kèm Bài Đọc #{activeIdx + 1}</span>
+                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] font-semibold">
+                        {hasReadingImg ? 'Đang có ảnh' : 'Tùy chọn'}
                       </span>
                     </div>
-                    {isImgOpen ? <ChevronUp className="w-4 h-4 text-indigo-500" /> : <ChevronDown className="w-4 h-4 text-indigo-500" />}
+                    {isImgOpen ? <ChevronUp className="w-4 h-4 shrink-0 text-[#64748B]" /> : <ChevronDown className="w-4 h-4 shrink-0 text-[#64748B]" />}
                   </button>
 
                   {isImgOpen && (
-                    <div className="p-4 sm:p-5 border-t border-indigo-100 dark:border-indigo-500/30 grid grid-cols-1 md:grid-cols-2 gap-6 bg-white/75 dark:bg-slate-900/50">
-                      <div className="space-y-3">
-                        <span className="text-xs font-extrabold text-indigo-950 dark:text-indigo-200 uppercase flex items-center gap-1.5">
-                          <Image className="w-4 h-4 text-indigo-600 dark:text-indigo-400" /> Tải Ảnh Kèm Bài #{activeIdx + 1}
+                    <div className="p-4 border-t border-[#E2E8F0] dark:border-[#27272A] grid grid-cols-1 md:grid-cols-2 gap-4 bg-white dark:bg-[#18181B] min-w-0">
+                      <div className="space-y-3 min-w-0">
+                        <span className="text-xs font-extrabold text-[#0F172A] dark:text-[#FAFAFA] uppercase flex items-center gap-1.5 tabular-nums">
+                          <Image className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Tải Ảnh Kèm Bài #{activeIdx + 1}
                         </span>
-                        <p className="text-xs text-[#475569] dark:text-slate-400">
-                          Chỉ dùng khi muốn học sinh nhìn ảnh gốc thay cho đoạn chữ. (Nếu muốn AI chép chữ từ ảnh, hãy dùng khung <strong>Tạo Đề Tự Động Từ Ảnh</strong> ngay bên dưới!).
+                        <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+                          Chỉ dùng khi muốn hiển thị ảnh gốc cho học sinh (muốn AI tách chữ hãy dùng khung Tạo Tự Động bên dưới).
                         </p>
 
-                        <div className="flex flex-wrap items-center gap-2 pt-1">
-                          <label className="cursor-pointer inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-sm transition">
-                            <Upload className="w-4 h-4" />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="cursor-pointer inline-flex items-center gap-1.5 bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-bold px-3.5 py-2 rounded-md transition-colors tabular-nums">
+                            <Upload className="w-3.5 h-3.5" />
                             <span>Tải Ảnh Cho Bài #{activeIdx + 1}</span>
                             <input
                               type="file"
@@ -3677,15 +3699,15 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                             <button
                               type="button"
                               onClick={() => updateReadingPassageField(activeIdx, { imageUrl: '', imageFileName: '' })}
-                              className="px-3 py-2 text-xs font-bold text-rose-600 dark:text-rose-400 bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-500/20 rounded-xl border border-rose-200 dark:border-rose-500/30 transition"
+                              className="px-3 py-2 text-xs font-bold text-rose-700 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 rounded-md border border-rose-200 dark:border-rose-500/30 transition-colors"
                             >
                               Xóa Ảnh
                             </button>
                           )}
                         </div>
 
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                        <div className="min-w-0">
+                          <label className="block text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] mb-1">
                             Hoặc dán Link URL hình ảnh:
                           </label>
                           <input
@@ -3693,23 +3715,23 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                             value={activePassage?.imageUrl?.startsWith('data:') || activePassage?.imageUrl?.startsWith('/api/sync/') ? '' : (activePassage?.imageUrl || '')}
                             onChange={e => updateReadingPassageField(activeIdx, { imageUrl: e.target.value })}
                             placeholder="https://example.com/reading-diagram.png"
-                            className="w-full px-3 py-2 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                            className="w-full min-w-0 px-3 py-2 bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                           />
                         </div>
                       </div>
 
-                      <div className="flex items-center justify-center bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-3 min-h-[140px]">
+                      <div className="flex items-center justify-center bg-[#F8FAFC] dark:bg-[#09090B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A] p-3 min-h-[140px] min-w-0">
                         {activePassage?.imageUrl ? (
                           <img
                             src={activePassage.imageUrl}
                             alt={`Reading Preview ${activeIdx + 1}`}
                             onClick={() => setZoomedReadingImg(activePassage.imageUrl)}
-                            className="max-h-44 object-contain rounded-lg cursor-zoom-in"
+                            className="max-h-44 max-w-full object-contain rounded-md border border-[#E2E8F0] dark:border-[#27272A] cursor-zoom-in"
                           />
                         ) : (
-                          <div className="text-center text-xs text-slate-400">
-                            <Image className="w-7 h-7 mx-auto mb-1 text-slate-300 dark:text-slate-600" />
-                            <span>Chưa có hình ảnh cho Bài #{activeIdx + 1}</span>
+                          <div className="text-center text-xs text-[#64748B] dark:text-[#A1A1AA]">
+                            <Image className="w-6 h-6 mx-auto mb-1 opacity-60" />
+                            <span className="tabular-nums">Chưa có hình ảnh cho Bài #{activeIdx + 1}</span>
                           </div>
                         )}
                       </div>
@@ -3720,18 +3742,18 @@ Write ONE WORD AND/OR A NUMBER for each answer.
             })()}
 
             {/* Passage Text */}
-            <div>
-              <label className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
+            <div className="min-w-0">
+              <label className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1.5 tabular-nums">
                 <span>Nội Dung Văn Bản Bài Đọc #{activeIdx + 1}</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-bold">
-                  Copy/Dán bài đọc từ Word/PDF hoặc dùng tab Tạo Tự Động (AI Ảnh) bên dưới
+                <span className="text-[11px] px-2 py-0.5 rounded-md bg-[#F0F9FF] dark:bg-[#0284C7]/20 text-[#0369A1] dark:text-[#38BDF8] border border-[#BAE6FD] dark:border-[#0284C7]/40 font-semibold">
+                  Dán từ Word/PDF hoặc dùng Tạo Tự Động (AI) bên dưới
                 </span>
               </label>
               <textarea
                 rows={7}
                 value={activePassage?.passageText || ''}
                 onChange={e => updateReadingPassageField(activeIdx, { passageText: e.target.value })}
-                className="w-full p-4 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-2xl text-xs leading-relaxed font-serif focus:ring-2 focus:ring-[#007A7A] focus:outline-none"
+                className="w-full min-w-0 p-3.5 bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs sm:text-[13px] leading-relaxed resize-y font-serif focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                 placeholder={`Dán đoạn văn Reading Bài ${activeIdx + 1} tại đây...`}
               />
             </div>
@@ -3782,7 +3804,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
         const wCfg = normalizeExamConfig(testForm);
         const wScope = wCfg.writingTaskScope || 'both';
         return (
-        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-8 shadow-sm">
+        <div className="bg-white dark:bg-[#18181B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A] p-4 sm:p-6 space-y-6 min-w-0">
           <AiWritingExtractorPanel
             aiApiKey={aiApiKey}
             aiConfigured={aiConfigured}
@@ -3795,13 +3817,13 @@ Write ONE WORD AND/OR A NUMBER for each answer.
 
           {/* Task 1 */}
           {wScope !== 'task2' && (
-          <div className={`space-y-4 ${wScope === 'both' ? 'pb-6 border-b border-slate-200 dark:border-slate-800' : ''}`}>
-            <h3 className="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2">
-              <PenTool className="w-4 h-4 text-blue-600 dark:text-blue-400" /> Writing Academic Task 1 ( Tối thiểu 150 từ )
+          <div className={`space-y-4 min-w-0 ${wScope === 'both' ? 'pb-6 border-b border-[#E2E8F0] dark:border-[#27272A]' : ''}`}>
+            <h3 className="font-extrabold text-sm sm:text-base text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2 tabular-nums">
+              <PenTool className="w-4 h-4 shrink-0 text-[#0369A1] dark:text-[#38BDF8]" /> Writing Academic Task 1 (Tối thiểu 150 từ)
             </h3>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Đề Bài Writing Task 1 (Prompt)</label>
+            <div className="min-w-0">
+              <label className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1.5">Đề Bài Writing Task 1 (Prompt)</label>
               <textarea
                 rows={3}
                 value={testForm.writing?.task1?.prompt || ''}
@@ -3811,18 +3833,18 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                     writing: { ...testForm.writing, task1: { ...testForm.writing.task1, prompt: e.target.value } }
                   })
                 }
-                className="w-full p-3.5 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl text-xs leading-relaxed focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                className="w-full min-w-0 p-3 bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs sm:text-[13px] leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
               />
             </div>
 
             {/* Task 1 Chart Image Upload */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200 dark:border-slate-700">
-              <div className="space-y-2.5">
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-[#F8FAFC] dark:bg-[#09090B] p-4 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] min-w-0">
+              <div className="space-y-2.5 min-w-0">
+                <label className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                   Hình Ảnh Biểu Đồ / Bản Đồ Writing Task 1 (Tùy chọn)
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="cursor-pointer inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3.5 py-2 rounded-xl transition">
+                  <label className="cursor-pointer inline-flex items-center gap-1.5 bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-bold px-3.5 py-2 rounded-md transition-colors">
                     <Upload className="w-3.5 h-3.5" />
                     <span>Tải Ảnh Biểu Đồ Task 1</span>
                     <input
@@ -3862,10 +3884,10 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                         showToast?.(err?.message || 'Không thể tạo ảnh AI.', 'error');
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl transition"
+                    className="inline-flex items-center gap-1.5 bg-[#F0F9FF] dark:bg-[#0284C7]/20 hover:bg-[#E0F2FE] dark:hover:bg-[#0284C7]/30 text-[#0369A1] dark:text-[#38BDF8] border border-[#BAE6FD] dark:border-[#0284C7]/40 text-xs font-bold px-3.5 py-2 rounded-md transition-colors"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>✨ Tạo AI Hình Ảnh</span>
+                    <Image className="w-3.5 h-3.5" />
+                    <span>Tạo AI Hình Ảnh</span>
                   </button>
                   {testForm.writing?.task1?.imageUrl && (
                     <button
@@ -3885,19 +3907,19 @@ Write ONE WORD AND/OR A NUMBER for each answer.
               </div>
 
               {testForm.writing?.task1?.imageUrl && (
-                <div className="bg-white dark:bg-slate-900 p-2 rounded-xl border border-slate-200 dark:border-slate-700 flex justify-center">
+                <div className="bg-white dark:bg-[#18181B] p-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] flex justify-center min-w-0">
                   <img
                     src={testForm.writing.task1.imageUrl}
                     alt="Task 1 Chart Preview"
-                    className="max-h-36 object-contain rounded"
+                    className="max-h-36 max-w-full object-contain rounded-md border border-[#E2E8F0] dark:border-[#27272A]"
                   />
                 </div>
               )}
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-emerald-800 dark:text-emerald-300 mb-1">
-                Bài Mẫu Tham Khảo Task 1 (Hiển thị khi Giáo viên bật cho phép xem đáp án)
+            <div className="min-w-0">
+              <label className="block text-xs font-bold text-emerald-800 dark:text-emerald-400 mb-1.5">
+                Bài Mẫu Tham Khảo Task 1 (Hiển thị khi bật cho phép xem đáp án)
               </label>
               <textarea
                 rows={4}
@@ -3909,7 +3931,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                   })
                 }
                 placeholder="Nhập bài viết mẫu Band 8.0+ cho Task 1..."
-                className="w-full p-3.5 border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50/30 dark:bg-emerald-500/10 text-slate-900 dark:text-slate-100 rounded-xl text-xs leading-relaxed focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                className="w-full min-w-0 p-3 border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/30 dark:bg-emerald-950/15 text-[#0F172A] dark:text-[#FAFAFA] rounded-md text-xs sm:text-[13px] leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
               />
             </div>
           </div>
@@ -3917,19 +3939,19 @@ Write ONE WORD AND/OR A NUMBER for each answer.
 
           {/* Task 2 */}
           {wScope !== 'task1' && (
-          <div className="space-y-4">
-            <h3 className="font-extrabold text-base text-slate-900 dark:text-white flex items-center gap-2">
-              <PenTool className="w-4 h-4 text-indigo-600 dark:text-indigo-400" /> Writing Academic Task 2 ( Tối thiểu 250 từ )
+          <div className="space-y-4 min-w-0">
+            <h3 className="font-extrabold text-sm sm:text-base text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2 tabular-nums">
+              <PenTool className="w-4 h-4 shrink-0 text-[#0369A1] dark:text-[#38BDF8]" /> Writing Academic Task 2 (Tối thiểu 250 từ)
             </h3>
 
             {wCfg.testMode === 'single_skill' && wCfg.focusSkill === 'writing' && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <label className="block space-y-1.5">
-                  <span className="block text-xs font-bold text-slate-700 dark:text-slate-300">Chủ đề Writing Task 2</span>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 min-w-0">
+                <label className="block space-y-1.5 min-w-0">
+                  <span className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">Chủ đề Writing Task 2</span>
                   <select
                     value={testForm.writingTask2Topic || ''}
                     onChange={e => setTestForm(prev => ({ ...prev, writingTask2Topic: e.target.value }))}
-                    className="w-full p-3 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    className="w-full min-w-0 px-3 py-2.5 bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                   >
                     <option value="">Chọn chủ đề</option>
                     {DAILY_WRITING_T2_TOPICS.map(topic => (
@@ -3937,12 +3959,12 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                     ))}
                   </select>
                 </label>
-                <label className="block space-y-1.5">
-                  <span className="block text-xs font-bold text-slate-700 dark:text-slate-300">Dạng câu hỏi</span>
+                <label className="block space-y-1.5 min-w-0">
+                  <span className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">Dạng câu hỏi</span>
                   <select
                     value={testForm.writingTask2QuestionType || ''}
                     onChange={e => setTestForm(prev => ({ ...prev, writingTask2QuestionType: e.target.value }))}
-                    className="w-full p-3 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    className="w-full min-w-0 px-3 py-2.5 bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                   >
                     <option value="">Chọn dạng bài</option>
                     {DAILY_WRITING_T2_QUESTION_TYPES.map(questionType => (
@@ -3953,8 +3975,8 @@ Write ONE WORD AND/OR A NUMBER for each answer.
               </div>
             )}
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Đề Bài Writing Task 2 (Prompt)</label>
+            <div className="min-w-0">
+              <label className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1.5">Đề Bài Writing Task 2 (Prompt)</label>
               <textarea
                 rows={3}
                 value={testForm.writing?.task2?.prompt || ''}
@@ -3964,13 +3986,13 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                     writing: { ...testForm.writing, task2: { ...testForm.writing.task2, prompt: e.target.value } }
                   })
                 }
-                className="w-full p-3.5 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl text-xs leading-relaxed focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                className="w-full min-w-0 p-3 bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs sm:text-[13px] leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-emerald-800 dark:text-emerald-300 mb-1">
-                Bài Mẫu Tham Khảo Task 2 (Hiển thị khi Giáo viên bật cho phép xem đáp án)
+            <div className="min-w-0">
+              <label className="block text-xs font-bold text-emerald-800 dark:text-emerald-400 mb-1.5">
+                Bài Mẫu Tham Khảo Task 2 (Hiển thị khi bật cho phép xem đáp án)
               </label>
               <textarea
                 rows={4}
@@ -3982,7 +4004,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                   })
                 }
                 placeholder="Nhập bài viết mẫu Band 8.0+ cho Task 2..."
-                className="w-full p-3.5 border border-emerald-300 dark:border-emerald-500/40 bg-emerald-50/30 dark:bg-emerald-500/10 text-slate-900 dark:text-slate-100 rounded-xl text-xs leading-relaxed focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                className="w-full min-w-0 p-3 border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/30 dark:bg-emerald-950/15 text-[#0F172A] dark:text-[#FAFAFA] rounded-md text-xs sm:text-[13px] leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
               />
             </div>
           </div>
@@ -3992,37 +4014,39 @@ Write ONE WORD AND/OR A NUMBER for each answer.
       })()}
       {/* TAB 5: SPEAKING AI BUILDER (PART 1, PART 2 CUE CARD, PART 3) */}
       {builderTab === 'speaking' && (
-        <SpeakingBuilderPanel
-          aiApiKey={aiApiKey}
-          aiConfigured={aiConfigured}
-          onChangeSpeaking={nextSp =>
-            setTestForm(prev => {
-              const normalizedSp = normalizeSpeakingSection(nextSp);
-              const pass = String(normalizedSp.roomPassword || '').trim();
-              return {
-                ...prev,
-                ...(normalizedSp.speakingTrack === 'exam_room'
-                  ? {
-                      examPurpose: 'real_exam',
-                      examPassword: pass,
-                      hasExamPassword: Boolean(pass || normalizedSp.hasRoomPassword),
-                      maxAttempts: prev.maxAttempts > 0 ? prev.maxAttempts : 1
-                    }
-                  : {
-                      examPurpose: prev.visibility === 'private' ? 'draft' : 'free_practice',
-                      examPassword: '',
-                      hasExamPassword: false
-                    }),
-                hashtags: normalizedSp.hashtags?.length ? normalizedSp.hashtags : prev.hashtags,
-                speaking: normalizedSp
-              };
-            })
-          }
-          setApiTestState={setApiTestState}
-          setShowApiKeyModal={setShowApiKeyModal}
-          showToast={showToast}
-          speakingData={testForm.speaking}
-        />
+        <div className="bg-white dark:bg-[#18181B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A] p-4 sm:p-6 min-w-0">
+          <SpeakingBuilderPanel
+            aiApiKey={aiApiKey}
+            aiConfigured={aiConfigured}
+            onChangeSpeaking={nextSp =>
+              setTestForm(prev => {
+                const normalizedSp = normalizeSpeakingSection(nextSp);
+                const pass = String(normalizedSp.roomPassword || '').trim();
+                return {
+                  ...prev,
+                  ...(normalizedSp.speakingTrack === 'exam_room'
+                    ? {
+                        examPurpose: 'real_exam',
+                        examPassword: pass,
+                        hasExamPassword: Boolean(pass || normalizedSp.hasRoomPassword),
+                        maxAttempts: prev.maxAttempts > 0 ? prev.maxAttempts : 1
+                      }
+                    : {
+                        examPurpose: prev.visibility === 'private' ? 'draft' : 'free_practice',
+                        examPassword: '',
+                        hasExamPassword: false
+                      }),
+                  hashtags: normalizedSp.hashtags?.length ? normalizedSp.hashtags : prev.hashtags,
+                  speaking: normalizedSp
+                };
+              })
+            }
+            setApiTestState={setApiTestState}
+            setShowApiKeyModal={setShowApiKeyModal}
+            showToast={showToast}
+            speakingData={testForm.speaking}
+          />
+        </div>
       )}
 
       <QuickPassageSplitModal
