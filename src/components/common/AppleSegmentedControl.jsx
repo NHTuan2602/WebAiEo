@@ -50,9 +50,11 @@ export default function AppleSegmentedControl({
   }, [activeId, items.length]);
 
   const indicatorToneClass =
-    tone === 'teal'
-      ? 'bg-[#0F766E] border border-[#0F766E]'
-      : 'bg-[#F1F5F9] dark:bg-[#27272A] border border-[#E2E8F0] dark:border-zinc-700';
+    tone === 'accent'
+      ? 'bg-white dark:bg-[#27272A] border border-[#E2E8F0] dark:border-zinc-700 shadow-sm rounded-md'
+      : tone === 'teal'
+      ? 'bg-[#0F766E] border border-[#0F766E] rounded-lg'
+      : 'bg-white dark:bg-[#27272A] border border-[#E2E8F0] dark:border-zinc-700 shadow-sm rounded-lg';
 
   return (
     <div
@@ -65,7 +67,7 @@ export default function AppleSegmentedControl({
       {indicator.ready && (
         <span
           aria-hidden="true"
-          className={`apple-seg-indicator pointer-events-none absolute top-1 bottom-1 left-0 rounded-lg z-0 ${indicatorToneClass}`}
+          className={`apple-seg-indicator pointer-events-none absolute top-1 bottom-1 left-0 z-0 ${indicatorToneClass}`}
           style={{
             width: `${indicator.width}px`,
             transform: `translate3d(${indicator.left}px, 0, 0)`
@@ -76,14 +78,20 @@ export default function AppleSegmentedControl({
         const isActive = item.id === activeId;
         const activeFallbackBg =
           !indicator.ready && isActive
-            ? tone === 'teal'
+            ? tone === 'accent'
+              ? 'bg-white dark:bg-[#27272A] shadow-sm'
+              : tone === 'teal'
               ? 'bg-[#0F766E] text-white'
-              : 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#1E293B] dark:text-[#E4E4E7]'
+              : 'bg-white dark:bg-[#27272A] shadow-sm text-[#0F172A] dark:text-[#FAFAFA]'
             : '';
         const textTone = isActive
-          ? tone === 'teal'
+          ? tone === 'accent'
+            ? 'text-[#0369A1] dark:text-[#38BDF8] font-bold'
+            : tone === 'teal'
             ? 'text-white font-bold'
             : 'text-[#0F172B] dark:text-[#FAFAFA] font-bold'
+          : tone === 'accent'
+          ? 'text-[#475569] dark:text-zinc-400 hover:text-[#0F172A] dark:hover:text-zinc-100'
           : 'text-[#314158] dark:text-zinc-300 hover:text-[#0F172B] dark:hover:text-white';
 
         return (
@@ -101,7 +109,7 @@ export default function AppleSegmentedControl({
               if (item.onClick) item.onClick();
               else onSelect?.(item.id);
             }}
-            className={`relative z-10 inline-flex items-center gap-1.5 rounded-lg whitespace-nowrap shrink-0 transition-colors duration-200 ${buttonClassName} ${textTone} ${activeFallbackBg}`}
+            className={`relative z-10 inline-flex items-center gap-1.5 ${tone === 'accent' ? 'rounded-md' : 'rounded-lg'} whitespace-nowrap shrink-0 transition-colors duration-200 ${buttonClassName} ${textTone} ${activeFallbackBg}`}
           >
             {item.icon}
             <span>{item.label}</span>

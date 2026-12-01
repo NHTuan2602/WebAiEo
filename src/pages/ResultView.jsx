@@ -13,7 +13,6 @@ import {
   MessageSquare,
   Mic,
   PenTool,
-  Sparkles,
   Trophy,
   Unlock,
   XCircle
@@ -60,20 +59,18 @@ export default function ResultView({
     const fallbackView = currentUser?.role === 'teacher' ? 'TEACHER_DASHBOARD' : 'HOME';
     return (
       <div className="max-w-lg mx-auto px-4 py-16">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 text-center shadow-xl">
-          <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center mx-auto mb-4">
-            <Clock className="w-6 h-6" />
-          </div>
-          <h2 className="text-lg font-extrabold text-slate-900 dark:text-white mb-2">
+        <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-6 text-center">
+          <Clock className="w-6 h-6 text-[#475569] dark:text-[#A1A1AA] mx-auto mb-3" />
+          <h2 className="text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1.5">
             Không tìm thấy dữ liệu bài thi
           </h2>
-          <p className="text-xs text-[#475569] dark:text-slate-400 leading-relaxed mb-5">
+          <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed mb-5">
             Bài thi này có thể đang được đồng bộ từ máy chủ hoặc đã bị xóa.
           </p>
           <button
             type="button"
             onClick={() => setView(previousView && previousView !== 'RESULT_VIEW' ? previousView : fallbackView)}
-            className="w-full py-2.5 px-4 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] text-white text-sm font-bold transition"
+            className="w-full py-2.5 px-4 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-sm font-semibold transition-colors"
           >
             Quay Lại
           </button>
@@ -91,20 +88,18 @@ export default function ResultView({
     const fallbackView = 'HOME';
     return (
       <div className="max-w-lg mx-auto px-4 py-16">
-        <div className="bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 rounded-3xl p-6 text-center shadow-xl">
-          <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-300 flex items-center justify-center mx-auto mb-4">
-            <Lock className="w-6 h-6" />
-          </div>
-          <h2 className="text-lg font-extrabold text-slate-900 dark:text-white mb-2">
+        <div className="bg-white dark:bg-[#18181B] border border-rose-200 dark:border-rose-800/60 rounded-lg p-6 text-center">
+          <Lock className="w-6 h-6 text-rose-600 dark:text-rose-400 mx-auto mb-3" />
+          <h2 className="text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1.5">
             Không có quyền xem bài thi này
           </h2>
-          <p className="text-xs text-[#475569] dark:text-slate-400 leading-relaxed mb-5">
+          <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed mb-5">
             Bạn chỉ có thể xem chi tiết lịch sử bài thi và đáp án của chính tài khoản đang đăng nhập.
           </p>
           <button
             type="button"
             onClick={() => setView(previousView && previousView !== 'RESULT_VIEW' ? previousView : fallbackView)}
-            className="w-full py-2.5 px-4 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] text-white text-sm font-bold transition"
+            className="w-full py-2.5 px-4 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-sm font-semibold transition-colors"
           >
             Quay Lại
           </button>
@@ -162,70 +157,70 @@ export default function ResultView({
   const renderHighlightedTokens = renderWritingHighlightedTokens;
 
   const renderWritingCriteriaBox = (label, band, criteria, colorClass, firstCriterionKey, firstCriterionLabel) => (
-    <div data-surface-panel="true" className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
-      <div className="flex justify-between items-center mb-2">
+    <div data-surface-panel="true" className="bg-white dark:bg-[#18181B] p-4 rounded-lg border border-[#E2E8F0] dark:border-[#27272A]">
+      <div className="flex flex-wrap justify-between items-center gap-2 mb-2.5">
         <span className={`font-bold text-xs flex items-center gap-1.5 ${colorClass}`}>
           <PenTool className="w-3.5 h-3.5" /> {label}: Band {band ?? 0}
         </span>
-        <span className="text-xs text-slate-400 font-semibold uppercase">4 Tiêu chí (Điểm chẵn 1–9)</span>
+        <span className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase">4 Tiêu chí (1–9)</span>
       </div>
       {criteria && (
-        <div className="grid grid-cols-4 gap-1 text-center py-2 bg-slate-50 dark:bg-slate-800 rounded text-xs mb-2 font-mono tabular-nums text-slate-900 dark:text-slate-100">
-          <div><span className="text-xs text-slate-400 block font-sans">{firstCriterionLabel}</span><strong>{criteria[firstCriterionKey] ?? 0}</strong></div>
-          <div><span className="text-xs text-slate-400 block font-sans">CC</span><strong>{criteria.cc ?? 0}</strong></div>
-          <div><span className="text-xs text-slate-400 block font-sans">LR</span><strong>{criteria.lr ?? 0}</strong></div>
-          <div><span className="text-xs text-slate-400 block font-sans">GRA</span><strong>{criteria.gra ?? 0}</strong></div>
+        <div className="grid grid-cols-4 gap-px bg-[#E2E8F0] dark:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] rounded-md overflow-hidden text-center text-xs mb-2.5 font-mono tabular-nums text-[#0F172A] dark:text-[#FAFAFA]">
+          <div className="bg-[#F8FAFC] dark:bg-[#09090B] py-1.5"><span className="text-xs text-[#475569] dark:text-[#A1A1AA] block font-sans">{firstCriterionLabel}</span><strong>{criteria[firstCriterionKey] ?? 0}</strong></div>
+          <div className="bg-[#F8FAFC] dark:bg-[#09090B] py-1.5"><span className="text-xs text-[#475569] dark:text-[#A1A1AA] block font-sans">CC</span><strong>{criteria.cc ?? 0}</strong></div>
+          <div className="bg-[#F8FAFC] dark:bg-[#09090B] py-1.5"><span className="text-xs text-[#475569] dark:text-[#A1A1AA] block font-sans">LR</span><strong>{criteria.lr ?? 0}</strong></div>
+          <div className="bg-[#F8FAFC] dark:bg-[#09090B] py-1.5"><span className="text-xs text-[#475569] dark:text-[#A1A1AA] block font-sans">GRA</span><strong>{criteria.gra ?? 0}</strong></div>
         </div>
       )}
-      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed italic">{criteria?.comment}</p>
+      <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed italic">{criteria?.comment}</p>
     </div>
   );
 
   const aiD = canShowApprovedScores ? (attempt.aiDetails || null) : null;
   const writingCriteriaGrid = aiD ? (
-    <div className="space-y-5">
-      <div data-surface-panel="true" className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-500/30 text-xs text-indigo-900 dark:text-indigo-200 font-semibold">
+    <div className="space-y-4">
+      <div data-surface-panel="true" className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-[#F0F9FF] dark:bg-sky-950/35 border border-[#BAE6FD] dark:border-sky-800/60 text-xs text-[#0F172A] dark:text-[#FAFAFA] font-medium">
         <span>
           {writingTaskScope === 'task1' ? (
-            <>Quy chuẩn chấm điểm IELTS Examiner (Task 1): 4 tiêu chí TA · CC · LR · GRA tính <strong>điểm chẵn (1–9)</strong></>
+            <>Quy chuẩn IELTS Examiner (Task 1): 4 tiêu chí TA · CC · LR · GRA tính <strong>điểm chẵn (1–9)</strong></>
           ) : writingTaskScope === 'task2' ? (
-            <>Quy chuẩn chấm điểm IELTS Examiner (Task 2): 4 tiêu chí TR · CC · LR · GRA tính <strong>điểm chẵn (1–9)</strong></>
+            <>Quy chuẩn IELTS Examiner (Task 2): 4 tiêu chí TR · CC · LR · GRA tính <strong>điểm chẵn (1–9)</strong></>
           ) : (
-            <>Quy chuẩn chấm điểm IELTS Examiner: 4 tiêu chí thành phần tính <strong>điểm chẵn (1–9)</strong> • Overall Writing = <strong>(Bài 2 × 2 + Bài 1) ÷ 3 → làm tròn xuống 0.5</strong></>
+            <>Quy chuẩn IELTS Examiner: 4 tiêu chí tính <strong>điểm chẵn (1–9)</strong> · Overall Writing = <strong>(Bài 2 × 2 + Bài 1) ÷ 3 → làm tròn xuống 0.5</strong></>
           )}
         </span>
-        <span className="font-extrabold text-[#007A7A] dark:text-[#1EE1D6]">
+        <span className="font-bold text-[#0369A1] dark:text-[#38BDF8] tabular-nums">
           Writing Band: {attempt.scores?.writing?.overallBand ?? aiD.overallBand ?? '--'}
         </span>
       </div>
 
-      <div className={`grid grid-cols-1 ${writingTaskScope === 'both' ? 'md:grid-cols-2' : ''} gap-4`}>
+      <div className={`grid grid-cols-1 ${writingTaskScope === 'both' ? 'md:grid-cols-2' : ''} gap-3.5`}>
         {writingTaskScope !== 'task2' &&
-          renderWritingCriteriaBox('Task 1', attempt.scores?.writing?.task1Band ?? aiD.task1Band, aiD.task1Criteria, 'text-blue-700 dark:text-blue-400', 'ta', 'TA')}
+          renderWritingCriteriaBox('Task 1', attempt.scores?.writing?.task1Band ?? aiD.task1Band, aiD.task1Criteria, 'text-[#0369A1] dark:text-[#38BDF8]', 'ta', 'TA')}
         {writingTaskScope !== 'task1' &&
-          renderWritingCriteriaBox('Task 2', attempt.scores?.writing?.task2Band ?? aiD.task2Band, aiD.task2Criteria, 'text-indigo-700 dark:text-indigo-400', 'tr', 'TR')}
+          renderWritingCriteriaBox('Task 2', attempt.scores?.writing?.task2Band ?? aiD.task2Band, aiD.task2Criteria, 'text-[#0369A1] dark:text-[#38BDF8]', 'tr', 'TR')}
       </div>
 
       {/* Quick Spelling / Grammar / Vocab Error List */}
       {Array.isArray(aiD.spellingGrammarNotes) && aiD.spellingGrammarNotes.length > 0 && (
-        <div data-surface-panel="true" className="bg-rose-50/75 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-500/30 rounded-2xl p-4 space-y-2.5">
-          <h4 className="text-xs font-extrabold text-rose-800 dark:text-rose-300 uppercase tracking-wide flex items-center gap-1.5">
+        <div data-surface-panel="true" className="bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-800/60 rounded-lg p-4 space-y-2.5">
+          <h4 className="text-xs font-bold text-rose-800 dark:text-rose-300 uppercase tracking-wide flex items-center gap-1.5">
             <XCircle className="w-4 h-4 shrink-0" /> Lỗi Chính Tả, Ngữ Pháp &amp; Dùng Từ Cần Sửa Ngay ({aiD.spellingGrammarNotes.length})
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {aiD.spellingGrammarNotes.map((item, idx) => (
-              <div key={idx} data-surface-panel="true" className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-rose-200/80 dark:border-rose-500/20 text-xs space-y-1">
+              <div key={idx} data-surface-panel="true" className="bg-white dark:bg-[#18181B] p-3 rounded-md border border-rose-200/80 dark:border-rose-800/40 text-xs space-y-1 break-words">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300">
+                  <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300">
                     {item.type || 'Lỗi'}
                   </span>
                 </div>
-                <p className="text-slate-800 dark:text-slate-100">
-                  <span className="line-through text-rose-600 dark:text-rose-400 font-semibold">{item.wrong}</span>
+                <p className="text-[#0F172A] dark:text-[#FAFAFA]">
+                  <span className="line-through text-rose-700 dark:text-rose-300 font-semibold">{item.wrong}</span>
                   {' → '}
-                  <span className="text-emerald-700 dark:text-emerald-400 font-extrabold">{item.fixed}</span>
+                  <span className="text-emerald-700 dark:text-emerald-300 font-bold">{item.fixed}</span>
                 </p>
-                {item.note && <p className="text-xs text-[#475569] dark:text-slate-400">{item.note}</p>}
+                {item.note && <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">{item.note}</p>}
               </div>
             ))}
           </div>
@@ -234,40 +229,40 @@ export default function ResultView({
 
       {/* Professional IELTS Examiner Sentence-by-Sentence Table */}
       {Array.isArray(aiD.sentenceAnalysis) && aiD.sentenceAnalysis.length > 0 && (
-        <div data-surface-panel="true" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden shadow-sm">
-          <div className="px-4 py-3 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
-            <h4 className="text-xs font-extrabold text-slate-900 dark:text-white uppercase tracking-wide">
+        <div data-surface-panel="true" className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg overflow-hidden">
+          <div className="px-4 py-3 bg-[#F8FAFC] dark:bg-[#09090B] border-b border-[#E2E8F0] dark:border-[#27272A] flex items-center justify-between gap-2">
+            <h4 className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] uppercase tracking-wide">
               Bảng Phân Tích Từng Câu (Examiner Sentence Table)
             </h4>
-            <span className="text-xs font-bold text-[#475569] dark:text-slate-400">
+            <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] tabular-nums">
               {aiD.sentenceAnalysis.length} câu đã rà soát
             </span>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full min-w-[640px] text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-slate-100/80 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700">
-                  <th className="py-2.5 px-2.5 font-extrabold w-10 text-center">#</th>
-                  <th className="py-2.5 px-3 font-extrabold w-[31%]">Sentence</th>
-                  <th className="py-2.5 px-3 font-extrabold w-[34%]">Grammatical or Vocabulary Error</th>
-                  <th className="py-2.5 px-3 font-extrabold w-[31%]">Correction</th>
+                <tr className="bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-b border-[#E2E8F0] dark:border-[#27272A]">
+                  <th className="py-2.5 px-2.5 font-bold w-10 text-center">#</th>
+                  <th className="py-2.5 px-3 font-bold w-[31%]">Sentence</th>
+                  <th className="py-2.5 px-3 font-bold w-[34%]">Grammatical or Vocabulary Error</th>
+                  <th className="py-2.5 px-3 font-bold w-[31%]">Correction</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+              <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#27272A]">
                 {aiD.sentenceAnalysis.map((row, idx) => (
-                  <tr key={idx} className="align-top hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
-                    <td className="py-2.5 px-2.5 text-center font-black text-slate-500 dark:text-slate-400">
+                  <tr key={idx} className="align-top hover:bg-[#F8FAFC] dark:hover:bg-[#09090B]/60">
+                    <td className="py-2.5 px-2.5 text-center font-bold text-[#475569] dark:text-[#A1A1AA] tabular-nums">
                       {row.sentenceNumber ?? idx + 1}
                     </td>
-                    <td className="py-2.5 px-3 text-slate-800 dark:text-slate-200 leading-relaxed">
-                      <span className="inline-block text-[11px] font-black uppercase px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 mr-1.5">
+                    <td className="py-2.5 px-3 text-[#0F172A] dark:text-[#FAFAFA] leading-relaxed">
+                      <span className="inline-block text-[11px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#F8FAFC] dark:bg-[#27272A] border border-[#E2E8F0] dark:border-zinc-700 text-[#475569] dark:text-[#A1A1AA] mr-1.5">
                         {row.task || 'Essay'}
                       </span>
                       {renderHighlightedTokens(row.sentence, 'error')}
                     </td>
-                    <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300 leading-relaxed">
+                    <td className="py-2.5 px-3 text-[#0F172A] dark:text-[#FAFAFA] leading-relaxed">
                       {row.errorType && !String(row.errorDescription || '').includes('[GR]') && !String(row.errorDescription || '').includes('[LR]') && (
-                        <span className="block text-[11px] font-bold uppercase text-rose-500 dark:text-rose-400 mb-0.5">
+                        <span className="block text-[11px] font-bold uppercase text-rose-700 dark:text-rose-300 mb-0.5">
                           {row.errorType}
                         </span>
                       )}
@@ -287,17 +282,17 @@ export default function ResultView({
       {/* Task & Logic Flaws + Sentence Structure Upgrades */}
       {((Array.isArray(aiD.taskLogicCritiques) && aiD.taskLogicCritiques.length > 0) ||
         (Array.isArray(aiD.sentenceStructureUpgrades) && aiD.sentenceStructureUpgrades.length > 0)) && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
           {Array.isArray(aiD.taskLogicCritiques) && aiD.taskLogicCritiques.length > 0 && (
-            <div className="bg-amber-50/80 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-500/30 rounded-2xl p-4 space-y-2.5">
-              <h4 className="text-xs font-extrabold text-amber-900 dark:text-amber-300 uppercase tracking-wide">
+            <div className="bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 rounded-lg p-4 space-y-2.5">
+              <h4 className="text-xs font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wide">
                 Lỗi Tư Duy Đề &amp; Lập Luận (TA / TR)
               </h4>
               <div className="space-y-2">
                 {aiD.taskLogicCritiques.map((c, idx) => (
-                  <div key={idx} className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-amber-200/80 dark:border-amber-500/20 text-xs space-y-1">
-                    <span className="text-xs font-black uppercase text-amber-700 dark:text-amber-400">{c.task || 'Lập luận'}</span>
-                    <p className="font-semibold text-slate-800 dark:text-slate-100">{c.issue}</p>
+                  <div key={idx} className="bg-white dark:bg-[#18181B] p-3 rounded-md border border-amber-200/80 dark:border-amber-800/40 text-xs space-y-1 break-words">
+                    <span className="text-xs font-bold uppercase text-amber-700 dark:text-amber-300">{c.task || 'Lập luận'}</span>
+                    <p className="font-semibold text-[#0F172A] dark:text-[#FAFAFA]">{c.issue}</p>
                     {c.suggestion && (
                       <p className="text-xs text-emerald-700 dark:text-emerald-300">→ Hướng khắc phục: {c.suggestion}</p>
                     )}
@@ -308,20 +303,20 @@ export default function ResultView({
           )}
 
           {Array.isArray(aiD.sentenceStructureUpgrades) && aiD.sentenceStructureUpgrades.length > 0 && (
-            <div className="bg-sky-50/80 dark:bg-sky-950/20 border border-sky-200 dark:border-sky-500/30 rounded-2xl p-4 space-y-2.5">
-              <h4 className="text-xs font-extrabold text-sky-900 dark:text-sky-300 uppercase tracking-wide">
+            <div className="bg-[#F0F9FF]/70 dark:bg-sky-950/25 border border-[#BAE6FD] dark:border-sky-800/60 rounded-lg p-4 space-y-2.5">
+              <h4 className="text-xs font-bold text-[#0369A1] dark:text-[#38BDF8] uppercase tracking-wide">
                 Nâng Cấp Cấu Trúc Câu (Grammatical Range 8.0+)
               </h4>
               <div className="space-y-2">
                 {aiD.sentenceStructureUpgrades.map((up, idx) => (
-                  <div key={idx} className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-sky-200/80 dark:border-sky-500/20 text-xs space-y-1">
+                  <div key={idx} className="bg-white dark:bg-[#18181B] p-3 rounded-md border border-[#E2E8F0] dark:border-[#27272A] text-xs space-y-1 break-words">
                     {up.technique && (
-                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-500/20 text-sky-700 dark:text-sky-300">
+                      <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-[#F0F9FF] dark:bg-sky-950/50 border border-[#BAE6FD] dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8]">
                         {up.technique}
                       </span>
                     )}
-                    <p className="text-[#475569] dark:text-slate-400 line-through">{up.original}</p>
-                    <p className="text-sky-800 dark:text-sky-200 font-bold">→ {up.upgraded}</p>
+                    <p className="text-[#475569] dark:text-[#A1A1AA] line-through">{up.original}</p>
+                    <p className="text-[#0369A1] dark:text-[#38BDF8] font-semibold">→ {up.upgraded}</p>
                   </div>
                 ))}
               </div>
@@ -332,21 +327,21 @@ export default function ResultView({
 
       {/* Vocabulary & Collocations Upgrades */}
       {Array.isArray(aiD.vocabularyUpgrades) && aiD.vocabularyUpgrades.length > 0 && (
-        <div className="bg-emerald-50/75 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-500/30 rounded-2xl p-4 space-y-2.5">
-          <h4 className="text-xs font-extrabold text-emerald-900 dark:text-emerald-300 uppercase tracking-wide flex items-center gap-1.5">
-            <Sparkles className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Kho Từ Vựng &amp; Collocation Nâng Band
+        <div className="bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 rounded-lg p-4 space-y-2.5">
+          <h4 className="text-xs font-bold text-emerald-900 dark:text-emerald-300 uppercase tracking-wide flex items-center gap-1.5">
+            <BookOpen className="w-4 h-4 text-emerald-700 dark:text-emerald-400" /> Kho Từ Vựng &amp; Collocation Nâng Band
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {aiD.vocabularyUpgrades.map((v, idx) => (
-              <div key={idx} className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-emerald-200/80 dark:border-emerald-500/25 text-xs space-y-1">
-                {v.basic && <p className="text-xs text-slate-400 line-through">{v.basic}</p>}
-                <p className="font-extrabold text-emerald-700 dark:text-emerald-300">{v.upgraded}</p>
+              <div key={idx} className="bg-white dark:bg-[#18181B] p-3 rounded-md border border-emerald-200/80 dark:border-emerald-800/40 text-xs space-y-1 break-words">
+                {v.basic && <p className="text-xs text-[#475569] dark:text-[#A1A1AA] line-through">{v.basic}</p>}
+                <p className="font-bold text-emerald-700 dark:text-emerald-300">{v.upgraded}</p>
                 {v.collocation && (
-                  <p className="text-xs font-bold text-[#007A7A] dark:text-[#1EE1D6]">
+                  <p className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8]">
                     Collocation: {v.collocation}
                   </p>
                 )}
-                {v.meaning && <p className="text-xs text-[#475569] dark:text-slate-400">{v.meaning}</p>}
+                {v.meaning && <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">{v.meaning}</p>}
               </div>
             ))}
           </div>
@@ -355,29 +350,29 @@ export default function ResultView({
 
       {/* Revised Essays Improving TA/TR & CC */}
       {(aiD.revisedTask1 || aiD.revisedTask2) && (
-        <div className="grid grid-cols-1 gap-4">
+        <div className="grid grid-cols-1 gap-3.5">
           {aiD.revisedTask1 && (
-            <div data-surface-panel="true" className="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-500/30 rounded-2xl p-4 space-y-1.5">
-              <h4 className="text-xs font-extrabold text-blue-800 dark:text-blue-300 uppercase">
+            <div data-surface-panel="true" className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 space-y-1.5">
+              <h4 className="text-xs font-bold text-[#0369A1] dark:text-[#38BDF8] uppercase">
                 Bài Sửa Nâng Cấp Task 1 (Tối ưu Task Achievement &amp; Coherence/Cohesion)
               </h4>
-              <p className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-line leading-relaxed">{aiD.revisedTask1}</p>
+              <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed">{aiD.revisedTask1}</p>
             </div>
           )}
           {aiD.revisedTask2 && (
-            <div data-surface-panel="true" className="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-500/30 rounded-2xl p-4 space-y-1.5">
-              <h4 className="text-xs font-extrabold text-indigo-800 dark:text-indigo-300 uppercase">
+            <div data-surface-panel="true" className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 space-y-1.5">
+              <h4 className="text-xs font-bold text-[#0369A1] dark:text-[#38BDF8] uppercase">
                 Bài Sửa Nâng Cấp Task 2 (Tối ưu Task Response, Coherence &amp; Lexical/Grammar)
               </h4>
-              <p className="text-xs text-slate-800 dark:text-slate-200 whitespace-pre-line leading-relaxed">{aiD.revisedTask2}</p>
+              <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed">{aiD.revisedTask2}</p>
             </div>
           )}
           {Array.isArray(aiD.revisionKeyImprovementsVi) && aiD.revisionKeyImprovementsVi.length > 0 && (
-            <div data-surface-panel="true" className="bg-indigo-50/80 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-500/30 rounded-2xl p-4 space-y-2">
-              <h4 className="text-xs font-extrabold text-indigo-900 dark:text-indigo-300 uppercase">
+            <div data-surface-panel="true" className="bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 space-y-2">
+              <h4 className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] uppercase">
                 Điểm Nâng Cấp Chính (TA/TR &amp; Coherence/Cohesion)
               </h4>
-              <ul className="list-disc pl-5 space-y-1 text-xs text-slate-700 dark:text-slate-300">
+              <ul className="list-disc pl-5 space-y-1 text-xs text-[#475569] dark:text-[#A1A1AA]">
                 {aiD.revisionKeyImprovementsVi.map((pt, i) => (
                   <li key={i}>{pt}</li>
                 ))}
@@ -389,28 +384,28 @@ export default function ResultView({
 
       {/* Vietnamese [GR] Grammar Error Summary */}
       {Array.isArray(aiD.grErrorSummaryVi) && aiD.grErrorSummaryVi.length > 0 && (
-        <div data-surface-panel="true" className="bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-500/30 rounded-2xl p-4 space-y-3">
-          <h4 className="text-xs font-extrabold text-rose-900 dark:text-rose-300 uppercase tracking-wide flex items-center gap-1.5">
+        <div data-surface-panel="true" className="bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-800/60 rounded-lg p-4 space-y-3">
+          <h4 className="text-xs font-bold text-rose-900 dark:text-rose-300 uppercase tracking-wide flex items-center gap-1.5">
             <XCircle className="w-4 h-4 shrink-0" /> Tổng Hợp Toàn Bộ Lỗi Sai Ngữ Pháp ([GR]) Trong Bài ({aiD.grErrorSummaryVi.length} nhóm)
           </h4>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {aiD.grErrorSummaryVi.map((grp, idx) => (
-              <div key={idx} data-surface-panel="true" className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-rose-200/80 dark:border-rose-500/20 text-xs space-y-1.5">
+              <div key={idx} data-surface-panel="true" className="bg-white dark:bg-[#18181B] p-3.5 rounded-md border border-rose-200/80 dark:border-rose-800/40 text-xs space-y-1.5 break-words">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <span className="font-extrabold text-rose-800 dark:text-rose-300">{grp.categoryVi}</span>
+                  <span className="font-bold text-rose-800 dark:text-rose-300">{grp.categoryVi}</span>
                   {Array.isArray(grp.sentenceNumbers) && grp.sentenceNumbers.length > 0 && (
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300">
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 tabular-nums">
                       Câu: {grp.sentenceNumbers.map(n => `#${n}`).join(', ')}
                     </span>
                   )}
                 </div>
                 {grp.explanationVi && (
-                  <p className="text-slate-700 dark:text-slate-300 leading-relaxed">{grp.explanationVi}</p>
+                  <p className="text-[#0F172A] dark:text-[#FAFAFA] leading-relaxed">{grp.explanationVi}</p>
                 )}
                 {Array.isArray(grp.examples) && grp.examples.length > 0 && (
-                  <ul className="space-y-1 pt-1 border-t border-slate-100 dark:border-slate-800">
+                  <ul className="space-y-1 pt-1.5 border-t border-[#E2E8F0] dark:border-[#27272A]">
                     {grp.examples.map((ex, eIdx) => (
-                      <li key={eIdx} className="text-[11px] font-mono text-slate-700 dark:text-slate-300">
+                      <li key={eIdx} className="text-[11px] font-mono text-[#475569] dark:text-[#A1A1AA]">
                         • {ex}
                       </li>
                     ))}
@@ -437,25 +432,25 @@ export default function ResultView({
       : 'Phòng Luyện Đề';
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-8">
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
+    <div className="max-w-5xl mx-auto px-4 py-6 sm:py-8">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-5">
         <button
           onClick={() => setView(backTargetView)}
-          className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition bg-white dark:bg-slate-900 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] hover:border-[#0369A1] dark:hover:border-[#38BDF8] transition-colors bg-white dark:bg-[#18181B] px-3.5 py-2 rounded-md border border-[#E2E8F0] dark:border-[#27272A]"
         >
           <ChevronLeft className="w-4 h-4" /> Quay Lại {backTargetLabel}
         </button>
 
         {/* Teacher Quick Toggle for Answer Visibility */}
         {isTeacher && targetTest && (
-          <div className="flex items-center gap-3 bg-white dark:bg-slate-900 px-4 py-2 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
-            <span className="text-xs font-bold text-slate-700 dark:text-slate-200">Quyền xem đáp án của học sinh:</span>
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto bg-white dark:bg-[#18181B] px-3.5 py-2 rounded-lg border border-[#E2E8F0] dark:border-[#27272A]">
+            <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]">Quyền xem đáp án của học sinh:</span>
             <button
               onClick={() => toggleTestAllowViewAnswers(targetTest.id)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition shadow-sm ${
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
                 isAllowedByTeacher
                   ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                  : 'bg-slate-800 hover:bg-slate-900 text-amber-300'
+                  : 'bg-[#0F172A] hover:bg-slate-800 dark:bg-[#27272A] dark:hover:bg-zinc-700 text-amber-300'
               }`}
             >
               {isAllowedByTeacher ? (
@@ -472,22 +467,22 @@ export default function ResultView({
         )}
       </div>
 
-      <div className="bg-white dark:bg-[#18181B] rounded-3xl shadow-lg border border-slate-200 dark:border-zinc-800 p-6 sm:p-8 mb-8">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-6 border-b border-slate-200 dark:border-zinc-800">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 font-bold px-3 py-1 rounded-full">
+      <div className="bg-white dark:bg-[#18181B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A] p-4 sm:p-6 mb-8">
+        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-5 border-b border-[#E2E8F0] dark:border-[#27272A]">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 font-semibold px-2.5 py-0.5 rounded-md">
                 Hoàn Thành Bài Thi
               </span>
               {isTeacher && attempt.aiGraded && (
-                <span className="text-xs bg-indigo-100 dark:bg-indigo-500/20 text-indigo-800 dark:text-indigo-300 font-bold px-3 py-1 rounded-full flex items-center gap-1 border border-indigo-200 dark:border-indigo-500/30">
-                  <Sparkles className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" /> AI Graded
+                <span className="text-xs bg-[#F0F9FF] dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] font-semibold px-2.5 py-0.5 rounded-md border border-[#BAE6FD] dark:border-sky-800/60">
+                  AI Graded
                 </span>
               )}
             </div>
-            <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white mt-2">{attempt.testTitle}</h1>
-            <p className="text-xs text-[#475569] dark:text-slate-400 mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span>Thí sinh: <b>{attempt.studentName}</b></span>
+            <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] mt-2 break-words">{attempt.testTitle}</h1>
+            <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>Thí sinh: <b className="text-[#0F172A] dark:text-[#FAFAFA]">{attempt.studentName}</b></span>
               {attempt.startedAt && (
                 <>
                   <span>•</span>
@@ -495,29 +490,29 @@ export default function ResultView({
                 </>
               )}
               <span>•</span>
-              <span>Nộp lúc: <b>{attempt.submittedAt}</b></span>
+              <span>Nộp lúc: <b className="text-[#0F172A] dark:text-[#FAFAFA]">{attempt.submittedAt}</b></span>
               {Number(attempt.durationSeconds) > 0 && (
                 <>
                   <span>•</span>
-                  <span className="inline-flex items-center gap-1 text-[#007A7A] dark:text-[#1EE1D6] font-bold">
+                  <span className="inline-flex items-center gap-1 text-[#0369A1] dark:text-[#38BDF8] font-semibold tabular-nums">
                     <Clock className="w-3 h-3" /> Thời lượng: {formatDurationVi(attempt.durationSeconds)}
                   </span>
                 </>
               )}
               {attempt.timelinessStatus === 'late' ? (
-                <span className="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 font-bold text-xs">
+                <span className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 font-semibold text-xs">
                   Nộp muộn{attempt.lateByMinutes ? ` ${attempt.lateByMinutes}p` : ''}
                 </span>
               ) : attempt.timelinessStatus === 'on_time' ? (
-                <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold text-xs">
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 font-semibold text-xs">
                   Đúng hạn
                 </span>
               ) : null}
             </p>
           </div>
 
-          <div className="bg-[#0F172B] dark:bg-slate-800 text-white rounded-2xl p-4 text-center min-w-[185px] shadow border border-slate-800 dark:border-slate-700">
-            <p className="text-xs text-slate-400 uppercase tracking-widest font-semibold">
+          <div className="bg-[#0F172A] dark:bg-[#09090B] text-white rounded-lg p-4 text-center w-full md:w-auto md:min-w-[185px] border border-slate-800 dark:border-[#27272A]">
+            <p className="text-xs text-slate-300 dark:text-[#A1A1AA] uppercase tracking-wider font-semibold">
               {isSingleSkill && (focusSkill === 'reading' || focusSkill === 'listening')
                 ? `BAND ${focusSkill.toUpperCase()}`
                 : 'BAND TỔNG OVERALL'}
@@ -530,18 +525,18 @@ export default function ResultView({
                   ? (attempt.scores?.listening?.band ?? attempt.overallBand)
                   : null;
               if (singleObjBand !== null && singleObjBand !== undefined) {
-                return <p className="font-extrabold mt-1 text-4xl text-[#1EE1D6] tabular-nums">{singleObjBand}</p>;
+                return <p className="font-bold mt-1 text-4xl text-[#38BDF8] tabular-nums">{singleObjBand}</p>;
               }
               if (canShowApprovedScores && attempt.overallBand !== null && attempt.overallBand !== undefined) {
-                return <p className="font-extrabold mt-1 text-4xl text-[#1EE1D6] tabular-nums">{attempt.overallBand}</p>;
+                return <p className="font-bold mt-1 text-4xl text-[#38BDF8] tabular-nums">{attempt.overallBand}</p>;
               }
               const lBand = attempt.scores?.listening?.band;
               const rBand = attempt.scores?.reading?.band;
               return (
                 <div className="mt-1 space-y-1">
-                  <p className="font-extrabold text-sm sm:text-base text-amber-300">W/S: Ms. Như đang check</p>
+                  <p className="font-bold text-sm sm:text-base text-amber-300">W/S: Ms. Như đang check</p>
                   {(typeof lBand === 'number' || typeof rBand === 'number') && (
-                    <p className="text-xs font-extrabold text-[#1EE1D6] tabular-nums">
+                    <p className="text-xs font-bold text-[#38BDF8] tabular-nums">
                       {typeof lBand === 'number' ? `Nghe ${lBand}` : ''}
                       {typeof lBand === 'number' && typeof rBand === 'number' ? ' · ' : ''}
                       {typeof rBand === 'number' ? `Đọc ${rBand}` : ''}
@@ -556,32 +551,36 @@ export default function ResultView({
         {/* Teacher Approval & Release Control Bar (Explicit Ms. Nhu Approval Gate for Writing / Speaking / 4-Skill Exams) */}
         {isTeacher && (showWritingCard || showSpeakingCard) && (
           <div
-            className={`mt-6 rounded-2xl border p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 ${
+            className={`mt-5 rounded-lg border p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5 ${
               attempt.teacherGraded
-                ? 'bg-emerald-50/90 dark:bg-emerald-950/25 border-emerald-200 dark:border-emerald-700/60'
-                : 'bg-amber-50/90 dark:bg-amber-950/25 border-amber-300 dark:border-amber-600/60'
+                ? 'bg-emerald-50/70 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-800/60'
+                : 'bg-amber-50/70 dark:bg-amber-950/20 border-amber-300 dark:border-amber-700/60'
             }`}
           >
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <span
-                  className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full ${
+                  className={`text-xs font-semibold px-2.5 py-0.5 rounded-md inline-flex items-center gap-1 ${
                     attempt.teacherGraded
                       ? 'bg-emerald-600 text-white'
                       : 'bg-amber-600 text-white'
                   }`}
                 >
-                  {attempt.teacherGraded
-                    ? '✓ Đã duyệt & trả điểm cho học sinh'
-                    : attempt.aiGraded
-                    ? 'Bản nháp AI (Học sinh CHƯA thấy điểm & lỗi)'
-                    : 'Chờ Ms. Như chấm & duyệt'}
+                  {attempt.teacherGraded ? (
+                    <>
+                      <CheckCircle className="w-3.5 h-3.5" /> Đã duyệt &amp; trả điểm cho học sinh
+                    </>
+                  ) : attempt.aiGraded ? (
+                    'Bản nháp AI (Học sinh CHƯA thấy điểm & lỗi)'
+                  ) : (
+                    'Chờ Ms. Như chấm & duyệt'
+                  )}
                 </span>
               </div>
-              <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed max-w-2xl">
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed max-w-2xl">
                 {attempt.teacherGraded
-                  ? 'Học sinh đã thấy điểm Band, bảng sửa lỗi Writing/Speaking và nhận xét của Ms. Như.'
-                  : 'Học sinh hiện CHỈ thấy "Ms. Như đang check" (ẩn hoàn toàn điểm số và bảng lỗi). Ms. Như có thể bấm AI chấm nháp để xem lỗi trước, sau đó bấm "Duyệt & Trả Điểm Cho Học Sinh" để công bố!'}
+                  ? 'Học sinh đã thấy điểm Band, bảng sửa lỗi Writing/Speaking và nhận xét.'
+                  : 'Học sinh chỉ thấy "Ms. Như đang check" cho đến khi bấm "Duyệt & Trả Điểm Cho Học Sinh".'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -590,7 +589,7 @@ export default function ResultView({
                   <button
                     type="button"
                     onClick={() => openTeacherGradingModal?.(attempt)}
-                    className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold inline-flex items-center gap-1.5 transition"
+                    className="px-3.5 py-2 rounded-md bg-white dark:bg-[#18181B] hover:bg-[#F8FAFC] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                   >
                     <Edit className="w-3.5 h-3.5" /> Chỉnh Sửa Điểm
                   </button>
@@ -598,9 +597,9 @@ export default function ResultView({
                     <button
                       type="button"
                       onClick={() => onApproveAttempt(attempt)}
-                      className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition"
+                      className="px-3.5 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                     >
-                      <CheckCircle className="w-4 h-4" /> Duyệt &amp; Trả Điểm Cho Học Sinh
+                      <CheckCircle className="w-3.5 h-3.5" /> Duyệt &amp; Trả Điểm Cho Học Sinh
                     </button>
                   )}
                 </>
@@ -609,7 +608,7 @@ export default function ResultView({
                   <button
                     type="button"
                     onClick={() => openTeacherGradingModal?.(attempt)}
-                    className="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 text-xs font-bold inline-flex items-center gap-1.5 transition"
+                    className="px-3.5 py-2 rounded-md bg-white dark:bg-[#18181B] hover:bg-[#F8FAFC] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                   >
                     <Edit className="w-3.5 h-3.5" /> Sửa Điểm
                   </button>
@@ -617,7 +616,7 @@ export default function ResultView({
                     <button
                       type="button"
                       onClick={() => onRevokeApproval(attempt)}
-                      className="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 transition"
+                      className="px-3.5 py-2 rounded-md bg-amber-100 hover:bg-amber-200 dark:bg-amber-950/50 dark:hover:bg-amber-900/50 border border-amber-300 dark:border-amber-700/60 text-amber-900 dark:text-amber-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                     >
                       <Lock className="w-3.5 h-3.5" /> Ẩn về Chờ duyệt
                     </button>
@@ -630,17 +629,17 @@ export default function ResultView({
 
         {/* Daily Zone Post-Submission Summary Bar (Số câu đúng + Thời gian + Số lần làm + Làm Lại) */}
         {isSingleSkill && (
-          <div className="mt-6 rounded-2xl bg-[#EDFFFD] dark:bg-teal-950/30 border border-[#B5F5F1] dark:border-teal-800 p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="grid grid-cols-3 gap-4 flex-1">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+          <div className="mt-5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-px bg-[#E2E8F0] dark:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] rounded-md overflow-hidden flex-1 min-w-0">
+              <div className="bg-white dark:bg-[#18181B] px-3.5 py-2.5 min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
                   {focusSkill === 'reading' || focusSkill === 'listening'
                     ? 'Số câu đúng'
                     : focusSkill === 'speaking'
                     ? 'Câu đã ghi âm'
                     : 'Độ dài bài viết'}
                 </p>
-                <p className="text-lg sm:text-xl font-black text-[#0F766E] dark:text-[#1EE1D6] tabular-nums mt-0.5">
+                <p className="text-base sm:text-lg font-bold text-[#0369A1] dark:text-[#38BDF8] tabular-nums mt-0.5">
                   {focusSkill === 'reading'
                     ? `${attempt.scores?.reading?.raw || 0}/${attempt.scores?.reading?.total || 0} câu`
                     : focusSkill === 'listening'
@@ -656,19 +655,19 @@ export default function ResultView({
                       } từ`}
                 </p>
               </div>
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+              <div className="bg-white dark:bg-[#18181B] px-3.5 py-2.5 min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
                   Thời gian làm bài
                 </p>
-                <p className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tabular-nums mt-0.5">
+                <p className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums mt-0.5">
                   {formatDurationVi(attempt.durationSeconds)}
                 </p>
               </div>
-              <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+              <div className="bg-white dark:bg-[#18181B] px-3.5 py-2.5 min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
                   Số lần làm bài này
                 </p>
-                <p className="text-lg sm:text-xl font-black text-slate-900 dark:text-white tabular-nums mt-0.5">
+                <p className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums mt-0.5">
                   Lần #{thisAttemptOrderNum}{totalAttemptsForThisTest > 1 ? ` / ${totalAttemptsForThisTest}` : ''}
                 </p>
               </div>
@@ -677,7 +676,7 @@ export default function ResultView({
               <button
                 type="button"
                 onClick={() => onRetryTest(attempt.testId)}
-                className="px-4 py-2.5 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs sm:text-sm font-extrabold shrink-0 transition"
+                className="w-full md:w-auto px-4 py-2.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs sm:text-sm font-semibold shrink-0 transition-colors text-center"
               >
                 Làm Lại Bài Này (Lần #{totalAttemptsForThisTest + 1}) →
               </button>
@@ -694,19 +693,19 @@ export default function ResultView({
             : [showListeningCard, showReadingCard, showWritingCard, showSpeakingCard].filter(Boolean).length >= 4
             ? 'md:grid-cols-2 lg:grid-cols-4'
             : 'md:grid-cols-3'
-        } divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-zinc-800 border-y border-slate-200 dark:border-zinc-800 my-6`}>
+        } gap-px bg-[#E2E8F0] dark:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg overflow-hidden my-6`}>
           {showListeningCard && (
-            <div className="py-4 md:py-5 md:px-4 first:md:pl-0 last:md:pr-0 flex flex-col justify-between gap-2.5">
+            <div className="bg-white dark:bg-[#18181B] p-4 flex flex-col justify-between gap-2.5 min-w-0">
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-extrabold text-slate-800 dark:text-zinc-100 text-sm flex items-center gap-2">
-                    <Headphones className="w-4 h-4 text-[#007A7A] dark:text-[#1EE1D6] shrink-0" /> Listening
+                  <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-sm flex items-center gap-2">
+                    <Headphones className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0" /> Listening
                   </span>
                   {isTeacher && (
                     <button
                       type="button"
                       onClick={() => openTeacherGradingModal?.(attempt)}
-                      className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 text-xs font-bold text-slate-600 dark:text-zinc-300 hover:text-[#007A7A] dark:hover:text-[#1EE1D6] hover:border-[#007A7A] transition flex items-center gap-1 shrink-0"
+                      className="px-2 py-0.5 rounded-md bg-white dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0369A1] dark:hover:text-[#38BDF8] hover:border-[#0369A1] dark:hover:border-[#38BDF8] transition-colors flex items-center gap-1 shrink-0"
                       title="Chỉnh sửa điểm Listening"
                     >
                       <Edit className="w-3 h-3" /> Sửa
@@ -715,36 +714,36 @@ export default function ResultView({
                 </div>
                 <div>
                   {canShowObjectiveScores ? (
-                    <span className="text-2xl font-black tabular-nums text-[#007A7A] dark:text-[#1EE1D6]">
+                    <span className="text-2xl font-bold tabular-nums text-[#0369A1] dark:text-[#38BDF8]">
                       {attempt.scores?.listening?.band ?? 0}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100/90 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/35 text-amber-800 dark:text-amber-300 text-xs font-bold whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 text-xs font-semibold whitespace-nowrap">
                       Chờ duyệt
                     </span>
                   )}
                 </div>
               </div>
-              <p className="text-xs text-[#475569] dark:text-zinc-400 leading-relaxed">
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed tabular-nums">
                 {canShowObjectiveScores
-                  ? <>Đúng: <span className="font-bold text-slate-800 dark:text-zinc-100">{attempt.scores?.listening?.raw || 0}</span> / {attempt.scores?.listening?.total || 0} câu</>
+                  ? <>Đúng: <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{attempt.scores?.listening?.raw || 0}</span> / {attempt.scores?.listening?.total || 0} câu</>
                   : 'Ms. Như đang check và sẽ trả kết quả'}
               </p>
             </div>
           )}
 
           {showReadingCard && (
-            <div className="py-4 md:py-5 md:px-4 first:md:pl-0 last:md:pr-0 flex flex-col justify-between gap-2.5">
+            <div className="bg-white dark:bg-[#18181B] p-4 flex flex-col justify-between gap-2.5 min-w-0">
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-extrabold text-slate-800 dark:text-zinc-100 text-sm flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-[#1447E6] dark:text-blue-400 shrink-0" /> Reading
+                  <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-sm flex items-center gap-2">
+                    <BookOpen className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0" /> Reading
                   </span>
                   {isTeacher && (
                     <button
                       type="button"
                       onClick={() => openTeacherGradingModal?.(attempt)}
-                      className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 text-xs font-bold text-slate-600 dark:text-zinc-300 hover:text-blue-600 dark:hover:text-blue-400 hover:border-blue-500 transition flex items-center gap-1 shrink-0"
+                      className="px-2 py-0.5 rounded-md bg-white dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0369A1] dark:hover:text-[#38BDF8] hover:border-[#0369A1] dark:hover:border-[#38BDF8] transition-colors flex items-center gap-1 shrink-0"
                       title="Chỉnh sửa điểm Reading"
                     >
                       <Edit className="w-3 h-3" /> Sửa
@@ -753,36 +752,36 @@ export default function ResultView({
                 </div>
                 <div>
                   {canShowObjectiveScores ? (
-                    <span className="text-2xl font-black tabular-nums text-[#1447E6] dark:text-blue-400">
+                    <span className="text-2xl font-bold tabular-nums text-[#0369A1] dark:text-[#38BDF8]">
                       {attempt.scores?.reading?.band ?? 0}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100/90 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/35 text-amber-800 dark:text-amber-300 text-xs font-bold whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 text-xs font-semibold whitespace-nowrap">
                       Chờ duyệt
                     </span>
                   )}
                 </div>
               </div>
-              <p className="text-xs text-[#475569] dark:text-zinc-400 leading-relaxed">
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed tabular-nums">
                 {canShowObjectiveScores
-                  ? <>Đúng: <span className="font-bold text-slate-800 dark:text-zinc-100">{attempt.scores?.reading?.raw || 0}</span> / {attempt.scores?.reading?.total || 0} câu</>
+                  ? <>Đúng: <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{attempt.scores?.reading?.raw || 0}</span> / {attempt.scores?.reading?.total || 0} câu</>
                   : 'Ms. Như đang check và sẽ trả kết quả'}
               </p>
             </div>
           )}
 
           {showWritingCard && (
-            <div className="py-4 md:py-5 md:px-4 first:md:pl-0 last:md:pr-0 flex flex-col justify-between gap-2.5">
+            <div className="bg-white dark:bg-[#18181B] p-4 flex flex-col justify-between gap-2.5 min-w-0">
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-extrabold text-slate-800 dark:text-zinc-100 text-sm flex items-center gap-2">
-                    <PenTool className="w-4 h-4 text-[#059271] dark:text-emerald-400 shrink-0" /> Writing
+                  <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-sm flex items-center gap-2">
+                    <PenTool className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0" /> Writing
                   </span>
                   {isTeacher && (
                     <button
                       type="button"
                       onClick={() => openTeacherGradingModal?.(attempt)}
-                      className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 text-xs font-bold text-slate-600 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400 hover:border-emerald-500 transition flex items-center gap-1 shrink-0"
+                      className="px-2 py-0.5 rounded-md bg-white dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0369A1] dark:hover:text-[#38BDF8] hover:border-[#0369A1] dark:hover:border-[#38BDF8] transition-colors flex items-center gap-1 shrink-0"
                       title="Chấm hoặc chỉnh sửa điểm Writing"
                     >
                       <Edit className="w-3 h-3" /> Sửa
@@ -791,24 +790,24 @@ export default function ResultView({
                 </div>
                 <div>
                   {canShowApprovedScores && attempt.scores?.writing?.overallBand !== null && attempt.scores?.writing?.overallBand !== undefined ? (
-                    <span className="text-2xl font-black tabular-nums text-[#059271] dark:text-emerald-400">
+                    <span className="text-2xl font-bold tabular-nums text-[#0369A1] dark:text-[#38BDF8]">
                       {attempt.scores.writing.overallBand}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100/90 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/35 text-amber-800 dark:text-amber-300 text-xs font-bold whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 text-xs font-semibold whitespace-nowrap">
                       Ms. Như đang check
                     </span>
                   )}
                 </div>
               </div>
-              <p className="text-xs text-[#475569] dark:text-zinc-400 leading-relaxed">
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed tabular-nums">
                 {canShowApprovedScores
                   ? (
                     writingTaskScope === 'task1'
-                      ? <>Task 1: <span className="font-bold text-slate-800 dark:text-zinc-100">{attempt.scores?.writing?.task1Band ?? '-'}</span></>
+                      ? <>Task 1: <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{attempt.scores?.writing?.task1Band ?? '-'}</span></>
                       : writingTaskScope === 'task2'
-                      ? <>Task 2: <span className="font-bold text-slate-800 dark:text-zinc-100">{attempt.scores?.writing?.task2Band ?? '-'}</span></>
-                      : <>Task 1: <span className="font-bold text-slate-800 dark:text-zinc-100">{attempt.scores?.writing?.task1Band ?? '-'}</span> | Task 2: <span className="font-bold text-slate-800 dark:text-zinc-100">{attempt.scores?.writing?.task2Band ?? '-'}</span></>
+                      ? <>Task 2: <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{attempt.scores?.writing?.task2Band ?? '-'}</span></>
+                      : <>Task 1: <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{attempt.scores?.writing?.task1Band ?? '-'}</span> | Task 2: <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{attempt.scores?.writing?.task2Band ?? '-'}</span></>
                   )
                   : 'Bài viết đã gửi - Chờ Ms. Như duyệt điểm'}
               </p>
@@ -816,17 +815,17 @@ export default function ResultView({
           )}
 
           {showSpeakingCard && (
-            <div className="py-4 md:py-5 md:px-4 first:md:pl-0 last:md:pr-0 flex flex-col justify-between gap-2.5">
+            <div className="bg-white dark:bg-[#18181B] p-4 flex flex-col justify-between gap-2.5 min-w-0">
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-extrabold text-slate-900 dark:text-zinc-100 text-sm flex items-center gap-2">
-                    <Mic className="w-4 h-4 text-[#0F766E] dark:text-[#1EE1D6] shrink-0" /> Speaking
+                  <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-sm flex items-center gap-2">
+                    <Mic className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0" /> Speaking
                   </span>
                   {isTeacher && (
                     <button
                       type="button"
                       onClick={() => openTeacherGradingModal?.(attempt)}
-                      className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 text-xs font-bold text-slate-600 dark:text-zinc-300 hover:text-[#0F766E] transition flex items-center gap-1 shrink-0"
+                      className="px-2 py-0.5 rounded-md bg-white dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0369A1] dark:hover:text-[#38BDF8] hover:border-[#0369A1] dark:hover:border-[#38BDF8] transition-colors flex items-center gap-1 shrink-0"
                       title="Chỉnh sửa điểm Speaking"
                     >
                       <Edit className="w-3 h-3" /> Sửa
@@ -835,38 +834,38 @@ export default function ResultView({
                 </div>
                 <div>
                   {canShowApprovedScores && typeof attempt.scores?.speaking?.band === 'number' ? (
-                    <span className="text-2xl font-black tabular-nums text-[#0F766E] dark:text-[#1EE1D6]">
+                    <span className="text-2xl font-bold tabular-nums text-[#0369A1] dark:text-[#38BDF8]">
                       {attempt.scores.speaking.band}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100/90 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/35 text-amber-800 dark:text-amber-300 text-xs font-bold whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 text-xs font-semibold whitespace-nowrap">
                       Ms. Như đang check
                     </span>
                   )}
                 </div>
               </div>
               {canShowApprovedScores ? (
-                <div className="grid grid-cols-4 gap-1.5 text-center text-xs font-mono">
-                  <div className="bg-white dark:bg-zinc-900 rounded-lg py-1 border border-slate-200 dark:border-zinc-700">
-                    <span className="block text-xs text-slate-400 font-sans">FC</span>
+                <div className="grid grid-cols-4 gap-px bg-[#E2E8F0] dark:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] rounded-md overflow-hidden text-center text-xs font-mono tabular-nums text-[#0F172A] dark:text-[#FAFAFA]">
+                  <div className="bg-[#F8FAFC] dark:bg-[#09090B] py-1">
+                    <span className="block text-[11px] text-[#475569] dark:text-[#A1A1AA] font-sans">FC</span>
                     <strong>{attempt.scores?.speaking?.criteria?.fc ?? '-'}</strong>
                   </div>
-                  <div className="bg-white dark:bg-zinc-900 rounded-lg py-1 border border-slate-200 dark:border-zinc-700">
-                    <span className="block text-xs text-slate-400 font-sans">LR</span>
+                  <div className="bg-[#F8FAFC] dark:bg-[#09090B] py-1">
+                    <span className="block text-[11px] text-[#475569] dark:text-[#A1A1AA] font-sans">LR</span>
                     <strong>{attempt.scores?.speaking?.criteria?.lr ?? '-'}</strong>
                   </div>
-                  <div className="bg-white dark:bg-zinc-900 rounded-lg py-1 border border-slate-200 dark:border-zinc-700">
-                    <span className="block text-xs text-slate-400 font-sans">GRA</span>
+                  <div className="bg-[#F8FAFC] dark:bg-[#09090B] py-1">
+                    <span className="block text-[11px] text-[#475569] dark:text-[#A1A1AA] font-sans">GRA</span>
                     <strong>{attempt.scores?.speaking?.criteria?.gra ?? '-'}</strong>
                   </div>
-                  <div className="bg-white dark:bg-zinc-900 rounded-lg py-1 border border-slate-200 dark:border-zinc-700">
-                    <span className="block text-xs text-slate-400 font-sans">PR</span>
+                  <div className="bg-[#F8FAFC] dark:bg-[#09090B] py-1">
+                    <span className="block text-[11px] text-[#475569] dark:text-[#A1A1AA] font-sans">PR</span>
                     <strong>{attempt.scores?.speaking?.criteria?.pr ?? '-'}</strong>
                   </div>
                 </div>
               ) : (
-                <p className="text-xs text-[#475569] dark:text-zinc-400 leading-relaxed">
-                  File ghi âm đã lưu an toàn - Ms. Như đang check &amp; chấm 4 tiêu chí.
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed">
+                  File ghi âm đã lưu - Ms. Như đang check &amp; chấm 4 tiêu chí.
                 </p>
               )}
             </div>
@@ -914,14 +913,14 @@ export default function ResultView({
           if (rankedList.length === 0) return null;
           const myRank = rankedList.findIndex(r => r.studentId === (attempt.studentId || currentUser?.username)) + 1;
           return (
-            <div className="bg-amber-50/75 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-500/30 rounded-2xl p-5 mb-8 space-y-3">
+            <div className="bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 sm:p-5 mb-6 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-sm font-extrabold text-amber-950 dark:text-amber-200 flex items-center gap-2">
+                <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
                   <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400" />
                   Bảng Xếp Hạng Điểm Bài Thi Này ({rankedList.length} thí sinh)
                 </h2>
                 {myRank > 0 && (
-                  <span className="px-3 py-1 rounded-full bg-amber-500 text-white text-xs font-black">
+                  <span className="px-2.5 py-1 rounded-md bg-[#F0F9FF] dark:bg-sky-950/40 border border-[#BAE6FD] dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8] text-xs font-bold tabular-nums">
                     Hạng hiện tại: #{myRank} / {rankedList.length}
                   </span>
                 )}
@@ -943,36 +942,29 @@ export default function ResultView({
 
         {/* SPEAKING 4 CRITERIA & TEACHER RE-GRADE PANEL */}
         {showSpeakingCard && !showWritingCard && !canShowApprovedScores && (
-          <div className="bg-slate-50 dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 mb-8">
-            <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                <Clock className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="font-bold text-slate-900 dark:text-white text-sm">
-                  Ms. Như đang check bài Speaking của bạn
-                </h2>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5">
-                  Toàn bộ file ghi âm đã được gửi an toàn tới Ms. Như. Điểm 4 tiêu chí, phân tích lỗi nói và nhận xét sẽ hiển thị ngay sau khi Ms. Như duyệt và trả bài!
-                </p>
-              </div>
-            </div>
+          <div className="bg-[#F8FAFC] dark:bg-[#09090B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A] p-4 mb-6">
+            <h2 className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-sm flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              Ms. Như đang check bài Speaking của bạn
+            </h2>
+            <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 leading-relaxed">
+              File ghi âm đã được lưu. Điểm 4 tiêu chí và nhận xét sẽ hiển thị sau khi Ms. Như duyệt bài.
+            </p>
           </div>
         )}
 
         {showSpeakingCard && canShowApprovedScores && (
-          <div className="bg-white dark:bg-[#0F172B] rounded-2xl border border-[#007A7A]/30 p-5 sm:p-6 mb-8 space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="bg-[#F8FAFC] dark:bg-[#09090B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A] p-4 sm:p-5 mb-6 space-y-4">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3.5">
               <div>
                 <div className="flex flex-wrap items-center gap-2 mb-1">
-                  <span className="bg-[#007A7A] text-white text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
-                    <Sparkles className="w-3 h-3 text-amber-300" />{' '}
+                  <span className="bg-[#F0F9FF] dark:bg-sky-950/40 border border-[#BAE6FD] dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8] text-xs font-semibold uppercase px-2.5 py-0.5 rounded-md">
                     {isTeacher
                       ? (attempt.teacherGraded ? 'Đã duyệt Speaking (GV)' : 'Chấm Nháp Speaking (Chỉ GV thấy)')
                       : 'Ms. Như Đã Duyệt Điểm'}
                   </span>
                 </div>
-                <h2 className="font-extrabold text-slate-900 dark:text-white text-base">
+                <h2 className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-base">
                   Bảng Điểm Chi Tiết 4 Tiêu Chí IELTS Speaking
                 </h2>
               </div>
@@ -982,7 +974,7 @@ export default function ResultView({
                   <button
                     type="button"
                     onClick={() => openTeacherGradingModal?.(attempt)}
-                    className="px-3.5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition flex items-center gap-1.5 shadow-sm"
+                    className="px-3.5 py-2 text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] bg-white dark:bg-[#18181B] hover:bg-slate-50 dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] rounded-md transition-colors flex items-center gap-1.5"
                   >
                     <Edit className="w-3.5 h-3.5" /> Chỉnh Sửa Điểm Speaking
                   </button>
@@ -990,9 +982,9 @@ export default function ResultView({
                     type="button"
                     disabled={isGradingAI}
                     onClick={() => handleGradeSpeakingWithAI?.(attempt)}
-                    className="px-4 py-2 text-xs font-extrabold text-white bg-[#007A7A] hover:bg-[#065B5B] disabled:opacity-55 rounded-xl transition flex items-center gap-1.5 shadow-sm"
+                    className="px-3.5 py-2 text-xs font-semibold text-white bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-55 rounded-md transition-colors flex items-center gap-1.5"
                   >
-                    {isGradingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-amber-300" />}
+                    {isGradingAI ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mic className="w-3.5 h-3.5" />}
                     <span>
                       {isGradingAI
                         ? 'Đang nghe & chấm nháp...'
@@ -1005,19 +997,19 @@ export default function ResultView({
               )}
             </div>
 
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-[#E2E8F0] dark:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg overflow-hidden">
               {[
                 { key: 'fc', title: 'Fluency & Coherence', sub: 'Độ trôi chảy & mạch lạc' },
                 { key: 'lr', title: 'Lexical Resource', sub: 'Vốn từ vựng & Collocation' },
                 { key: 'gra', title: 'Grammatical Range', sub: 'Ngữ pháp & Cấu trúc câu' },
                 { key: 'pr', title: 'Pronunciation', sub: 'Phát âm & Ngữ điệu' }
               ].map(item => (
-                <div key={item.key} className="bg-white dark:bg-slate-900 rounded-xl p-3.5 border border-indigo-200/70 dark:border-slate-700">
-                  <p className="text-xs font-bold text-[#475569] dark:text-slate-400">{item.title}</p>
-                  <p className="text-2xl font-black text-[#0F766E] dark:text-[#1EE1D6] mt-0.5 tabular-nums">
+                <div key={item.key} className="bg-white dark:bg-[#18181B] p-3.5 min-w-0">
+                  <p className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]">{item.title}</p>
+                  <p className="text-2xl font-bold text-[#0369A1] dark:text-[#38BDF8] mt-0.5 tabular-nums">
                     {attempt.scores?.speaking?.criteria?.[item.key] ?? '-'}
                   </p>
-                  <p className="text-xs text-slate-400 mt-0.5">{item.sub}</p>
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">{item.sub}</p>
                 </div>
               ))}
             </div>
@@ -1025,17 +1017,17 @@ export default function ResultView({
             {(attempt.speakingAiDetails?.strengths?.length > 0 || attempt.speakingAiDetails?.improvements?.length > 0) && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 {attempt.speakingAiDetails?.strengths?.length > 0 && (
-                  <div className="p-3.5 rounded-xl bg-emerald-50/80 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 space-y-1">
-                    <p className="font-extrabold text-emerald-800 dark:text-emerald-300">Điểm Mạnh Ghi Nhận:</p>
-                    <ul className="list-disc pl-4 space-y-1 text-emerald-900 dark:text-emerald-100">
+                  <div className="p-3.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 space-y-1">
+                    <p className="font-bold text-emerald-800 dark:text-emerald-300">Điểm Mạnh Ghi Nhận:</p>
+                    <ul className="list-disc pl-4 space-y-1 text-emerald-950 dark:text-emerald-100">
                       {attempt.speakingAiDetails.strengths.map((st, idx) => <li key={idx}>{st}</li>)}
                     </ul>
                   </div>
                 )}
                 {attempt.speakingAiDetails?.improvements?.length > 0 && (
-                  <div className="p-3.5 rounded-xl bg-amber-50/80 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 space-y-1">
-                    <p className="font-extrabold text-amber-800 dark:text-amber-300">Gợi Ý Cải Thiện Band:</p>
-                    <ul className="list-disc pl-4 space-y-1 text-amber-900 dark:text-amber-100">
+                  <div className="p-3.5 rounded-lg bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 space-y-1">
+                    <p className="font-bold text-amber-800 dark:text-amber-300">Gợi Ý Cải Thiện Band:</p>
+                    <ul className="list-disc pl-4 space-y-1 text-amber-950 dark:text-amber-100">
                       {attempt.speakingAiDetails.improvements.map((im, idx) => <li key={idx}>{im}</li>)}
                     </ul>
                   </div>
@@ -1047,25 +1039,25 @@ export default function ResultView({
 
         {/* WRITING EVALUATION CARD (Shown only when Writing was part of this test) */}
         {showWritingCard && (isTeacher ? (
-          <div className="bg-gradient-to-r from-[#EDFFFD] via-white to-[#EFF6FF] dark:from-[#003538]/60 dark:via-[#0F172B] dark:to-slate-900 rounded-2xl border border-[#B5F5F1] dark:border-teal-500/30 p-6 mb-8 shadow-sm">
+          <div className="bg-[#F8FAFC] dark:bg-[#09090B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A] p-4 sm:p-5 mb-6">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
               <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="bg-[#007A7A] text-white text-xs font-extrabold uppercase px-2.5 py-0.5 rounded-full flex items-center gap-1 shadow-sm">
-                    <Sparkles className="w-3 h-3 text-amber-300" /> AI Examiner (GV)
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <span className="bg-[#F0F9FF] dark:bg-sky-950/40 border border-[#BAE6FD] dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8] text-xs font-semibold uppercase px-2.5 py-0.5 rounded-md">
+                    AI Examiner (GV)
                   </span>
-                  <h2 className="font-bold text-slate-900 dark:text-white text-base">Công Cụ Chấm & Chỉnh Sửa Điểm (L · R · W)</h2>
+                  <h2 className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-base">Công Cụ Chấm &amp; Chỉnh Sửa Điểm (L · R · W)</h2>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-300 max-w-xl leading-relaxed">
-                  Dành riêng cho Giáo viên: Chấm nhanh Writing qua Gemini API hoặc chỉnh sửa trực tiếp điểm Listening, Reading và Writing theo thang chuẩn IELTS 0.0 – 9.0.
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] max-w-xl leading-relaxed">
+                  Chấm nháp Writing bằng Gemini AI hoặc sửa trực tiếp điểm L / R / W theo thang IELTS 0.0 – 9.0.
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => openTeacherGradingModal?.(attempt)}
-                  className="px-3.5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition flex items-center gap-1.5 shadow-sm"
+                  className="px-3 py-2 text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] bg-white dark:bg-[#18181B] hover:bg-slate-50 dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] rounded-md transition-colors flex items-center gap-1.5"
                 >
                   <Edit className="w-3.5 h-3.5" />
                   <span>Chỉnh Sửa Điểm L / R / W</span>
@@ -1073,7 +1065,7 @@ export default function ResultView({
 
                 <button
                   onClick={() => { setApiTestState({ testing: false, ok: null, message: '', model: '' }); setShowApiKeyModal(true); }}
-                  className="px-3 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg border border-slate-300 dark:border-slate-700 transition flex items-center gap-1.5 shadow-sm"
+                  className="px-3 py-2 text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] bg-white dark:bg-[#18181B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] rounded-md border border-[#E2E8F0] dark:border-[#27272A] transition-colors flex items-center gap-1.5"
                   title="Cài đặt API Key (Gemini)"
                 >
                   <Key className="w-3.5 h-3.5 text-amber-500" />
@@ -1083,20 +1075,20 @@ export default function ResultView({
                 <button
                   onClick={() => handleGradeWritingWithAI(attempt)}
                   disabled={isGradingAI}
-                  className={`px-5 py-2.5 rounded-lg text-xs font-bold transition flex items-center gap-2 shadow-md ${
+                  className={`px-4 py-2 rounded-md text-xs font-semibold transition-colors flex items-center gap-1.5 ${
                     isGradingAI
-                      ? 'bg-slate-300 dark:bg-slate-700 text-[#475569] dark:text-slate-400 cursor-not-allowed'
-                      : 'bg-[#007A7A] hover:bg-[#065B5B] text-white active:scale-95'
+                      ? 'bg-slate-200 dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA] cursor-not-allowed'
+                      : 'bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white'
                   }`}
                 >
                   {isGradingAI ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin text-white" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-current" />
                       <span>Đang Chấm Điểm...</span>
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-4 h-4 text-amber-300" />
+                      <PenTool className="w-3.5 h-3.5" />
                       <span>
                         {attempt.teacherGraded
                           ? 'Chấm Lại Bằng AI'
@@ -1112,60 +1104,53 @@ export default function ResultView({
 
             {/* AI Grading Loading Spinner View */}
             {isGradingAI && (
-              <div className="mt-6 pt-6 border-t border-indigo-200/60 dark:border-indigo-500/30 flex flex-col items-center justify-center py-6 bg-white/80 dark:bg-slate-900/80 backdrop-blur rounded-xl shadow-inner">
-                <div className="relative mb-3">
-                  <Loader2 className="w-10 h-10 text-indigo-600 dark:text-indigo-400 animate-spin" />
-                  <Sparkles className="w-4 h-4 text-amber-400 absolute -top-1 -right-1 animate-pulse" />
-                </div>
-                <h4 className="font-bold text-sm text-slate-800 dark:text-slate-100 animate-pulse">{aiGradingStep || 'AI Examiner đang tiến hành chấm bài...'}</h4>
-                <p className="text-xs text-[#475569] dark:text-slate-400 mt-1">Đang phân tích cấu trúc ngữ pháp, từ vựng và tiêu chí chấm điểm IELTS...</p>
+              <div className="mt-5 pt-5 border-t border-[#E2E8F0] dark:border-[#27272A] flex flex-col items-center justify-center py-6 bg-white dark:bg-[#18181B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A]">
+                <Loader2 className="w-8 h-8 text-[#0369A1] dark:text-[#38BDF8] animate-spin mb-2.5" />
+                <h4 className="font-bold text-sm text-[#0F172A] dark:text-[#FAFAFA]">{aiGradingStep || 'AI Examiner đang tiến hành chấm bài...'}</h4>
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1">Đang phân tích ngữ pháp, từ vựng và 4 tiêu chí IELTS...</p>
               </div>
             )}
 
             {/* Detailed Criteria Breakdown */}
             {writingCriteriaGrid && !isGradingAI && (
-              <div className="mt-6 pt-6 border-t border-indigo-200/60 dark:border-indigo-500/30 space-y-4">
+              <div className="mt-5 pt-5 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-4">
                 {writingCriteriaGrid}
               </div>
             )}
           </div>
         ) : (
-          <div className="bg-slate-50 dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 p-5 mb-8">
+          <div className="bg-[#F8FAFC] dark:bg-[#09090B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A] p-4 sm:p-5 mb-6">
             {!attempt.teacherGraded ? (
-              <div className="flex items-center gap-3.5">
-                <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                  <Clock className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="font-bold text-slate-900 dark:text-white text-sm">
-                    {showSpeakingCard
-                      ? 'Ms. Như đang chấm & duyệt bài thi 4 kỹ năng của bạn'
-                      : 'Ms. Như đang check bài làm của bạn'}
-                  </h2>
-                  <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5 leading-relaxed">
-                    {showSpeakingCard
-                      ? 'Bài viết Writing, toàn bộ file ghi âm Speaking và phần làm bài Listening · Reading đã được lưu an toàn. Điểm chính thức 4 kỹ năng, bảng sửa lỗi và nhận xét sẽ hiển thị ngay sau khi Ms. Như duyệt và trả bài!'
-                      : 'Bài viết và các phần làm bài đã được gửi an toàn tới Ms. Như. Điểm chính thức và nhận xét chi tiết sẽ hiển thị ngay sau khi Ms. Như duyệt và trả bài!'}
-                  </p>
-                </div>
+              <div>
+                <h2 className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-sm flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                  {showSpeakingCard
+                    ? 'Ms. Như đang chấm & duyệt bài thi 4 kỹ năng của bạn'
+                    : 'Ms. Như đang check bài làm của bạn'}
+                </h2>
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 leading-relaxed">
+                  {showSpeakingCard
+                    ? 'Bài viết Writing, file ghi âm Speaking và phần Listening · Reading đã được lưu. Điểm chính thức và bảng sửa lỗi sẽ hiển thị sau khi Ms. Như duyệt bài.'
+                    : 'Bài làm đã được gửi tới Ms. Như. Điểm chính thức và nhận xét sẽ hiển thị sau khi Ms. Như duyệt bài.'}
+                </p>
               </div>
             ) : writingCriteriaGrid ? (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
-                    <PenTool className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Bảng Điểm &amp; Chữa Bài Writing Chi Tiết
+                  <h2 className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-sm flex items-center gap-2">
+                    <PenTool className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" /> Bảng Điểm &amp; Chữa Bài Writing Chi Tiết
                   </h2>
-                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-500/15 px-2.5 py-1 rounded-full border border-emerald-200 dark:border-emerald-500/30">
+                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 px-2.5 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800/60">
                     Ms. Như đã duyệt &amp; trả điểm
                   </span>
                 </div>
                 {writingCriteriaGrid}
               </div>
             ) : (
-              <div className="flex items-center gap-3">
-                <CheckCircle className="w-5 h-5 text-emerald-500 shrink-0" />
-                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
-                  Ms. Như đã duyệt phần Writing: Overall Writing Band <strong>{attempt.scores.writing.overallBand}</strong>.
+              <div className="flex items-center gap-2.5">
+                <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                <p className="text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
+                  Ms. Như đã duyệt phần Writing: Overall Writing Band <strong className="tabular-nums">{attempt.scores.writing.overallBand}</strong>.
                 </p>
               </div>
             )}
@@ -1174,8 +1159,8 @@ export default function ResultView({
 
         {/* Feedback */}
         {attempt.teacherFeedback && canShowApprovedScores && (
-          <div className="bg-amber-50 dark:bg-amber-500/10 rounded-2xl p-6 border border-amber-200 dark:border-amber-500/30 mb-8">
-            <h2 className="font-bold text-amber-900 dark:text-amber-300 text-sm mb-2 flex items-center gap-2">
+          <div className="bg-amber-50/70 dark:bg-amber-950/20 rounded-lg p-4 sm:p-5 border border-amber-200 dark:border-amber-800/60 mb-6">
+            <h2 className="font-bold text-amber-900 dark:text-amber-300 text-sm mb-1.5 flex items-center gap-2">
               <MessageSquare className="w-4 h-4 text-amber-600 dark:text-amber-400" /> Nhận Xét Từ Ms. Như
             </h2>
             <p className="text-xs text-amber-950 dark:text-amber-100 leading-relaxed whitespace-pre-line font-medium">
@@ -1185,53 +1170,48 @@ export default function ResultView({
         )}
 
         {/* QUESTION-BY-QUESTION REVIEW & CORRECT ANSWERS SECTION */}
-        <div className="border-t border-slate-200 dark:border-slate-800 pt-8">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
-            <div>
-              <h2 className="font-extrabold text-slate-900 dark:text-white text-lg flex items-center gap-2">
-                <Eye className="w-5 h-5 text-[#007A7A] dark:text-[#1EE1D6]" /> Xem Lại Bài Làm & Đáp Án Chi Tiết
-              </h2>
-              <p className="text-xs text-[#475569] dark:text-slate-400 mt-1">
-                Đối chiếu câu trả lời đã nộp của thí sinh với đáp án chuẩn của đề thi.
-              </p>
-            </div>
+        <div className="border-t border-[#E2E8F0] dark:border-[#27272A] pt-6">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 mb-5">
+            <h2 className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-base sm:text-lg flex items-center gap-2">
+              <Eye className="w-5 h-5 text-[#0369A1] dark:text-[#38BDF8] shrink-0" /> Xem Lại Bài Làm &amp; Đáp Án Chi Tiết
+            </h2>
 
             {/* Permission status badge */}
             {!isTeacher ? (
-              <div className={`px-3.5 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 ${
+              <div className={`px-3 py-1.5 rounded-md border text-xs font-semibold flex items-center gap-2 ${
                 isAllowedByTeacher
-                  ? 'bg-emerald-50 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300'
-                  : 'bg-amber-50 dark:bg-amber-500/15 border-amber-200 dark:border-amber-500/30 text-amber-800 dark:text-amber-300'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+                  : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300'
               }`}>
                 {isAllowedByTeacher ? (
                   <>
-                    <Unlock className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    <Unlock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                     <span>Giáo viên đã cho phép xem đáp án đúng</span>
                   </>
                 ) : (
                   <>
-                    <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                    <span>Đáp án đúng & kết quả đúng/sai từng câu đang khóa (Chờ Giáo viên bật cho phép)</span>
+                    <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>Đáp án đúng &amp; kết quả từng câu đang khóa</span>
                   </>
                 )}
               </div>
             ) : (
-              <div className="px-3.5 py-2 rounded-xl bg-[#EDFFFD] dark:bg-teal-500/15 border border-[#B5F5F1] dark:border-teal-500/30 text-[#007A7A] dark:text-[#1EE1D6] text-xs font-bold flex items-center gap-2">
-                <Eye className="w-4 h-4 text-[#007A7A] dark:text-[#1EE1D6]" />
-                <span>Chế độ Giáo viên: Luôn hiển thị toàn bộ đáp án đúng</span>
+              <div className="px-3 py-1.5 rounded-md bg-[#F0F9FF] dark:bg-sky-950/40 border border-[#BAE6FD] dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8] text-xs font-semibold flex items-center gap-2">
+                <Eye className="w-3.5 h-3.5 shrink-0" />
+                <span>Chế độ Giáo viên: Hiển thị toàn bộ đáp án đúng</span>
               </div>
             )}
           </div>
 
           {/* Skill Tabs for Review */}
-          <div className="flex flex-wrap gap-2 mb-6 bg-slate-100 dark:bg-slate-800 p-1.5 rounded-2xl w-fit border border-slate-200 dark:border-slate-700">
+          <div className="flex flex-nowrap overflow-x-auto max-w-full whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-1.5 mb-5 bg-[#F8FAFC] dark:bg-[#09090B] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#27272A]">
             {showListeningCard && (
               <button
                 onClick={() => setResultReviewTab('listening')}
-                className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition ${
+                className={`px-3.5 py-2 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 ${
                   activeReviewTab === 'listening'
-                    ? 'bg-white dark:bg-slate-900 text-[#007A7A] dark:text-[#1EE1D6] shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#18181B] text-[#0369A1] dark:text-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A]'
+                    : 'text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] border border-transparent'
                 }`}
               >
                 <Headphones className="w-3.5 h-3.5" /> Listening ({targetTest?.listening?.questions?.length || 0} câu)
@@ -1240,10 +1220,10 @@ export default function ResultView({
             {showReadingCard && (
               <button
                 onClick={() => setResultReviewTab('reading')}
-                className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition ${
+                className={`px-3.5 py-2 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 ${
                   activeReviewTab === 'reading'
-                    ? 'bg-white dark:bg-slate-900 text-[#1447E6] dark:text-blue-400 shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#18181B] text-[#0369A1] dark:text-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A]'
+                    : 'text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] border border-transparent'
                 }`}
               >
                 <BookOpen className="w-3.5 h-3.5" /> Reading ({targetTest?.reading?.questions?.length || 0} câu)
@@ -1252,10 +1232,10 @@ export default function ResultView({
             {showWritingCard && (
               <button
                 onClick={() => setResultReviewTab('writing')}
-                className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition ${
+                className={`px-3.5 py-2 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 ${
                   activeReviewTab === 'writing'
-                    ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#18181B] text-[#0369A1] dark:text-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A]'
+                    : 'text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] border border-transparent'
                 }`}
               >
                 <PenTool className="w-3.5 h-3.5" /> Writing &amp; Bài Mẫu
@@ -1264,10 +1244,10 @@ export default function ResultView({
             {showSpeakingCard && (
               <button
                 onClick={() => setResultReviewTab('speaking')}
-                className={`px-4 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 transition ${
+                className={`px-3.5 py-2 rounded-md text-xs font-semibold flex items-center gap-1.5 transition-colors shrink-0 ${
                   activeReviewTab === 'speaking'
-                    ? 'bg-white dark:bg-slate-900 text-[#0F766E] dark:text-[#1EE1D6] shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                    ? 'bg-white dark:bg-[#18181B] text-[#0369A1] dark:text-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A]'
+                    : 'text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] border border-transparent'
                 }`}
               >
                 <Mic className="w-3.5 h-3.5" /> Speaking &amp; File Ghi Âm ({(attempt.speakingRecordings || []).length} câu)
@@ -1286,7 +1266,7 @@ export default function ResultView({
             }}
           >
           {(activeReviewTab === 'listening' || activeReviewTab === 'reading') && (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {((activeReviewTab === 'listening' ? targetTest?.listening?.questions : targetTest?.reading?.questions) || []).map((q, idx) => {
                 const rawUserAns = attempt.answers?.[q.id] || '';
                 const userAns = Array.isArray(rawUserAns)
@@ -1301,27 +1281,27 @@ export default function ResultView({
                 return (
                   <div
                     key={q.id}
-                    className={`p-5 rounded-2xl border transition ${
+                    className={`p-4 rounded-lg border transition-colors min-w-0 ${
                       !canShowCorrectAnswers
-                        ? 'bg-slate-50/70 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'
+                        ? 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A]'
                         : isCorrect
-                        ? 'bg-emerald-50/40 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30'
+                        ? 'bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-200 dark:border-emerald-800/60'
                         : isPartiallyCorrect
-                        ? 'bg-amber-50/50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-500/30'
-                        : 'bg-rose-50/40 dark:bg-rose-500/10 border-rose-200 dark:border-rose-500/30'
+                        ? 'bg-amber-50/40 dark:bg-amber-950/15 border-amber-200 dark:border-amber-800/60'
+                        : 'bg-rose-50/40 dark:bg-rose-950/15 border-rose-200 dark:border-rose-800/60'
                     }`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                      <span className="font-bold text-slate-900 dark:text-white text-sm">
+                      <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-sm break-words min-w-0">
                         Câu {getQuestionDisplayNumber(q, idx + 1)}: {formatInlineBlankPlaceholders(stripLeadingQuestionNumber(q.question) || q.question)}
                       </span>
                       {canShowCorrectAnswers ? (
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold w-fit ${
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold w-fit shrink-0 ${
                           isCorrect
-                            ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-500/40'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
                             : isPartiallyCorrect
-                            ? 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40'
-                            : 'bg-rose-100 dark:bg-rose-500/20 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-500/40'
+                            ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60'
+                            : 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60'
                         }`}>
                           {isCorrect ? (
                             <>
@@ -1338,26 +1318,26 @@ export default function ResultView({
                           )}
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold w-fit bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                          <EyeOff className="w-3.5 h-3.5 text-[#475569] dark:text-slate-400" /> Đã ghi nhận câu trả lời
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-semibold w-fit shrink-0 bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A]">
+                          <EyeOff className="w-3.5 h-3.5" /> Đã ghi nhận câu trả lời
                         </span>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
                       {/* Student's Answer */}
-                      <div className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                        <span className="text-xs font-bold uppercase text-slate-400 block mb-1">
+                      <div className="bg-white dark:bg-[#18181B] p-3 rounded-md border border-[#E2E8F0] dark:border-[#27272A] min-w-0 break-words">
+                        <span className="text-xs font-semibold uppercase text-[#475569] dark:text-[#A1A1AA] block mb-1">
                           Câu trả lời của thí sinh:
                         </span>
                         <span className={`font-bold ${
                           !canShowCorrectAnswers
-                            ? 'text-slate-800 dark:text-slate-100'
+                            ? 'text-[#0F172A] dark:text-[#FAFAFA]'
                             : isCorrect
-                            ? 'text-emerald-700 dark:text-emerald-400'
+                            ? 'text-emerald-700 dark:text-emerald-300'
                             : isPartiallyCorrect
                             ? 'text-amber-700 dark:text-amber-300'
-                            : 'text-rose-700 dark:text-rose-400'
+                            : 'text-rose-700 dark:text-rose-300'
                         }`}>
                           {userAns || '(Bỏ trống - Không trả lời)'}
                         </span>
@@ -1365,19 +1345,19 @@ export default function ResultView({
 
                       {/* Correct Answer (Gated by Teacher Permission) */}
                       {canShowCorrectAnswers ? (
-                        <div className="bg-emerald-50/90 dark:bg-emerald-500/15 p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-500/30">
-                          <span className="text-xs font-bold uppercase text-emerald-700 dark:text-emerald-300 flex items-center gap-1 mb-1">
+                        <div className="bg-emerald-50/75 dark:bg-emerald-950/30 p-3 rounded-md border border-emerald-200 dark:border-emerald-800/60 min-w-0 break-words">
+                          <span className="text-xs font-semibold uppercase text-emerald-700 dark:text-emerald-300 flex items-center gap-1 mb-1">
                             <Unlock className="w-3 h-3" /> Đáp án đúng chuẩn:
                           </span>
-                          <span className="font-extrabold text-emerald-900 dark:text-emerald-200">
+                          <span className="font-bold text-emerald-900 dark:text-emerald-200">
                             {correctAns}
                           </span>
                         </div>
                       ) : (
-                        <div className="bg-slate-100 dark:bg-slate-800 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center gap-2 text-[#475569] dark:text-slate-400">
-                          <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-                          <span className="font-semibold italic">
-                            Giáo viên chưa bật hiển thị đáp án & kết quả đúng/sai
+                        <div className="bg-white dark:bg-[#18181B] p-3 rounded-md border border-[#E2E8F0] dark:border-[#27272A] flex items-center gap-2 text-[#475569] dark:text-[#A1A1AA]">
+                          <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                          <span className="font-medium italic">
+                            Giáo viên chưa bật hiển thị đáp án &amp; kết quả đúng/sai
                           </span>
                         </div>
                       )}
@@ -1390,34 +1370,34 @@ export default function ResultView({
 
           {/* Writing Review & Model Answers */}
           {activeReviewTab === 'writing' && (
-            <div className="space-y-6">
+            <div className="space-y-5">
               {/* Task 1 */}
               {writingTaskScope !== 'task2' && (
-              <div className="bg-slate-50 dark:bg-slate-800/60 rounded-2xl p-5 border border-slate-200 dark:border-slate-700 space-y-4">
+              <div className="bg-[#F8FAFC] dark:bg-[#09090B] rounded-lg p-4 sm:p-5 border border-[#E2E8F0] dark:border-[#27272A] space-y-3.5">
                 <div>
-                  <span className="text-xs font-extrabold uppercase text-blue-600 dark:text-blue-400">Writing Task 1</span>
-                  <p className="text-xs text-slate-700 dark:text-slate-200 font-semibold mt-1">{targetTest?.writing?.task1?.prompt}</p>
+                  <span className="text-xs font-bold uppercase text-[#0369A1] dark:text-[#38BDF8]">Writing Task 1</span>
+                  <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] font-semibold mt-1 leading-relaxed break-words">{targetTest?.writing?.task1?.prompt}</p>
                   {targetTest?.writing?.task1?.imageUrl && (
                     <img
                       src={targetTest.writing.task1.imageUrl}
                       alt="Task 1 Chart"
-                      className="mt-3 max-h-48 rounded-xl border border-slate-200 dark:border-slate-700 object-contain bg-white dark:bg-slate-900 p-2"
+                      className="mt-3 max-h-48 max-w-full rounded-md border border-[#E2E8F0] dark:border-[#27272A] object-contain bg-white dark:bg-[#18181B] p-2"
                     />
                   )}
                 </div>
 
-                <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <p className="text-xs font-bold text-slate-400 uppercase mb-1.5">
+                <div className="bg-white dark:bg-[#18181B] p-4 rounded-md border border-[#E2E8F0] dark:border-[#27272A]">
+                  <p className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] uppercase mb-1.5">
                     Bài làm của thí sinh ({getWordCount(attempt.answers?.w1)} từ):
                   </p>
-                  <p className="text-xs text-slate-800 dark:text-slate-100 whitespace-pre-line leading-relaxed">
+                  <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed break-words">
                     {attempt.answers?.w1 || '(Chưa nộp bài viết Task 1)'}
                   </p>
                 </div>
 
                 {canShowApprovedScores && canShowCorrectAnswers ? (
                   targetTest?.writing?.task1?.modelAnswer ? (
-                    <div className="bg-emerald-50/80 dark:bg-emerald-500/15 p-4 rounded-xl border border-emerald-200 dark:border-emerald-500/30">
+                    <div className="bg-emerald-50/70 dark:bg-emerald-950/25 p-4 rounded-md border border-emerald-200 dark:border-emerald-800/60">
                       <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300 uppercase mb-1.5 flex items-center gap-1.5">
                         <Unlock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Bài mẫu tham khảo (Model Answer Task 1):
                       </p>
@@ -1427,9 +1407,9 @@ export default function ResultView({
                     </div>
                   ) : null
                 ) : (
-                  <div className="bg-slate-100 dark:bg-slate-800 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center gap-2 text-xs text-[#475569] dark:text-slate-400">
-                    <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                    <span className="font-semibold italic">
+                  <div className="bg-white dark:bg-[#18181B] p-3.5 rounded-md border border-[#E2E8F0] dark:border-[#27272A] flex items-center gap-2 text-xs text-[#475569] dark:text-[#A1A1AA]">
+                    <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span className="font-medium italic">
                       {!canShowApprovedScores
                         ? 'Bài mẫu tham khảo & phân tích lỗi Task 1 sẽ hiển thị sau khi Ms. Như duyệt bài.'
                         : 'Bài mẫu tham khảo Task 1 đang được khóa bởi Giáo viên.'}
@@ -1441,24 +1421,24 @@ export default function ResultView({
 
               {/* Task 2 */}
               {writingTaskScope !== 'task1' && (
-              <div className="bg-slate-50 dark:bg-slate-800/60 rounded-2xl p-5 border border-slate-200 dark:border-slate-700 space-y-4">
+              <div className="bg-[#F8FAFC] dark:bg-[#09090B] rounded-lg p-4 sm:p-5 border border-[#E2E8F0] dark:border-[#27272A] space-y-3.5">
                 <div>
-                  <span className="text-xs font-extrabold uppercase text-indigo-600 dark:text-indigo-400">Writing Task 2</span>
-                  <p className="text-xs text-slate-700 dark:text-slate-200 font-semibold mt-1">{targetTest?.writing?.task2?.prompt}</p>
+                  <span className="text-xs font-bold uppercase text-[#0369A1] dark:text-[#38BDF8]">Writing Task 2</span>
+                  <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] font-semibold mt-1 leading-relaxed break-words">{targetTest?.writing?.task2?.prompt}</p>
                 </div>
 
-                <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <p className="text-xs font-bold text-slate-400 uppercase mb-1.5">
+                <div className="bg-white dark:bg-[#18181B] p-4 rounded-md border border-[#E2E8F0] dark:border-[#27272A]">
+                  <p className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] uppercase mb-1.5">
                     Bài làm của thí sinh ({getWordCount(attempt.answers?.w2)} từ):
                   </p>
-                  <p className="text-xs text-slate-800 dark:text-slate-100 whitespace-pre-line leading-relaxed">
+                  <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed break-words">
                     {attempt.answers?.w2 || '(Chưa nộp bài viết Task 2)'}
                   </p>
                 </div>
 
                 {canShowApprovedScores && canShowCorrectAnswers ? (
                   targetTest?.writing?.task2?.modelAnswer ? (
-                    <div className="bg-emerald-50/80 dark:bg-emerald-500/15 p-4 rounded-xl border border-emerald-200 dark:border-emerald-500/30">
+                    <div className="bg-emerald-50/70 dark:bg-emerald-950/25 p-4 rounded-md border border-emerald-200 dark:border-emerald-800/60">
                       <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300 uppercase mb-1.5 flex items-center gap-1.5">
                         <Unlock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Bài mẫu tham khảo (Model Answer Task 2):
                       </p>
@@ -1468,9 +1448,9 @@ export default function ResultView({
                     </div>
                   ) : null
                 ) : (
-                  <div className="bg-slate-100 dark:bg-slate-800 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center gap-2 text-xs text-[#475569] dark:text-slate-400">
-                    <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                    <span className="font-semibold italic">
+                  <div className="bg-white dark:bg-[#18181B] p-3.5 rounded-md border border-[#E2E8F0] dark:border-[#27272A] flex items-center gap-2 text-xs text-[#475569] dark:text-[#A1A1AA]">
+                    <Lock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span className="font-medium italic">
                       {!canShowApprovedScores
                         ? 'Bài mẫu tham khảo & phân tích lỗi Task 2 sẽ hiển thị sau khi Ms. Như duyệt bài.'
                         : 'Bài mẫu tham khảo Task 2 đang được khóa bởi Giáo viên.'}
@@ -1486,7 +1466,7 @@ export default function ResultView({
           {activeReviewTab === 'speaking' && (
             <div className="space-y-4">
               {(attempt.speakingRecordings || []).length === 0 ? (
-                <div className="p-8 rounded-2xl bg-slate-50 dark:bg-slate-800/50 text-center text-xs text-slate-500">
+                <div className="p-8 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
                   Không có bản ghi âm nào được lưu cho lượt thi này.
                 </div>
               ) : (attempt.speakingRecordings || []).map((rec, idx, arr) => (

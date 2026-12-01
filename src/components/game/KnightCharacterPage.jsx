@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
-  Crown,
+  Gift,
   Lock,
   Music,
   QrCode,
   Settings,
-  Sparkles,
   Users,
-  VolumeX
+  VolumeX,
+  Zap
 } from 'lucide-react';
 import { KNIGHT_CHARACTER_SKINS } from '../../constants/knightRpgData';
 
@@ -96,42 +97,54 @@ export default function KnightCharacterPage({
   const standard5Count = KNIGHT_CHARACTER_SKINS.filter(s => s.pool === 'standard' && s.starRarity === 5).length;
   const meme4Count = KNIGHT_CHARACTER_SKINS.filter(s => s.starRarity === 4).length;
 
+  const previewRarityBorder =
+    previewHero.pool === 'limited'
+      ? 'border-t-amber-500'
+      : previewHero.starRarity === 5
+      ? 'border-t-[#0369A1] dark:border-t-[#38BDF8]'
+      : 'border-t-violet-500';
+
+  const previewFrameBorder =
+    previewHero.pool === 'limited'
+      ? 'border-amber-500'
+      : previewHero.starRarity === 5
+      ? 'border-[#0369A1] dark:border-[#38BDF8]'
+      : 'border-violet-500';
+
   return (
     <div
       data-testid="knight-characters-page"
-      className="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-6 space-y-5"
+      className="flex-1 w-full bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] py-3 px-3 sm:py-5 sm:px-6 transition-colors duration-200"
     >
-      {/* Clean Page Top Bar */}
+      {/* Clean Page Container */}
       <div
         data-testid="knight-skin-shop-modal"
-        className="vip-pvp-card rounded-3xl bg-white dark:bg-[#14151C] border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 space-y-5 shadow-lg"
+        className="max-w-6xl w-full mx-auto rounded-xl bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] p-4 sm:p-5 space-y-5"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-4">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] dark:border-[#27272A] pb-4">
+          <div className="flex items-center gap-3 flex-wrap">
             <button
               type="button"
               data-testid="close-knight-gacha-modal-btn"
               onClick={onBackToHub}
-              className="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-100 text-xs font-extrabold inline-flex items-center gap-1.5 transition"
+              className="px-3 py-1.5 rounded-md bg-white hover:bg-slate-50 dark:bg-[#09090B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
             >
               <ArrowLeft className="w-4 h-4" /> Về Sảnh Chính
             </button>
 
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <Users className="w-5 h-5 text-amber-500" />
-                <h2 className="text-lg sm:text-xl font-black text-zinc-900 dark:text-white">
-                  Nhân Vật
-                </h2>
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-700 dark:text-amber-300 text-xs font-black tabular-nums">
-                  {unlockedSkins.length} / {KNIGHT_CHARACTER_SKINS.length}
+            <div className="flex items-center gap-2 flex-wrap">
+              <Users className="w-5 h-5 text-[#0369A1] dark:text-[#38BDF8]" />
+              <h2 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                Nhân Vật
+              </h2>
+              <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 text-xs font-bold tabular-nums">
+                {unlockedSkins.length} / {KNIGHT_CHARACTER_SKINS.length}
+              </span>
+              {isStrictAdmin && (
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/60 text-emerald-700 dark:text-emerald-400 text-xs font-semibold">
+                  Admin: Mở Toàn Bộ
                 </span>
-                {isStrictAdmin && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-700 dark:text-emerald-300 text-xs font-black">
-                    Admin: Mở Toàn Bộ
-                  </span>
-                )}
-              </div>
+              )}
             </div>
           </div>
 
@@ -141,10 +154,10 @@ export default function KnightCharacterPage({
               <button
                 type="button"
                 onClick={onToggleBgm}
-                className={`px-3 py-2 rounded-xl border text-xs font-extrabold inline-flex items-center gap-1.5 transition ${
+                className={`px-3 py-1.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
                   bgmMuted
-                    ? 'bg-zinc-100 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700 text-zinc-500'
-                    : 'bg-violet-50 dark:bg-violet-500/15 border-violet-300 dark:border-violet-400/40 text-violet-700 dark:text-violet-200'
+                    ? 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA]'
+                    : 'bg-[#F0F9FF] dark:bg-sky-950/40 border-[#BAE6FD] dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8]'
                 }`}
               >
                 {bgmMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Music className="w-3.5 h-3.5" />}
@@ -156,9 +169,9 @@ export default function KnightCharacterPage({
               type="button"
               data-testid="gacha-tab-character"
               onClick={() => onOpenGachaTab?.('character_event')}
-              className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-rose-600 hover:opacity-95 text-white text-xs font-black inline-flex items-center gap-1.5 shadow-sm transition"
+              className="px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Gift className="w-3.5 h-3.5" />
               <span>Vòng Quay Gacha</span>
             </button>
 
@@ -166,7 +179,7 @@ export default function KnightCharacterPage({
               type="button"
               data-testid="gacha-tab-shop"
               onClick={() => onOpenGachaTab?.('shop')}
-              className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black inline-flex items-center gap-1.5 transition"
+              className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
             >
               <QrCode className="w-3.5 h-3.5" />
               <span>Mua Lượt</span>
@@ -177,7 +190,7 @@ export default function KnightCharacterPage({
                 type="button"
                 data-testid="gacha-tab-admin"
                 onClick={() => onOpenGachaTab?.('admin')}
-                className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-amber-300 border border-amber-500/40 text-xs font-black inline-flex items-center gap-1.5 transition"
+                className="px-3 py-1.5 rounded-md bg-white hover:bg-slate-50 dark:bg-[#09090B] dark:hover:bg-[#27272A] text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
               >
                 <Settings className="w-3.5 h-3.5" />
                 <span>Quản Trị</span>
@@ -187,29 +200,27 @@ export default function KnightCharacterPage({
         </div>
 
         {/* Selected Hero Spotlight Card */}
-        <div className="vip-pvp-card rounded-3xl bg-gradient-to-br from-[#141322] via-[#181824] to-[#231528] border border-amber-400/40 p-5 text-white grid grid-cols-1 md:grid-cols-12 gap-5 items-center shadow-md">
+        <div
+          className={`rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] border-t-2 ${previewRarityBorder} p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-5 items-center`}
+        >
           <div className="md:col-span-4 flex items-center justify-center">
             <div
-              className="w-40 h-40 sm:w-48 sm:h-48 rounded-3xl border-2 p-3 flex items-center justify-center relative overflow-hidden shadow-[0_0_45px_rgba(251,191,36,0.22)]"
-              style={{
-                background: `radial-gradient(circle at 50% 45%, ${previewHero.bladeColor || '#fbbf24'}44, #090d16 80%)`,
-                borderColor: previewHero.pool === 'limited' ? '#fbbf24' : previewHero.starRarity === 5 ? '#38bdf8' : '#c084fc'
-              }}
+              className={`w-40 h-40 sm:w-48 sm:h-48 rounded-lg bg-[#09090B] border-2 ${previewFrameBorder} p-3 flex items-center justify-center relative overflow-hidden`}
             >
               <img
                 src={previewHero.spriteUrl}
                 alt={previewHero.name}
-                className={`w-full h-full object-contain drop-shadow-[0_10px_18px_rgba(0,0,0,0.85)] transition-transform duration-300 ${
-                  isPreviewOwned ? 'scale-105' : 'grayscale opacity-75'
+                className={`w-full h-full object-contain transition-transform duration-300 ${
+                  isPreviewOwned ? 'scale-105' : 'grayscale opacity-70'
                 }`}
               />
               <span
-                className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full text-xs font-black ${
+                className={`absolute top-2 left-2 px-2 py-0.5 rounded-md text-[11px] font-bold ${
                   previewHero.pool === 'limited'
-                    ? 'bg-amber-400 text-zinc-950'
+                    ? 'bg-amber-500 text-white'
                     : previewHero.starRarity === 5
-                    ? 'bg-cyan-300 text-zinc-950'
-                    : 'bg-purple-500 text-white'
+                    ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                    : 'bg-violet-600 text-white'
                 }`}
               >
                 {previewHero.pool === 'limited'
@@ -219,31 +230,32 @@ export default function KnightCharacterPage({
             </div>
           </div>
 
-          <div className="md:col-span-8 space-y-3">
+          <div className="md:col-span-8 space-y-3 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-amber-300 text-sm font-black tracking-wider">
+              <span className="text-amber-600 dark:text-amber-400 text-sm font-bold tracking-wider">
                 {'★'.repeat(previewHero.starRarity || 4)}
               </span>
               {isPreviewEquipped && (
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-400 text-zinc-950 text-xs font-black">
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-700/60 text-xs font-bold">
                   ✓ ĐANG XUẤT CHIẾN
                 </span>
               )}
             </div>
 
-            <h3 className="text-xl sm:text-2xl font-black text-white leading-tight">
+            <h3 className="text-lg sm:text-xl font-bold text-[#0F172A] dark:text-[#FAFAFA] leading-tight">
               {previewHero.name}
             </h3>
 
             {previewHero.memeQuote && (
-              <p className="text-xs sm:text-sm italic text-amber-200/95 bg-white/5 border border-white/10 rounded-2xl px-4 py-2.5">
+              <p className="text-xs sm:text-sm italic text-[#475569] dark:text-[#A1A1AA] bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-md px-3.5 py-2">
                 {previewHero.memeQuote}
               </p>
             )}
 
-            <div className="flex items-center gap-2 flex-wrap text-xs font-extrabold">
-              <span className="px-3 py-1 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200">
-                ⚡ {previewHero.passiveText}
+            <div className="flex items-center gap-2 flex-wrap text-xs font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300">
+                <Zap className="w-3.5 h-3.5 shrink-0" />
+                <span>{previewHero.passiveText}</span>
               </span>
             </div>
 
@@ -255,10 +267,10 @@ export default function KnightCharacterPage({
                     playRosterUiSfx('equip', bgmMuted);
                     onEquipSkin?.(previewHero);
                   }}
-                  className={`px-6 py-3 rounded-2xl text-xs sm:text-sm font-black transition inline-flex items-center gap-2 shadow-lg ${
+                  className={`px-5 py-2.5 rounded-md text-xs sm:text-sm font-semibold transition-colors inline-flex items-center gap-2 ${
                     isPreviewEquipped
-                      ? 'bg-emerald-500 text-zinc-950'
-                      : 'bg-gradient-to-r from-amber-400 to-rose-500 hover:opacity-95 text-zinc-950'
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white'
                   }`}
                 >
                   <Check className="w-4 h-4" />
@@ -276,10 +288,11 @@ export default function KnightCharacterPage({
                       'info'
                     );
                   }}
-                  className="px-6 py-3 rounded-2xl bg-zinc-800 hover:bg-amber-500 hover:text-zinc-950 text-amber-300 border border-amber-400/50 text-xs sm:text-sm font-black transition inline-flex items-center gap-2"
+                  className="px-5 py-2.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold transition-colors inline-flex items-center gap-2"
                 >
                   <Lock className="w-4 h-4" />
-                  <span>Quay Gacha Để Mở Khóa →</span>
+                  <span>Quay Gacha Để Mở Khóa</span>
+                  <ArrowRight className="w-4 h-4" />
                 </button>
               )}
             </div>
@@ -290,19 +303,19 @@ export default function KnightCharacterPage({
         <div className="flex items-center gap-2 flex-wrap">
           {[
             { id: 'all', label: `Tất cả (${KNIGHT_CHARACTER_SKINS.length})` },
-            { id: 'limited', label: `👑 5★ Giới Hạn (${limitedCount})` },
-            { id: 'standard5', label: `⭐ 5★ Thường (${standard5Count})` },
-            { id: 'meme4', label: `🎭 4★ Meme (${meme4Count})` },
-            { id: 'owned', label: `✓ Đã sở hữu (${unlockedSkins.length})` }
+            { id: 'limited', label: `5★ Giới Hạn (${limitedCount})` },
+            { id: 'standard5', label: `5★ Thường (${standard5Count})` },
+            { id: 'meme4', label: `4★ Meme (${meme4Count})` },
+            { id: 'owned', label: `Đã sở hữu (${unlockedSkins.length})` }
           ].map(tab => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setFilterPool(tab.id)}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-black border transition ${
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
                 filterPool === tab.id
-                  ? 'bg-amber-500 text-zinc-950 border-amber-400 shadow-xs'
-                  : 'bg-zinc-50 hover:bg-zinc-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300'
+                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                  : 'bg-white hover:bg-slate-50 dark:bg-[#09090B] dark:hover:bg-[#27272A] border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA]'
               }`}
             >
               {tab.label}
@@ -316,6 +329,18 @@ export default function KnightCharacterPage({
             const unlocked = unlockedSkins.includes(skin.id);
             const equipped = equippedId === skin.id;
             const isSelected = previewHero.id === skin.id;
+            const rarityTopBorder =
+              skin.pool === 'limited'
+                ? 'border-t-amber-500'
+                : skin.starRarity === 5
+                ? 'border-t-[#0369A1] dark:border-t-[#38BDF8]'
+                : 'border-t-violet-500';
+            const thumbBorder =
+              skin.pool === 'limited'
+                ? 'border-amber-500/80'
+                : skin.starRarity === 5
+                ? 'border-[#0369A1]/80 dark:border-[#38BDF8]/80'
+                : 'border-violet-500/80';
 
             return (
               <div
@@ -325,23 +350,19 @@ export default function KnightCharacterPage({
                   playRosterUiSfx('select', bgmMuted);
                   setPreviewId(skin.id);
                 }}
-                className={`vip-pvp-card cursor-pointer p-3.5 rounded-2xl border flex flex-col justify-between gap-3 transition ${
+                className={`cursor-pointer p-3.5 rounded-lg border border-t-2 ${rarityTopBorder} flex flex-col justify-between gap-3 transition-colors ${
                   equipped
-                    ? 'bg-emerald-50/70 dark:bg-emerald-950/25 border-emerald-400'
+                    ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-400 dark:border-emerald-700/70'
                     : isSelected
-                    ? 'bg-amber-50/70 dark:bg-zinc-800/90 border-amber-400'
+                    ? 'bg-[#F0F9FF] dark:bg-sky-950/25 border-[#0369A1] dark:border-[#38BDF8]'
                     : unlocked
-                    ? 'bg-white dark:bg-zinc-900/90 border-zinc-200 dark:border-zinc-800 hover:border-amber-400/60'
-                    : 'bg-zinc-50/80 dark:bg-zinc-950/70 border-zinc-200 dark:border-zinc-800/80 opacity-85 hover:opacity-100'
+                    ? 'bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#94A3B8] dark:hover:border-[#52525B]'
+                    : 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] opacity-90 hover:opacity-100'
                 }`}
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   <div
-                    className="w-18 h-18 rounded-2xl flex items-center justify-center border p-1.5 shrink-0 relative overflow-hidden"
-                    style={{
-                      background: `radial-gradient(circle at 50% 45%, ${skin.bladeColor || '#fbbf24'}35, #090d16 80%)`,
-                      borderColor: skin.pool === 'limited' ? '#fbbf24' : skin.starRarity === 5 ? '#38bdf8' : '#a855f7'
-                    }}
+                    className={`w-[72px] h-[72px] rounded-md bg-[#09090B] flex items-center justify-center border ${thumbBorder} p-1.5 shrink-0 relative overflow-hidden`}
                   >
                     <img
                       src={skin.spriteUrl}
@@ -349,12 +370,12 @@ export default function KnightCharacterPage({
                       className={`w-14 h-14 object-contain ${unlocked ? '' : 'grayscale opacity-65'}`}
                     />
                     <span
-                      className={`absolute top-1 left-1 px-1.5 py-0.5 rounded text-xs font-black leading-none ${
+                      className={`absolute top-1 left-1 px-1.5 py-0.5 rounded text-[10px] font-bold leading-none ${
                         skin.pool === 'limited'
-                          ? 'bg-amber-400 text-zinc-950'
+                          ? 'bg-amber-500 text-white'
                           : skin.starRarity === 5
-                          ? 'bg-cyan-300 text-zinc-950'
-                          : 'bg-purple-500 text-white'
+                          ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                          : 'bg-violet-600 text-white'
                       }`}
                     >
                       {skin.pool === 'limited' ? '5★GH' : `${skin.starRarity}★`}
@@ -362,10 +383,10 @@ export default function KnightCharacterPage({
                   </div>
 
                   <div className="min-w-0 flex-1 space-y-1">
-                    <p className="text-xs sm:text-sm font-black text-zinc-900 dark:text-white line-clamp-2 leading-snug">
+                    <p className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] line-clamp-2 leading-snug">
                       {skin.name}
                     </p>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2 leading-snug">
+                    <p className="text-xs text-[#475569] dark:text-[#A1A1AA] line-clamp-2 leading-snug">
                       {skin.passiveText}
                     </p>
                   </div>
@@ -379,10 +400,10 @@ export default function KnightCharacterPage({
                       playRosterUiSfx('equip', bgmMuted);
                       onEquipSkin?.(skin);
                     }}
-                    className={`w-full py-2 rounded-xl text-xs font-black transition ${
+                    className={`w-full py-2 rounded-md text-xs font-semibold transition-colors ${
                       equipped
-                        ? 'bg-emerald-500 text-zinc-950'
-                        : 'bg-zinc-100 hover:bg-amber-400 hover:text-zinc-950 dark:bg-zinc-800 dark:hover:bg-amber-400 dark:hover:text-zinc-950 text-zinc-900 dark:text-white'
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-[#F8FAFC] hover:bg-[#0369A1] hover:text-white dark:bg-[#09090B] dark:hover:bg-[#0284C7] dark:hover:text-white border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA]'
                     }`}
                   >
                     {equipped ? '✓ Đang Xuất Chiến' : 'Trang Bị'}
@@ -395,7 +416,7 @@ export default function KnightCharacterPage({
                       e.stopPropagation();
                       onOpenGachaTab?.(skin.pool === 'limited' ? 'character_event' : 'standard');
                     }}
-                    className="w-full py-2 rounded-xl text-xs font-black bg-zinc-100 hover:bg-amber-100 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-600 dark:text-amber-300 border border-dashed border-amber-400/50 inline-flex items-center justify-center gap-1.5 transition"
+                    className="w-full py-2 rounded-md text-xs font-semibold bg-white hover:bg-amber-50 dark:bg-[#18181B] dark:hover:bg-amber-950/35 text-amber-800 dark:text-amber-300 border border-dashed border-amber-400 dark:border-amber-700/70 inline-flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <Lock className="w-3.5 h-3.5" />
                     <span>{skin.pool === 'limited' ? 'Banner Giới Hạn' : 'Quay Gacha'}</span>

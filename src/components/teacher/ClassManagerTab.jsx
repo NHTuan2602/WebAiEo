@@ -21,7 +21,7 @@ import {
 import UserAvatarBadge from '../common/UserAvatarBadge';
 
 const CLASS_COLORS = [
-  { id: 'teal', label: 'Ngọc Lam', chip: 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-500/20 dark:text-teal-200 dark:border-teal-500/40', dot: 'bg-teal-500' },
+  { id: 'teal', label: 'Xanh Dương', chip: 'bg-[#F0F9FF] text-[#0369A1] border-[#BAE6FD] dark:bg-[#0284C7]/20 dark:text-[#38BDF8] dark:border-[#0284C7]/40', dot: 'bg-[#0369A1] dark:bg-[#38BDF8]' },
   { id: 'indigo', label: 'Chàm', chip: 'bg-indigo-50 text-indigo-800 border-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-200 dark:border-indigo-500/40', dot: 'bg-indigo-500' },
   { id: 'rose', label: 'Hồng', chip: 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-500/20 dark:text-rose-200 dark:border-rose-500/40', dot: 'bg-rose-500' },
   { id: 'amber', label: 'Hổ Phách', chip: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/20 dark:text-amber-200 dark:border-amber-500/40', dot: 'bg-amber-500' },
@@ -146,23 +146,23 @@ export default function ClassManagerTab({
     : [];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 min-w-0">
       {/* Top Banner */}
-      <div className="bg-white/95 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
-        <div>
-          <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-            <Users className="w-5 h-5 text-[#007A7A] dark:text-[#1EE1D6]" />
+      <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-lg font-extrabold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+            <Users className="w-5 h-5 shrink-0 text-[#0369A1] dark:text-[#38BDF8]" />
             <span>Quản Lý Lớp Học &amp; Giao Bài Theo Lớp ({classList.length} lớp)</span>
           </h2>
-          <p className="text-xs text-[#475569] dark:text-slate-400 mt-1">
-            Tạo nhiều lớp riêng biệt, thêm/kích học viên nhanh chóng và giao đề/bài tập về nhà đúng cho từng lớp (học viên trong lớp nhận thông báo ngay).
+          <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1">
+            Quản lý danh sách học viên và giao bài riêng theo từng lớp.
           </p>
         </div>
 
         <button
           type="button"
           onClick={handleOpenCreateForm}
-          className="px-4 py-2.5 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm shrink-0 transition"
+          className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
         >
           <FolderPlus className="w-4 h-4" /> + Tạo Lớp Mới
         </button>
@@ -172,23 +172,23 @@ export default function ClassManagerTab({
       {showClassForm && (
         <form
           onSubmit={handleSubmitClassForm}
-          className="bg-white dark:bg-slate-900 border-2 border-[#007A7A]/40 rounded-3xl p-5 space-y-4 shadow-sm"
+          className="bg-white dark:bg-[#18181B] border border-[#0369A1] dark:border-[#38BDF8] rounded-lg p-4 sm:p-5 space-y-4"
         >
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+            <h3 className="text-sm font-extrabold text-[#0F172A] dark:text-[#FAFAFA]">
               {editingClassId ? 'Chỉnh Sửa Thông Tin Lớp Học' : 'Tạo Lớp Học Mới'}
             </h3>
             <button
               type="button"
               onClick={() => setShowClassForm(false)}
-              className="text-xs font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+              className="text-xs font-bold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
             >
               Đóng
             </button>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+            <div className="min-w-0">
+              <label className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1">
                 Tên lớp học *
               </label>
               <input
@@ -196,12 +196,12 @@ export default function ClassManagerTab({
                 value={classForm.name}
                 onChange={e => setClassForm(prev => ({ ...prev, name: e.target.value }))}
                 placeholder="VD: IELTS Foundation A1, Lớp Target 6.5..."
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white"
+                className="w-full min-w-0 px-3 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                 required
               />
             </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+            <div className="min-w-0">
+              <label className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1">
                 Lịch học / Ghi chú ngắn (tùy chọn)
               </label>
               <input
@@ -209,23 +209,23 @@ export default function ClassManagerTab({
                 value={classForm.description}
                 onChange={e => setClassForm(prev => ({ ...prev, description: e.target.value }))}
                 placeholder="VD: Tối 2-4-6 (19h30) • Mục tiêu Band 6.5"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
+                className="w-full min-w-0 px-3 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
               />
             </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Màu nhãn:</span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-bold text-[#475569] dark:text-[#A1A1AA]">Màu nhãn:</span>
               {CLASS_COLORS.map(c => (
                 <button
                   key={c.id}
                   type="button"
                   onClick={() => setClassForm(prev => ({ ...prev, color: c.id }))}
-                  className={`px-2.5 py-1 rounded-full text-xs font-bold border flex items-center gap-1.5 transition ${
+                  className={`px-2.5 py-1 rounded-md text-xs font-bold border flex items-center gap-1.5 transition-colors ${
                     classForm.color === c.id
-                      ? `${c.chip} ring-2 ring-[#007A7A]/30`
-                      : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      ? `${c.chip} ring-2 ring-[#0369A1]/25 dark:ring-[#38BDF8]/30`
+                      : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A]'
                   }`}
                 >
                   <span className={`w-2 h-2 rounded-full ${c.dot}`} />
@@ -235,7 +235,7 @@ export default function ClassManagerTab({
             </div>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm"
+              className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
             >
               <CheckCircle2 className="w-4 h-4" />
               {editingClassId ? 'Lưu Thay Đổi' : 'Tạo Lớp Ngay'}
@@ -245,26 +245,26 @@ export default function ClassManagerTab({
       )}
 
       {classList.length === 0 ? (
-        <div className="bg-white/95 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-10 text-center space-y-3">
-          <Users className="w-10 h-10 mx-auto text-[#007A7A] dark:text-[#1EE1D6] opacity-80" />
-          <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+        <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-8 sm:p-10 text-center space-y-3">
+          <Users className="w-9 h-9 mx-auto text-[#0369A1] dark:text-[#38BDF8]" />
+          <h3 className="text-base font-extrabold text-[#0F172A] dark:text-[#FAFAFA]">
             Chưa có lớp học nào được tạo
           </h3>
-          <p className="text-xs text-[#475569] dark:text-slate-400 max-w-md mx-auto leading-relaxed">
-            Bạn có thể tạo 3 lớp hoặc nhiều hơn (vd: Foundation, Target 6.5, Intensive 7.5+) để gom học viên, giao bài tập riêng và chỉ gửi thông báo bài tập về nhà đúng cho học viên lớp đó.
+          <p className="text-xs text-[#475569] dark:text-[#A1A1AA] max-w-md mx-auto leading-relaxed">
+            Tạo lớp để gom học viên, giao bài tập riêng và gửi thông báo đúng từng lớp.
           </p>
           <button
             type="button"
             onClick={handleOpenCreateForm}
-            className="px-5 py-2.5 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+            className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
           >
             <Plus className="w-4 h-4" /> Tạo Lớp Đầu Tiên
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start min-w-0">
           {/* Left Column: Class Selector */}
-          <div className="lg:col-span-4 space-y-2.5">
+          <div className="lg:col-span-4 space-y-2 min-w-0">
             {classList.map(cls => {
               const isSelected = activeClass?.id === cls.id;
               const palette = CLASS_COLORS.find(c => c.id === cls.color) || CLASS_COLORS[0];
@@ -285,22 +285,22 @@ export default function ClassManagerTab({
                       setSelectedClassId(cls.id);
                     }
                   }}
-                  className={`p-4 rounded-2xl border cursor-pointer transition space-y-2 ${
+                  className={`p-3.5 rounded-lg border cursor-pointer transition-colors space-y-2 ${
                     isSelected
-                      ? 'bg-white dark:bg-slate-900 border-[#007A7A] dark:border-[#1EE1D6] ring-2 ring-[#007A7A]/15 shadow-sm'
-                      : 'bg-white/85 dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 hover:border-[#007A7A]/50'
+                      ? 'bg-[#F0F9FF] dark:bg-[#0284C7]/15 border-[#0369A1] dark:border-[#38BDF8]'
+                      : 'bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1]/60 dark:hover:border-[#38BDF8]/60'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
                         <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${palette.dot}`} />
-                        <h3 className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                        <h3 className="text-sm font-extrabold text-[#0F172A] dark:text-[#FAFAFA] truncate">
                           {cls.name}
                         </h3>
                       </div>
                       {cls.description && (
-                        <p className="text-xs text-[#475569] dark:text-slate-400 mt-1 line-clamp-1">
+                        <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 line-clamp-1">
                           {cls.description}
                         </p>
                       )}
@@ -309,7 +309,7 @@ export default function ClassManagerTab({
                       <button
                         type="button"
                         onClick={() => handleOpenEditForm(cls)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className="p-1.5 rounded-md text-[#64748B] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-[#F1F5F9] dark:hover:bg-[#27272A]"
                         title="Sửa tên lớp"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
@@ -321,7 +321,7 @@ export default function ClassManagerTab({
                             onDeleteClass?.(cls.id);
                           }
                         }}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/15"
+                        className="p-1.5 rounded-md text-[#64748B] dark:text-[#A1A1AA] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15"
                         title="Xóa lớp"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -329,11 +329,11 @@ export default function ClassManagerTab({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 text-xs font-bold">
-                    <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold tabular-nums">
+                    <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA]">
                       {(cls.studentUsernames || []).length} học viên
                     </span>
-                    <span className="px-2 py-0.5 rounded-md bg-[#EDFFFD] dark:bg-teal-500/15 text-[#007A7A] dark:text-[#1EE1D6]">
+                    <span className="px-2 py-0.5 rounded-md bg-[#F0F9FF] dark:bg-[#0284C7]/20 border border-[#BAE6FD] dark:border-[#0284C7]/40 text-[#0369A1] dark:text-[#38BDF8]">
                       {assignedCount} bài giao lớp
                     </span>
                   </div>
@@ -344,33 +344,33 @@ export default function ClassManagerTab({
 
           {/* Right Column: Active Class Members & Homework */}
           {activeClass && (
-            <div className="lg:col-span-8 space-y-5">
+            <div className="lg:col-span-8 space-y-4 min-w-0">
               {/* Members Management Card */}
-              <div className="bg-white/95 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 space-y-4 shadow-xs">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+              <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 sm:p-5 space-y-4 min-w-0">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <h3 className="text-base font-extrabold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
                       Thành Viên: {activeClass.name} ({(activeClass.studentUsernames || []).length})
                     </h3>
                     {activeClass.description && (
-                      <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5">{activeClass.description}</p>
+                      <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">{activeClass.description}</p>
                     )}
                   </div>
 
                   <button
                     type="button"
                     onClick={() => setShowAddMembersBox(v => !v)}
-                    className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition"
+                    className="px-3 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors"
                   >
-                    <UserPlus className="w-4 h-4" /> {showAddMembersBox ? 'Đóng Chọn Học Viên' : '+ Thêm Học Viên Vào Lớp'}
+                    <UserPlus className="w-3.5 h-3.5" /> {showAddMembersBox ? 'Đóng Chọn Học Viên' : '+ Thêm Học Viên Vào Lớp'}
                   </button>
                 </div>
 
                 {/* Add Members Picker Box */}
                 {showAddMembersBox && (
-                  <div className="p-4 rounded-2xl bg-indigo-50/75 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-500/30 space-y-3">
+                  <div className="p-3.5 sm:p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#BAE6FD] dark:border-[#0284C7]/40 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-extrabold text-indigo-900 dark:text-indigo-200">
+                      <span className="text-xs font-extrabold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
                         Chọn học viên thêm vào {activeClass.name} ({addableCandidates.length} học viên chưa vào lớp):
                       </span>
                       {addableCandidates.length > 0 && (
@@ -383,7 +383,7 @@ export default function ClassManagerTab({
                               setCheckedCandidates(addableCandidates.map(u => u.username));
                             }
                           }}
-                          className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300 hover:underline"
+                          className="text-xs font-bold text-[#0369A1] dark:text-[#38BDF8] hover:underline"
                         >
                           {checkedCandidates.length === addableCandidates.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
                         </button>
@@ -391,18 +391,18 @@ export default function ClassManagerTab({
                     </div>
 
                     <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Search className="w-3.5 h-3.5 text-[#64748B] dark:text-[#A1A1AA] absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
                         value={candidateSearch}
                         onChange={e => setCandidateSearch(e.target.value)}
                         placeholder="Tìm tên hoặc @username học viên..."
-                        className="w-full pl-8 pr-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-slate-700 text-xs"
+                        className="w-full min-w-0 pl-8 pr-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                       />
                     </div>
 
                     {addableCandidates.length === 0 ? (
-                      <p className="text-xs text-[#475569] dark:text-slate-400 italic py-2">
+                      <p className="text-xs text-[#475569] dark:text-[#A1A1AA] italic py-2">
                         Không còn học viên nào ngoài lớp này (tạo thêm tài khoản học viên ở tab 5. Tài Khoản Lớp nếu cần).
                       </p>
                     ) : (
@@ -412,10 +412,10 @@ export default function ClassManagerTab({
                           return (
                             <label
                               key={stu.username}
-                              className={`flex items-center gap-2.5 p-2.5 rounded-xl border cursor-pointer transition ${
+                              className={`flex items-center gap-2.5 p-2.5 rounded-md border cursor-pointer transition-colors min-w-0 ${
                                 isChecked
-                                  ? 'bg-white dark:bg-slate-900 border-indigo-500 ring-1 ring-indigo-500/25'
-                                  : 'bg-white/80 dark:bg-slate-900/70 border-slate-200 dark:border-slate-700 hover:border-indigo-300'
+                                  ? 'bg-[#F0F9FF] dark:bg-[#0284C7]/15 border-[#0369A1] dark:border-[#38BDF8]'
+                                  : 'bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1]/60 dark:hover:border-[#38BDF8]/60'
                               }`}
                             >
                               <input
@@ -428,12 +428,12 @@ export default function ClassManagerTab({
                                       : prev.filter(u => u !== stu.username)
                                   );
                                 }}
-                                className="w-4 h-4 accent-indigo-600 shrink-0"
+                                className="w-4 h-4 accent-[#0369A1] dark:accent-[#38BDF8] shrink-0"
                               />
-                              <UserAvatarBadge user={stu} sizeClass="w-7 h-7" textClass="text-xs" rounded="rounded-xl" />
+                              <UserAvatarBadge user={stu} sizeClass="w-7 h-7" textClass="text-xs" rounded="rounded-md" />
                               <div className="min-w-0 flex-1">
-                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{stu.name}</p>
-                                <p className="text-xs font-mono text-[#475569] dark:text-slate-400 truncate">@{stu.username}</p>
+                                <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">{stu.name}</p>
+                                <p className="text-xs font-mono text-[#475569] dark:text-[#A1A1AA] truncate">@{stu.username}</p>
                               </div>
                             </label>
                           );
@@ -446,7 +446,7 @@ export default function ClassManagerTab({
                         type="button"
                         disabled={checkedCandidates.length === 0}
                         onClick={handleAddCheckedMembers}
-                        className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                        className="px-3.5 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 tabular-nums transition-colors"
                       >
                         <Check className="w-3.5 h-3.5" /> Thêm {checkedCandidates.length} Học Viên Vào Lớp
                       </button>
@@ -457,35 +457,35 @@ export default function ClassManagerTab({
                 {/* Member Search */}
                 {(activeClass.studentUsernames || []).length > 0 && (
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Search className="w-3.5 h-3.5 text-[#64748B] dark:text-[#A1A1AA] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={memberSearch}
                       onChange={e => setMemberSearch(e.target.value)}
                       placeholder="Lọc thành viên trong lớp..."
-                      className="w-full pl-8 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+                      className="w-full min-w-0 pl-8 pr-3 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                     />
                   </div>
                 )}
 
                 {activeMembers.length === 0 ? (
-                  <p className="text-xs text-[#475569] dark:text-slate-400 italic py-4 text-center">
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] italic py-4 text-center">
                     {(activeClass.studentUsernames || []).length === 0
                       ? 'Lớp chưa có học viên nào. Bấm "+ Thêm Học Viên Vào Lớp" ở trên để đưa học viên vào lớp.'
                       : 'Không tìm thấy học viên khớp với từ khóa.'}
                   </p>
                 ) : (
-                  <div className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
+                  <div className="divide-y divide-[#E2E8F0] dark:divide-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg overflow-hidden">
                     {activeMembers.map(stu => (
                       <div
                         key={stu.username}
-                        className="flex items-center justify-between gap-3 px-4 py-2.5 bg-white dark:bg-slate-900 hover:bg-slate-50/80 dark:hover:bg-slate-800/40"
+                        className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 px-3.5 py-2.5 bg-white dark:bg-[#18181B] hover:bg-[#F8FAFC] dark:hover:bg-[#09090B]/60"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <UserAvatarBadge user={stu} sizeClass="w-8 h-8" textClass="text-xs" rounded="rounded-xl" />
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <UserAvatarBadge user={stu} sizeClass="w-8 h-8" textClass="text-xs" rounded="rounded-md" />
                           <div className="min-w-0">
-                            <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">{stu.name}</p>
-                            <p className="text-xs font-mono text-[#475569] dark:text-slate-400 truncate">
+                            <p className="text-xs font-extrabold text-[#0F172A] dark:text-[#FAFAFA] truncate">{stu.name}</p>
+                            <p className="text-xs font-mono text-[#475569] dark:text-[#A1A1AA] truncate tabular-nums">
                               @{stu.username} · Target Band {stu.targetBand || 7.0}
                             </p>
                           </div>
@@ -495,14 +495,14 @@ export default function ClassManagerTab({
                           <button
                             type="button"
                             onClick={() => openMemberProfile?.(stu.username)}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#EDFFFD] dark:bg-teal-500/15 text-[#007A7A] dark:text-[#1EE1D6] text-xs font-bold hover:opacity-90"
+                            className="px-2.5 py-1.5 rounded-md bg-[#F0F9FF] dark:bg-[#0284C7]/20 border border-[#BAE6FD] dark:border-[#0284C7]/40 text-[#0369A1] dark:text-[#38BDF8] text-xs font-bold hover:opacity-90 transition-opacity"
                           >
                             Hồ sơ
                           </button>
                           <button
                             type="button"
                             onClick={() => onUpdateClassMembers?.(activeClass.id, 'remove', [stu.username])}
-                            className="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 text-xs font-bold inline-flex items-center gap-1 hover:bg-rose-100 dark:hover:bg-rose-500/25"
+                            className="px-2.5 py-1.5 rounded-md bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 text-xs font-bold inline-flex items-center gap-1 hover:bg-rose-100 dark:hover:bg-rose-500/25 transition-colors"
                             title="Kích học sinh khỏi lớp này"
                           >
                             <UserMinus className="w-3.5 h-3.5" /> Kích khỏi lớp
@@ -515,14 +515,14 @@ export default function ClassManagerTab({
               </div>
 
               {/* Homework & Tests Assigned to This Class */}
-              <div className="bg-white/95 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 space-y-4 shadow-xs">
+              <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 sm:p-5 space-y-4 min-w-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  <div className="min-w-0">
+                    <h3 className="text-base font-extrabold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
                       Bài Tập &amp; Đề Thi Của Lớp: {activeClass.name} ({classTests.length})
                     </h3>
-                    <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5">
-                      Khi giao đề ở chế độ Công khai cho lớp này, chỉ học viên trong <b>{activeClass.name}</b> mới nhìn thấy bài &amp; nhận thông báo bài tập về nhà.
+                    <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">
+                      Bài công khai gán cho <b>{activeClass.name}</b> chỉ hiển thị và gửi thông báo tới học viên lớp này.
                     </p>
                   </div>
                 </div>
@@ -532,47 +532,47 @@ export default function ClassManagerTab({
                   <button
                     type="button"
                     onClick={() => onCreateTestForClass?.(activeClass.id)}
-                    className="px-3 py-2 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs"
+                    className="px-3 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
                   >
                     <BookOpen className="w-3.5 h-3.5" /> + Tạo Đề IELTS Full Cho Lớp
                   </button>
                   <button
                     type="button"
                     onClick={() => onCreateSkillForClass?.(activeClass.id, 'speaking')}
-                    className="px-3 py-2 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs"
+                    className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
                   >
-                    <Mic className="w-3.5 h-3.5" /> + Bài Tập Speaking AI
+                    <Mic className="w-3.5 h-3.5 text-[#475569] dark:text-[#A1A1AA]" /> + Bài Tập Speaking AI
                   </button>
                   <button
                     type="button"
                     onClick={() => onCreateSkillForClass?.(activeClass.id, 'reading')}
-                    className="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs"
+                    className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
                   >
-                    <BookOpen className="w-3.5 h-3.5" /> + Bài Tập Reading
+                    <BookOpen className="w-3.5 h-3.5 text-[#475569] dark:text-[#A1A1AA]" /> + Bài Tập Reading
                   </button>
                   <button
                     type="button"
                     onClick={() => onCreateSkillForClass?.(activeClass.id, 'listening')}
-                    className="px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs"
+                    className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
                   >
-                    <Headphones className="w-3.5 h-3.5" /> + Bài Tập Listening
+                    <Headphones className="w-3.5 h-3.5 text-[#475569] dark:text-[#A1A1AA]" /> + Bài Tập Listening
                   </button>
                   <button
                     type="button"
                     onClick={() => onCreateSkillForClass?.(activeClass.id, 'writing')}
-                    className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs"
+                    className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
                   >
-                    <PenTool className="w-3.5 h-3.5" /> + Bài Tập Writing
+                    <PenTool className="w-3.5 h-3.5 text-[#475569] dark:text-[#A1A1AA]" /> + Bài Tập Writing
                   </button>
                 </div>
 
                 {/* Assign Existing Test to Class + Trigger Notification */}
                 {assignableTests.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+                  <div className="flex flex-wrap items-center gap-2 p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">
                     <select
                       value={selectedExistingTestId}
                       onChange={e => setSelectedExistingTestId(e.target.value)}
-                      className="flex-1 min-w-[200px] px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-800 dark:text-slate-100"
+                      className="w-full sm:w-auto sm:flex-1 sm:min-w-[200px] min-w-0 px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                     >
                       <option value="">-- Chọn đề thi / bài tập có sẵn để giao cho lớp này --</option>
                       {assignableTests.map(t => (
@@ -591,7 +591,7 @@ export default function ClassManagerTab({
                         onAssignTestClasses?.(targetTest.id, nextIds, { publish: true, notify: true });
                         setSelectedExistingTestId('');
                       }}
-                      className="px-3.5 py-2 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] disabled:opacity-50 text-white text-xs font-extrabold inline-flex items-center gap-1.5"
+                      className="w-full sm:w-auto justify-center px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
                     >
                       <Send className="w-3.5 h-3.5" /> Giao Bài &amp; Báo Lớp
                     </button>
@@ -599,7 +599,7 @@ export default function ClassManagerTab({
                 )}
 
                 {classTests.length === 0 ? (
-                  <p className="text-xs text-[#475569] dark:text-slate-400 italic text-center py-3">
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] italic text-center py-3">
                     Chưa có đề thi/bài tập nào được gán riêng cho {activeClass.name}.
                   </p>
                 ) : (
@@ -609,18 +609,18 @@ export default function ClassManagerTab({
                       return (
                         <div
                           key={t.id}
-                          className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700"
+                          className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]"
                         >
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                              <span className="text-xs font-extrabold text-[#0F172A] dark:text-[#FAFAFA] truncate">
                                 {t.title}
                               </span>
                               <span
-                                className={`text-xs font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
+                                className={`text-xs font-bold px-2 py-0.5 rounded-md border inline-flex items-center gap-1 ${
                                   isPrivate
-                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
-                                    : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-400 dark:border-emerald-500/30'
                                 }`}
                               >
                                 {isPrivate ? <EyeOff className="w-3 h-3" /> : <Globe className="w-3 h-3" />}
@@ -628,11 +628,11 @@ export default function ClassManagerTab({
                               </span>
                             </div>
                           </div>
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
                               onClick={() => openExamBuilder?.(t)}
-                              className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#007A7A]"
+                              className="px-2.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] hover:border-[#0369A1] dark:hover:border-[#38BDF8] transition-colors"
                             >
                               Sửa bài
                             </button>
@@ -642,7 +642,7 @@ export default function ClassManagerTab({
                                 const remaining = (t.assignedClassIds || []).filter(cid => cid !== activeClass.id);
                                 onAssignTestClasses?.(t.id, remaining, { notify: false, makePrivateIfEmpty: true });
                               }}
-                              className="px-2.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-300 text-xs font-bold hover:bg-rose-100"
+                              className="px-2.5 py-1.5 rounded-md bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs font-bold hover:bg-rose-100 dark:hover:bg-rose-500/25 transition-colors"
                             >
                               Gỡ khỏi lớp
                             </button>

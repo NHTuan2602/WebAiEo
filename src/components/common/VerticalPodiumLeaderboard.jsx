@@ -20,12 +20,12 @@ export default function VerticalPodiumLeaderboard({
       ? 'grid grid-cols-1 max-w-sm mx-auto w-full'
       : podiumItems.length === 2
       ? 'grid grid-cols-2 gap-2 sm:gap-3 items-end'
-      : 'grid grid-cols-3 gap-2 sm:gap-3.5 items-end';
+      : 'grid grid-cols-3 gap-2 sm:gap-3 items-end';
 
   const scoreAccentCls =
     accentTheme === 'teal'
-      ? 'text-[#007A7A] dark:text-[#1EE1D6]'
-      : 'text-amber-700 dark:text-amber-300';
+      ? 'text-[#0369A1] dark:text-[#38BDF8]'
+      : 'text-amber-700 dark:text-amber-400';
 
   return (
     <div className={`space-y-3 ${maxHeightClass}`.trim()}>
@@ -47,10 +47,10 @@ export default function VerticalPodiumLeaderboard({
               : '';
 
           const cardThemeClass = isFirst
-            ? 'bg-gradient-to-b from-amber-50 via-white to-amber-50/40 dark:from-amber-500/20 dark:via-slate-900 dark:to-slate-950 border-2 border-amber-400 dark:border-amber-400/80 shadow-md shadow-amber-500/10'
+            ? 'bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] border-t-2 border-t-amber-500'
             : isSecond
-            ? 'bg-gradient-to-b from-slate-100/90 to-white dark:from-slate-400/15 dark:to-slate-900/95 border border-slate-300 dark:border-slate-500/60 shadow-xs'
-            : 'bg-gradient-to-b from-orange-50/90 to-white dark:from-orange-500/15 dark:to-slate-900/95 border border-orange-300 dark:border-orange-500/50 shadow-xs';
+            ? 'bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] border-t-2 border-t-slate-400 dark:border-t-zinc-400'
+            : 'bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] border-t-2 border-t-orange-500';
 
           const paddingClass = isFirst
             ? compact
@@ -60,29 +60,29 @@ export default function VerticalPodiumLeaderboard({
             ? 'px-2 py-2.5 sm:p-3'
             : 'px-2 py-3 sm:p-3.5';
 
-          const selfRingClass = item.isMe ? 'ring-2 ring-[#007A7A] dark:ring-cyan-400' : '';
+          const selfRingClass = item.isMe ? 'ring-2 ring-[#0369A1] dark:ring-[#38BDF8]' : '';
 
           const cardInner = (
             <div
               data-leaderboard-rank={rank}
-              className={`min-w-0 overflow-hidden flex flex-col items-center text-center transition-all ${
+              className={`min-w-0 overflow-hidden flex flex-col items-center text-center transition-colors ${
                 vipVisual.showNeonCover
-                  ? 'rounded-[14px] bg-white/95 dark:bg-slate-900'
-                  : `rounded-2xl ${cardThemeClass}`
+                  ? 'rounded-[6px] bg-white dark:bg-[#18181B]'
+                  : `rounded-lg ${cardThemeClass}`
               } ${paddingClass} ${selfRingClass}`}
             >
               {isFirst ? (
-                <span className="inline-flex items-center gap-1 bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-[10px] sm:text-xs px-2 sm:px-2.5 py-0.5 rounded-full shadow-xs mb-2">
+                <span className="inline-flex items-center gap-1 bg-amber-500 text-white font-bold text-[10px] sm:text-xs px-2 sm:px-2.5 py-0.5 rounded-md mb-2">
                   <Crown className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                   <span>TOP 1</span>
                 </span>
               ) : isSecond ? (
-                <span className="inline-flex items-center gap-1 bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-100 font-black text-[10px] sm:text-xs px-2 py-0.5 rounded-full mb-2">
-                  <span>🥈 TOP 2</span>
+                <span className="inline-flex items-center gap-1 bg-slate-200 dark:bg-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] font-bold text-[10px] sm:text-xs px-2 py-0.5 rounded-md mb-2">
+                  <span>TOP 2</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 bg-orange-200/90 dark:bg-orange-500/25 text-orange-950 dark:text-orange-200 font-black text-[10px] sm:text-xs px-2 py-0.5 rounded-full mb-2">
-                  <span>🥉 TOP 3</span>
+                <span className="inline-flex items-center gap-1 bg-orange-100 dark:bg-orange-950/50 text-orange-800 dark:text-orange-300 border border-orange-300 dark:border-orange-700/60 font-bold text-[10px] sm:text-xs px-2 py-0.5 rounded-md mb-2">
+                  <span>TOP 3</span>
                 </span>
               )}
 
@@ -98,42 +98,44 @@ export default function VerticalPodiumLeaderboard({
                     : 'w-10 h-10 sm:w-12 sm:h-12'
                 }
                 textClass={isFirst ? 'text-sm sm:text-lg' : 'text-xs sm:text-sm'}
-                rounded={isFirst ? 'rounded-2xl' : 'rounded-xl'}
+                rounded="rounded-lg"
               />
 
-              <div className="w-full min-w-0 mt-2 flex items-center justify-center gap-1 flex-wrap">
+              <div className="w-full min-w-0 mt-2 flex items-center justify-center gap-1 flex-nowrap overflow-hidden">
                 <VipMemberName
                   user={item.userObj}
                   fallbackName={item.name}
                   badgeSize="xs"
-                  className="truncate max-w-full text-xs sm:text-sm font-extrabold text-[#0F172B] dark:text-white"
+                  className="truncate max-w-full text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]"
                 />
                 {item.isMe && (
-                  <span className="text-[10px] sm:text-xs font-extrabold text-[#007A7A] dark:text-cyan-300 shrink-0">
+                  <span className="text-[10px] sm:text-xs font-bold text-[#0369A1] dark:text-[#38BDF8] shrink-0">
                     (Bạn)
                   </span>
                 )}
                 {item.extraBadges}
               </div>
 
-              {item.subtitle && (
-                <p className="text-[10px] sm:text-xs text-[#475569] dark:text-slate-400 truncate max-w-full mt-0.5">
+              {item.subtitle ? (
+                <p className="text-[10px] sm:text-xs text-[#475569] dark:text-[#A1A1AA] truncate max-w-full mt-0.5 leading-4">
                   {item.subtitle}
                 </p>
+              ) : (
+                <div className="h-4 mt-0.5" aria-hidden="true" />
               )}
 
               <span
                 className={
                   isFirst
-                    ? `text-sm sm:text-xl font-mono font-black tabular-nums mt-1 ${
-                        accentTheme === 'teal' ? scoreAccentCls : 'text-amber-600 dark:text-amber-300'
+                    ? `text-sm sm:text-xl font-mono font-bold tabular-nums mt-1 ${
+                        accentTheme === 'teal' ? scoreAccentCls : 'text-amber-600 dark:text-amber-400'
                       }`
                     : isSecond
-                    ? `text-xs sm:text-lg font-mono font-black tabular-nums mt-1 ${
-                        accentTheme === 'teal' ? scoreAccentCls : 'text-slate-700 dark:text-slate-200'
+                    ? `text-xs sm:text-lg font-mono font-bold tabular-nums mt-1 ${
+                        accentTheme === 'teal' ? scoreAccentCls : 'text-[#0F172A] dark:text-[#FAFAFA]'
                       }`
-                    : `text-xs sm:text-lg font-mono font-black tabular-nums mt-1 ${
-                        accentTheme === 'teal' ? scoreAccentCls : 'text-orange-700 dark:text-orange-300'
+                    : `text-xs sm:text-lg font-mono font-bold tabular-nums mt-1 ${
+                        accentTheme === 'teal' ? scoreAccentCls : 'text-orange-700 dark:text-orange-400'
                       }`
                 }
               >
@@ -146,7 +148,7 @@ export default function VerticalPodiumLeaderboard({
             return (
               <div
                 key={item.key || idx}
-                className={`min-w-0 rounded-2xl p-[2px] transition-all ${orderClass} ${vipVisual.neonCoverMeta.cardRimWrapClass}`}
+                className={`min-w-0 rounded-lg p-[2px] transition-all ${orderClass} ${vipVisual.neonCoverMeta.cardRimWrapClass}`}
               >
                 {cardInner}
               </div>
@@ -171,47 +173,47 @@ export default function VerticalPodiumLeaderboard({
             const rowContent = (
               <div
                 data-leaderboard-rank={rank}
-                className={`w-full min-w-0 flex items-center justify-between gap-2.5 sm:gap-3 px-3 sm:px-3.5 py-2 sm:py-2.5 text-xs transition ${
+                className={`w-full min-w-0 flex items-center justify-between gap-2.5 sm:gap-3 px-3 sm:px-3.5 py-2 sm:py-2.5 text-xs transition-colors ${
                   vipVisual.showNeonCover
-                    ? 'rounded-[10px] bg-white dark:bg-slate-900'
+                    ? 'rounded-[6px] bg-white dark:bg-[#18181B]'
                     : item.isMe
-                    ? 'rounded-xl border bg-[#EDFFFD] dark:bg-cyan-500/15 border-[#007A7A]/60 dark:border-cyan-400/60'
-                    : 'rounded-xl border bg-slate-50/90 dark:bg-slate-900/75 border-slate-200 dark:border-slate-800'
+                    ? 'rounded-lg border bg-[#F0F9FF] dark:bg-sky-950/35 border-[#0369A1] dark:border-[#38BDF8]'
+                    : 'rounded-lg border bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A]'
                 }`}
               >
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                  <span className="w-8 h-7 sm:w-9 sm:h-8 rounded-lg font-mono font-black text-xs flex items-center justify-center shrink-0 bg-slate-100 dark:bg-slate-800 text-[#334155] dark:text-slate-300 border border-slate-200 dark:border-slate-700 tabular-nums">
+                  <span className="w-8 h-7 sm:w-9 sm:h-8 rounded-md font-mono font-bold text-xs flex items-center justify-center shrink-0 bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] tabular-nums">
                     #{rank}
                   </span>
                   <UserAvatarBadge
                     user={item.userObj}
                     sizeClass="w-8 h-8"
                     textClass="text-xs"
-                    rounded="rounded-lg"
+                    rounded="rounded-md"
                   />
                   <div className="min-w-0 flex-1">
-                    <div className="font-extrabold text-[#0F172B] dark:text-white truncate flex items-center gap-1.5 flex-wrap">
+                    <div className="font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate flex items-center gap-1.5 flex-wrap">
                       <VipMemberName
                         user={item.userObj}
                         fallbackName={item.name}
                         badgeSize="xs"
                       />
                       {item.isMe && (
-                        <span className="text-[11px] font-bold text-[#007A7A] dark:text-cyan-300 shrink-0">
+                        <span className="text-[11px] font-semibold text-[#0369A1] dark:text-[#38BDF8] shrink-0">
                           (Bạn)
                         </span>
                       )}
                       {item.extraBadges}
                     </div>
                     {item.subtitle && (
-                      <p className="text-[11px] text-[#475569] dark:text-slate-400 truncate mt-0.5">
+                      <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA] truncate mt-0.5">
                         {item.subtitle}
                       </p>
                     )}
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
-                  <span className={`font-mono font-black text-sm tabular-nums ${scoreAccentCls}`}>
+                  <span className={`font-mono font-bold text-sm tabular-nums ${scoreAccentCls}`}>
                     {item.scoreText}
                   </span>
                 </div>
@@ -222,7 +224,7 @@ export default function VerticalPodiumLeaderboard({
               return (
                 <div
                   key={item.key || rank}
-                  className={`rounded-xl p-[2px] transition-all ${vipVisual.neonCoverMeta.cardRimWrapClass}`}
+                  className={`rounded-lg p-[2px] transition-all ${vipVisual.neonCoverMeta.cardRimWrapClass}`}
                 >
                   {rowContent}
                 </div>
