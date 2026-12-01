@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   BookOpen,
-  Calendar,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -13,7 +12,6 @@ import {
   Edit3,
   EyeOff,
   FileAudio,
-  Flame,
   Folder,
   FolderOpen,
   Globe,
@@ -32,10 +30,8 @@ import {
   Send,
   Share2,
   ShieldCheck,
-  Sparkles,
   Trash2,
   Trophy,
-  Users,
   Wand2,
   X
 } from 'lucide-react';
@@ -79,6 +75,7 @@ import SpeakingForecastZone from '../components/speaking/SpeakingForecastZone';
 import AssignFolderModal from '../components/modals/AssignFolderModal';
 import DailyWritingBulkModal from '../components/teacher/DailyWritingBulkModal';
 import { detectTestImportIssue } from '../utils/dailyWritingBulkAi';
+import AppleSegmentedControl from '../components/common/AppleSegmentedControl';
 import ListPaginationBar, { paginateItems } from '../components/common/ListPaginationBar';
 import VerticalPodiumLeaderboard from '../components/common/VerticalPodiumLeaderboard';
 import WritingTask2FilterBar from '../components/common/WritingTask2FilterBar';
@@ -272,16 +269,16 @@ export default function SkillPracticeHub({
             selectedSpeakingHashtag.toLowerCase() === item.tag.toLowerCase();
           const pillCls =
             item.kind === 'real_exam'
-              ? 'bg-[#991B1B] text-white border-[#EF4444]'
+              ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
               : item.kind === 'password'
-              ? 'bg-indigo-700 text-white border-indigo-500'
+              ? 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60'
               : item.kind === 'daily'
-              ? 'bg-[#C2410C] text-white border-orange-500'
+              ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
               : item.kind === 'forecast'
-              ? 'bg-[#FEF3C7] text-[#92400E] border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 dark:border-amber-500/40'
+              ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/50'
               : item.kind === 'practice'
-              ? 'bg-[#EDFFFD] text-[#0F766E] border-[#B5F5F1] dark:bg-teal-500/15 dark:text-[#1EE1D6] dark:border-teal-500/30'
-              : 'bg-[#F1F5F9] dark:bg-slate-800 text-[#1E293B] dark:text-slate-200 border-slate-300 dark:border-slate-700';
+              ? 'bg-sky-50 dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/50'
+              : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A]';
 
           return onSelectTag ? (
             <button
@@ -292,8 +289,8 @@ export default function SkillPracticeHub({
                 onSelectTag(item.tag);
               }}
               title={`Lọc theo ${item.tag}`}
-              className={`text-xs font-bold px-2.5 py-0.5 rounded-full border transition inline-flex items-center gap-1 ${pillCls} ${
-                isActiveFilter ? 'ring-2 ring-offset-1 ring-[#007A7A]' : 'hover:opacity-90'
+              className={`text-xs font-medium px-2 py-0.5 rounded-md border transition-colors inline-flex items-center gap-1 ${pillCls} ${
+                isActiveFilter ? 'ring-1 ring-[#0369A1] dark:ring-[#38BDF8]' : 'hover:opacity-85'
               }`}
             >
               <span>{item.tag}</span>
@@ -301,7 +298,7 @@ export default function SkillPracticeHub({
           ) : (
             <span
               key={item.tag}
-              className={`text-xs font-bold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1 ${pillCls}`}
+              className={`text-xs font-medium px-2 py-0.5 rounded-md border inline-flex items-center gap-1 ${pillCls}`}
             >
               <span>{item.tag}</span>
             </span>
@@ -336,7 +333,7 @@ export default function SkillPracticeHub({
   };
 
   const navItems = [
-    { id: 'forecast', label: '1. Cày Forecast Cùng Ms. Như', icon: Sparkles, badge: forecastTests.length || speakingTests.length },
+    { id: 'forecast', label: '1. Cày Forecast Cùng Ms. Như', icon: Mic, badge: forecastTests.length || speakingTests.length },
     { id: 'reading', label: '2. Đọc (SHW 1–14)', icon: BookOpen, badge: readingTests.length },
     { id: 'listening', label: '3. Nghe (SHW · Sec1 · Map)', icon: Headphones, badge: listeningTests.length },
     { id: 'writing_task1', label: '4. Viết Task 1 (W1)', icon: PenTool, badge: writingTask1Tests.length },
@@ -381,25 +378,20 @@ export default function SkillPracticeHub({
     );
 
     return (
-      <section className="bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800 rounded-lg p-5 sm:p-6 space-y-4">
+      <section className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-5 space-y-4 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base sm:text-lg font-extrabold text-[#0F172B] dark:text-white flex items-center gap-2">
-              <Trophy className="w-5 h-5 text-amber-500" />
-              BXH Ranking Điểm - Zone Đề Thi Lẻ ({skillFilter === 'all' ? 'Đọc · Nghe · Viết' : skillFilter.toUpperCase()})
-            </h2>
-            <p className="text-sm text-[#475569] dark:text-slate-400 max-w-2xl">
-              Xếp hạng thành tích cao nhất của học viên trong lớp sau khi hoàn thành đề thi lẻ.
-            </p>
-          </div>
-          <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#FEF3C7] dark:bg-amber-500/20 text-[#92400E] dark:text-amber-300 border border-amber-300 dark:border-amber-500/40">
-            {ranked.length} thí sinh đã xếp hạng
+          <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+            <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
+            <span>BXH Ranking Điểm - Zone Đề Thi Lẻ ({skillFilter === 'all' ? 'Đọc · Nghe · Viết' : skillFilter.toUpperCase()})</span>
+          </h2>
+          <span className="text-xs font-medium px-2.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 tabular-nums">
+            {ranked.length} thí sinh
           </span>
         </div>
 
         {ranked.length === 0 ? (
-          <div className="py-6 border-t border-slate-200 dark:border-slate-800 text-center text-sm text-[#475569] dark:text-slate-400">
-            Chưa có bài hoàn thành nào trong mục này - hãy làm ngay đề đầu tiên để giữ Top #1 BXH!
+          <div className="py-6 border-t border-[#E2E8F0] dark:border-[#27272A] text-center text-sm text-[#475569] dark:text-[#A1A1AA]">
+            Chưa có dữ liệu xếp hạng trong mục này.
           </div>
         ) : (
           <VerticalPodiumLeaderboard
@@ -432,23 +424,20 @@ export default function SkillPracticeHub({
       ? combinedList
       : combinedList.filter(t => t._resolvedSkill === singleHubSkill);
     const skillMetaMap = {
-      reading: { label: 'ĐỌC (READING)', cls: 'bg-[#EFF6FF] dark:bg-blue-500/15 text-[#1D4ED8] dark:text-blue-300 border border-blue-200 dark:border-blue-500/30', icon: BookOpen },
-      listening: { label: 'NGHE (LISTENING)', cls: 'bg-[#EDFFFD] dark:bg-teal-500/15 text-[#0F766E] dark:text-[#1EE1D6] border border-[#B5F5F1] dark:border-teal-500/30', icon: Headphones },
-      writing: { label: 'VIẾT (WRITING)', cls: 'bg-[#D1FAE5] dark:bg-emerald-500/15 text-[#065F46] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30', icon: PenTool }
+      reading: { label: 'ĐỌC (READING)', cls: 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60', icon: BookOpen },
+      listening: { label: 'NGHE (LISTENING)', cls: 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60', icon: Headphones },
+      writing: { label: 'VIẾT (WRITING)', cls: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60', icon: PenTool }
     };
 
     return (
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="space-y-5 min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F172B] dark:text-white tracking-tight flex items-center gap-2.5">
-              <span className="w-10 h-10 rounded-lg bg-[#EDFFFD] dark:bg-teal-500/15 text-[#0F766E] dark:text-[#1EE1D6] border border-[#B5F5F1] dark:border-teal-500/30 flex items-center justify-center">
-                <Layers className="w-5 h-5" />
-              </span>
-              <span>Zone Tổng Đề Thi Lẻ (Đọc · Nghe · Viết)</span>
+            <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tracking-tight">
+              Zone Tổng Đề Thi Lẻ (Đọc · Nghe · Viết)
             </h1>
-            <p className="text-sm text-[#475569] dark:text-slate-400 mt-1 max-w-2xl">
-              Luyện đề riêng từng kỹ năng chuẩn format IELTSMate &amp; Cambridge - xem ngay BXH Ranking điểm sau khi hoàn thành!
+            <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA] mt-0.5">
+              Luyện riêng từng kỹ năng Đọc, Nghe, Viết.
             </p>
           </div>
           {isTeacher && (
@@ -458,9 +447,9 @@ export default function SkillPracticeHub({
                   key={sk}
                   type="button"
                   onClick={() => onOpenSkillBuilder?.(sk)}
-                  className="px-3.5 py-2 rounded-lg bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-bold flex items-center gap-1.5 transition"
+                  className="px-3 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold flex items-center gap-1 transition-colors"
                 >
-                  <Plus className="w-3.5 h-3.5" /> + {sk.toUpperCase()}
+                  <Plus className="w-3.5 h-3.5" /> {sk.toUpperCase()}
                 </button>
               ))}
             </div>
@@ -468,27 +457,20 @@ export default function SkillPracticeHub({
         </div>
 
         {/* Sub-Tabs Split: Reading / Listening / Writing */}
-        <div className="flex flex-wrap gap-2 p-1.5 rounded-lg bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800 w-fit">
-          {[
-            { id: 'all', label: `Tất cả Đề Lẻ (${combinedList.length})` },
-            { id: 'reading', label: `Đọc · Reading (${readingTests.length})` },
-            { id: 'listening', label: `Nghe · Listening (${listeningTests.length})` },
-            { id: 'writing', label: `Viết · Writing (${writingTests.length})` }
-          ].map(sub => (
-            <button
-              key={sub.id}
-              type="button"
-              onClick={() => setSingleHubSkill(sub.id)}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition ${
-                singleHubSkill === sub.id
-                  ? 'bg-[#007A7A] text-white'
-                  : 'text-[#334155] dark:text-slate-300 hover:bg-[#F1F5F9] dark:hover:bg-slate-800'
-              }`}
-            >
-              {sub.label}
-            </button>
-          ))}
-        </div>
+        <AppleSegmentedControl
+          items={[
+            { id: 'all', label: `Tất cả (${combinedList.length})` },
+            { id: 'reading', label: `Đọc (${readingTests.length})` },
+            { id: 'listening', label: `Nghe (${listeningTests.length})` },
+            { id: 'writing', label: `Viết (${writingTests.length})` }
+          ]}
+          activeId={singleHubSkill}
+          onSelect={setSingleHubSkill}
+          tone="accent"
+          ariaLabel="Lọc kỹ năng đề lẻ"
+          containerClassName="flex-wrap max-w-full gap-1 bg-white dark:bg-[#18181B] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold w-fit"
+          buttonClassName="px-2.5 sm:px-3 py-1.5"
+        />
 
         {(() => {
           const tagCountsMap = new Map();
@@ -515,18 +497,18 @@ export default function SkillPracticeHub({
           return (
             <>
               {availableHashtagFilters.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 p-2.5 rounded-lg bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800">
-                  <span className="text-xs font-extrabold text-[#334155] dark:text-slate-300 inline-flex items-center gap-1 px-1.5">
-                    <Hash className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#1EE1D6]" />
-                    Lọc theo Hashtag:
+                <div className="flex flex-wrap items-center gap-1.5 p-2.5 rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A]">
+                  <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] inline-flex items-center gap-1 px-1">
+                    <Hash className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
+                    Hashtag:
                   </span>
                   <button
                     type="button"
                     onClick={() => setSelectedSpeakingHashtag('all')}
-                    className={`text-xs font-bold px-2.5 py-1 rounded-full border transition ${
+                    className={`text-xs font-medium px-2.5 py-1 rounded-md border transition-colors ${
                       selectedSpeakingHashtag === 'all'
-                        ? 'bg-[#007A7A] text-white border-[#007A7A]'
-                        : 'bg-[#F8FAFC] dark:bg-slate-800 text-[#334155] dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#007A7A]'
+                        ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                        : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                     }`}
                   >
                     Tất cả ({filteredList.length})
@@ -542,14 +524,14 @@ export default function SkillPracticeHub({
                             prev.toLowerCase() === item.tag.toLowerCase() ? 'all' : item.tag
                           )
                         }
-                        className={`text-xs font-bold px-2.5 py-1 rounded-full border transition ${
+                        className={`text-xs font-medium px-2.5 py-1 rounded-md border transition-colors ${
                           isSelected
-                            ? 'bg-[#0F172B] dark:bg-white text-white dark:text-[#0F172B] border-[#0F172B] dark:border-white'
+                            ? 'bg-[#0F172A] dark:bg-[#FAFAFA] text-white dark:text-[#09090B] border-[#0F172A] dark:border-[#FAFAFA]'
                             : item.kind === 'real_exam'
-                            ? 'bg-rose-50 dark:bg-rose-500/15 text-[#991B1B] dark:text-rose-300 border-rose-300 dark:border-rose-500/40 hover:border-rose-500'
+                            ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:border-rose-400'
                             : item.kind === 'password'
-                            ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-500/40 hover:border-indigo-500'
-                            : 'bg-[#F8FAFC] dark:bg-slate-800 text-[#334155] dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#007A7A]'
+                            ? 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60 hover:border-[#0369A1]'
+                            : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                         }`}
                       >
                         {item.tag} ({item.count})
@@ -560,17 +542,17 @@ export default function SkillPracticeHub({
               )}
 
               {finalSingleList.length === 0 ? (
-                <div className="bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800 rounded-lg p-10 text-center space-y-2">
-                  <Layers className="w-10 h-10 mx-auto text-[#475569] dark:text-slate-400" />
-                  <h2 className="text-base font-extrabold text-[#0F172B] dark:text-slate-100">
+                <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-8 text-center space-y-2">
+                  <Layers className="w-8 h-8 mx-auto text-[#475569] dark:text-[#A1A1AA]" />
+                  <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                     {selectedSpeakingHashtag !== 'all'
                       ? `Chưa có đề nào gắn nhãn ${selectedSpeakingHashtag}`
                       : 'Chưa có đề thi lẻ nào trong mục này'}
                   </h2>
-                  <p className="text-sm text-[#475569] dark:text-slate-400 max-w-md mx-auto">
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] max-w-md mx-auto">
                     {selectedSpeakingHashtag !== 'all'
-                      ? 'Hãy bấm "Tất cả" để xem toàn bộ danh sách đề thi lẻ.'
-                      : 'Giáo viên có thể tạo nhanh Đề Lẻ Đọc, Nghe hoặc Viết bằng nút phía trên.'}
+                      ? 'Bấm "Tất cả" để xem toàn bộ danh sách.'
+                      : 'Giáo viên có thể tạo đề lẻ Đọc, Nghe hoặc Viết ở góc trên.'}
                   </p>
                 </div>
               ) : (
@@ -597,29 +579,29 @@ export default function SkillPracticeHub({
                     return (
                       <div
                         key={test.id}
-                        className={`bg-white dark:bg-[#0F172B] border rounded-lg p-5 flex flex-col justify-between gap-4 transition ${
+                        className={`bg-white dark:bg-[#18181B] border rounded-lg p-5 flex flex-col justify-between gap-4 transition-colors ${
                           isRealExamCard
-                            ? 'border-rose-300 dark:border-rose-500/40 hover:border-rose-500'
-                            : 'border-slate-200 dark:border-slate-800 hover:border-[#007A7A]'
+                            ? 'border-rose-300 dark:border-rose-800/70 hover:border-rose-400'
+                            : 'border-[#E2E8F0] dark:border-[#27272A] hover:border-slate-300 dark:hover:border-zinc-600'
                         }`}
                       >
                         <div className="space-y-2.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${sMeta.cls}`}>
+                              <span className={`text-xs font-medium px-2 py-0.5 rounded-md ${sMeta.cls}`}>
                                 {sMeta.label} • {cfg.durations[sk]} phút
                               </span>
                               {isRealExamCard && (
-                                <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-[#991B1B] text-white inline-flex items-center gap-1">
-                                  🏛️ Đề Thi Thật
+                                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">
+                                  Đề Thi Thật
                                 </span>
                               )}
                               {hasExamPass && (
                                 <span
-                                  className={`text-xs font-bold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 border ${
+                                  className={`text-xs font-medium px-2 py-0.5 rounded-md inline-flex items-center gap-1 border ${
                                     isPassUnlocked
-                                      ? 'bg-[#D1FAE5] dark:bg-emerald-500/20 text-[#065F46] dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
-                                      : 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/30'
+                                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50'
+                                      : 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60'
                                   }`}
                                 >
                                   <KeyRound className="w-3 h-3" />
@@ -633,33 +615,33 @@ export default function SkillPracticeHub({
                             </div>
                             <div className="flex items-center gap-1.5">
                               {myBest > 0 && (
-                                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#D1FAE5] dark:bg-emerald-500/20 text-[#065F46] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-500/30">
-                                  Kỷ lục: Band {myBest}
+                                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 tabular-nums">
+                                  Band {myBest}
                                 </span>
                               )}
-                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#F1F5F9] dark:bg-slate-800 text-[#334155] dark:text-slate-300">
+                              <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] tabular-nums">
                                 {cfg.maxAttempts === 0 ? `${usedCount} lượt` : `${usedCount}/${cfg.maxAttempts} lượt`}
                               </span>
                             </div>
                           </div>
 
-                          <h2 className="text-base font-extrabold text-[#0F172B] dark:text-white leading-snug">
+                          <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] leading-snug">
                             {test.title}
                           </h2>
                           {isTeacher && (test.needsImportReview || test.importWarning) && (
                             <div
                               data-testid={`daily-card-import-warning-${test.id}`}
-                              className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/70 text-[11px] text-amber-900 dark:text-amber-200 space-y-1"
+                              className="p-2.5 rounded-md bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/70 text-[11px] text-amber-900 dark:text-amber-200 space-y-1"
                             >
                               <div className="flex items-center justify-between gap-2">
-                                <span className="font-extrabold inline-flex items-center gap-1">
+                                <span className="font-semibold inline-flex items-center gap-1">
                                   <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                                   Cần kiểm tra / sửa đề (Lỗi nhập tự động)
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => onOpenSkillBuilder?.(test.focusSkill || 'speaking', test)}
-                                  className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold shrink-0"
+                                  className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold shrink-0"
                                 >
                                   Sửa ngay
                                 </button>
@@ -679,17 +661,17 @@ export default function SkillPracticeHub({
                               )
                           })}
                           {test.description && (
-                            <p className="text-sm text-[#475569] dark:text-slate-400 line-clamp-2">{test.description}</p>
+                            <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA] line-clamp-2">{test.description}</p>
                           )}
 
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             {qList.length > 0 && (
-                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[#334155] dark:text-slate-200">
+                              <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#334155] dark:text-[#D4D4D8] tabular-nums">
                                 {qList.length} câu
                               </span>
                             )}
                             {typeTags.map(tag => (
-                              <span key={tag} className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-[#F1F5F9] dark:bg-slate-800 text-[#334155] dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                              <span key={tag} className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A]">
                                 {tag}
                               </span>
                             ))}
@@ -701,10 +683,10 @@ export default function SkillPracticeHub({
                             type="button"
                             disabled={isLocked}
                             onClick={() => guardSingleSkillStart(test.id)}
-                            className={`flex-1 py-2.5 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                            className={`flex-1 py-2 px-3.5 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                               isLocked
-                                ? 'bg-slate-200 dark:bg-slate-800 text-[#475569] cursor-not-allowed'
-                                : 'bg-[#007A7A] hover:bg-[#065B5B] text-white'
+                                ? 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA] cursor-not-allowed'
+                                : 'bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white'
                             }`}
                           >
                             {isLocked ? (
@@ -727,7 +709,7 @@ export default function SkillPracticeHub({
                               <button
                                 type="button"
                                 onClick={() => onOpenSkillBuilder?.(sk, test)}
-                                className="p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-[#334155] dark:text-slate-300 hover:border-[#007A7A] hover:text-[#0F766E]"
+                                className="p-2 rounded-md bg-white dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] hover:border-[#0369A1] dark:hover:border-[#38BDF8] hover:text-[#0369A1] dark:hover:text-[#38BDF8] transition-colors"
                                 title="Chỉnh sửa bài này"
                               >
                                 <Edit className="w-4 h-4" />
@@ -737,7 +719,7 @@ export default function SkillPracticeHub({
                                   type="button"
                                   data-testid={`daily-delete-test-btn-${test.id}`}
                                   onClick={() => onDeleteTest(test)}
-                                  className="p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-[#FECACA] dark:border-slate-700 text-[#B91C1C] dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15"
+                                  className="p-2 rounded-md bg-white dark:bg-[#09090B] border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                                   title="Xóa bài này"
                                   aria-label={`Xóa ${test.title}`}
                                 >
@@ -773,33 +755,33 @@ export default function SkillPracticeHub({
     const metaMap = {
       listening: {
         name: 'Daily Listening',
-        subtitle: 'Chia 3 phân mục: 1. SuperHomework Listening • 2. Section 1 Spelling Names & Numbers • 3. Map',
-        color: 'text-[#0F766E] dark:text-[#1EE1D6]',
-        bg: 'bg-[#EDFFFD] dark:bg-teal-500/15',
+        subtitle: 'Luyện theo phân mục SuperHomework · Section 1 · Map.',
+        color: 'text-[#0369A1] dark:text-[#38BDF8]',
+        bg: 'bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/60',
         icon: Headphones,
         subCategories: DAILY_LISTENING_SUBCATEGORIES
       },
       reading: {
         name: 'Daily Reading (SuperHomework 1–14)',
-        subtitle: 'Luyện đọc chia theo từng SuperHomework từ 1 đến 14 · Làm lại nhiều lần · Hiện ngay số câu đúng & thời gian',
-        color: 'text-[#1D4ED8] dark:text-blue-400',
-        bg: 'bg-[#EFF6FF] dark:bg-blue-500/15',
+        subtitle: 'Luyện đọc SuperHomework 1–14 · Làm lại nhiều lần.',
+        color: 'text-[#0369A1] dark:text-[#38BDF8]',
+        bg: 'bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/60',
         icon: BookOpen,
         subCategories: DAILY_READING_SUBCATEGORIES
       },
       writing_task1: {
         name: 'Daily Writing Task 1 (W1)',
-        subtitle: 'Kho tách lẻ riêng cho Writing Task 1 gồm 4 dạng bài: Map • Process • Dynamic • Static',
-        color: 'text-[#065F46] dark:text-emerald-400',
-        bg: 'bg-[#D1FAE5] dark:bg-emerald-500/15',
+        subtitle: 'Writing Task 1 theo 4 dạng bài: Map · Process · Dynamic · Static.',
+        color: 'text-emerald-800 dark:text-emerald-300',
+        bg: 'bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60',
         icon: PenTool,
         subCategories: DAILY_WRITING_T1_SUBCATEGORIES
       },
       writing_task2: {
         name: 'Daily Writing Task 2 (W2)',
-        subtitle: 'Kho bài tập Writing Task 2 (Essay) tách lẻ · Nộp trực tiếp cho Ms. Như check & nhận xét chi tiết',
-        color: 'text-[#065F46] dark:text-emerald-400',
-        bg: 'bg-[#D1FAE5] dark:bg-emerald-500/15',
+        subtitle: 'Writing Task 2 (Essay) · Nộp để Ms. Như chấm chữa.',
+        color: 'text-emerald-800 dark:text-emerald-300',
+        bg: 'bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60',
         icon: PenTool,
         subCategories: []
       }
@@ -858,16 +840,13 @@ export default function SkillPracticeHub({
         : getTask2QuestionType(test) === selectedWritingTask2QuestionType);
 
     return (
-      <div className="space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="space-y-5 min-w-0">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-[#0F172B] dark:text-white tracking-tight flex items-center gap-2.5">
-              <span className={`w-10 h-10 rounded-lg ${meta.bg} ${meta.color} border border-slate-200 dark:border-slate-700 flex items-center justify-center`}>
-                <IconComp className="w-5 h-5" />
-              </span>
-              <span>{meta.name}</span>
+            <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tracking-tight">
+              {meta.name}
             </h1>
-            <p className="text-sm text-[#475569] dark:text-slate-400 mt-1 max-w-2xl">
+            <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA] mt-0.5">
               {meta.subtitle}
             </p>
           </div>
@@ -892,10 +871,10 @@ export default function SkillPracticeHub({
                       initialClassIds: []
                     });
                   }}
-                  className="px-3.5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 transition"
+                  className="px-3 py-2 rounded-md bg-white dark:bg-[#18181B] hover:bg-slate-50 dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold flex items-center gap-1.5 transition-colors"
                   title="Giao toàn bộ các bài đang hiển thị trong thư mục này cho lớp"
                 >
-                  <Share2 className="w-3.5 h-3.5" /> Giao Cả Thư Mục ({displayedList.length} bài)
+                  <Share2 className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Giao Cả Thư Mục ({displayedList.length} bài)
                 </button>
               )}
               {tabKey === 'writing_task1' && onBulkCreateTests && (
@@ -910,7 +889,7 @@ export default function SkillPracticeHub({
                       showHistory: false
                     })
                   }
-                  className="px-3.5 py-2.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition"
+                  className="px-3 py-2 rounded-md bg-[#0F172A] hover:bg-slate-800 dark:bg-[#FAFAFA] dark:hover:bg-zinc-200 text-white dark:text-[#09090B] text-xs font-semibold flex items-center gap-1.5 transition-colors"
                   title="Ném file Word (.docx), file .ZIP Google Drive, hình ảnh hoặc PDF để tạo hàng loạt đề Task 1"
                 >
                   <Wand2 className="w-3.5 h-3.5" />
@@ -933,7 +912,7 @@ export default function SkillPracticeHub({
                       showHistory: false
                     })
                   }
-                  className="px-3.5 py-2.5 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition"
+                  className="px-3 py-2 rounded-md bg-[#0F172A] hover:bg-slate-800 dark:bg-[#FAFAFA] dark:hover:bg-zinc-200 text-white dark:text-[#09090B] text-xs font-semibold flex items-center gap-1.5 transition-colors"
                   title="Tải file Word (.docx) hoặc PDF bộ đề (VD: 350 câu Task 2) để AI tự phân loại Chủ đề, Dạng bài và đặt tên theo Danh từ"
                 >
                   <Wand2 className="w-3.5 h-3.5" />
@@ -954,10 +933,10 @@ export default function SkillPracticeHub({
                         showHistory: true
                       })
                     }
-                    className={`px-3.5 py-2.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 border transition ${
+                    className={`px-3 py-2 rounded-md text-xs font-semibold flex items-center gap-1.5 border transition-colors ${
                       tabIssueCount > 0
-                        ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-500 shadow-sm'
-                        : 'bg-white dark:bg-slate-800 hover:border-amber-400 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-700'
+                        ? 'bg-amber-500 hover:bg-amber-600 text-[#09090B] border-amber-500'
+                        : 'bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A]'
                     }`}
                     title="Xem lịch sử các lần nhập hàng loạt & danh sách các đề bị lỗi / thiếu ảnh để mở sửa ngay"
                   >
@@ -989,49 +968,49 @@ export default function SkillPracticeHub({
                       : {})
                   })
                 }
-                className="px-4 py-2.5 rounded-lg bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-bold flex items-center gap-2 transition"
+                className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
               >
-                <Plus className="w-4 h-4" /> Tạo Bài {tabKey === 'writing_task1' ? 'W1' : tabKey === 'writing_task2' ? 'W2' : actualSkill.toUpperCase()}
+                <Plus className="w-3.5 h-3.5" /> Tạo Bài {tabKey === 'writing_task1' ? 'W1' : tabKey === 'writing_task2' ? 'W2' : actualSkill.toUpperCase()}
               </button>
             </div>
           )}
         </div>
 
-        {/* Google Drive-Style Folder Explorer for Daily Zone Categories (SHW 1-14 / Listening / W1) */}
+        {/* Folder Explorer for Daily Zone Categories (SHW 1-14 / Listening / W1) */}
         {meta.subCategories.length > 0 && !focusedMatch && (
-          <div className="bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3.5">
-            {/* Drive Breadcrumb Header */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center flex-wrap gap-1 text-xs sm:text-sm font-bold">
+          <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 space-y-3">
+            {/* Breadcrumb Header */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0] dark:border-[#27272A]">
+              <div className="flex items-center flex-wrap gap-1 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => {
                     setActiveSubCatFilter('all');
                     setActiveDailyFolderFilter('all');
                   }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors ${
                     activeSubCatFilter === 'all'
-                      ? 'bg-teal-50 dark:bg-teal-500/15 text-[#0F766E] dark:text-[#1EE1D6]'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8]'
+                      : 'text-[#475569] dark:text-[#A1A1AA] hover:bg-slate-100 dark:hover:bg-[#27272A]'
                   }`}
                 >
-                  <HardDrive className="w-4 h-4" />
+                  <HardDrive className="w-3.5 h-3.5" />
                   <span>{meta.name}</span>
-                  <span className="text-[11px] font-semibold opacity-75">({list.length} bài)</span>
+                  <span className="text-[11px] font-medium opacity-80 tabular-nums">({list.length} bài)</span>
                 </button>
                 {activeSubCatFilter !== 'all' && (
                   <>
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                    <ChevronRight className="w-3.5 h-3.5 text-[#94A3B8] dark:text-zinc-500" />
                     <button
                       type="button"
                       onClick={() => setActiveDailyFolderFilter('all')}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg transition ${
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors ${
                         selectedDailyFolder === 'all'
-                          ? 'bg-teal-50 dark:bg-teal-500/15 text-[#0F766E] dark:text-[#1EE1D6]'
-                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          ? 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8]'
+                          : 'text-[#475569] dark:text-[#A1A1AA] hover:bg-slate-100 dark:hover:bg-[#27272A]'
                       }`}
                     >
-                      <FolderOpen className="w-4 h-4" />
+                      <FolderOpen className="w-3.5 h-3.5" />
                       <span>
                         {resolveSubCatLabel(
                           activeSubCatFilter,
@@ -1050,19 +1029,19 @@ export default function SkillPracticeHub({
                     setActiveSubCatFilter('all');
                     setActiveDailyFolderFilter('all');
                   }}
-                  className="text-xs font-bold text-[#0F766E] dark:text-[#1EE1D6] hover:underline"
+                  className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8] hover:underline"
                 >
-                  ← Xem tất cả {meta.subCategories.length} thư mục lớn
+                  ← Xem tất cả {meta.subCategories.length} thư mục
                 </button>
               )}
             </div>
 
-            {/* Drive Folder Cards Grid */}
+            {/* Folder Cards Grid */}
             <div
               className={
                 tabKey === 'writing_task1'
-                  ? 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3'
-                  : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3'
+                  ? 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5'
+                  : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5'
               }
             >
               {meta.subCategories.map(sub => {
@@ -1093,25 +1072,25 @@ export default function SkillPracticeHub({
                 return (
                   <div
                     key={sub.id}
-                    className={`group rounded-2xl border p-3.5 flex flex-col justify-between gap-2.5 transition shadow-2xs ${
+                    className={`group rounded-lg border p-3 flex flex-col justify-between gap-2 transition-colors ${
                       isSelected
-                        ? 'bg-teal-50/90 dark:bg-teal-500/15 border-[#007A7A] dark:border-[#1EE1D6] ring-1 ring-[#007A7A]/30'
-                        : 'bg-slate-50/80 dark:bg-slate-900/75 border-slate-200 dark:border-slate-800 hover:border-[#007A7A]/70 hover:bg-white dark:hover:bg-slate-900'
+                        ? 'bg-sky-50/80 dark:bg-sky-950/35 border-[#0369A1] dark:border-[#38BDF8]'
+                        : 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] hover:border-slate-300 dark:hover:border-zinc-600'
                     }`}
                   >
-                    {/* Top row: Icon + Folder Name (or inline rename) + Rename trigger */}
-                    <div className="flex items-start gap-2.5">
+                    {/* Top row: Inline folder icon + Name (or inline rename) + Rename trigger */}
+                    <div className="flex items-start gap-2">
                       <button
                         type="button"
                         onClick={() => setActiveSubCatFilter(isSelected ? 'all' : sub.id)}
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border transition ${
+                        className={`mt-0.5 shrink-0 transition-colors ${
                           isSelected
-                            ? 'bg-[#007A7A] text-white border-[#007A7A]'
-                            : 'bg-amber-100/80 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-500/30 group-hover:scale-105'
+                            ? 'text-[#0369A1] dark:text-[#38BDF8]'
+                            : 'text-[#475569] dark:text-[#A1A1AA] group-hover:text-[#0369A1] dark:group-hover:text-[#38BDF8]'
                         }`}
                         title={`Mở thư mục ${displayLabel}`}
                       >
-                        {isSelected ? <FolderOpen className="w-4 h-4" /> : <Folder className="w-4 h-4 fill-current/20" />}
+                        {isSelected ? <FolderOpen className="w-4 h-4" /> : <Folder className="w-4 h-4" />}
                       </button>
 
                       <div className="min-w-0 flex-1">
@@ -1127,12 +1106,12 @@ export default function SkillPracticeHub({
                                 if (e.key === 'Escape') setEditingSubFolderId(null);
                               }}
                               placeholder={sub.label}
-                              className="w-full min-w-0 px-2 py-1 rounded-lg bg-white dark:bg-slate-950 border border-[#007A7A] text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
+                              className="w-full min-w-0 px-2 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#0369A1] dark:border-[#38BDF8] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none"
                             />
                             <button
                               type="button"
                               onClick={commitSubRename}
-                              className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shrink-0 transition"
+                              className="p-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white shrink-0 transition-colors"
                               title="Lưu tên thư mục"
                             >
                               <Check className="w-3.5 h-3.5" />
@@ -1140,7 +1119,7 @@ export default function SkillPracticeHub({
                             <button
                               type="button"
                               onClick={() => setEditingSubFolderId(null)}
-                              className="p-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 shrink-0 transition"
+                              className="p-1 rounded-md bg-slate-200 dark:bg-[#27272A] hover:bg-slate-300 dark:hover:bg-zinc-700 text-[#475569] dark:text-[#D4D4D8] shrink-0 transition-colors"
                               title="Hủy"
                             >
                               <X className="w-3.5 h-3.5" />
@@ -1154,12 +1133,12 @@ export default function SkillPracticeHub({
                               className="text-left min-w-0 flex-1"
                             >
                               <p
-                                className="text-xs sm:text-[13px] font-extrabold text-slate-900 dark:text-white group-hover:text-[#0F766E] dark:group-hover:text-[#1EE1D6] truncate leading-snug"
+                                className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] group-hover:text-[#0369A1] dark:group-hover:text-[#38BDF8] truncate leading-snug transition-colors"
                                 title={displayLabel}
                               >
                                 {displayLabel}
                               </p>
-                              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                              <p className="text-[11px] font-medium text-[#475569] dark:text-[#A1A1AA] mt-0.5 tabular-nums">
                                 {subCount > 0 ? `${subCount} bài tập` : 'Chưa có bài'}
                               </p>
                             </button>
@@ -1172,7 +1151,7 @@ export default function SkillPracticeHub({
                                   setEditingSubFolderId(sub.id);
                                   setEditingSubFolderLabel(displayLabel);
                                 }}
-                                className="p-1 rounded-lg text-slate-400 hover:text-[#0F766E] dark:hover:text-[#1EE1D6] hover:bg-slate-200/70 dark:hover:bg-slate-800 shrink-0 transition"
+                                className="p-1 rounded-md text-[#64748B] dark:text-zinc-500 hover:text-[#0369A1] dark:hover:text-[#38BDF8] hover:bg-slate-200/70 dark:hover:bg-[#27272A] shrink-0 transition-colors"
                                 title={`Đổi tên thư mục "${displayLabel}"`}
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
@@ -1183,35 +1162,35 @@ export default function SkillPracticeHub({
                       </div>
                     </div>
 
-                    {/* Status & Actions Footer: clean separated rows so badges never collide with buttons */}
-                    <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800/90 space-y-2">
+                    {/* Status & Actions Footer */}
+                    <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-2">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <div className="flex flex-wrap items-center gap-1 min-w-0">
                           {subCount === 0 ? (
-                            <span className="inline-flex items-center text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/60 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                            <span className="inline-flex items-center text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#27272A] text-[#64748B] dark:text-[#A1A1AA] whitespace-nowrap">
                               Trống
                             </span>
                           ) : assignedClsObjs.length === 0 ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap shrink-0">
-                              <Globe className="w-2.5 h-2.5 shrink-0" /> Tất cả HS
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] whitespace-nowrap shrink-0">
+                              <Globe className="w-3 h-3 shrink-0" /> Tất cả HS
                             </span>
                           ) : (
                             <>
                               {assignedClsObjs.slice(0, 2).map(cls => (
                                 <span
                                   key={cls.id}
-                                  className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-200 border border-indigo-200/70 dark:border-indigo-500/30 truncate max-w-[96px]"
+                                  className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60 truncate max-w-[96px]"
                                 >
                                   {cls.name}
                                 </span>
                               ))}
                               {assignedClsObjs.length > 2 && (
-                                <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-300 whitespace-nowrap">
+                                <span className="text-[11px] font-semibold text-[#0369A1] dark:text-[#38BDF8] whitespace-nowrap">
                                   +{assignedClsObjs.length - 2}
                                 </span>
                               )}
                               {hasPublicToAll && (
-                                <span className="text-[10px] text-slate-400 whitespace-nowrap">+chung</span>
+                                <span className="text-[11px] text-[#64748B] dark:text-[#A1A1AA] whitespace-nowrap">+chung</span>
                               )}
                             </>
                           )}
@@ -1228,7 +1207,7 @@ export default function SkillPracticeHub({
                                 initialClassIds: unionClassIds
                               });
                             }}
-                            className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/20 hover:bg-indigo-100 dark:hover:bg-indigo-500/35 text-indigo-700 dark:text-indigo-200 border border-indigo-200/70 dark:border-indigo-500/30 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition"
+                            className="px-2 py-1 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0369A1] dark:text-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
                             title={`Giao toàn bộ ${subCount} bài trong ${displayLabel} cho lớp`}
                           >
                             <Share2 className="w-3 h-3 shrink-0" /> Giao lớp
@@ -1250,10 +1229,10 @@ export default function SkillPracticeHub({
                                 task1SubCategory: sub.id
                               });
                             }}
-                            className="flex-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/15 hover:bg-emerald-100 dark:hover:bg-emerald-500/30 text-emerald-700 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-500/35 text-[11px] font-extrabold inline-flex items-center justify-center gap-1 whitespace-nowrap transition"
+                            className="flex-1 px-2.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors"
                             title={`Ném nhiều hình / file Word / PDF để AI tạo hàng loạt đề vào thẳng thư mục ${displayLabel}`}
                           >
-                            <Wand2 className="w-3 h-3 shrink-0" /> Tạo AI
+                            <Wand2 className="w-3 h-3 shrink-0 text-[#0369A1] dark:text-[#38BDF8]" /> Tạo AI
                           </button>
                           {hasAssignBtn && (
                             <button
@@ -1266,7 +1245,7 @@ export default function SkillPracticeHub({
                                   initialClassIds: unionClassIds
                                 });
                               }}
-                              className="flex-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-500/15 hover:bg-indigo-100 dark:hover:bg-indigo-500/30 text-indigo-700 dark:text-indigo-200 border border-indigo-200/80 dark:border-indigo-500/35 text-[11px] font-extrabold inline-flex items-center justify-center gap-1 whitespace-nowrap transition"
+                              className="flex-1 px-2.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0369A1] dark:text-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors"
                               title={`Giao toàn bộ ${subCount} bài trong ${displayLabel} cho lớp`}
                             >
                               <Share2 className="w-3 h-3 shrink-0" /> Giao lớp
@@ -1283,17 +1262,17 @@ export default function SkillPracticeHub({
         )}
 
         {isSuperHomeworkTab && dailyFolderOptions.length > 0 && !focusedMatch && (
-          <div className="bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-2.5">
+          <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <p className="text-xs font-extrabold text-[#334155] dark:text-slate-300 flex items-center gap-1.5">
-                <Folder className="w-4 h-4 text-amber-500" />
-                Thư mục con / Bộ bài ({dailyFolderOptions.length}):
+              <p className="text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] flex items-center gap-1.5">
+                <Folder className="w-3.5 h-3.5 text-[#475569] dark:text-[#A1A1AA]" />
+                Thư mục con / Bộ bài ({dailyFolderOptions.length})
               </p>
               {selectedDailyFolder !== 'all' && (
                 <button
                   type="button"
                   onClick={() => setActiveDailyFolderFilter('all')}
-                  className="text-xs font-bold text-[#0F766E] dark:text-[#1EE1D6] hover:underline"
+                  className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8] hover:underline"
                 >
                   Xem tất cả ({subFilteredList.length} bài)
                 </button>
@@ -1335,10 +1314,10 @@ export default function SkillPracticeHub({
                 return (
                   <div
                     key={option.folderKey}
-                    className={`rounded-xl border px-3.5 py-3 flex items-center justify-between gap-2 transition ${
+                    className={`rounded-lg border px-3 py-2.5 flex items-center justify-between gap-2 transition-colors ${
                       isSelected
-                        ? 'bg-teal-50 dark:bg-teal-500/15 border-[#007A7A] dark:border-[#1EE1D6]'
-                        : 'bg-slate-50/80 dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-[#007A7A]'
+                        ? 'bg-sky-50/80 dark:bg-sky-950/35 border-[#0369A1] dark:border-[#38BDF8]'
+                        : 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] hover:border-slate-300 dark:hover:border-zinc-600'
                     }`}
                   >
                     {isEditingChild ? (
@@ -1353,12 +1332,12 @@ export default function SkillPracticeHub({
                             if (e.key === 'Escape') setEditingChildFolderKey(null);
                           }}
                           placeholder="Nhập tên thư mục con..."
-                          className="w-full min-w-0 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-950 border border-[#007A7A] text-xs font-bold text-slate-900 dark:text-white focus:outline-none"
+                          className="w-full min-w-0 px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#0369A1] dark:border-[#38BDF8] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none"
                         />
                         <button
                           type="button"
                           onClick={commitChildRename}
-                          className="p-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
+                          className="p-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
                           title="Lưu tên"
                         >
                           <Check className="w-3.5 h-3.5" />
@@ -1366,7 +1345,7 @@ export default function SkillPracticeHub({
                         <button
                           type="button"
                           onClick={() => setEditingChildFolderKey(null)}
-                          className="p-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0"
+                          className="p-1.5 rounded-md bg-slate-200 dark:bg-[#27272A] text-[#475569] dark:text-[#D4D4D8] shrink-0"
                           title="Hủy"
                         >
                           <X className="w-3.5 h-3.5" />
@@ -1378,18 +1357,18 @@ export default function SkillPracticeHub({
                           type="button"
                           aria-pressed={isSelected}
                           onClick={() => setActiveDailyFolderFilter(isSelected ? 'all' : option.folderKey)}
-                          className="flex items-center gap-2.5 text-left min-w-0 flex-1"
+                          className="flex items-center gap-2 text-left min-w-0 flex-1"
                         >
                           {isSelected ? (
-                            <FolderOpen className="w-4 h-4 text-[#007A7A] dark:text-[#1EE1D6] shrink-0" />
+                            <FolderOpen className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
                           ) : (
-                            <Folder className="w-4 h-4 text-amber-500 shrink-0" />
+                            <Folder className="w-4 h-4 text-[#475569] dark:text-[#A1A1AA] shrink-0" />
                           )}
                           <div className="min-w-0">
-                            <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate" title={fLabel}>
+                            <p className="text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] truncate" title={fLabel}>
                               {fLabel}
                             </p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">{option.count} bài</p>
+                            <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA] tabular-nums">{option.count} bài</p>
                           </div>
                         </button>
 
@@ -1403,7 +1382,7 @@ export default function SkillPracticeHub({
                                   setEditingChildFolderKey(option.folderKey);
                                   setEditingChildFolderName(option.folderName || '');
                                 }}
-                                className="p-1.5 rounded-lg text-slate-400 hover:text-[#0F766E] dark:hover:text-[#1EE1D6] hover:bg-slate-200/70 dark:hover:bg-slate-800 transition"
+                                className="p-1.5 rounded-md text-[#64748B] dark:text-zinc-500 hover:text-[#0369A1] dark:hover:text-[#38BDF8] hover:bg-slate-200/70 dark:hover:bg-[#27272A] transition-colors"
                                 title="Đổi tên thư mục con"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
@@ -1420,7 +1399,7 @@ export default function SkillPracticeHub({
                                     initialClassIds: unionIds
                                   });
                                 }}
-                                className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-500/20 hover:bg-indigo-100 dark:hover:bg-indigo-500/35 text-indigo-700 dark:text-indigo-200 border border-indigo-200/70 dark:border-indigo-500/30 text-[11px] font-extrabold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition"
+                                className="px-2 py-1 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0369A1] dark:text-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
                                 title={`Giao toàn bộ ${folderTests.length} bài trong thư mục này cho lớp`}
                               >
                                 <Share2 className="w-3 h-3 shrink-0" /> Giao lớp
@@ -1448,14 +1427,14 @@ export default function SkillPracticeHub({
         )}
 
         {focusedMatch && onClearFocusedTest && (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg bg-[#EDFFFD] dark:bg-teal-950/40 border border-[#007A7A]/40 dark:border-[#1EE1D6]/30">
-            <span className="text-xs font-bold text-[#0F766E] dark:text-[#1EE1D6]">
-              📌 Đang hiển thị bài tập từ thông báo
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg bg-sky-50 dark:bg-sky-950/35 border border-sky-200 dark:border-sky-800/60">
+            <span className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8]">
+              Đang hiển thị bài tập từ thông báo
             </span>
             <button
               type="button"
               onClick={onClearFocusedTest}
-              className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-[#CBD5E1] dark:border-slate-700 text-xs font-bold text-[#0F172B] dark:text-slate-200 hover:border-[#007A7A] transition"
+              className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] hover:border-[#0369A1] dark:hover:border-[#38BDF8] transition-colors"
             >
               ← Xem tất cả bài {meta.name} ({list.length})
             </button>
@@ -1512,44 +1491,44 @@ export default function SkillPracticeHub({
               {isTeacher && importWarningCount > 0 && !focusedMatch && (
                 <div
                   data-testid="daily-import-warnings-banner"
-                  className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/70"
+                  className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/70"
                 >
-                  <div className="flex items-center gap-2 text-xs font-extrabold text-amber-900 dark:text-amber-200">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-amber-900 dark:text-amber-200">
                     <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
                     <span>
-                      Có {importWarningCount} đề tạo hàng loạt đang được đánh dấu cần rà soát lại (lỗi đọc AI / thiếu ảnh biểu đồ). Khi bạn bấm Sửa &amp; Lưu, nhãn cảnh báo sẽ tự động tắt.
+                      Có {importWarningCount} đề tạo hàng loạt cần rà soát lại (lỗi đọc AI / thiếu ảnh biểu đồ). Bấm Sửa &amp; Lưu để tắt cảnh báo.
                     </span>
                   </div>
                   <button
                     type="button"
                     data-testid="daily-filter-import-warnings-btn"
                     onClick={() => setOnlyImportWarnings(prev => !prev)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border transition shrink-0 ${
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors shrink-0 ${
                       activeOnlyImportWarnings
                         ? 'bg-amber-600 text-white border-amber-600'
-                        : 'bg-white dark:bg-slate-900 text-amber-800 dark:text-amber-200 border-amber-400 dark:border-amber-600 hover:bg-amber-100'
+                        : 'bg-white dark:bg-[#18181B] text-amber-800 dark:text-amber-200 border-amber-400 dark:border-amber-600 hover:bg-amber-100 dark:hover:bg-amber-950/60'
                     }`}
                   >
-                    {activeOnlyImportWarnings ? '← Xem tất cả đề' : `Lọc ${importWarningCount} đề bị lỗi để sửa ngay`}
+                    {activeOnlyImportWarnings ? '← Xem tất cả đề' : `Lọc ${importWarningCount} đề bị lỗi`}
                   </button>
                 </div>
               )}
               {(availableHashtagFilters.length > 0 || list.length > 6 || (isTeacher && onBulkUpdateTestHashtags && list.length > 0)) && !focusedMatch && (
-                <div className="space-y-2.5 p-2.5 rounded-lg bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800">
+                <div className="space-y-2.5 p-2.5 rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A]">
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
                     {availableHashtagFilters.length > 0 ? (
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-extrabold text-[#334155] dark:text-slate-300 inline-flex items-center gap-1 px-1.5">
-                          <Hash className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#1EE1D6]" />
-                          Lọc theo Hashtag:
+                        <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] inline-flex items-center gap-1 px-1">
+                          <Hash className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
+                          Hashtag:
                         </span>
                         <button
                           type="button"
                           onClick={() => setSelectedSpeakingHashtag('all')}
-                          className={`text-xs font-bold px-2.5 py-1 rounded-full border transition ${
+                          className={`text-xs font-medium px-2.5 py-1 rounded-md border transition-colors ${
                             selectedSpeakingHashtag === 'all'
-                              ? 'bg-[#007A7A] text-white border-[#007A7A]'
-                              : 'bg-[#F8FAFC] dark:bg-slate-800 text-[#334155] dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#007A7A]'
+                              ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                              : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                           }`}
                         >
                           Tất cả ({list.length})
@@ -1565,14 +1544,14 @@ export default function SkillPracticeHub({
                           return (
                             <span
                               key={item.tag}
-                              className={`inline-flex items-center rounded-full border transition overflow-hidden ${
+                              className={`inline-flex items-center rounded-md border transition-colors overflow-hidden ${
                                 isSelected
-                                  ? 'bg-[#0F172B] dark:bg-white text-white dark:text-[#0F172B] border-[#0F172B] dark:border-white'
+                                  ? 'bg-[#0F172A] dark:bg-[#FAFAFA] text-white dark:text-[#09090B] border-[#0F172A] dark:border-[#FAFAFA]'
                                   : item.kind === 'real_exam'
-                                  ? 'bg-rose-50 dark:bg-rose-500/15 text-[#991B1B] dark:text-rose-300 border-rose-300 dark:border-rose-500/40 hover:border-rose-500'
+                                  ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:border-rose-400'
                                   : item.kind === 'password'
-                                  ? 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 border-indigo-300 dark:border-indigo-500/40 hover:border-indigo-500'
-                                  : 'bg-[#F8FAFC] dark:bg-slate-800 text-[#334155] dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#007A7A]'
+                                  ? 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60 hover:border-[#0369A1]'
+                                  : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                               }`}
                             >
                               <button
@@ -1582,7 +1561,7 @@ export default function SkillPracticeHub({
                                     prev.toLowerCase() === item.tag.toLowerCase() ? 'all' : item.tag
                                   )
                                 }
-                                className="text-xs font-bold px-2.5 py-1"
+                                className="text-xs font-medium px-2.5 py-1"
                               >
                                 {item.tag} ({item.count})
                               </button>
@@ -1628,10 +1607,10 @@ export default function SkillPracticeHub({
                             type="button"
                             data-testid="toggle-bulk-hashtag-bar-btn"
                             onClick={() => setShowBulkHashtagBar(prev => !prev)}
-                            className={`text-xs font-extrabold px-2.5 py-1 rounded-full border inline-flex items-center gap-1 transition ${
+                            className={`text-xs font-semibold px-2.5 py-1 rounded-md border inline-flex items-center gap-1 transition-colors ${
                               showBulkHashtagBar
-                                ? 'bg-indigo-600 text-white border-indigo-600'
-                                : 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/40 hover:border-indigo-500'
+                                ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                                : 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60 hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                             }`}
                             title="Bật hoặc tắt nhanh hashtag cho toàn bộ các bài đang hiển thị"
                           >
@@ -1647,7 +1626,7 @@ export default function SkillPracticeHub({
                             type="button"
                             data-testid="toggle-bulk-hashtag-bar-btn"
                             onClick={() => setShowBulkHashtagBar(prev => !prev)}
-                            className="text-xs font-extrabold px-2.5 py-1 rounded-full border bg-indigo-50 dark:bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/40 inline-flex items-center gap-1"
+                            className="text-xs font-semibold px-2.5 py-1 rounded-md border bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60 inline-flex items-center gap-1"
                           >
                             <Hash className="w-3 h-3" />
                             <span>Bật/Tắt Hashtag hàng loạt</span>
@@ -1658,20 +1637,20 @@ export default function SkillPracticeHub({
 
                     {list.length > 6 && (
                       <div className="relative w-full sm:w-64">
-                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <Search className="w-3.5 h-3.5 text-[#64748B] dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
                           data-testid="daily-skill-search-input"
                           value={skillSearchQuery}
                           onChange={e => setSkillSearchQuery(e.target.value)}
                           placeholder="Tìm nhanh theo tên đề / từ khóa..."
-                          className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-[#0F172B] dark:text-white focus:outline-none focus:border-[#007A7A]"
+                          className="w-full pl-8 pr-7 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                         />
                         {skillSearchQuery && (
                           <button
                             type="button"
                             onClick={() => setSkillSearchQuery('')}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -1699,17 +1678,17 @@ export default function SkillPracticeHub({
                     return (
                       <div
                         data-testid="daily-bulk-hashtag-panel"
-                        className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-indigo-200 dark:border-indigo-800/60 space-y-2.5"
+                        className="p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-2.5"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-extrabold text-[#0F172B] dark:text-white flex items-center gap-1.5">
-                            <Hash className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                            Bật / Tắt Hashtag 1 lần cho {finalSkillList.length} bài đang hiển thị ({targetScopeLabel})
+                          <span className="font-semibold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                            <Hash className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
+                            Bật / Tắt Hashtag cho {finalSkillList.length} bài đang hiển thị ({targetScopeLabel})
                           </span>
                           <button
                             type="button"
                             onClick={() => setShowBulkHashtagBar(false)}
-                            className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                            className="text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
                             aria-label="Đóng thanh bật tắt hashtag"
                           >
                             <X className="w-4 h-4" />
@@ -1725,10 +1704,10 @@ export default function SkillPracticeHub({
                             return (
                               <div
                                 key={tag}
-                                className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden text-xs"
+                                className="inline-flex items-center rounded-md border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] overflow-hidden text-xs"
                               >
-                                <span className="px-2.5 py-1 font-extrabold text-[#0F172B] dark:text-slate-100">
-                                  {tag} <span className="text-[10px] font-semibold text-slate-400">({hasTagCount}/{finalSkillList.length})</span>
+                                <span className="px-2.5 py-1 font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
+                                  {tag} <span className="text-[11px] font-medium text-[#64748B] dark:text-[#A1A1AA] tabular-nums">({hasTagCount}/{finalSkillList.length})</span>
                                 </span>
                                 {hasTagCount < finalSkillList.length && (
                                   <button
@@ -1746,7 +1725,7 @@ export default function SkillPracticeHub({
                                         setBulkHashtagBusy(false);
                                       }
                                     }}
-                                    className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold border-l border-slate-200 dark:border-slate-700"
+                                    className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold border-l border-[#E2E8F0] dark:border-[#27272A]"
                                   >
                                     Bật hết
                                   </button>
@@ -1770,7 +1749,7 @@ export default function SkillPracticeHub({
                                         setBulkHashtagBusy(false);
                                       }
                                     }}
-                                    className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white font-bold border-l border-slate-200 dark:border-slate-700"
+                                    className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white font-semibold border-l border-[#E2E8F0] dark:border-[#27272A]"
                                   >
                                     Tắt hết
                                   </button>
@@ -1780,13 +1759,13 @@ export default function SkillPracticeHub({
                           })}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
                           <input
                             type="text"
                             value={bulkHashtagInput}
                             onChange={e => setBulkHashtagInput(e.target.value)}
                             placeholder="Nhập hashtag tùy ý (VD: #IELTS2026, #LopA1)..."
-                            className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-bold text-[#0F172B] dark:text-white"
+                            className="flex-1 min-w-[200px] px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                           />
                           <button
                             type="button"
@@ -1803,7 +1782,7 @@ export default function SkillPracticeHub({
                                 setBulkHashtagBusy(false);
                               }
                             }}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs font-extrabold"
+                            className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs font-semibold"
                           >
                             + Bật cho {finalSkillList.length} bài
                           </button>
@@ -1822,7 +1801,7 @@ export default function SkillPracticeHub({
                                 setBulkHashtagBusy(false);
                               }
                             }}
-                            className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-45 text-white text-xs font-extrabold"
+                            className="px-3 py-1.5 rounded-md bg-rose-600 hover:bg-rose-700 disabled:opacity-45 text-white text-xs font-semibold"
                           >
                             - Tắt ở {finalSkillList.length} bài
                           </button>
@@ -1844,9 +1823,9 @@ export default function SkillPracticeHub({
               )}
 
               {finalSkillList.length === 0 ? (
-                <div className="bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800 rounded-lg p-10 text-center space-y-3">
-                  <IconComp className="w-10 h-10 mx-auto text-[#475569] dark:text-slate-400" />
-                  <h2 className="text-base font-extrabold text-[#0F172B] dark:text-slate-100">
+                <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-8 text-center space-y-2">
+                  <IconComp className="w-8 h-8 mx-auto text-[#475569] dark:text-[#A1A1AA]" />
+                  <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                     {selectedSpeakingHashtag !== 'all'
                       ? `Chưa có bài ${actualSkill.toUpperCase()} nào gắn nhãn ${selectedSpeakingHashtag}`
                       : isWritingTask2Tab && selectedWritingTask2Topic !== 'all'
@@ -1859,12 +1838,12 @@ export default function SkillPracticeHub({
                       ? `Chưa có bài tập nào trong mục ${resolveSubCatLabel(activeSubCatFilter)}`
                       : `Chưa có bài tập ${meta.name} nào`}
                   </h2>
-                  <p className="text-sm text-[#475569] dark:text-slate-400 max-w-md mx-auto">
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] max-w-md mx-auto">
                     {selectedSpeakingHashtag !== 'all' || activeSubCatFilter !== 'all' || (isSuperHomeworkTab && selectedDailyFolder !== 'all') || (isWritingTask2Tab && (selectedWritingTask2Topic !== 'all' || selectedWritingTask2QuestionType !== 'all'))
-                      ? 'Hãy bấm "Tất cả" để xem toàn bộ danh sách bài tập.'
+                      ? 'Bấm "Tất cả" để xem toàn bộ danh sách bài tập.'
                       : isTeacher
-                      ? `Hãy bấm nút Tạo Bài ở góc trên phải để đăng tải bài tập mới vào phân mục này.`
-                      : 'Ms. Như sẽ đăng tải các bài tập Daily Zone cho Team tại đây.'}
+                      ? 'Bấm nút Tạo Bài ở góc trên phải để đăng bài tập mới.'
+                      : 'Chưa có bài tập nào được mở trong mục này.'}
                   </p>
                 </div>
               ) : (
@@ -1894,9 +1873,9 @@ export default function SkillPracticeHub({
                         : 1;
                     const subCountLabel =
                       actualSkill === 'listening'
-                        ? `${getListeningTracks(test.listening).length} Part • ${qCount} câu`
+                        ? `${getListeningTracks(test.listening).length} Part · ${qCount} câu`
                         : actualSkill === 'reading'
-                        ? `${getReadingPassages(test.reading).length} Passage • ${qCount} câu`
+                        ? `${getReadingPassages(test.reading).length} Passage · ${qCount} câu`
                         : cfg.writingTaskScope === 'task1'
                         ? 'Writing Task 1 (Tối thiểu 150 từ)'
                         : cfg.writingTaskScope === 'task2'
@@ -1912,29 +1891,29 @@ export default function SkillPracticeHub({
                     return (
                       <div
                         key={test.id}
-                        className={`bg-white dark:bg-[#0F172B] border rounded-lg p-5 flex flex-col justify-between gap-4 transition ${
+                        className={`bg-white dark:bg-[#18181B] border rounded-lg p-5 flex flex-col justify-between gap-4 transition-colors ${
                           focusedMatch?.id === test.id
-                            ? 'border-[#007A7A] dark:border-[#1EE1D6] ring-2 ring-[#007A7A]/20'
-                            : 'border-slate-200 dark:border-slate-800 hover:border-[#007A7A]'
+                            ? 'border-[#0369A1] dark:border-[#38BDF8]'
+                            : 'border-[#E2E8F0] dark:border-[#27272A] hover:border-slate-300 dark:hover:border-zinc-600'
                         }`}
                       >
                         <div className="space-y-2.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <span className={`text-xs font-bold px-2.5 py-1 rounded-full ${meta.bg} ${meta.color}`}>
+                              <span className={`text-xs font-medium px-2 py-0.5 rounded-md tabular-nums ${meta.bg} ${meta.color}`}>
                                 {subCatLabel || actualSkill.toUpperCase()} • {cfg.durations[actualSkill]}p
                               </span>
                               {isSuperHomeworkTab && getDailyFolderName(test) && (
-                                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#F1F5F9] dark:bg-slate-800 text-[#334155] dark:text-slate-300">
+                                <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A]">
                                   Thư mục: {getDailyFolderName(test)}
                                 </span>
                               )}
                               {hasExamPass && (
                                 <span
-                                  className={`text-xs font-bold px-2.5 py-0.5 rounded-full inline-flex items-center gap-1 border ${
+                                  className={`text-xs font-medium px-2 py-0.5 rounded-md inline-flex items-center gap-1 border ${
                                     isPassUnlocked
-                                      ? 'bg-[#D1FAE5] dark:bg-emerald-500/20 text-[#065F46] dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
-                                      : 'bg-indigo-50 dark:bg-indigo-500/15 text-indigo-800 dark:text-indigo-300 border-indigo-200 dark:border-indigo-500/30'
+                                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50'
+                                      : 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60'
                                   }`}
                                 >
                                   <KeyRound className="w-3 h-3" />
@@ -1954,10 +1933,10 @@ export default function SkillPracticeHub({
                                 )?.label;
                                 return (
                                   <>
-                                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#F1F5F9] dark:bg-slate-800 text-[#334155] dark:text-slate-300">
+                                    <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A]">
                                       {topicLabel || 'Chưa gắn chủ đề'}
                                     </span>
-                                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#F1F5F9] dark:bg-slate-800 text-[#334155] dark:text-slate-300">
+                                    <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A]">
                                       {questionTypeLabel || 'Chưa chọn dạng bài'}
                                     </span>
                                   </>
@@ -1966,23 +1945,23 @@ export default function SkillPracticeHub({
                               {getAssignedClassNames(cfg.assignedClassIds, classesDb).map(cls => (
                                 <span
                                   key={cls.id}
-                                  className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#F1F5F9] text-[#334155] dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                                  className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] text-[#475569] dark:bg-[#09090B] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A]"
                                 >
                                   Team {cls.name}
                                 </span>
                               ))}
                               {isTeacher && cfg.visibility === 'private' && (
-                                <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] border border-amber-300 dark:bg-amber-500/20 dark:text-amber-300 flex items-center gap-1">
+                                <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60 flex items-center gap-1">
                                   <EyeOff className="w-3 h-3" /> Đang ẩn
                                 </span>
                               )}
-                              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-[#F1F5F9] dark:bg-slate-800 text-[#334155] dark:text-slate-300">
+                              <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] tabular-nums">
                                 Đã làm: {usedCount} lần
                               </span>
                             </div>
                           </div>
 
-                          <h2 className="text-base font-extrabold text-[#0F172B] dark:text-white leading-snug">
+                          <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] leading-snug">
                             {test.title}
                           </h2>
                           {isTeacher && (() => {
@@ -1991,17 +1970,17 @@ export default function SkillPracticeHub({
                             return (
                               <div
                                 data-testid={`daily-card-import-warning-${test.id}`}
-                                className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/70 text-[11px] text-amber-900 dark:text-amber-200 space-y-1"
+                                className="p-2.5 rounded-md bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/70 text-[11px] text-amber-900 dark:text-amber-200 space-y-1"
                               >
                                 <div className="flex items-center justify-between gap-2">
-                                  <span className="font-extrabold inline-flex items-center gap-1">
+                                  <span className="font-semibold inline-flex items-center gap-1">
                                     <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                                     Cần kiểm tra / sửa đề (Lỗi nhập tự động)
                                   </span>
                                   <button
                                     type="button"
                                     onClick={() => onOpenSkillBuilder?.(actualSkill, test)}
-                                    className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-bold shrink-0"
+                                    className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold shrink-0"
                                   >
                                     Sửa ngay
                                   </button>
@@ -2022,47 +2001,47 @@ export default function SkillPracticeHub({
                               )
                           })}
                           {test.description && (
-                            <p className="text-sm text-[#475569] dark:text-slate-400 line-clamp-2">{test.description}</p>
+                            <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA] line-clamp-2">{test.description}</p>
                           )}
-                          <p className="text-xs font-semibold text-[#334155] dark:text-slate-300">
-                            Nội dung: {subCountLabel}
+                          <p className="text-xs font-medium text-[#475569] dark:text-[#A1A1AA]">
+                            Nội dung: <span className="text-[#0F172A] dark:text-[#FAFAFA]">{subCountLabel}</span>
                           </p>
 
-                          {/* Student's latest Daily attempt stats (Số câu đúng + Thời gian + Số lần làm) */}
+                          {/* Student's latest Daily attempt stats */}
                           {latestMyAttempt && (
-                            <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-bold text-[#0F766E] dark:text-teal-300">
+                            <div className="px-3 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-semibold text-[#0369A1] dark:text-[#38BDF8] tabular-nums">
                                 {latestScoreObj && latestScoreObj.total > 0
-                                  ? `Lần #${usedCount}: Band ${latestScoreObj.band ?? latestMyAttempt.overallBand ?? 0} (${latestScoreObj.raw}/${latestScoreObj.total} câu) • ${formatDurationVi(latestMyAttempt.durationSeconds)}`
+                                  ? `Lần #${usedCount}: Band ${latestScoreObj.band ?? latestMyAttempt.overallBand ?? 0} (${latestScoreObj.raw}/${latestScoreObj.total} câu) · ${formatDurationVi(latestMyAttempt.durationSeconds)}`
                                   : latestMyAttempt.teacherGraded
-                                  ? `Lần #${usedCount}: Ms. Như đã duyệt (Band ${latestMyAttempt.overallBand}) • ${formatDurationVi(latestMyAttempt.durationSeconds)}`
-                                  : `Lần #${usedCount}: Ms. Như đang check • ${formatDurationVi(latestMyAttempt.durationSeconds)}`}
+                                  ? `Lần #${usedCount}: Ms. Như đã duyệt (Band ${latestMyAttempt.overallBand}) · ${formatDurationVi(latestMyAttempt.durationSeconds)}`
+                                  : `Lần #${usedCount}: Ms. Như đang check · ${formatDurationVi(latestMyAttempt.durationSeconds)}`}
                               </span>
                               <button
                                 type="button"
                                 onClick={() => onOpenResult?.(latestMyAttempt.id)}
-                                className="font-bold text-[#0F172B] dark:text-white underline"
+                                className="font-semibold text-[#0F172A] dark:text-[#FAFAFA] hover:text-[#0369A1] dark:hover:text-[#38BDF8] underline"
                               >
                                 Xem bài
                               </button>
                             </div>
                           )}
 
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
                             {cfg.scheduleMode === 'flexible' ? (
-                              <span className="px-2.5 py-0.5 rounded-md bg-[#F1F5F9] dark:bg-slate-800 text-[#334155] dark:text-slate-300 inline-flex items-center gap-1">
+                              <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] inline-flex items-center gap-1">
                                 <Clock className="w-3 h-3" /> Làm lại nhiều lần
                               </span>
                             ) : schedule.lockedBySchedule ? (
-                              <span className="px-2.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-500/15 text-[#B91C1C] dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 inline-flex items-center gap-1">
+                              <span className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 inline-flex items-center gap-1">
                                 <Lock className="w-3 h-3" /> {schedule.notYetOpen ? `Mở lúc ${formatViDateTime(schedule.openAt)}` : `Đã hết hạn (${formatViDateTime(schedule.dueAt)})`}
                               </span>
                             ) : schedule.isLateWindow ? (
-                              <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] dark:bg-amber-500/15 text-[#92400E] dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 inline-flex items-center gap-1">
-                                <Clock className="w-3 h-3" /> Quá hạn ({formatViDateTime(schedule.dueAt)}) • Vẫn mở
+                              <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 inline-flex items-center gap-1">
+                                <Clock className="w-3 h-3" /> Quá hạn ({formatViDateTime(schedule.dueAt)}) · Vẫn mở
                               </span>
                             ) : (
-                              <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] dark:bg-amber-500/15 text-[#92400E] dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 inline-flex items-center gap-1">
+                              <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 inline-flex items-center gap-1">
                                 <Clock className="w-3 h-3" /> Hạn nộp: {formatViDateTime(schedule.dueAt)}
                               </span>
                             )}
@@ -2074,10 +2053,10 @@ export default function SkillPracticeHub({
                             type="button"
                             disabled={isLocked}
                             onClick={() => guardSingleSkillStart(test.id)}
-                            className={`flex-1 py-2.5 px-4 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                            className={`flex-1 py-2 px-3.5 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                               isLocked
-                                ? 'bg-slate-200 dark:bg-slate-800 text-[#475569] cursor-not-allowed'
-                                : 'bg-[#007A7A] hover:bg-[#065B5B] text-white'
+                                ? 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA] cursor-not-allowed'
+                                : 'bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white'
                             }`}
                           >
                             {isLocked ? (
@@ -2120,10 +2099,10 @@ export default function SkillPracticeHub({
                                       });
                                     }
                                   }}
-                                  className={`px-2.5 py-2 rounded-lg border text-xs font-bold inline-flex items-center gap-1 transition ${
+                                  className={`px-2.5 py-2 rounded-md border text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
                                     cfg.visibility === 'private'
-                                      ? 'bg-amber-50 dark:bg-amber-500/20 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-500/40 hover:bg-amber-100'
-                                      : 'bg-white dark:bg-slate-800 text-[#0F766E] dark:text-[#1EE1D6] border-[#CBD5E1] dark:border-slate-700 hover:border-[#007A7A]'
+                                      ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60 hover:bg-amber-100 dark:hover:bg-amber-950/70'
+                                      : 'bg-white dark:bg-[#09090B] text-[#0369A1] dark:text-[#38BDF8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                                   }`}
                                   title={
                                     cfg.visibility === 'private'
@@ -2147,7 +2126,7 @@ export default function SkillPracticeHub({
                               <button
                                 type="button"
                                 onClick={() => onOpenSkillBuilder?.(actualSkill, test)}
-                                className="p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-[#334155] dark:text-slate-300 hover:border-[#007A7A] hover:text-[#0F766E]"
+                                className="p-2 rounded-md bg-white dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] hover:border-[#0369A1] dark:hover:border-[#38BDF8] hover:text-[#0369A1] dark:hover:text-[#38BDF8] transition-colors"
                                 title="Chỉnh sửa bài tập này"
                               >
                                 <Edit className="w-4 h-4" />
@@ -2157,7 +2136,7 @@ export default function SkillPracticeHub({
                                   type="button"
                                   data-testid={`daily-delete-test-btn-${test.id}`}
                                   onClick={() => onDeleteTest(test)}
-                                  className="p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-[#FECACA] dark:border-slate-700 text-[#B91C1C] dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15"
+                                  className="p-2 rounded-md bg-white dark:bg-[#09090B] border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                                   title="Xóa bài tập này"
                                   aria-label={`Xóa ${test.title}`}
                                 >
@@ -2191,33 +2170,33 @@ export default function SkillPracticeHub({
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F8FAFC] dark:bg-[#020618] text-[#0F172B] dark:text-slate-100 transition-colors">
+    <div className="min-h-[calc(100vh-4rem)] bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] transition-colors">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 py-6 flex flex-col lg:flex-row gap-6">
         {/* LEFT SIDEBAR */}
         <aside className="lg:w-64 shrink-0">
-          <div className="bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800 rounded-lg p-4 flex flex-col justify-between gap-5 lg:sticky lg:top-20">
-            <div className="space-y-4">
+          <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 flex flex-col justify-between gap-4 lg:sticky lg:top-20">
+            <div className="space-y-3.5">
               {/* Brand lockup with Ms. Như Brand Avatar */}
-              <div className="flex items-center justify-between gap-2 px-1">
-                <div className="flex items-center gap-2.5">
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <div className="flex items-center gap-2.5 min-w-0">
                   <img
                     src={BRAND_INFO.avatarUrl}
                     alt={BRAND_INFO.shortName}
-                    className="w-10 h-10 rounded-full object-cover border border-slate-200 dark:border-slate-700 bg-white shrink-0"
+                    className="w-9 h-9 rounded-full object-cover border border-[#E2E8F0] dark:border-[#27272A] bg-white shrink-0"
                   />
-                  <div>
-                    <span className="block font-extrabold text-sm text-[#0F172B] dark:text-white leading-tight">
+                  <div className="min-w-0">
+                    <span className="block font-bold text-sm text-[#0F172A] dark:text-[#FAFAFA] leading-tight">
                       DAILY ZONE
                     </span>
-                    <span className="block text-xs font-medium text-[#475569] dark:text-slate-400">
-                      Bài tập theo từng Team
+                    <span className="block text-xs font-medium text-[#475569] dark:text-[#A1A1AA] truncate">
+                      Bài tập theo Team
                     </span>
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSidebarOpenMobile(v => !v)}
-                  className="lg:hidden px-2.5 py-1 rounded-lg text-xs font-bold bg-[#F1F5F9] dark:bg-slate-800 text-[#334155] dark:text-slate-200"
+                  className="lg:hidden px-2.5 py-1 rounded-md text-xs font-semibold bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#334155] dark:text-[#D4D4D8]"
                 >
                   Menu
                 </button>
@@ -2228,22 +2207,22 @@ export default function SkillPracticeHub({
                   <button
                     type="button"
                     onClick={onBackToTeacherDashboard}
-                    className="w-full px-3 py-2 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200/80 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-2.5 transition"
+                    className="w-full px-3 py-2 rounded-md text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] bg-[#F8FAFC] dark:bg-[#09090B] hover:bg-slate-100 dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] flex items-center gap-2 transition-colors"
                   >
-                    <ArrowLeft className="w-4 h-4 shrink-0" />
+                    <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
                     <span>Quay Lại Quản Trị GV</span>
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={onOpenFullExamCatalog}
-                  className="w-full px-3 py-2.5 rounded-lg text-xs font-bold text-[#0F766E] dark:text-teal-300 bg-[#EDFFFD] dark:bg-teal-950/30 hover:opacity-90 border border-[#B5F5F1] dark:border-teal-800 flex items-center gap-2.5 transition"
+                  className="w-full px-3 py-2 rounded-md text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8] bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100/70 dark:hover:bg-sky-950/60 border border-sky-200 dark:border-sky-800/60 flex items-center gap-2 transition-colors"
                 >
-                  {isTeacher ? <BookOpen className="w-4 h-4 shrink-0" /> : <ArrowLeft className="w-4 h-4 shrink-0" />}
+                  {isTeacher ? <BookOpen className="w-3.5 h-3.5 shrink-0" /> : <ArrowLeft className="w-3.5 h-3.5 shrink-0" />}
                   <span>Thực Chiến Thi Thật 4KN</span>
                 </button>
 
-                <div className="h-px bg-slate-200 dark:bg-slate-800 my-2" />
+                <div className="h-px bg-[#E2E8F0] dark:bg-[#27272A] my-2" />
 
                 {navItems.map(item => {
                   const IconComp = item.icon;
@@ -2258,20 +2237,20 @@ export default function SkillPracticeHub({
                         onChangeTab?.(item.id);
                         setSidebarOpenMobile(false);
                       }}
-                      className={`w-full px-3 py-2.5 rounded-lg text-xs font-bold flex items-center justify-between gap-2 transition ${
+                      className={`w-full px-3 py-2 rounded-md text-xs font-semibold flex items-center justify-between gap-2 transition-colors ${
                         isActive
-                          ? 'bg-[#EDFFFD] dark:bg-teal-500/15 text-[#0F766E] dark:text-[#1EE1D6] border border-[#007A7A]/30'
-                          : 'text-[#334155] dark:text-slate-300 hover:bg-[#F1F5F9] dark:hover:bg-slate-800 border border-transparent'
+                          ? 'bg-sky-50 dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60'
+                          : 'text-[#334155] dark:text-[#D4D4D8] hover:bg-[#F8FAFC] dark:hover:bg-[#27272A] border border-transparent'
                       }`}
                     >
-                      <span className="flex items-center gap-2.5 truncate">
+                      <span className="flex items-center gap-2 truncate">
                         <IconComp className="w-4 h-4 shrink-0" />
                         <span className="truncate">{item.label}</span>
                       </span>
-                      <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-md tabular-nums ${
                         isActive
-                          ? 'bg-[#007A7A] text-white'
-                          : 'bg-[#F1F5F9] dark:bg-slate-800 text-[#334155] dark:text-slate-300'
+                          ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                          : 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA]'
                       }`}>
                         {item.badge}
                       </span>
@@ -2281,25 +2260,25 @@ export default function SkillPracticeHub({
               </div>
             </div>
 
-            {/* Bottom Progress Ring Widget (flat section divider) */}
-            <div className={`${sidebarOpenMobile ? 'block' : 'hidden'} lg:block pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3`}>
-              <div className="py-1 text-center space-y-2">
-                <div className="mx-auto w-14 h-14 rounded-full border-4 border-[#007A7A] flex flex-col items-center justify-center bg-[#F8FAFC] dark:bg-slate-900">
-                  <span className="text-sm font-black text-[#0F172B] dark:text-white leading-none">
+            {/* Bottom Compact Speaking Stats & Teacher Actions */}
+            <div className={`${sidebarOpenMobile ? 'block' : 'hidden'} lg:block pt-3.5 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-3`}>
+              <div className="overflow-hidden rounded-md border border-[#E2E8F0] dark:border-[#27272A] bg-[#E2E8F0] dark:bg-[#27272A] grid grid-cols-2 gap-px">
+                <div className="bg-[#F8FAFC] dark:bg-[#09090B] px-2.5 py-2 text-center">
+                  <p className="text-[11px] font-medium text-[#475569] dark:text-[#A1A1AA]">Lượt nói</p>
+                  <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums mt-0.5">
                     {mySpeakingAttempts.length}
-                  </span>
-                  <span className="text-xs text-[#475569] dark:text-slate-400 font-semibold leading-none mt-0.5">lần</span>
-                </div>
-                <div>
-                  <p className="text-xs font-extrabold text-[#0F172B] dark:text-white">
-                    {bestSpeakingBand !== null ? `Band Cao Nhất: ${bestSpeakingBand}` : 'Chưa có điểm Speaking'}
                   </p>
-                  <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5 flex items-center justify-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#1EE1D6]" />
-                    <span>Ms. Như trực tiếp duyệt &amp; chấm</span>
+                </div>
+                <div className="bg-[#F8FAFC] dark:bg-[#09090B] px-2.5 py-2 text-center">
+                  <p className="text-[11px] font-medium text-[#475569] dark:text-[#A1A1AA]">Band cao nhất</p>
+                  <p className="text-sm font-bold text-[#0369A1] dark:text-[#38BDF8] tabular-nums mt-0.5">
+                    {bestSpeakingBand !== null ? bestSpeakingBand : '--'}
                   </p>
                 </div>
               </div>
+              <p className="text-[11px] text-center text-[#475569] dark:text-[#A1A1AA]">
+                Ms. Như duyệt &amp; chấm
+              </p>
 
               {isTeacher && (
                 <div className="space-y-2">
@@ -2317,9 +2296,9 @@ export default function SkillPracticeHub({
                               : 'w1_dynamic'
                         })
                       }
-                      className="w-full py-2.5 px-3 rounded-lg bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm transition"
+                      className="w-full py-2 px-3 rounded-md bg-[#0F172A] hover:bg-slate-800 dark:bg-[#FAFAFA] dark:hover:bg-zinc-200 text-white dark:text-[#09090B] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                     >
-                      <Wand2 className="w-4 h-4 shrink-0" /> Tạo Đề Hàng Loạt (PDF/AI)
+                      <Wand2 className="w-3.5 h-3.5 shrink-0" /> Tạo Đề Hàng Loạt (PDF/AI)
                     </button>
                   )}
                   <button
@@ -2335,9 +2314,9 @@ export default function SkillPracticeHub({
                         onOpenSkillBuilder?.('speaking');
                       }
                     }}
-                    className="w-full py-2.5 px-3 rounded-lg bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition"
+                    className="w-full py-2 px-3 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                   >
-                    <Plus className="w-4 h-4" /> Tạo Bài Daily Mới
+                    <Plus className="w-3.5 h-3.5" /> Tạo Bài Daily Mới
                   </button>
                 </div>
               )}
@@ -2348,7 +2327,7 @@ export default function SkillPracticeHub({
         {/* MAIN WORKSPACE */}
         <main
           key={`skill-hub-tab-${activeTab}`}
-          className="apple-view-enter flex-1 min-w-0 space-y-8"
+          className="apple-view-enter flex-1 min-w-0 space-y-6"
           onAnimationEnd={e => {
             if (e.currentTarget === e.target) {
               e.currentTarget.classList.remove('apple-view-enter');
@@ -2356,19 +2335,15 @@ export default function SkillPracticeHub({
           }}
         >
           {isTeacher && onAssignFolderClasses && singleSkillTests.length > 0 && (
-            <div className="rounded-xl bg-white dark:bg-[#0F172B] border border-amber-300/80 dark:border-amber-500/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-8 h-8 rounded-lg bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
-                  <Lock className="w-4 h-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#0F172B] dark:text-white">
-                    Chế Độ Giáo Viên Quản Lý Kho Daily Zone ({singleSkillTests.length} bài tập)
-                  </p>
-                  <p className="text-[11px] text-[#475569] dark:text-slate-400">
-                    Bật tất cả thành <b>Chỉ mình tôi</b> để tạm ẩn với học sinh, sau đó bấm <b>Giao lớp / Mở bài</b> trên từng thư mục hoặc từng bài để mở dần.
-                  </p>
-                </div>
+            <div className="rounded-lg bg-white dark:bg-[#18181B] border border-amber-300/80 dark:border-amber-700/60 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] inline-flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                  <span>Quản Lý Kho Daily Zone ({singleSkillTests.length} bài tập)</span>
+                </p>
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">
+                  Tạm ẩn toàn bộ hoặc mở lại cho học sinh theo từng thư mục.
+                </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
@@ -2386,7 +2361,7 @@ export default function SkillPracticeHub({
                       }
                     )
                   }
-                  className="px-3.5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-xs transition"
+                  className="px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 text-[#09090B] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Lock className="w-3.5 h-3.5" />
                   <span>Bật Tất Cả Thành Chỉ Mình Tôi ({singleSkillTests.length})</span>
@@ -2407,7 +2382,7 @@ export default function SkillPracticeHub({
                       }
                     )
                   }
-                  className="px-3 py-2 rounded-lg bg-[#EDFFFD] hover:bg-[#007A7A] text-[#0F766E] hover:text-white dark:bg-teal-500/15 dark:text-[#1EE1D6] dark:hover:bg-[#007A7A] dark:hover:text-white border border-[#B5F5F1] dark:border-teal-500/35 text-xs font-bold inline-flex items-center gap-1.5 transition"
+                  className="px-3 py-1.5 rounded-md bg-sky-50 hover:bg-[#0369A1] text-[#0369A1] hover:text-white dark:bg-sky-950/50 dark:text-[#38BDF8] dark:hover:bg-[#0284C7] dark:hover:text-white border border-sky-200 dark:border-sky-800/60 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Globe className="w-3.5 h-3.5" />
                   <span>Mở Tất Cả Cho Học Sinh</span>
@@ -2416,23 +2391,23 @@ export default function SkillPracticeHub({
             </div>
           )}
           {!isTeacher && (
-            <div className="rounded-lg bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-bold text-[#065F46] dark:text-emerald-200 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#047857] dark:text-emerald-400 shrink-0" />
+            <div className="rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-medium text-[#334155] dark:text-[#D4D4D8] flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>
                   {studentHasVip
-                    ? `DAILY ZONE MIỄN PHÍ 100% • Đang bật IELTS VIP (${activeAccessExpiryText})`
-                    : 'DAILY ZONE đang mở MIỄN PHÍ 100% cho toàn bộ học viên làm lại nhiều lần!'}
+                    ? `Daily Zone miễn phí · Đang bật IELTS VIP (${activeAccessExpiryText})`
+                    : 'Daily Zone mở miễn phí cho học viên · Làm lại nhiều lần'}
                 </span>
               </span>
               {!studentHasVip && (
                 <button
                   type="button"
                   onClick={() => openSkillPassCheckout('aieo_vip')}
-                  className="px-3 py-1.5 rounded-lg bg-[#B91C1C] hover:bg-[#991B1B] text-white text-xs font-bold transition inline-flex items-center gap-1.5"
+                  className="px-3 py-1.5 rounded-md bg-[#F8FAFC] hover:bg-slate-100 dark:bg-[#09090B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
                 >
-                  <Crown className="w-3.5 h-3.5 text-amber-200" />
-                  <span>Gói Tháng ({formatVndCurrency(payCfg.aieoVipPrice)}/tháng) - Game Từ Vựng, Tạo Phòng, Màu Chữ &amp; Ảnh Bìa</span>
+                  <Crown className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Nâng cấp IELTS VIP ({formatVndCurrency(payCfg.aieoVipPrice)}/tháng)</span>
                 </button>
               )}
             </div>
@@ -2454,7 +2429,7 @@ export default function SkillPracticeHub({
 
             return (
             <>
-              {/* Structured 3-Part Speaking Zone (Google Drive Folder Explorer + Bulk Class Assign) */}
+              {/* Structured 3-Part Speaking Zone (Folder Explorer + Bulk Class Assign) */}
               {!focusedSpeakingMatch && (
                 <SpeakingForecastZone
                   zoneKey="forecast"
@@ -2471,47 +2446,44 @@ export default function SkillPracticeHub({
               )}
 
               {focusedSpeakingMatch && onClearFocusedTest && (
-                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-[#EDFFFD] dark:bg-teal-950/40 border border-[#007A7A]/40 dark:border-[#1EE1D6]/30">
-                  <span className="text-xs font-extrabold text-[#007A7A] dark:text-[#1EE1D6]">
-                    📌 Đang hiển thị bài tập từ thông báo
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-lg bg-sky-50 dark:bg-sky-950/35 border border-sky-200 dark:border-sky-800/60">
+                  <span className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8]">
+                    Đang hiển thị bài tập từ thông báo
                   </span>
                   <button
                     type="button"
                     onClick={onClearFocusedTest}
-                    className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-[#007A7A] transition"
+                    className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] hover:border-[#0369A1] dark:hover:border-[#38BDF8] transition-colors"
                   >
                     ← Xem tất cả ({activeSpeakingList.length})
                   </button>
                 </div>
               )}
 
-              {/* Hero Row + Heatmap (hidden when focused from a notification so only that card renders) */}
+              {/* Compact Speaking Header Row + Heatmap */}
               {!focusedSpeakingMatch && (
-              <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-center">
-                <div className="xl:col-span-7 space-y-4">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EDFFFD] dark:bg-teal-500/15 border border-[#B5F5F1] dark:border-teal-500/30 text-[#0F766E] dark:text-[#1EE1D6] text-xs font-bold">
-                    <Mic className="w-3.5 h-3.5" />
-                    <span>Mục 1: Cày Forecast Cùng Ms. Như • Bộ Đề Speaking Mới Nhất</span>
+              <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-center">
+                <div className="xl:col-span-7 space-y-3.5">
+                  <div>
+                    <h1 className="text-xl sm:text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tracking-tight">
+                      Cày Forecast Cùng Ms. Như
+                    </h1>
+                    <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA] mt-1">
+                      Luyện Part 1, 2, 3 theo bộ Forecast. File ghi âm gửi trực tiếp cho Ms. Như nhận xét.
+                    </p>
                   </div>
 
-                  <h1 className="text-3xl sm:text-4xl font-extrabold text-[#0F172B] dark:text-white tracking-tight">
-                    Cày Forecast Cùng Ms. Như
-                  </h1>
-                  <p className="text-sm text-[#475569] dark:text-slate-300 leading-relaxed max-w-2xl">
-                    Luyện phản xạ từng Part 1, Cue Card Part 2 và Discussion Part 3 theo bộ câu hỏi Forecast do Ms. Như biên soạn. File ghi âm được gửi thẳng tới Ms. Như kiểm tra &amp; nhận xét.
-                  </p>
-
                   {featuredSpeakingTest ? (
-                    <div className="space-y-3 pt-1">
-                      <div className="flex flex-wrap items-center gap-3">
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center gap-2.5">
                         <button
                           type="button"
                           disabled={featuredLocked}
                           onClick={() => handleTriggerSpeakingStart(featuredSpeakingTest, 'full')}
-                          className={`px-7 py-3 rounded-lg text-sm font-bold tracking-wide flex items-center gap-2 transition ${
+                          className={`px-5 py-2.5 rounded-md text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors ${
                             featuredLocked
-                              ? 'bg-slate-200 dark:bg-slate-800 text-[#475569] cursor-not-allowed'
-                              : 'bg-[#007A7A] hover:bg-[#065B5B] text-white'
+                              ? 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA] cursor-not-allowed'
+                              : 'bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white'
                           }`}
                         >
                           {featuredLocked || (!isTeacher && featuredSpMeta?.speakingTrack === 'exam_room' && featuredSpMeta?.hasRoomPassword && !speakingUnlockTokens?.[featuredSpeakingTest.id])
@@ -2529,23 +2501,23 @@ export default function SkillPracticeHub({
                           <button
                             type="button"
                             onClick={() => onOpenSkillBuilder?.('speaking')}
-                            className="px-4 py-3 rounded-lg bg-white dark:bg-[#0F172B] hover:bg-[#F1F5F9] dark:hover:bg-slate-800 text-[#0F172B] dark:text-white border border-[#CBD5E1] dark:border-slate-700 text-xs font-bold flex items-center gap-1.5 transition"
+                            className="px-3.5 py-2.5 rounded-md bg-white dark:bg-[#18181B] hover:bg-slate-50 dark:hover:bg-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold flex items-center gap-1.5 transition-colors"
                           >
-                            <Plus className="w-4 h-4 text-[#0F766E] dark:text-[#1EE1D6]" /> Tạo Đề Speaking Mới
+                            <Plus className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" /> Tạo Đề Speaking Mới
                           </button>
                         )}
                       </div>
 
-                      <div className="space-y-2">
-                        <p className="text-xs font-semibold text-[#475569] dark:text-slate-400">
-                          Hoặc thi từng part đơn lẻ ({featuredSpeakingTest.title}):
+                      <div className="space-y-1.5">
+                        <p className="text-xs font-medium text-[#475569] dark:text-[#A1A1AA]">
+                          Thi từng part ({featuredSpeakingTest.title}):
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
                             disabled={featuredLocked || !featuredSpMeta?.part1?.enabled}
                             onClick={() => handleTriggerSpeakingStart(featuredSpeakingTest, 'part1')}
-                            className="px-4 py-2 rounded-full bg-white dark:bg-[#0F172B] hover:border-[#007A7A] disabled:opacity-40 border border-[#CBD5E1] dark:border-slate-700 text-xs font-bold text-[#0F172B] dark:text-slate-100 transition"
+                            className="px-3.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] disabled:opacity-40 border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] transition-colors"
                           >
                             Thi Part 1
                           </button>
@@ -2553,7 +2525,7 @@ export default function SkillPracticeHub({
                             type="button"
                             disabled={featuredLocked || !featuredSpMeta?.part2?.enabled}
                             onClick={() => handleTriggerSpeakingStart(featuredSpeakingTest, 'part2')}
-                            className="px-4 py-2 rounded-full bg-white dark:bg-[#0F172B] hover:border-[#007A7A] disabled:opacity-40 border border-[#CBD5E1] dark:border-slate-700 text-xs font-bold text-[#0F172B] dark:text-slate-100 transition"
+                            className="px-3.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] disabled:opacity-40 border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] transition-colors"
                           >
                             Thi Part 2
                           </button>
@@ -2561,7 +2533,7 @@ export default function SkillPracticeHub({
                             type="button"
                             disabled={featuredLocked || !featuredSpMeta?.part3?.enabled}
                             onClick={() => handleTriggerSpeakingStart(featuredSpeakingTest, 'part3')}
-                            className="px-4 py-2 rounded-full bg-white dark:bg-[#0F172B] hover:border-[#007A7A] disabled:opacity-40 border border-[#CBD5E1] dark:border-slate-700 text-xs font-bold text-[#0F172B] dark:text-slate-100 transition"
+                            className="px-3.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] disabled:opacity-40 border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] transition-colors"
                           >
                             Thi Part 3
                           </button>
@@ -2569,13 +2541,13 @@ export default function SkillPracticeHub({
                       </div>
                     </div>
                   ) : (
-                    <div className="p-4 rounded-lg bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800 text-sm text-[#475569] dark:text-slate-300">
-                      Chưa có bài tập nào trong mục này. {isTeacher ? 'Bấm "Tạo Bài Tập Kỹ Năng Mới" và chọn phân loại tương ứng để đăng bài ngay.' : 'Vui lòng chờ giáo viên mở bài tập Speaking.'}
+                    <div className="p-4 rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA]">
+                      Chưa có bài tập nào trong mục này. {isTeacher ? 'Bấm "Tạo Bài Daily Mới" ở sidebar để đăng bài.' : 'Vui lòng chờ giáo viên mở bài tập Speaking.'}
                     </div>
                   )}
                 </div>
 
-                {/* Activity Heatmap Top Right matching Luyennoi */}
+                {/* Activity Heatmap Top Right */}
                 <div className="xl:col-span-5">
                   <SpeakingHeatmapCard attempts={myAttempts} />
                 </div>
@@ -2610,29 +2582,29 @@ export default function SkillPracticeHub({
                     <>
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <h2 className="text-lg sm:text-xl font-extrabold text-[#0F172B] dark:text-white">
+                          <h2 className="text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                             Kho Đề Cày Forecast Cùng Ms. Như
                           </h2>
-                          <p className="text-sm text-[#475569] dark:text-slate-400 max-w-2xl">
-                            Làm lại không giới hạn số lượt · Cần thi Thực Chiến full 4 kỹ năng (L·R·W·S)? Quay về trang chủ mục <b>Thực Chiến Thi Thật</b>!
+                          <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA]">
+                            Làm lại không giới hạn số lượt.
                           </p>
                         </div>
                       </div>
 
                       {/* 1-Click Hashtag Filter Bar for Students */}
                       {availableHashtagFilters.length > 0 && !focusedSpeakingMatch && (
-                        <div className="p-3 rounded-lg bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-extrabold text-[#334155] dark:text-slate-300 flex items-center gap-1 mr-1">
-                            <Hash className="w-3.5 h-3.5 text-[#0F766E] dark:text-[#1EE1D6]" />
-                            Lọc theo Hashtag:
+                        <div className="p-2.5 rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] flex flex-wrap items-center gap-1.5">
+                          <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] flex items-center gap-1 mr-1 px-1">
+                            <Hash className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
+                            Hashtag:
                           </span>
                           <button
                             type="button"
                             onClick={() => setSelectedSpeakingHashtag('all')}
-                            className={`px-3 py-1 rounded-full text-xs font-bold border transition ${
+                            className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
                               selectedSpeakingHashtag === 'all'
-                                ? 'bg-[#0F172B] text-white border-[#0F172B] dark:bg-white dark:text-slate-950'
-                                : 'bg-[#F8FAFC] dark:bg-slate-800 text-[#334155] dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                                ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                                : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                             }`}
                           >
                             Tất cả ({activeSpeakingList.length})
@@ -2648,16 +2620,16 @@ export default function SkillPracticeHub({
                                     prev.toLowerCase() === hf.tag.toLowerCase() ? 'all' : hf.tag
                                   )
                                 }
-                                className={`px-3 py-1 rounded-full text-xs font-bold border transition ${
+                                className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors ${
                                   isSel
-                                    ? 'bg-[#007A7A] text-white border-[#007A7A] ring-2 ring-[#007A7A]/25'
+                                    ? 'bg-[#0F172A] dark:bg-[#FAFAFA] text-white dark:text-[#09090B] border-[#0F172A] dark:border-[#FAFAFA]'
                                     : hf.kind === 'real_exam'
-                                    ? 'bg-rose-50 dark:bg-rose-950/50 text-[#991B1B] dark:text-rose-200 border-rose-300 dark:border-rose-700 hover:bg-rose-100'
+                                    ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:border-rose-400'
                                     : hf.kind === 'password'
-                                    ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-800 dark:text-indigo-200 border-indigo-300 dark:border-indigo-700 hover:bg-indigo-100'
+                                    ? 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60 hover:border-[#0369A1]'
                                     : hf.kind === 'daily'
-                                    ? 'bg-orange-50 dark:bg-orange-950/50 text-[#C2410C] dark:text-orange-200 border-orange-300 dark:border-orange-700'
-                                    : 'bg-[#F8FAFC] dark:bg-slate-800 text-[#334155] dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#007A7A]'
+                                    ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                                    : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                                 }`}
                               >
                                 {hf.tag} ({hf.count})
@@ -2691,12 +2663,12 @@ export default function SkillPracticeHub({
                     return (
                       <div
                         key={test.id}
-                        className={`bg-white dark:bg-[#0F172B] border rounded-lg p-5 flex flex-col justify-between gap-4 transition ${
+                        className={`bg-white dark:bg-[#18181B] border rounded-lg p-5 flex flex-col justify-between gap-4 transition-colors ${
                           focusedSpeakingMatch?.id === test.id
-                            ? 'border-[#007A7A] dark:border-[#1EE1D6] ring-2 ring-[#007A7A]/20'
+                            ? 'border-[#0369A1] dark:border-[#38BDF8]'
                             : isRealExamCard
-                            ? 'border-rose-300 dark:border-rose-700/70 hover:border-rose-500'
-                            : 'border-slate-200 dark:border-slate-800 hover:border-[#007A7A]'
+                            ? 'border-rose-300 dark:border-rose-800/70 hover:border-rose-400'
+                            : 'border-[#E2E8F0] dark:border-[#27272A] hover:border-slate-300 dark:hover:border-zinc-600'
                         }`}
                       >
                         <div className="space-y-2.5">
@@ -2709,36 +2681,36 @@ export default function SkillPracticeHub({
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-1.5">
                               {isTeacher && hasPass && (
-                                <span className="text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900 dark:bg-indigo-500/20 dark:text-indigo-200 border border-indigo-300 dark:border-indigo-500/40 inline-flex items-center gap-1">
+                                <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60 inline-flex items-center gap-1">
                                   <KeyRound className="w-3 h-3" />
                                   <span>{visibleTeacherPass ? `Pass: ${visibleTeacherPass}` : 'Có mật khẩu'}</span>
                                 </span>
                               )}
                               {sp.speakingTrack === 'daily' && (
-                                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#C2410C] text-white">
+                                <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
                                   Daily {sp.dailyDate || ''}
                                 </span>
                               )}
                               {sp.speakingTrack === 'exam_room' && (
-                                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#B91C1C] text-white inline-flex items-center gap-1">
+                                <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 inline-flex items-center gap-1">
                                   <Lock className="w-3 h-3" /> Phòng Thi Thực Chiến
                                 </span>
                               )}
                               {sp.isForecast && (
-                                <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] dark:bg-amber-500/20 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30">
+                                <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50">
                                   Forecast
                                 </span>
                               )}
-                              <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#EDFFFD] dark:bg-teal-500/15 text-[#0F766E] dark:text-[#1EE1D6] border border-[#B5F5F1] dark:border-teal-500/30">
-                                {totalItems} câu · Ms. Như duyệt &amp; chấm
+                              <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/50 tabular-nums">
+                                {totalItems} câu · Ms. Như duyệt
                               </span>
                               {sp.speakingTrack === 'daily' && !isTeacher && (
                                 usedCount > 0 ? (
-                                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-[#D1FAE5] text-[#065F46] dark:bg-emerald-500/20 dark:text-emerald-300">
-                                    ✓ Đã hoàn thành
+                                  <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 inline-flex items-center gap-1">
+                                    <Check className="w-3 h-3" /> Đã hoàn thành
                                   </span>
                                 ) : (
-                                  <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-rose-100 text-[#991B1B] dark:bg-rose-500/20 dark:text-rose-300">
+                                  <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">
                                     Chưa làm
                                   </span>
                                 )
@@ -2748,50 +2720,52 @@ export default function SkillPracticeHub({
                               {getAssignedClassNames(cfg.assignedClassIds, classesDb).map(cls => (
                                 <span
                                   key={cls.id}
-                                  className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#F1F5F9] text-[#334155] dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+                                  className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] text-[#475569] dark:bg-[#09090B] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A]"
                                 >
                                   Lớp {cls.name}
                                 </span>
                               ))}
                               {isTeacher && cfg.visibility === 'private' && (
-                                <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#FEF3C7] text-[#92400E] dark:bg-amber-500/20 dark:text-amber-300">
+                                <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">
                                   Đang ẩn
                                 </span>
                               )}
-                              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#F8FAFC] dark:bg-slate-800 text-[#334155] dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                              <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] tabular-nums">
                                 {cfg.maxAttempts === 0 ? `Tự do (${usedCount})` : `Thi thật ${usedCount}/${cfg.maxAttempts}`}
                               </span>
                             </div>
                           </div>
 
-                          <h3 className="text-base font-extrabold text-[#0F172B] dark:text-white leading-snug">
+                          <h3 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] leading-snug">
                             {test.title}
                           </h3>
-                          <p className="text-sm text-[#475569] dark:text-slate-400 line-clamp-2">
-                            {test.description}
-                          </p>
+                          {test.description && (
+                            <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA] line-clamp-2">
+                              {test.description}
+                            </p>
+                          )}
 
-                          <div className="flex flex-wrap gap-1.5 text-xs font-semibold text-[#334155] dark:text-slate-300">
-                            {p1Count > 0 && <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-slate-800 border border-slate-200 dark:border-slate-700">P1: {p1Count} câu</span>}
-                            {p2Count > 0 && <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-slate-800 border border-slate-200 dark:border-slate-700">P2: Cue Card</span>}
-                            {p3Count > 0 && <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-slate-800 border border-slate-200 dark:border-slate-700">P3: {p3Count} câu</span>}
+                          <div className="flex flex-wrap gap-1.5 text-xs font-medium text-[#475569] dark:text-[#A1A1AA]">
+                            {p1Count > 0 && <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">P1: {p1Count} câu</span>}
+                            {p2Count > 0 && <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">P2: Cue Card</span>}
+                            {p3Count > 0 && <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">P3: {p3Count} câu</span>}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
                             {cfg.scheduleMode === 'flexible' ? (
-                              <span className="px-2.5 py-0.5 rounded-md bg-[#F1F5F9] dark:bg-slate-800 text-[#334155] dark:text-slate-300 inline-flex items-center gap-1">
+                              <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] inline-flex items-center gap-1">
                                 <Clock className="w-3 h-3" /> Làm bất kỳ lúc nào
                               </span>
                             ) : schedule.lockedBySchedule ? (
-                              <span className="px-2.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-500/15 text-[#B91C1C] dark:text-rose-300 border border-rose-200 dark:border-rose-500/30 inline-flex items-center gap-1">
+                              <span className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 inline-flex items-center gap-1">
                                 <Lock className="w-3 h-3" /> {schedule.notYetOpen ? `Mở lúc ${formatViDateTime(schedule.openAt)}` : `Đã hết hạn (${formatViDateTime(schedule.dueAt)})`}
                               </span>
                             ) : schedule.isLateWindow ? (
-                              <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] dark:bg-amber-500/15 text-[#92400E] dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 inline-flex items-center gap-1">
-                                <Clock className="w-3 h-3" /> Quá hạn ({formatViDateTime(schedule.dueAt)}) • Vẫn cho làm (báo trễ)
+                              <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 inline-flex items-center gap-1">
+                                <Clock className="w-3 h-3" /> Quá hạn ({formatViDateTime(schedule.dueAt)}) · Vẫn mở (báo trễ)
                               </span>
                             ) : (
-                              <span className="px-2.5 py-0.5 rounded-md bg-[#FEF3C7] dark:bg-amber-500/15 text-[#92400E] dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 inline-flex items-center gap-1">
+                              <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 inline-flex items-center gap-1">
                                 <Clock className="w-3 h-3" /> Hạn nộp: {formatViDateTime(schedule.dueAt)}{cfg.scheduleMode === 'deadline_lock' ? ' (Khóa sau hạn)' : ''}
                               </span>
                             )}
@@ -2803,10 +2777,10 @@ export default function SkillPracticeHub({
                             type="button"
                             disabled={isLocked}
                             onClick={() => handleTriggerSpeakingStart(test, 'full')}
-                            className={`flex-1 py-2.5 px-3.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                            className={`flex-1 py-2 px-3.5 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
                               isLocked
-                                ? 'bg-slate-200 dark:bg-slate-800 text-[#475569] cursor-not-allowed'
-                                : 'bg-[#007A7A] hover:bg-[#065B5B] text-white'
+                                ? 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA] cursor-not-allowed'
+                                : 'bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white'
                             }`}
                           >
                             {isLocked || (!isTeacher && hasPass && !speakingUnlockTokens?.[test.id])
@@ -2825,7 +2799,7 @@ export default function SkillPracticeHub({
                             <button
                               type="button"
                               onClick={() => handleTriggerSpeakingStart(test, 'part1')}
-                              className="px-3 py-2.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-800 hover:border-[#007A7A] border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#334155] dark:text-slate-200"
+                              className="px-3 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] transition-colors"
                             >
                               P1
                             </button>
@@ -2834,7 +2808,7 @@ export default function SkillPracticeHub({
                             <button
                               type="button"
                               onClick={() => handleTriggerSpeakingStart(test, 'part2')}
-                              className="px-3 py-2.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-800 hover:border-[#007A7A] border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#334155] dark:text-slate-200"
+                              className="px-3 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] transition-colors"
                             >
                               P2
                             </button>
@@ -2843,7 +2817,7 @@ export default function SkillPracticeHub({
                             <button
                               type="button"
                               onClick={() => handleTriggerSpeakingStart(test, 'part3')}
-                              className="px-3 py-2.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-800 hover:border-[#007A7A] border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#334155] dark:text-slate-200"
+                              className="px-3 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] transition-colors"
                             >
                               P3
                             </button>
@@ -2853,7 +2827,7 @@ export default function SkillPracticeHub({
                               <button
                                 type="button"
                                 onClick={() => onOpenSkillBuilder?.('speaking', test)}
-                                className="p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-[#CBD5E1] dark:border-slate-700 text-[#334155] dark:text-slate-300 hover:border-[#007A7A] hover:text-[#0F766E]"
+                                className="p-2 rounded-md bg-white dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] hover:border-[#0369A1] dark:hover:border-[#38BDF8] hover:text-[#0369A1] dark:hover:text-[#38BDF8] transition-colors"
                                 title="Chỉnh sửa bài tập Speaking này"
                               >
                                 <Edit className="w-3.5 h-3.5" />
@@ -2863,7 +2837,7 @@ export default function SkillPracticeHub({
                                   type="button"
                                   data-testid={`daily-delete-test-btn-${test.id}`}
                                   onClick={() => onDeleteTest(test)}
-                                  className="p-2.5 rounded-lg bg-white dark:bg-slate-800 border border-[#FECACA] dark:border-slate-700 text-[#B91C1C] dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15"
+                                  className="p-2 rounded-md bg-white dark:bg-[#09090B] border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                                   title="Xóa bài tập Speaking này"
                                   aria-label={`Xóa ${test.title}`}
                                 >
@@ -2884,16 +2858,16 @@ export default function SkillPracticeHub({
 
               {/* LỊCH SỬ THI SPEAKING */}
               <section className="space-y-3">
-                <h2 className="text-lg sm:text-xl font-extrabold text-[#0F172B] dark:text-white">
+                <h2 className="text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                   Lịch sử thi Speaking
                 </h2>
 
                 {mySpeakingAttempts.length === 0 ? (
-                  <div className="bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-slate-800 rounded-lg p-8 text-center text-sm text-[#475569] dark:text-slate-400">
-                    Bạn chưa có bài thi Speaking nào. Bấm <strong>Full Test</strong> hoặc chọn một Part ở trên để bắt đầu!
+                  <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-6 text-center text-sm text-[#475569] dark:text-[#A1A1AA]">
+                    Chưa có bài thi Speaking nào.
                   </div>
                 ) : (
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     {mySpeakingAttempts.map(att => {
                       const canShowApproved = isTeacher || Boolean(att.teacherGraded);
                       const band = canShowApproved ? (att.scores?.speaking?.band ?? att.overallBand) : null;
@@ -2909,38 +2883,38 @@ export default function SkillPracticeHub({
                           key={att.id}
                           type="button"
                           onClick={() => onOpenResult?.(att.id)}
-                          className="w-full text-left bg-white dark:bg-[#0F172B] hover:border-[#007A7A] border border-slate-200 dark:border-slate-800 rounded-lg p-4 sm:p-5 flex items-center justify-between gap-4 transition group"
+                          className="w-full text-left bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 flex items-center justify-between gap-4 transition-colors group"
                         >
                           <div className="min-w-0 space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs font-extrabold uppercase tracking-wider text-[#0F766E] dark:text-[#1EE1D6]">
+                              <span className="text-xs font-semibold uppercase tracking-wider text-[#0369A1] dark:text-[#38BDF8]">
                                 {modeLabel}
                               </span>
-                              <span className="text-sm font-bold text-[#0F172B] dark:text-slate-200 truncate">
-                                • {att.testTitle}
+                              <span className="text-sm font-semibold text-[#0F172A] dark:text-[#FAFAFA] truncate">
+                                · {att.testTitle}
                               </span>
                             </div>
-                            <div className="flex flex-wrap items-center gap-3 text-xs text-[#475569] dark:text-slate-400">
-                              <span className="inline-flex items-center gap-1">
+                            <div className="flex flex-wrap items-center gap-3 text-xs text-[#475569] dark:text-[#A1A1AA]">
+                              <span className="inline-flex items-center gap-1 tabular-nums">
                                 <Clock className="w-3.5 h-3.5" /> {att.submittedAt}
                               </span>
-                              <span className="inline-flex items-center gap-1 text-[#065F46] dark:text-emerald-400 font-semibold">
+                              <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
                                 <FileAudio className="w-3.5 h-3.5" /> {recCount} file ghi âm
                               </span>
                               {att.teacherGraded ? (
-                                <span className="inline-flex items-center gap-1 text-[#0F766E] dark:text-[#1EE1D6] font-semibold">
+                                <span className="inline-flex items-center gap-1 text-[#0369A1] dark:text-[#38BDF8] font-medium">
                                   <CheckCircle2 className="w-3.5 h-3.5" /> Ms. Như đã duyệt điểm
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300 font-semibold">
+                                <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-300 font-medium">
                                   <Clock className="w-3.5 h-3.5" /> Ms. Như đang check
                                 </span>
                               )}
                             </div>
                           </div>
 
-                          <div className="shrink-0 min-w-[60px] px-2 h-12 rounded-lg bg-[#F8FAFC] dark:bg-slate-800 border border-slate-200 dark:border-slate-700 group-hover:border-[#007A7A] flex flex-col items-center justify-center transition">
-                            <span className="text-sm sm:text-base font-black text-[#0F172B] dark:text-white tabular-nums leading-none">
+                          <div className="shrink-0 min-w-[56px] px-2 h-11 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] group-hover:border-[#0369A1] dark:group-hover:border-[#38BDF8] flex flex-col items-center justify-center transition-colors">
+                            <span className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums leading-none">
                               {canShowApproved ? formattedBand : 'Check'}
                             </span>
                           </div>
@@ -3021,33 +2995,29 @@ export default function SkillPracticeHub({
           <form
             onSubmit={handleSubmitRoomPassword}
             onClick={e => e.stopPropagation()}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg max-w-md w-full p-6 space-y-4 shadow-2xl"
+            className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl max-w-md w-full p-5 space-y-4 shadow-xl"
           >
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-lg bg-[#EDFFFD] dark:bg-teal-500/15 text-[#0F766E] dark:text-[#1EE1D6] border border-[#B5F5F1] dark:border-teal-500/30 flex items-center justify-center shrink-0">
-                  <Lock className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-[#B91C1C] dark:text-rose-400">
-                    Team Sắp Thi · Phòng Thi Thực Chiến
-                  </span>
-                  <h2 className="text-base font-extrabold text-[#0F172B] dark:text-white leading-snug">
-                    {passwordPromptTarget.test?.title}
-                  </h2>
-                </div>
+              <div className="min-w-0">
+                <span className="text-xs font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400 inline-flex items-center gap-1">
+                  <Lock className="w-3.5 h-3.5 shrink-0" /> Team Sắp Thi · Phòng Thi Thực Chiến
+                </span>
+                <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] leading-snug mt-0.5">
+                  {passwordPromptTarget.test?.title}
+                </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setPasswordPromptTarget(null)}
-                className="p-1.5 rounded-lg text-[#475569] hover:text-[#0F172B] dark:hover:text-white"
+                aria-label="Đóng hộp thoại mật khẩu"
+                className="p-1.5 rounded-md text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-xs sm:text-sm text-[#475569] dark:text-slate-300 leading-relaxed">
-              Vui lòng nhập <strong>Mật khẩu Phòng Thi</strong> do giáo viên cung cấp để mở khóa vào làm bài.
+            <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA] leading-relaxed">
+              Vui lòng nhập <strong className="text-[#0F172A] dark:text-[#FAFAFA]">Mật khẩu Phòng Thi</strong> do giáo viên cung cấp để mở khóa vào làm bài.
             </p>
 
             <div className="space-y-1.5">
@@ -3058,10 +3028,10 @@ export default function SkillPracticeHub({
                 value={roomPassInput}
                 onChange={e => setRoomPassInput(e.target.value)}
                 placeholder="Nhập mật khẩu phòng thi..."
-                className="w-full px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-mono font-bold text-[#0F172B] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#007A7A]"
+                className="w-full px-3.5 py-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-sm font-mono font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8]"
               />
               {roomPassError && (
-                <p className="text-xs font-bold text-[#B91C1C] dark:text-rose-400 flex items-center gap-1">
+                <p className="text-xs font-semibold text-rose-700 dark:text-rose-400 flex items-center gap-1">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" /> {roomPassError}
                 </p>
               )}
@@ -3071,14 +3041,14 @@ export default function SkillPracticeHub({
               <button
                 type="button"
                 onClick={() => setPasswordPromptTarget(null)}
-                className="px-4 py-2 rounded-lg text-xs font-bold text-[#334155] dark:text-slate-300 hover:bg-[#F1F5F9] dark:hover:bg-slate-800"
+                className="px-4 py-2 rounded-md border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={verifyingRoomPass}
-                className="px-5 py-2 rounded-lg bg-[#007A7A] hover:bg-[#065B5B] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
               >
                 <ShieldCheck className="w-4 h-4" />
                 <span>{verifyingRoomPass ? 'Đang kiểm tra...' : 'Mở Khóa & Vào Thi'}</span>
