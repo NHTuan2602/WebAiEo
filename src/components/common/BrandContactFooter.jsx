@@ -27,7 +27,7 @@ export default function BrandContactFooter({ variant = 'full' }) {
             </div>
           </div>
           <p className="text-sm text-[#475569] dark:text-zinc-300 leading-relaxed max-w-sm">
-            {BRAND_INFO.established}. &ldquo;{BRAND_INFO.slogan}&rdquo;
+            {BRAND_INFO.established}
           </p>
           <p className="text-xs sm:text-sm text-[#475569] dark:text-zinc-400 font-mono">
             {BRAND_INFO.domainHost}
@@ -42,7 +42,7 @@ export default function BrandContactFooter({ variant = 'full' }) {
           <div className="space-y-2 text-sm text-[#475569] dark:text-zinc-300">
             <a
               href={BRAND_INFO.phoneHref}
-              className="flex items-center gap-2.5 text-[#0F172A] dark:text-zinc-100 hover:text-[#0F766E] dark:hover:text-white transition font-semibold"
+              className="flex items-center gap-2.5 text-[#0F172A] dark:text-zinc-100 hover:text-[#0369A1] dark:hover:text-[#38BDF8] transition-colors font-semibold"
             >
               <Phone className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0" />
               <span>Điện thoại / Zalo: <strong>{BRAND_INFO.phoneDisplay}</strong> ({BRAND_INFO.teacherName})</span>
@@ -64,7 +64,7 @@ export default function BrandContactFooter({ variant = 'full' }) {
               href={BRAND_INFO.facebookUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2.5 text-[#0F172A] dark:text-zinc-100 hover:text-[#0F766E] dark:hover:text-white transition font-semibold"
+              className="inline-flex items-center gap-2.5 text-[#0F172A] dark:text-zinc-100 hover:text-[#0369A1] dark:hover:text-[#38BDF8] transition-colors font-semibold"
             >
               <MessageCircle className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0" />
               <span>Facebook: {BRAND_INFO.facebookHandle}</span>
@@ -74,7 +74,7 @@ export default function BrandContactFooter({ variant = 'full' }) {
               href={BRAND_INFO.blogUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2.5 text-[#0F172A] dark:text-zinc-100 hover:text-[#0F766E] dark:hover:text-white transition font-semibold"
+              className="inline-flex items-center gap-2.5 text-[#0F172A] dark:text-zinc-100 hover:text-[#0369A1] dark:hover:text-[#38BDF8] transition-colors font-semibold"
             >
               <Globe className="w-4 h-4 text-slate-600 dark:text-zinc-400 shrink-0" />
               <span>Blog: {BRAND_INFO.blogHost}</span>

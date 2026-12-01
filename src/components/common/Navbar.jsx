@@ -193,7 +193,7 @@ export default function Navbar({
             type="button"
             onClick={() => setDarkMode(d => !d)}
             className="p-2 rounded-md text-xs font-semibold bg-[#F8FAFC] dark:bg-[#18181B] text-[#475569] dark:text-zinc-300 hover:text-[#0F172A] dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors border border-[#E2E8F0] dark:border-zinc-800 shrink-0"
-            title={darkMode ? 'Giao diện sáng' : 'Giao diện tối'}
+            title={darkMode ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
             aria-label={darkMode ? 'Chế độ sáng' : 'Chế độ tối'}
           >
             {darkMode ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4" />}
