@@ -1664,48 +1664,57 @@ Write ONE WORD AND/OR A NUMBER for each answer.
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-        <div>
-          <button
-            onClick={handleExitBuilder}
-            className="mb-2 flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white transition bg-white dark:bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm"
-          >
-            <ChevronLeft className="w-4 h-4" /> {builderBackLabel}
-          </button>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
+    <div className="max-w-6xl mx-auto px-3 sm:px-4 py-5 sm:py-6 min-w-0">
+      {/* Sticky Action Bar (flush below h-16 Navbar on desktop; natural flow on mobile to avoid covering 2-row Navbar) */}
+      <div className="lg:sticky lg:top-16 z-20 mb-5 bg-white/95 dark:bg-[#18181B]/95 backdrop-blur-md border border-[#E2E8F0] dark:border-[#27272A] rounded-lg px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExitBuilder}
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] transition-colors bg-[#F8FAFC] dark:bg-[#09090B] px-2.5 py-1 rounded-md border border-[#E2E8F0] dark:border-[#27272A]"
+            >
+              <ChevronLeft className="w-3.5 h-3.5" /> {builderBackLabel}
+            </button>
+            <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#F0F9FF] dark:bg-[#0284C7]/20 text-[#0369A1] dark:text-[#38BDF8] border border-[#BAE6FD] dark:border-[#0284C7]/40">
+              {normalizeExamConfig(testForm).testMode === 'single_skill' ? 'Daily Zone' : 'IELTS Full 4 Kỹ Năng'}
+            </span>
+          </div>
+          <h1 className="text-base sm:text-lg font-extrabold text-[#0F172A] dark:text-[#FAFAFA] truncate">
             {(() => {
               const isEx = normalizeExamConfig(testForm).testMode === 'single_skill';
               if (editingTest) return `${isEx ? 'Chỉnh Sửa Bài Tập' : 'Chỉnh Sửa Đề Thi'}: ${editingTest.title}`;
               return isEx ? 'Tạo & Biên Soạn Bài Tập Kỹ Năng Mới' : 'Tạo & Biên Soạn Đề Thi IELTS Mới';
             })()}
           </h1>
-          <p className="text-xs text-[#475569] dark:text-slate-400 mt-1">
+          <p className="text-xs text-[#475569] dark:text-[#A1A1AA] truncate">
             {normalizeExamConfig(testForm).testMode === 'single_skill'
-              ? 'Biên soạn nội dung, câu hỏi, audio / hình ảnh hoặc đề Speaking riêng cho bài tập Daily Zone này.'
-              : 'Tùy chỉnh câu hỏi Listening (kèm file ghi âm MP3/WAV), Reading (kèm hình ảnh minh họa), Writing, Speaking và quyền xem đáp án.'}
+              ? 'Biên soạn nội dung, câu hỏi và cài đặt cho bài tập Daily Zone.'
+              : 'Soạn đề Listening, Reading, Writing, Speaking và cấu hình phòng thi.'}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setShowGuideModal(true)}
-            className="px-3.5 py-2.5 text-xs font-extrabold text-[#007A7A] dark:text-[#1EE1D6] bg-[#EDFFFD] dark:bg-teal-950/50 hover:bg-[#B5F5F1]/60 rounded-xl border border-[#B5F5F1] dark:border-teal-500/40 transition flex items-center gap-1.5"
+            className="px-3 py-2 text-xs font-bold text-[#0369A1] dark:text-[#38BDF8] bg-[#F0F9FF] dark:bg-[#0284C7]/15 hover:bg-[#E0F2FE] dark:hover:bg-[#0284C7]/25 rounded-md border border-[#BAE6FD] dark:border-[#0284C7]/40 transition-colors inline-flex items-center gap-1.5"
           >
-            <HelpCircle className="w-4 h-4" /> Hướng Dẫn Cách Tạo
+            <HelpCircle className="w-3.5 h-3.5" /> Hướng Dẫn Cách Tạo
           </button>
           <button
+            type="button"
             onClick={handleExitBuilder}
-            className="px-4 py-2.5 text-xs font-bold text-slate-600 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700 transition"
+            className="px-3 py-2 text-xs font-bold text-[#475569] dark:text-[#A1A1AA] bg-white dark:bg-[#18181B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-[#F8FAFC] dark:hover:bg-[#27272A] rounded-md border border-[#E2E8F0] dark:border-[#27272A] transition-colors"
           >
             Hủy Bỏ
           </button>
           <button
+            type="button"
             onClick={handleSaveTestBuilder}
-            className="bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-extrabold px-5 py-2.5 rounded-xl shadow-md transition flex items-center gap-2"
+            className="bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-bold px-4 py-2 rounded-md transition-colors inline-flex items-center gap-1.5"
           >
-            <Save className="w-4 h-4" /> {normalizeExamConfig(testForm).testMode === 'single_skill' ? 'Lưu Bài Tập' : 'Lưu Toàn Bộ Đề Thi'}
+            <Save className="w-3.5 h-3.5" /> {normalizeExamConfig(testForm).testMode === 'single_skill' ? 'Lưu Bài Tập' : 'Lưu Toàn Bộ Đề Thi'}
           </button>
         </div>
       </div>
@@ -1747,25 +1756,27 @@ Write ONE WORD AND/OR A NUMBER for each answer.
       {(() => {
         const currentCfg = normalizeExamConfig(testForm);
         const isSingleSkill = currentCfg.testMode === 'single_skill' && currentCfg.focusSkill;
+        const activeTabCls = 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]';
+        const inactiveTabCls =
+          'bg-transparent text-[#475569] dark:text-[#A1A1AA] border-transparent hover:bg-[#F8FAFC] dark:hover:bg-[#27272A] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]';
         const singleMetaMap = {
-          listening: { label: `2. Nội Dung & Câu Hỏi Listening (${testForm.listening?.questions?.length || 0} câu)`, icon: Headphones, activeCls: 'bg-blue-600 text-white shadow-sm' },
-          reading: { label: `2. Nội Dung & Câu Hỏi Reading (${testForm.reading?.questions?.length || 0} câu)`, icon: BookOpen, activeCls: 'bg-indigo-600 text-white shadow-sm' },
-          writing: { label: '2. Nội Dung Đề Writing & Bài Mẫu', icon: PenTool, activeCls: 'bg-emerald-600 text-white shadow-sm' },
-          speaking: { label: `2. Câu Hỏi Speaking AI (${getSpeakingQuestionItems(testForm.speaking, 'all').length} câu)`, icon: Mic, activeCls: 'bg-[#007A7A] text-white shadow-sm' }
+          listening: { label: `2. Nội Dung & Câu Hỏi Listening (${testForm.listening?.questions?.length || 0} câu)`, icon: Headphones },
+          reading: { label: `2. Nội Dung & Câu Hỏi Reading (${testForm.reading?.questions?.length || 0} câu)`, icon: BookOpen },
+          writing: { label: '2. Nội Dung Đề Writing & Bài Mẫu', icon: PenTool },
+          speaking: { label: `2. Câu Hỏi Speaking AI (${getSpeakingQuestionItems(testForm.speaking, 'all').length} câu)`, icon: Mic }
         };
 
         return (
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-6 bg-white dark:bg-slate-900 p-2 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-            <div className="flex flex-wrap gap-2">
+          <div className="flex items-center justify-between gap-2 mb-5 bg-white dark:bg-[#18181B] p-1.5 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] min-w-0">
+            <div className="flex flex-nowrap overflow-x-auto max-w-full gap-1 whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0">
               <button
+                type="button"
                 onClick={() => setBuilderTab('general')}
-                className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition ${
-                  builderTab === 'general'
-                    ? 'bg-[#007A7A] text-white shadow-sm'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                className={`px-3 py-2 rounded-md text-xs font-bold border shrink-0 flex items-center gap-1.5 transition-colors ${
+                  builderTab === 'general' ? activeTabCls : inactiveTabCls
                 }`}
               >
-                <FileText className="w-4 h-4" /> 1. Tên Đề &amp; Cài Đặt Chung
+                <FileText className="w-3.5 h-3.5" /> 1. Tên Đề &amp; Cài Đặt Chung
               </button>
 
               {isSingleSkill ? (() => {
@@ -1773,64 +1784,59 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                 const SkillIcon = sm.icon;
                 return (
                   <button
+                    type="button"
                     onClick={() => setBuilderTab(currentCfg.focusSkill)}
-                    className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition ${
-                      builderTab === currentCfg.focusSkill
-                        ? sm.activeCls
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    className={`px-3 py-2 rounded-md text-xs font-bold border shrink-0 flex items-center gap-1.5 tabular-nums transition-colors ${
+                      builderTab === currentCfg.focusSkill ? activeTabCls : inactiveTabCls
                     }`}
                   >
-                    <SkillIcon className="w-4 h-4" /> {sm.label}
+                    <SkillIcon className="w-3.5 h-3.5" /> {sm.label}
                   </button>
                 );
               })() : (
                 <>
                   <button
+                    type="button"
                     onClick={() => setBuilderTab('listening')}
-                    className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition ${
-                      builderTab === 'listening'
-                        ? 'bg-blue-600 text-white shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    className={`px-3 py-2 rounded-md text-xs font-bold border shrink-0 flex items-center gap-1.5 tabular-nums transition-colors ${
+                      builderTab === 'listening' ? activeTabCls : inactiveTabCls
                     }`}
                   >
-                    <Headphones className="w-4 h-4" /> 2. Listening ({getListeningTracks(testForm.listening).length}/4 bài · {countExamQuestionSlots(testForm.listening?.questions)}/40 câu)
+                    <Headphones className="w-3.5 h-3.5" /> 2. Listening ({getListeningTracks(testForm.listening).length}/4 bài · {countExamQuestionSlots(testForm.listening?.questions)}/40 câu)
                   </button>
                   <button
+                    type="button"
                     onClick={() => setBuilderTab('reading')}
-                    className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition ${
-                      builderTab === 'reading'
-                        ? 'bg-indigo-600 text-white shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    className={`px-3 py-2 rounded-md text-xs font-bold border shrink-0 flex items-center gap-1.5 tabular-nums transition-colors ${
+                      builderTab === 'reading' ? activeTabCls : inactiveTabCls
                     }`}
                   >
-                    <BookOpen className="w-4 h-4" /> 3. Reading ({getReadingPassages(testForm.reading).length}/3 bài · {countExamQuestionSlots(testForm.reading?.questions)}/40 câu)
+                    <BookOpen className="w-3.5 h-3.5" /> 3. Reading ({getReadingPassages(testForm.reading).length}/3 bài · {countExamQuestionSlots(testForm.reading?.questions)}/40 câu)
                   </button>
                   <button
+                    type="button"
                     onClick={() => setBuilderTab('writing')}
-                    className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition ${
-                      builderTab === 'writing'
-                        ? 'bg-emerald-600 text-white shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    className={`px-3 py-2 rounded-md text-xs font-bold border shrink-0 flex items-center gap-1.5 tabular-nums transition-colors ${
+                      builderTab === 'writing' ? activeTabCls : inactiveTabCls
                     }`}
                   >
-                    <PenTool className="w-4 h-4" /> 4. Writing (2 bài: Task 1–2)
+                    <PenTool className="w-3.5 h-3.5" /> 4. Writing (2 bài: Task 1–2)
                   </button>
                   <button
+                    type="button"
                     onClick={() => setBuilderTab('speaking')}
-                    className={`px-4 py-2.5 rounded-xl text-xs font-extrabold flex items-center gap-2 transition ${
-                      builderTab === 'speaking'
-                        ? 'bg-rose-600 text-white shadow-sm'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    className={`px-3 py-2 rounded-md text-xs font-bold border shrink-0 flex items-center gap-1.5 tabular-nums transition-colors ${
+                      builderTab === 'speaking' ? activeTabCls : inactiveTabCls
                     }`}
                   >
-                    <Mic className="w-4 h-4" /> 5. Speaking (3 phần · {getSpeakingQuestionItems(testForm.speaking, 'all').length} câu)
+                    <Mic className="w-3.5 h-3.5" /> 5. Speaking (3 phần · {getSpeakingQuestionItems(testForm.speaking, 'all').length} câu)
                   </button>
                 </>
               )}
             </div>
 
             {isSingleSkill && (
-              <span className="px-3 py-1 rounded-xl bg-[#EDFFFD] text-[#0F766E] dark:text-[#1EE1D6] text-xs font-extrabold mr-1">
+              <span className="hidden sm:inline-flex px-2.5 py-1 rounded-md bg-[#F0F9FF] dark:bg-[#0284C7]/20 text-[#0369A1] dark:text-[#38BDF8] border border-[#BAE6FD] dark:border-[#0284C7]/40 text-xs font-bold shrink-0">
                 Daily Zone: {currentCfg.focusSkill === 'writing' ? (currentCfg.writingTaskScope === 'task1' ? 'WRITING TASK 1 (W1)' : currentCfg.writingTaskScope === 'task2' ? 'WRITING TASK 2 (W2)' : 'WRITING') : currentCfg.focusSkill.toUpperCase()}
               </span>
             )}
@@ -1841,7 +1847,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
       {/* TAB 1: GENERAL SETTINGS, VISIBILITY, ATTEMPT LIMITS, SECTION TIMERS & ANSWER PERMISSIONS */}
       <div
         key={`builder-tab-${builderTab}`}
-        className="apple-view-enter space-y-6"
+        className="apple-view-enter space-y-5 min-w-0"
         onAnimationEnd={e => {
           if (e.currentTarget === e.target) {
             e.currentTarget.classList.remove('apple-view-enter');
@@ -1851,10 +1857,10 @@ Write ONE WORD AND/OR A NUMBER for each answer.
       {builderTab === 'general' && (() => {
         const cfg = normalizeExamConfig(testForm);
         const skillLabels = {
-          listening: { name: 'Listening', icon: Headphones, color: 'text-blue-600 dark:text-blue-400' },
-          reading: { name: 'Reading', icon: BookOpen, color: 'text-indigo-600 dark:text-indigo-400' },
-          writing: { name: 'Writing', icon: PenTool, color: 'text-purple-600 dark:text-purple-400' },
-          speaking: { name: 'Speaking AI', icon: Mic, color: 'text-[#0F766E] dark:text-[#1EE1D6]' }
+          listening: { name: 'Listening', icon: Headphones, color: 'text-[#0369A1] dark:text-[#38BDF8]' },
+          reading: { name: 'Reading', icon: BookOpen, color: 'text-[#0369A1] dark:text-[#38BDF8]' },
+          writing: { name: 'Writing', icon: PenTool, color: 'text-[#0369A1] dark:text-[#38BDF8]' },
+          speaking: { name: 'Speaking AI', icon: Mic, color: 'text-[#0369A1] dark:text-[#38BDF8]' }
         };
         const moveSectionOrder = (idx, dir) => {
           const nextIdx = idx + dir;
@@ -1865,18 +1871,16 @@ Write ONE WORD AND/OR A NUMBER for each answer.
         };
 
         return (
-        <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-6 shadow-sm">
-          {/* Exam Structure Mode Switcher: Full 4-Skill Mock Exam vs Daily Zone Exercises */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-[#EDFFFD] dark:bg-indigo-950/25 border border-[#007A7A]/25 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-xs sm:text-sm font-extrabold text-[#0F766E] dark:text-[#1EE1D6]">
-                  Loại Nội Dung: Đề Thi IELTS Full 4 Kỹ Năng (L·R·W·S) vs Bài Tập Daily Zone (Từng Team)
-                </h2>
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                  Chọn <b>Đề Thi Full 4 Kỹ Năng</b> cho Thực Chiến Thi Thật (100.000đ / Combo) &amp; Mock Test Định Kỳ (300.000đ), hoặc chọn từng kỹ năng (tách riêng <b>Writing Task 1</b> và <b>Writing Task 2</b>) cho <b>Daily Zone</b>.
-                </p>
-              </div>
+        <div className="bg-white dark:bg-[#18181B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A] p-4 sm:p-6 space-y-6 min-w-0">
+          {/* 1. Exam Structure Mode Switcher: Full 4-Skill Mock Exam vs Daily Zone Exercises */}
+          <section className="p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-3">
+            <div>
+              <h2 className="text-xs sm:text-sm font-extrabold text-[#0F172A] dark:text-[#FAFAFA]">
+                Loại Nội Dung: Đề Thi IELTS Full 4 Kỹ Năng (L·R·W·S) vs Bài Tập Daily Zone
+              </h2>
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">
+                Chọn Đề Thi Full 4 Kỹ Năng (Thực Chiến / Mock Định Kỳ) hoặc bài lẻ từng kỹ năng cho Daily Zone.
+              </p>
             </div>
             <div className="flex flex-wrap gap-2">
               <button
@@ -1894,21 +1898,22 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                     sequentialMode: true
                   }))
                 }
-                className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition ${
+                className={`px-3 py-1.5 rounded-md text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${
                   cfg.testMode !== 'single_skill'
-                    ? 'bg-[#007A7A] text-white border-[#007A7A] shadow-xs'
-                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                    : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
                 }`}
               >
-                🏛️ Đề Thi IELTS Full 4 Kỹ Năng (L·R·W·S)
+                <Layers className="w-3.5 h-3.5" /> Đề Thi IELTS Full 4 Kỹ Năng (L·R·W·S)
               </button>
               {[
-                { key: 'listening', skill: 'listening', scope: 'both', defaultSub: 'listening_shw', label: '🎧 Daily Listening' },
-                { key: 'reading', skill: 'reading', scope: 'both', defaultSub: 'shw_1', label: '📖 Daily Reading (SHW 1–14)' },
-                { key: 'writing_t1', skill: 'writing', scope: 'task1', defaultSub: 'w1_map', label: '✍️ Daily Writing Task 1 (W1)' },
-                { key: 'writing_t2', skill: 'writing', scope: 'task2', defaultSub: 'w2_essay', label: '📝 Daily Writing Task 2 (W2)' },
-                { key: 'speaking', skill: 'speaking', scope: 'both', defaultSub: 'speaking_daily', label: '🎙️ Daily Speaking / Forecast' }
+                { key: 'listening', skill: 'listening', scope: 'both', defaultSub: 'listening_shw', label: 'Daily Listening', icon: Headphones },
+                { key: 'reading', skill: 'reading', scope: 'both', defaultSub: 'shw_1', label: 'Daily Reading (SHW 1–14)', icon: BookOpen },
+                { key: 'writing_t1', skill: 'writing', scope: 'task1', defaultSub: 'w1_map', label: 'Daily Writing Task 1 (W1)', icon: PenTool },
+                { key: 'writing_t2', skill: 'writing', scope: 'task2', defaultSub: 'w2_essay', label: 'Daily Writing Task 2 (W2)', icon: FileText },
+                { key: 'speaking', skill: 'speaking', scope: 'both', defaultSub: 'speaking_daily', label: 'Daily Speaking / Forecast', icon: Mic }
               ].map(item => {
+                const ItemIcon = item.icon;
                 const isActiveSk =
                   cfg.testMode === 'single_skill' &&
                   cfg.focusSkill === item.skill &&
@@ -1934,13 +1939,13 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                         antiCheatEnabled: false
                       }))
                     }
-                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border transition ${
+                    className={`px-3 py-1.5 rounded-md text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${
                       isActiveSk
-                        ? 'bg-[#007A7A] text-white border-[#007A7A] shadow-xs'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#007A7A]'
+                        ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                        : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
                     }`}
                   >
-                    {item.label}
+                    <ItemIcon className="w-3.5 h-3.5" /> {item.label}
                   </button>
                 );
               })}
@@ -1948,8 +1953,8 @@ Write ONE WORD AND/OR A NUMBER for each answer.
 
             {/* Daily Zone Sub-Category Selector (Reading SHW 1-14 / Listening 3 mục / Writing W1 4 dạng / W2 / Speaking 2 mục) */}
             {cfg.testMode === 'single_skill' && (
-              <div className="pt-3 border-t border-[#007A7A]/20 space-y-2">
-                <p className="text-xs font-extrabold text-slate-800 dark:text-slate-200">
+              <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-2.5">
+                <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                   Phân Mục Hiển Thị Trong Daily Zone:
                 </p>
                 {cfg.focusSkill === 'reading' && (
@@ -1959,10 +1964,10 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                         key={sub.id}
                         type="button"
                         onClick={() => setTestForm(prev => ({ ...prev, dailySubCategory: sub.id }))}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
+                        className={`px-2.5 py-1 rounded-md text-xs font-bold border transition-colors ${
                           cfg.dailySubCategory === sub.id
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            ? 'bg-[#F0F9FF] dark:bg-[#0284C7]/20 text-[#0369A1] dark:text-[#38BDF8] border-[#BAE6FD] dark:border-[#0284C7]/50'
+                            : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                         }`}
                       >
                         {sub.label}
@@ -1977,10 +1982,10 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                         key={sub.id}
                         type="button"
                         onClick={() => setTestForm(prev => ({ ...prev, dailySubCategory: sub.id }))}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                        className={`px-2.5 py-1 rounded-md text-xs font-bold border transition-colors ${
                           cfg.dailySubCategory === sub.id
-                            ? 'bg-blue-600 text-white border-blue-600'
-                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            ? 'bg-[#F0F9FF] dark:bg-[#0284C7]/20 text-[#0369A1] dark:text-[#38BDF8] border-[#BAE6FD] dark:border-[#0284C7]/50'
+                            : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                         }`}
                       >
                         {sub.label}
@@ -1989,8 +1994,8 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                   </div>
                 )}
                 {['reading', 'listening'].includes(cfg.focusSkill) && (
-                  <label className="block max-w-xl space-y-1.5 pt-1">
-                    <span className="block text-xs font-bold text-slate-700 dark:text-slate-300">
+                  <label className="block max-w-xl space-y-1 pt-1">
+                    <span className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                       Bộ bài / thư mục SuperHomework (tùy chọn)
                     </span>
                     <input
@@ -1999,10 +2004,10 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                       onChange={e => setTestForm(prev => ({ ...prev, dailyFolderName: e.target.value }))}
                       maxLength={60}
                       placeholder="Ví dụ: Cuốn 1 • Tuần 1"
-                      className="w-full px-3 py-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:border-[#007A7A]"
+                      className="w-full min-w-0 px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#CBD5E1] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                     />
-                    <span className="block text-xs text-slate-600 dark:text-slate-400">
-                      Đặt cùng tên cho các bài lẻ trong một bộ để gom thành thư mục và theo dõi tiến độ chung.
+                    <span className="block text-xs text-[#475569] dark:text-[#A1A1AA]">
+                      Đặt cùng tên cho các bài lẻ để gom thành thư mục theo dõi tiến độ.
                     </span>
                   </label>
                 )}
@@ -2013,10 +2018,10 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                         key={sub.id}
                         type="button"
                         onClick={() => setTestForm(prev => ({ ...prev, dailySubCategory: sub.id, writingTaskScope: 'task1' }))}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                        className={`px-2.5 py-1 rounded-md text-xs font-bold border transition-colors ${
                           cfg.dailySubCategory === sub.id
-                            ? 'bg-emerald-600 text-white border-emerald-600'
-                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            ? 'bg-[#F0F9FF] dark:bg-[#0284C7]/20 text-[#0369A1] dark:text-[#38BDF8] border-[#BAE6FD] dark:border-[#0284C7]/50'
+                            : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                         }`}
                       >
                         W1 · {sub.label}
@@ -2029,7 +2034,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                     {DAILY_WRITING_T2_SUBCATEGORIES.map(sub => (
                       <span
                         key={sub.id}
-                        className="px-3 py-1.5 rounded-lg text-xs font-extrabold bg-emerald-600 text-white"
+                        className="px-2.5 py-1 rounded-md text-xs font-bold bg-[#F0F9FF] dark:bg-[#0284C7]/20 text-[#0369A1] dark:text-[#38BDF8] border border-[#BAE6FD] dark:border-[#0284C7]/50"
                       >
                         {sub.label}
                       </span>
@@ -2041,28 +2046,82 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                     <button
                       type="button"
                       onClick={() => applyQuickPreset('speaking_forecast')}
-                      className="px-3 py-1.5 rounded-lg text-xs font-extrabold border transition bg-teal-600 text-white border-teal-600"
+                      className="px-3 py-1.5 rounded-md text-xs font-bold border transition-colors bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white border-[#0369A1] dark:border-[#0284C7]"
                     >
-                      🌟 Cày Forecast Cùng Ms. Như
+                      Cày Forecast Cùng Ms. Như
                     </button>
                   </div>
                 )}
               </div>
             )}
-          </div>
-          {/* 1-Click Quick Configuration Presets for Non-Tech Users */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-[#EDFFFD]/80 dark:bg-teal-950/30 border border-[#B5F5F1] dark:border-teal-500/30 space-y-3.5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <h2 className="text-xs sm:text-sm font-extrabold text-[#007A7A] dark:text-[#1EE1D6] flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4" /> Chia Sẵn Chế Độ Đề Thi (1 Chạm)
-                </h2>
-                <p className="text-xs text-[#314158] dark:text-slate-300 mt-0.5">
-                  {cfg.testMode === 'single_skill'
-                    ? 'Bài tập Daily Zone luôn cho làm lại nhiều lần, miễn phí và có thể đặt Mật khẩu Team riêng cho từng lớp:'
-                    : 'Chọn Thực Chiến Thi Thật (Full 4 kỹ năng · 100.000đ hoặc Combo · 1 lượt) hoặc Mock Test Định Kỳ (300.000đ · 3 tháng/lần · 1 lượt):'}
-                </p>
+          </section>
+
+          {/* 2. Core Identity: Title, Audio Plays & Short Description */}
+          <section className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="md:col-span-2 min-w-0">
+                <label className="flex items-center gap-2 text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1.5">
+                  <span>Tên Đề Thi IELTS</span>
+                  <span className="text-[11px] px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-500/15 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-500/30 font-bold">
+                    Bắt buộc
+                  </span>
+                </label>
+                <input
+                  id="builder-test-title-input"
+                  type="text"
+                  value={testForm.title}
+                  onChange={e => setTestForm({ ...testForm, title: e.target.value })}
+                  className="w-full min-w-0 px-3.5 py-2.5 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+                  placeholder="VD: Đề kiểm tra tuần 1 - Lớp IELTS Cơ Bản"
+                />
               </div>
+
+              <div className="min-w-0">
+                <label className="flex items-center gap-2 text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1.5">
+                  <span>Số Lần Nghe Audio</span>
+                  <span className="text-[11px] px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA] font-semibold">
+                    Mặc định 1
+                  </span>
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={10}
+                  value={testForm.maxAudioPlays}
+                  onChange={e => setTestForm({ ...testForm, maxAudioPlays: Number(e.target.value) || 1 })}
+                  className="w-full min-w-0 px-3.5 py-2.5 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-sm font-bold tabular-nums text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="flex items-center gap-2 text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1.5">
+                <span>Mô Tả Ngắn Về Đề Thi</span>
+                <span className="text-[11px] px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA] font-semibold">
+                  Tùy chọn
+                </span>
+              </label>
+              <textarea
+                rows={2}
+                value={testForm.description}
+                onChange={e => setTestForm({ ...testForm, description: e.target.value })}
+                className="w-full min-w-0 px-3.5 py-2.5 bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs leading-relaxed resize-y focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+                placeholder="VD: Gồm Listening Part 1 + Reading Passage 1, làm trong 45 phút..."
+              />
+            </div>
+          </section>
+
+          {/* 3. 1-Click Quick Configuration Presets, Password, Pricing & Hashtags */}
+          <section className="p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-4">
+            <div>
+              <h2 className="text-xs sm:text-sm font-extrabold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                <SlidersHorizontal className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" /> Chia Sẵn Chế Độ Đề Thi (1 Chạm)
+              </h2>
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">
+                {cfg.testMode === 'single_skill'
+                  ? 'Bài Daily Zone miễn phí, làm lại nhiều lần, có thể đặt mật khẩu riêng cho từng Team.'
+                  : 'Chọn nhanh Thực Chiến (100.000đ · 1 lượt), Mock Định Kỳ (300.000đ · 1 lượt) hoặc Lưu Nháp.'}
+              </p>
             </div>
 
             {(() => {
@@ -2140,17 +2199,18 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                       <button
                         type="button"
                         onClick={() => applyQuickPreset(isSpeakingSingle ? 'speaking_daily' : 'free_practice')}
-                        className={`text-left p-3 rounded-xl bg-white dark:bg-slate-900 border transition shadow-xs ${
+                        className={`text-left p-3 rounded-md bg-white dark:bg-[#18181B] border transition-colors ${
                           activePurpose !== 'draft' && activePurpose !== 'speaking_forecast'
-                            ? 'border-emerald-500 ring-2 ring-emerald-500/20'
-                            : 'border-slate-200 dark:border-slate-700 hover:border-emerald-500'
+                            ? 'border-emerald-500 ring-1 ring-emerald-500/30'
+                            : 'border-[#E2E8F0] dark:border-[#27272A] hover:border-emerald-500'
                         }`}
                       >
-                        <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
-                          🌐 {isSpeakingSingle ? 'Daily Speaking (Mở Daily Zone)' : 'Mở Công Khai Daily Zone (Làm Nhiều Lần)'}
+                        <div className="text-xs font-extrabold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                          <Globe className="w-3.5 h-3.5 shrink-0" />
+                          <span>{isSpeakingSingle ? 'Daily Speaking (Mở Daily Zone)' : 'Mở Công Khai Daily Zone (Làm Nhiều Lần)'}</span>
                         </div>
-                        <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5 leading-snug">
-                          Miễn phí · Làm lại không giới hạn · Có thể đặt mật khẩu riêng cho từng Team bên dưới
+                        <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 leading-snug">
+                          Miễn phí · Làm lại không giới hạn · Tùy chọn mật khẩu Team bên dưới.
                         </p>
                       </button>
 
@@ -2158,17 +2218,18 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                         <button
                           type="button"
                           onClick={() => applyQuickPreset('speaking_forecast')}
-                          className={`text-left p-3 rounded-xl bg-white dark:bg-slate-900 border transition shadow-xs ${
+                          className={`text-left p-3 rounded-md bg-white dark:bg-[#18181B] border transition-colors ${
                             activePurpose === 'speaking_forecast'
-                              ? 'border-teal-500 ring-2 ring-teal-500/25'
-                              : 'border-slate-200 dark:border-slate-700 hover:border-teal-500'
+                              ? 'border-[#0369A1] dark:border-[#38BDF8] ring-1 ring-[#0369A1]/30'
+                              : 'border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                           }`}
                         >
-                          <div className="text-xs font-extrabold text-teal-700 dark:text-teal-300">
-                            🌟 Cày Forecast Cùng Ms. Như
+                          <div className="text-xs font-extrabold text-[#0369A1] dark:text-[#38BDF8] flex items-center gap-1.5">
+                            <Mic className="w-3.5 h-3.5 shrink-0" />
+                            <span>Cày Forecast Cùng Ms. Như</span>
                           </div>
-                          <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5 leading-snug">
-                            Xếp vào kho Forecast Speaking của Ms. Như trong Daily Zone
+                          <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 leading-snug">
+                            Xếp vào kho Forecast Speaking của Ms. Như trong Daily Zone.
                           </p>
                         </button>
                       )}
@@ -2176,15 +2237,18 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                       <button
                         type="button"
                         onClick={() => applyQuickPreset('draft')}
-                        className={`text-left p-3 rounded-xl bg-white dark:bg-slate-900 border transition shadow-xs ${
+                        className={`text-left p-3 rounded-md bg-white dark:bg-[#18181B] border transition-colors ${
                           activePurpose === 'draft'
-                            ? 'border-amber-500 ring-2 ring-amber-500/20'
-                            : 'border-slate-200 dark:border-slate-700 hover:border-amber-500'
+                            ? 'border-amber-500 ring-1 ring-amber-500/30'
+                            : 'border-[#E2E8F0] dark:border-[#27272A] hover:border-amber-500'
                         }`}
                       >
-                        <div className="text-xs font-extrabold text-amber-600 dark:text-amber-400">🔒 Lưu Nháp Soạn Dở</div>
-                        <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5 leading-snug">
-                          Chỉ mình giáo viên thấy • Học sinh chưa nhìn thấy bài tập này
+                        <div className="text-xs font-extrabold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                          <span>Lưu Nháp Soạn Dở</span>
+                        </div>
+                        <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 leading-snug">
+                          Chỉ giáo viên thấy · Học sinh chưa nhìn thấy bài tập này.
                         </p>
                       </button>
                     </div>
@@ -2193,60 +2257,65 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                       <button
                         type="button"
                         onClick={() => applyQuickPreset('real_exam')}
-                        className={`text-left p-3 rounded-xl bg-white dark:bg-slate-900 border transition shadow-xs ${
+                        className={`text-left p-3 rounded-md bg-white dark:bg-[#18181B] border transition-colors ${
                           activePurpose === 'real_exam'
-                            ? 'border-[#007A7A] ring-2 ring-teal-500/25'
-                            : 'border-slate-200 dark:border-slate-700 hover:border-[#007A7A]'
+                            ? 'border-[#0369A1] dark:border-[#38BDF8] ring-1 ring-[#0369A1]/30'
+                            : 'border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                         }`}
                       >
-                        <div className="text-xs font-extrabold text-[#007A7A] dark:text-[#1EE1D6]">
-                          🏛️ Thực Chiến Thi Thật (100.000đ · 1 Lượt)
+                        <div className="text-xs font-extrabold text-[#0369A1] dark:text-[#38BDF8] flex items-center gap-1.5 tabular-nums">
+                          <Layers className="w-3.5 h-3.5 shrink-0" />
+                          <span>Thực Chiến Thi Thật (100.000đ · 1 Lượt)</span>
                         </div>
-                        <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5 leading-snug">
-                          Đủ 4 kỹ năng L·R·W·S · Áp dụng Combo 3/5/10 đề · Ms. Như duyệt điểm
+                        <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 leading-snug">
+                          Full 4 kỹ năng L·R·W·S · Áp dụng Combo 3/5/10 đề · Ms. Như duyệt điểm.
                         </p>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => applyQuickPreset('periodic_mock')}
-                        className={`text-left p-3 rounded-xl bg-white dark:bg-slate-900 border transition shadow-xs ${
+                        className={`text-left p-3 rounded-md bg-white dark:bg-[#18181B] border transition-colors ${
                           activePurpose === 'periodic_mock'
-                            ? 'border-amber-500 ring-2 ring-amber-500/25'
-                            : 'border-slate-200 dark:border-slate-700 hover:border-amber-500'
+                            ? 'border-amber-500 ring-1 ring-amber-500/30'
+                            : 'border-[#E2E8F0] dark:border-[#27272A] hover:border-amber-500'
                         }`}
                       >
-                        <div className="text-xs font-extrabold text-amber-700 dark:text-amber-300 flex items-center gap-1">
-                          <ShoppingBag className="w-3.5 h-3.5" /> Mock Test Định Kỳ (300.000đ)
+                        <div className="text-xs font-extrabold text-amber-700 dark:text-amber-300 flex items-center gap-1.5 tabular-nums">
+                          <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                          <span>Mock Test Định Kỳ (300.000đ)</span>
                         </div>
-                        <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5 leading-snug">
-                          Kỳ thi định kỳ 3 tháng/lần của Ms. Như · Full 4 kỹ năng · 1 lượt duy nhất
+                        <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 leading-snug">
+                          Kỳ thi định kỳ 3 tháng/lần · Full 4 kỹ năng · 1 lượt duy nhất.
                         </p>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => applyQuickPreset('draft')}
-                        className={`text-left p-3 rounded-xl bg-white dark:bg-slate-900 border transition shadow-xs ${
+                        className={`text-left p-3 rounded-md bg-white dark:bg-[#18181B] border transition-colors ${
                           activePurpose === 'draft'
-                            ? 'border-slate-500 ring-2 ring-slate-400/25'
-                            : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                            ? 'border-[#64748B] ring-1 ring-[#64748B]/30'
+                            : 'border-[#E2E8F0] dark:border-[#27272A] hover:border-[#64748B]'
                         }`}
                       >
-                        <div className="text-xs font-extrabold text-slate-600 dark:text-slate-300">🔒 Lưu Nháp Soạn Dở</div>
-                        <p className="text-xs text-[#475569] dark:text-slate-400 mt-0.5 leading-snug">
-                          Chỉ mình tôi thấy · Chưa hiển thị cho học sinh
+                        <div className="text-xs font-extrabold text-[#475569] dark:text-[#A1A1AA] flex items-center gap-1.5">
+                          <Lock className="w-3.5 h-3.5 shrink-0" />
+                          <span>Lưu Nháp Soạn Dở</span>
+                        </div>
+                        <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 leading-snug">
+                          Chỉ mình tôi thấy · Chưa hiển thị cho học sinh.
                         </p>
                       </button>
                     </div>
                   )}
 
                   {/* Unified Password Strip (Team Pass for Daily Zone OR Class Pass for Full Exam) */}
-                  <div className="p-3.5 rounded-xl bg-indigo-50/90 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-700/50 space-y-2.5">
+                  <div className="p-3.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <KeyRound className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                        <span className="text-xs font-extrabold text-indigo-900 dark:text-indigo-200">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <KeyRound className="w-3.5 h-3.5 shrink-0 text-[#0369A1] dark:text-[#38BDF8]" />
+                        <span className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                           {isSingle
                             ? 'Mật Khẩu Team / Lớp (Tùy chọn - Để trống nếu mở chung)'
                             : 'Mật Khẩu Phòng Thi Thực Chiến (Tùy chọn - Gửi cho lớp trước khi thi)'}
@@ -2256,7 +2325,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                         <button
                           type="button"
                           onClick={handleClearUnifiedPassword}
-                          className="text-xs font-bold text-slate-500 hover:text-rose-600 underline"
+                          className="text-xs font-bold text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400 underline"
                         >
                           Bỏ mật khẩu
                         </button>
@@ -2274,7 +2343,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                             ? 'VD: TEAM65, TEAM70 hoặc để trống'
                             : 'VD: THI2026 hoặc để trống'
                         }
-                        className="flex-1 min-w-[200px] px-3.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-700 text-xs font-extrabold tracking-wider text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        className="w-full sm:w-auto sm:flex-1 min-w-0 px-3 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-[#27272A] text-xs font-bold tracking-wider text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                       />
                       <button
                         type="button"
@@ -2282,7 +2351,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                           const prefix = isSingle ? 'TEAM' : 'THI';
                           handleChangeUnifiedPassword(`${prefix}${Math.floor(1000 + Math.random() * 9000)}`);
                         }}
-                        className="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 transition"
+                        className="px-3 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
                       >
                         <RefreshCw className="w-3.5 h-3.5" /> Tạo Pass Mới
                       </button>
@@ -2293,7 +2362,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                             navigator.clipboard?.writeText(currentPass);
                             showToast?.(`Đã sao chép mật khẩu: ${currentPass}`);
                           }}
-                          className="px-3 py-2 rounded-xl bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1.5 hover:bg-indigo-50 transition"
+                          className="px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[#0369A1] dark:text-[#38BDF8] text-xs font-bold inline-flex items-center gap-1.5 hover:border-[#0369A1] dark:hover:border-[#38BDF8] transition-colors"
                         >
                           <Copy className="w-3.5 h-3.5" /> Copy Pass
                         </button>
@@ -2303,9 +2372,9 @@ Write ONE WORD AND/OR A NUMBER for each answer.
 
                   {/* Contextual Inline Strip for Speaking Daily */}
                   {isSpeakingSingle && activePurpose === 'speaking_daily' && (
-                    <div className="p-3.5 rounded-xl bg-orange-50/90 dark:bg-orange-950/25 border border-orange-200 dark:border-orange-500/35 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                      <div>
-                        <label className="block text-xs font-bold text-orange-900 dark:text-orange-200 mb-1 flex items-center gap-1">
+                    <div className="p-3.5 rounded-md bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-500/30 grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                      <div className="min-w-0">
+                        <label className="text-xs font-bold text-amber-900 dark:text-amber-300 mb-1 flex items-center gap-1.5">
                           <Calendar className="w-3.5 h-3.5" /> Ngày giao bài Speaking Daily
                         </label>
                         <input
@@ -2321,10 +2390,10 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                               }
                             }))
                           }
-                          className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-orange-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white"
+                          className="w-full min-w-0 px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-amber-200 dark:border-[#27272A] text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]"
                         />
                       </div>
-                      <label className="flex items-start gap-2.5 cursor-pointer p-2.5 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-orange-200/80 dark:border-slate-700">
+                      <label className="flex items-start gap-2.5 cursor-pointer p-2.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A]">
                         <input
                           type="checkbox"
                           checked={sp.dailyMandatory}
@@ -2338,25 +2407,25 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                               }
                             }))
                           }
-                          className="mt-0.5 w-4 h-4 accent-orange-600"
+                          className="mt-0.5 w-4 h-4 accent-[#0369A1] dark:accent-[#38BDF8]"
                         />
-                        <span className="text-xs text-slate-700 dark:text-slate-200 leading-snug">
-                          <strong>Bắt buộc hoàn thành mỗi ngày</strong> - Tự động báo danh sách học viên chưa làm &amp; gắn <b>#SpeakingDaily</b> trên màn hình học viên.
+                        <span className="text-xs text-[#334155] dark:text-[#D4D4D8] leading-snug">
+                          <strong>Bắt buộc hoàn thành mỗi ngày</strong> — tự báo học viên chưa làm &amp; gắn <b>#SpeakingDaily</b>.
                         </span>
                       </label>
                     </div>
                   )}
 
                   {!isSingle && (
-                    <div className="p-3.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/50 space-y-2.5">
+                    <div className="p-3.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <ShoppingBag className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                          <span className="text-xs font-extrabold text-amber-900 dark:text-amber-200">
-                            Chi Phí Test Full 4 Kỹ Năng (Mỗi Đề Chỉ Làm 1 Lượt Duy Nhất)
+                        <div className="flex items-center gap-1.5">
+                          <ShoppingBag className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                          <span className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                            Chi Phí Test Full 4 Kỹ Năng (1 Lượt Duy Nhất)
                           </span>
                         </div>
-                        <span className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                        <span className="text-xs font-extrabold tabular-nums text-amber-700 dark:text-amber-300">
                           {Number(testForm.priceVnd || 0) > 0 ? formatVndCurrency(Number(testForm.priceVnd)) : 'Miễn phí (0đ)'}
                         </span>
                       </div>
@@ -2380,18 +2449,18 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                                   maxAttempts: 1
                                 }))
                               }
-                              className={`px-3 py-1.5 rounded-lg text-xs font-extrabold border transition ${
+                              className={`px-3 py-1.5 rounded-md text-xs font-bold border tabular-nums transition-colors ${
                                 isSelected
-                                  ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                                  : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-amber-200 dark:border-amber-700/50 hover:border-amber-500'
+                                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                                  : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                               }`}
                             >
                               {preset.label}
                             </button>
                           );
                         })}
-                        <div className="flex items-center gap-1.5 ml-auto">
-                          <span className="text-xs font-bold text-slate-600 dark:text-slate-300">Khác:</span>
+                        <div className="flex items-center gap-1.5 sm:ml-auto">
+                          <span className="text-xs font-bold text-[#475569] dark:text-[#A1A1AA]">Khác:</span>
                           <input
                             type="number"
                             min={0}
@@ -2405,39 +2474,39 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                                 examPurpose: nextPrice > 0 ? 'paid_practice' : 'free_practice'
                               }));
                             }}
-                            className="w-28 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-700 text-xs font-bold text-slate-900 dark:text-white"
+                            className="w-28 px-2.5 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-[#27272A] text-xs font-bold tabular-nums text-[#0F172A] dark:text-[#FAFAFA]"
                           />
                         </div>
                       </div>
                     </div>
                   )}
 
-                  {/* Student-Facing Hashtags Strip (Chống nhầm Đề Thi Thật vs Bài Luyện Tập bên Học Sinh) */}
-                  <div className="p-3.5 rounded-xl bg-white/95 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-700 space-y-2.5">
+                  {/* Student-Facing Hashtags Strip */}
+                  <div className="p-3.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <Hash className="w-4 h-4 text-[#007A7A] dark:text-[#1EE1D6]" />
-                        <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                          Hashtag Phân Loại Hiển Thị Bên Học Sinh (Để Học Sinh Không Nhầm Đề Thi Thật Với Luyện Tập)
+                        <Hash className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
+                        <span className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                          Hashtag Hiển Thị Bên Học Sinh
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs text-[#475569] dark:text-slate-400">Hiển thị trên thẻ HS:</span>
+                        <span className="text-xs text-[#64748B] dark:text-[#A1A1AA]">Trên thẻ HS:</span>
                         {effectiveTags.map(item => (
                           <span
                             key={item.tag}
-                            className={`text-xs font-bold px-2 py-0.5 rounded-full border inline-flex items-center gap-1 ${
+                            className={`text-xs font-bold px-2 py-0.5 rounded-md border inline-flex items-center gap-1 ${
                               item.kind === 'real_exam'
-                                ? 'bg-[#991B1B] text-white border-[#EF4444]'
+                                ? 'bg-rose-700 text-white border-rose-600'
                                 : item.kind === 'password'
-                                ? 'bg-indigo-700 text-white border-indigo-500'
+                                ? 'bg-[#0369A1] text-white border-[#0284C7]'
                                 : item.kind === 'daily'
-                                ? 'bg-[#C2410C] text-white border-orange-500'
+                                ? 'bg-amber-700 text-white border-amber-600'
                                 : item.kind === 'forecast'
-                                ? 'bg-[#FEF3C7] text-[#92400E] border-amber-300 dark:bg-amber-500/20 dark:text-amber-300'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30'
                                 : item.kind === 'practice'
-                                ? 'bg-[#EDFFFD] text-[#0F766E] border-[#B5F5F1] dark:bg-teal-500/20 dark:text-[#1EE1D6]'
-                                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600'
+                                ? 'bg-[#F0F9FF] text-[#0369A1] border-[#BAE6FD] dark:bg-[#0284C7]/20 dark:text-[#38BDF8] dark:border-[#0284C7]/40'
+                                : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A]'
                             }`}
                           >
                             <span>{item.tag}</span>
@@ -2466,10 +2535,10 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                             key={preset.tag}
                             type="button"
                             onClick={() => togglePresetHashtag(preset.tag)}
-                            className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition ${
+                            className={`px-2.5 py-1 rounded-md text-xs font-bold border transition-colors ${
                               isSelected
-                                ? 'bg-[#007A7A] text-white border-[#007A7A]'
-                                : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#007A7A]'
+                                ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                                : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                             }`}
                           >
                             {isSelected ? `✓ ${preset.tag}` : `+ ${preset.tag}`}
@@ -2489,13 +2558,13 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                             handleAddCustomHashtag();
                           }
                         }}
-                        placeholder="Nhập #hashtag riêng cho lớp (VD: #LớpTối246, #ThiThửTháng11, #Cam19)..."
-                        className="flex-1 min-w-[220px] px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#007A7A]"
+                        placeholder="Nhập #hashtag riêng (VD: #LớpTối246, #Cam19)..."
+                        className="w-full sm:w-auto sm:flex-1 min-w-0 px-3 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                       />
                       <button
                         type="button"
                         onClick={handleAddCustomHashtag}
-                        className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold hover:opacity-90 transition"
+                        className="px-3 py-1.5 rounded-md bg-[#0F172A] dark:bg-[#FAFAFA] text-white dark:text-[#09090B] text-xs font-bold hover:opacity-90 transition-opacity"
                       >
                         + Thêm #Hashtag
                       </button>
@@ -2504,59 +2573,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                 </>
               );
             })()}
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="md:col-span-2">
-              <label className="flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">
-                <span>Tên Đề Thi IELTS</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 font-extrabold normal-case">
-                  Bắt buộc
-                </span>
-              </label>
-              <input
-                id="builder-test-title-input"
-                type="text"
-                value={testForm.title}
-                onChange={e => setTestForm({ ...testForm, title: e.target.value })}
-                className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-[#007A7A] focus:outline-none"
-                placeholder="VD: Đề kiểm tra tuần 1 - Lớp IELTS Cơ Bản"
-              />
-            </div>
-
-            <div>
-              <label className="flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">
-                <span>Số Lần Nghe Audio</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[#475569] dark:text-slate-400 font-bold normal-case">
-                  Mặc định 1
-                </span>
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={10}
-                value={testForm.maxAudioPlays}
-                onChange={e => setTestForm({ ...testForm, maxAudioPlays: Number(e.target.value) || 1 })}
-                className="w-full px-4 py-3 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl text-sm font-bold text-slate-900 dark:text-slate-100 focus:ring-2 focus:ring-[#007A7A] focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="flex items-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">
-              <span>Mô Tả Ngắn Về Đề Thi</span>
-              <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[#475569] dark:text-slate-400 font-bold normal-case">
-                Tùy chọn (bỏ trống cũng được)
-              </span>
-            </label>
-            <textarea
-              rows={2}
-              value={testForm.description}
-              onChange={e => setTestForm({ ...testForm, description: e.target.value })}
-              className="w-full px-4 py-3 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-xl text-xs leading-relaxed focus:ring-2 focus:ring-[#007A7A] focus:outline-none"
-              placeholder="VD: Gồm Listening Part 1 + Reading Passage 1, làm trong 45 phút... (không bắt buộc)"
-            />
-          </div>
+          </section>
 
           {/* Visibility & Max Attempts Row */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
