@@ -52,10 +52,8 @@ body {
   background-image: none;
 }
 
-/* Disable infinite shimmer/marquee decorative loops */
-.vip-shimmer-badge::after,
-[class*="shimmer"]::after,
-[class*="marquee"] {
+/* Disable infinite marquee decorative loops outside VIP components */
+[class*="marquee"]:not([class*="vip-"]) {
   animation: none !important;
   display: none !important;
   background: none !important;
