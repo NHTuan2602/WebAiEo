@@ -715,17 +715,14 @@ export default function GameArena({
     return (
       <div
         data-testid="arena-game-selection-hub"
-        className="min-h-screen bg-[#F8FAFC] dark:bg-[#070b14] text-[#0F172B] dark:text-white flex flex-col justify-between p-4 sm:p-6 relative overflow-hidden transition-colors duration-200"
+        className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] flex flex-col justify-between p-4 sm:p-6 transition-colors duration-200"
       >
-        <div className="absolute top-[-12%] left-[12%] w-96 h-96 bg-teal-400/15 dark:bg-cyan-500/15 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-[-12%] right-[12%] w-96 h-96 bg-pink-400/15 dark:bg-rose-500/15 rounded-full blur-3xl pointer-events-none" />
-
         {/* Hub Header */}
-        <div className="max-w-5xl w-full mx-auto flex items-center justify-between relative z-10 gap-2 flex-wrap">
+        <div className="max-w-5xl w-full mx-auto flex items-center justify-between gap-2 flex-wrap">
           <button
             type="button"
             onClick={exitGame}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 dark:bg-slate-900/90 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-[#0F172B] dark:text-slate-200 shadow-xs transition"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] transition-colors"
           >
             <ChevronLeft className="w-4 h-4" /> Quay lại Trang Chủ
           </button>
@@ -740,9 +737,9 @@ export default function GameArena({
                     setCustomVocabInput(room.rawVocab || DEFAULT_VOCAB_TEXT);
                     setShowVocabModal(true);
                   }}
-                  className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition"
+                  className="px-3 py-1.5 rounded-md bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
-                  <Edit className="w-3.5 h-3.5" /> Quản Lý Bộ Câu Hỏi (GV)
+                  <Edit className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Quản Lý Bộ Câu Hỏi (GV)
                 </button>
                 <button
                   type="button"
@@ -750,7 +747,7 @@ export default function GameArena({
                     setArenaGameMode('space_shooter');
                     setShowCreateRoomModal(true);
                   }}
-                  className="px-3.5 py-1.5 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-extrabold inline-flex items-center gap-1.5 shadow-sm transition"
+                  className="px-3 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" /> Tạo Phòng Mới
                 </button>
@@ -758,10 +755,10 @@ export default function GameArena({
             )}
             {themeToggleButton}
             <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-bold border ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md font-medium border ${
                 serverSyncConnected
-                  ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
-                  : 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
+                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50'
+                  : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/50'
               }`}
             >
               <Wifi className="w-3.5 h-3.5" />
@@ -770,51 +767,47 @@ export default function GameArena({
           </div>
         </div>
 
-        {/* Center 2-Game Arcade Showcase */}
-        <div className="max-w-5xl w-full mx-auto my-auto py-6 relative z-10 space-y-6">
+        {/* Center 2-Game Showcase */}
+        <div className="max-w-5xl w-full mx-auto my-auto py-6 space-y-5">
           <div className="text-center space-y-2">
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-100/90 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-400/40 text-amber-800 dark:text-amber-300 text-xs font-black uppercase tracking-wider">
-              <Gamepad2 className="w-3.5 h-3.5" /> SẢNH CHỌN GAME ĐẤU TRƯỜNG TỪ VỰNG IELTS
-            </span>
-            <h1 className="text-2xl sm:text-4xl font-black text-[#0F172B] dark:text-white tracking-tight">
-              Chọn Tựa Game Bạn Muốn Tham Gia
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tracking-tight">
+              Đấu Trường Từ Vựng IELTS
             </h1>
-            <p className="text-xs sm:text-sm text-[#475569] dark:text-slate-300 max-w-2xl mx-auto">
-              Mỗi tựa game đều tích hợp 14 kho từ vựng IELTS &amp; bộ đề của Giáo viên, bảng xếp hạng đua Top 1/2/3 theo ngày (chốt 23:59 trao danh hiệu vào ngày hôm sau) và hệ thống danh hiệu độc quyền!
+            <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA] max-w-xl mx-auto">
+              14 kho từ vựng IELTS · Đấu phòng PIN hoặc tự luyện · BXH theo ngày.
             </p>
             {isStarterGiftAvailable && (
               <div
                 data-testid="hub-starter-gift-callout"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-gradient-to-r from-amber-500/20 via-fuchsia-500/20 to-rose-500/20 border-2 border-amber-400/70 text-amber-900 dark:text-amber-200 text-xs sm:text-sm font-black shadow-md"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/60 text-amber-900 dark:text-amber-200 text-xs font-semibold"
               >
-                <span>🎁 QUÀ TÂN THỦ:</span>
+                <Crown className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
                 <span>
-                  Hoàn thành ván game đầu tiên nhận ngay{' '}
-                  <b className="text-rose-600 dark:text-amber-300 underline">
-                    +{STARTER_FIRST_GAME_FREE_WISHES} 🌠 Lượt Quay Gacha Miễn Phí
+                  Quà tân thủ: Hoàn thành ván đầu nhận{' '}
+                  <b className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                    +{STARTER_FIRST_GAME_FREE_WISHES} lượt quay Gacha miễn phí
                   </b>
-                  !
                 </span>
               </div>
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {/* GAME CARD 1: SPACE SHOOTER ARENA */}
-            <div className="group rounded-3xl border-2 border-cyan-400/70 hover:border-[#007A7A] dark:border-cyan-500/45 dark:hover:border-cyan-400 bg-gradient-to-br from-white via-[#F0FDFA] to-[#E0F2FE]/80 dark:from-slate-900 dark:via-[#0b192c] dark:to-slate-950 p-6 flex flex-col justify-between gap-5 shadow-xl dark:shadow-2xl transition">
+            <div className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] border-t-2 border-t-[#0369A1] dark:border-t-[#38BDF8] bg-white dark:bg-[#18181B] p-5 flex flex-col justify-between gap-4 transition-colors hover:border-slate-300 dark:hover:border-zinc-600">
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="px-3 py-1 rounded-full bg-cyan-100/90 dark:bg-cyan-500/20 border border-cyan-300 dark:border-cyan-400/40 text-[#007A7A] dark:text-cyan-300 text-xs font-black">
-                    🚀 GAME 1 • MULTIPLAYER &amp; TỰ LUYỆN
+                  <span className="px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8] text-xs font-semibold inline-flex items-center gap-1">
+                    <Rocket className="w-3.5 h-3.5" /> Game 1 · Multiplayer &amp; Tự luyện
                   </span>
                   {openLobbyRoomsCount > 0 && (
-                    <span className="px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-500/20 border border-emerald-300 dark:border-emerald-400/40 text-emerald-800 dark:text-emerald-300 text-xs font-extrabold animate-pulse">
-                      ● {openLobbyRoomsCount} phòng PIN đang mở
+                    <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/50 text-emerald-800 dark:text-emerald-300 text-xs font-semibold tabular-nums">
+                      {openLobbyRoomsCount} phòng PIN đang mở
                     </span>
                   )}
                 </div>
 
-                <div className="flex items-center gap-4 bg-white/90 dark:bg-slate-950/80 border border-cyan-200 dark:border-cyan-500/25 rounded-2xl p-4 shadow-xs">
+                <div className="flex items-center gap-4 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-3.5">
                   <AnimalPilotAvatar
                     animalId={myAnimalId}
                     accessoryId={myAccessoryId}
@@ -823,26 +816,28 @@ export default function GameArena({
                     size={64}
                     onShip={true}
                   />
-                  <div className="space-y-1">
-                    <h2 className="text-xl font-black text-[#0F172B] dark:text-white">
+                  <div className="space-y-0.5 min-w-0">
+                    <h2 className="text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA] leading-snug">
                       Đấu Trường Phi Thuyền Vũ Trụ
                     </h2>
-                    <p className="text-xs text-[#007A7A] dark:text-cyan-300 font-bold">
-                      Space Shooter Arena • Đấu Phòng PIN Live &amp; Chia Đội
+                    <p className="text-xs text-[#0369A1] dark:text-[#38BDF8] font-medium">
+                      Space Shooter Arena · Phòng PIN Live &amp; Chia Đội
                     </p>
                   </div>
                 </div>
 
-                <p className="text-xs sm:text-sm text-[#334155] dark:text-slate-300 leading-relaxed">
-                  Chọn <b>Phi Công Thú Cưng &amp; Màu Tàu</b>, vào phòng PIN thi đấu trực tiếp cùng cả lớp hoặc tự luyện 4 vòng: <b>Bắn Thiên Thạch Nghĩa ➔ Gõ Từ Full ➔ Đồng/Trái Nghĩa ➔ Gõ Câu Diệt Boss</b>.
+                <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA] leading-relaxed">
+                  Tùy chọn phi công &amp; tàu, đấu phòng PIN cùng lớp hoặc tự luyện 4 vòng: Bắn nghĩa → Gõ từ → Đồng/Trái nghĩa → Gõ câu.
                 </p>
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="p-2.5 rounded-xl bg-white/85 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-[#0F172B] dark:text-slate-200 font-bold">
-                    🛸 Phòng Đấu PIN Live cùng Giáo viên &amp; Bạn bè
+                  <div className="p-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#334155] dark:text-[#D4D4D8] font-medium inline-flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
+                    <span>Phòng đấu PIN Live</span>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-white/85 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 text-[#0F172B] dark:text-slate-200 font-bold">
-                    🐾 12 Thú Cưng Phi Công &amp; Phụ kiện vương miện
+                  <div className="p-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#334155] dark:text-[#D4D4D8] font-medium inline-flex items-center gap-1.5">
+                    <Crown className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
+                    <span>12 phi công &amp; phụ kiện</span>
                   </div>
                 </div>
               </div>
@@ -851,58 +846,66 @@ export default function GameArena({
                 type="button"
                 data-testid="select-space-shooter-game-btn"
                 onClick={() => setArenaGameMode('space_shooter')}
-                className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-slate-950 font-black text-sm shadow-lg shadow-cyan-500/20 flex items-center justify-center gap-2 transition"
+                className="w-full py-2.5 px-4 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
               >
                 <Rocket className="w-4 h-4" />
-                <span>CHỌN GAME PHI THUYỀN — VÀO PHÒNG NGAY →</span>
+                <span>Vào Đấu Trường Phi Thuyền →</span>
               </button>
             </div>
 
             {/* GAME CARD 2: KNIGHT & DRAGON RPG QUEST */}
-            <div className="group rounded-3xl border-2 border-rose-300 hover:border-amber-500 dark:border-rose-500/50 dark:hover:border-amber-400 bg-gradient-to-br from-white via-[#FFF1F2] to-[#FEF3C7]/60 dark:from-slate-900 dark:via-[#220d1c] dark:to-slate-950 p-6 flex flex-col justify-between gap-5 shadow-xl dark:shadow-2xl transition">
+            <div className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] border-t-2 border-t-amber-600 dark:border-t-amber-500 bg-white dark:bg-[#18181B] p-5 flex flex-col justify-between gap-4 transition-colors hover:border-slate-300 dark:hover:border-zinc-600">
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="px-3 py-1 rounded-full bg-rose-100 dark:bg-rose-500/20 border border-rose-300 dark:border-rose-400/40 text-rose-800 dark:text-rose-300 text-xs font-black">
-                    ⚔️ GAME 2 • NHẬP VAI DIỆT RỒNG (MỚI)
+                  <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-xs font-semibold inline-flex items-center gap-1">
+                    <Swords className="w-3.5 h-3.5" /> Game 2 · Nhập Vai Diệt Rồng
                   </span>
-                  <span className="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-400/40 text-amber-800 dark:text-amber-300 text-xs font-extrabold">
-                    {canAccessPracticeGame ? '🐉 Boss Rồng & Đối Kháng 1v1' : `🔒 Thẻ Tháng ${aieoVipPriceLabel}`}
+                  <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] text-xs font-medium inline-flex items-center gap-1">
+                    {canAccessPracticeGame ? (
+                      'Boss Rồng & Đối kháng 1v1'
+                    ) : (
+                      <>
+                        <Lock className="w-3 h-3" /> Thẻ Tháng {aieoVipPriceLabel}
+                      </>
+                    )}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-4 bg-white/90 dark:bg-slate-950/80 border border-rose-200 dark:border-rose-500/25 rounded-2xl p-4 shadow-xs">
-                  <div className="w-20 h-16 rounded-2xl bg-gradient-to-br from-slate-900 via-[#2a0c1d] to-slate-950 border-2 border-amber-400/60 flex items-center justify-center relative overflow-hidden shadow-md shrink-0">
+                <div className="flex items-center gap-4 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-3.5">
+                  <div className="w-20 h-16 rounded-md bg-[#09090B] border border-[#27272A] flex items-center justify-center relative overflow-hidden shrink-0">
                     <img
                       src="/assets/knight-rpg/knight_arthur.svg"
                       alt="Chiến Thần Ngỗng Ngậm Kiếm"
-                      className="w-11 h-11 object-contain -mr-2 z-10 drop-shadow-[0_2px_6px_rgba(56,189,248,0.65)]"
+                      className="w-11 h-11 object-contain -mr-2 z-10"
                     />
                     <img
                       src="/assets/knight-rpg/ancient_dragon.png"
                       alt="Rồng Hắc Ám"
-                      className="w-12 h-12 object-contain -ml-1 drop-shadow-[0_2px_8px_rgba(244,63,94,0.75)]"
+                      className="w-12 h-12 object-contain -ml-1"
                     />
                   </div>
-                  <div className="space-y-1">
-                    <h2 className="text-xl font-black text-[#0F172B] dark:text-white">
+                  <div className="space-y-0.5 min-w-0">
+                    <h2 className="text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA] leading-snug">
                       Hiệp Sĩ Diệt Rồng — RPG Quest
                     </h2>
-                    <p className="text-xs text-rose-700 dark:text-amber-300 font-bold">
-                      Slime ➔ Goblin ➔ Orc ➔ Boss Cuối Rồng Hắc Ám
+                    <p className="text-xs text-amber-700 dark:text-amber-400 font-medium">
+                      Slime → Goblin → Orc → Boss Rồng Hắc Ám
                     </p>
                   </div>
                 </div>
 
-                <p className="text-xs sm:text-sm text-[#334155] dark:text-slate-300 leading-relaxed">
+                <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA] leading-relaxed">
                   Vượt 4 ải hạ quái vật và Boss Rồng để tích Vàng quay Gacha mở khóa nhân vật &amp; vũ khí.
                 </p>
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="p-2.5 rounded-xl bg-white/85 dark:bg-slate-950/70 border border-rose-200/80 dark:border-slate-800 text-amber-800 dark:text-amber-200 font-bold">
-                    ⚔️ Vượt 4 ải &amp; Boss Rồng
+                  <div className="p-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#334155] dark:text-[#D4D4D8] font-medium inline-flex items-center gap-1.5">
+                    <Swords className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>Vượt 4 ải &amp; Boss Rồng</span>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-white/85 dark:bg-slate-950/70 border border-rose-200/80 dark:border-slate-800 text-sky-800 dark:text-sky-200 font-bold">
-                    🌠 Gacha Nhân Vật &amp; Vũ Khí
+                  <div className="p-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#334155] dark:text-[#D4D4D8] font-medium inline-flex items-center gap-1.5">
+                    <Award className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>Gacha Nhân vật &amp; Vũ khí</span>
                   </div>
                 </div>
               </div>
@@ -911,17 +914,17 @@ export default function GameArena({
                 type="button"
                 data-testid="switch-to-knight-game-btn"
                 onClick={() => setArenaGameMode('knight_rpg')}
-                className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-rose-600 via-amber-500 to-rose-600 hover:opacity-95 text-slate-950 font-black text-sm shadow-lg shadow-rose-500/20 flex items-center justify-center gap-2 transition"
+                className="w-full py-2.5 px-4 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
               >
                 <Swords className="w-4 h-4" />
-                <span>CHỌN GAME HIỆP SĨ — VÀO PHÒNG RPG →</span>
+                <span>Vào Hiệp Sĩ Diệt Rồng →</span>
               </button>
             </div>
           </div>
         </div>
 
-        <div className="text-center text-xs text-[#475569] dark:text-slate-400 relative z-10">
-          Bạn có thể chuyển đổi qua lại giữa 2 game bất kỳ lúc nào ngay trong phòng chờ.
+        <div className="text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
+          Có thể chuyển đổi giữa 2 game bất kỳ lúc nào trong phòng chờ.
         </div>
       </div>
     );
@@ -930,15 +933,13 @@ export default function GameArena({
   // 1. JOIN ROOM SCREEN (Students must enter Teacher's Room PIN & Password)
   if (gameSubState === 'JOIN' && !isTeacher) {
     return (
-      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#070b14] text-[#0F172B] dark:text-white flex flex-col justify-between p-4 sm:p-6 relative overflow-hidden transition-colors duration-200">
-        <div className="absolute top-[-10%] left-[20%] w-96 h-96 bg-teal-400/15 dark:bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-[-10%] right-[15%] w-96 h-96 bg-pink-400/20 dark:bg-indigo-500/15 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="max-w-5xl w-full mx-auto flex items-center justify-between relative z-10 gap-2 flex-wrap">
+      <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] flex flex-col justify-between p-4 sm:p-6 transition-colors duration-200">
+        <div className="max-w-5xl w-full mx-auto flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2 flex-wrap">
             <button
+              type="button"
               onClick={exitGame}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/95 hover:bg-[#F8FAFC] dark:bg-slate-900/90 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-xs font-bold text-[#0F172B] dark:text-slate-200 shadow-xs transition"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] transition-colors"
             >
               <ChevronLeft className="w-4 h-4" /> Quay lại
             </button>
@@ -946,72 +947,65 @@ export default function GameArena({
               type="button"
               data-testid="back-to-game-hub-btn"
               onClick={() => setArenaGameMode('hub')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 border border-indigo-200 dark:border-indigo-500/40 text-xs font-extrabold text-indigo-700 dark:text-indigo-200 transition"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-sky-50 hover:bg-sky-100/70 dark:bg-sky-950/50 dark:hover:bg-sky-950/70 border border-sky-200 dark:border-sky-800/60 text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8] transition-colors"
             >
               <Gamepad2 className="w-3.5 h-3.5" /> Chọn Game Khác (2 Game)
             </button>
           </div>
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 text-xs flex-wrap">
             {themeToggleButton}
             <button
               type="button"
               data-testid="lobby-switch-to-knight-game-btn"
               onClick={() => setArenaGameMode('knight_rpg')}
-              className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-rose-600 to-amber-500 hover:opacity-95 text-slate-950 font-black transition inline-flex items-center gap-1 shadow-xs"
+              className="px-2.5 py-1.5 rounded-md bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 font-semibold transition-colors inline-flex items-center gap-1.5"
             >
               <Swords className="w-3.5 h-3.5" />
-              <span>⚔️ Game Hiệp Sĩ Diệt Rồng</span>
+              <span>Hiệp Sĩ Diệt Rồng</span>
             </button>
-            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-bold border ${
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md font-medium border ${
               serverSyncConnected
-                ? 'bg-emerald-50 dark:bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30'
-                : 'bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-500/30'
+                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50'
+                : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/50'
             }`}>
               <Wifi className="w-3.5 h-3.5" />
               {serverSyncConnected ? 'Đã đồng bộ Live' : 'Local Mode'}
             </span>
-            <span className="hidden sm:inline-flex text-[#475569] dark:text-slate-400 font-medium items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-[#007A7A] dark:text-cyan-400" /> Xác thực phòng thi đấu trực tiếp
-            </span>
           </div>
         </div>
 
-        <div className="max-w-3xl w-full mx-auto my-auto py-4 relative z-10 space-y-4">
-          {/* 2-Game Switcher Banner inside Zone Đấu Trường: Space Shooter vs Knight & Dragon RPG */}
-          <div className="p-3 rounded-2xl bg-gradient-to-r from-rose-50 via-white to-amber-50 dark:from-rose-950/90 dark:via-slate-900 dark:to-amber-950/85 border border-rose-200 dark:border-rose-500/40 text-[#0F172B] dark:text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md dark:shadow-lg">
-            <div className="space-y-0.5">
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase">
-                  GAME MỚI TRONG ĐẤU TRƯỜNG
-                </span>
-                <span className="text-xs sm:text-sm font-black text-rose-700 dark:text-amber-300">
-                  ⚔️ Hiệp Sĩ Diệt Rồng (Slime ➔ Goblin ➔ Boss Rồng Hắc Ám)
-                </span>
-              </div>
-              <p className="text-[11px] text-[#475569] dark:text-slate-300">
-                Đánh hạ quái vật rớt 🪙 Tiền Vàng &amp; tỉ lệ hiếm rớt 🗝️ Chìa Khóa Hồi Sinh từ quái, mở khóa 10 nhân vật Nam/Nữ chân thực &amp; né Skill Tất Sát (Final Smash) của Rồng!
+        <div className="max-w-3xl w-full mx-auto my-auto py-4 space-y-4">
+          {/* Quick Switch Banner to Knight & Dragon RPG */}
+          <div className="p-3.5 rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] border-l-2 border-l-amber-600 dark:border-l-amber-500 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5 min-w-0">
+              <p className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                <Swords className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>Hiệp Sĩ Diệt Rồng (Slime → Goblin → Boss Rồng)</span>
+              </p>
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+                Vượt 4 ải hạ quái &amp; Boss Rồng, tích Vàng mở khóa nhân vật &amp; vũ khí.
               </p>
             </div>
             <button
               type="button"
               data-testid="switch-to-knight-game-btn"
               onClick={() => setArenaGameMode('knight_rpg')}
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-amber-500 hover:opacity-95 text-slate-950 text-xs font-black shrink-0 inline-flex items-center justify-center gap-1.5 shadow-md transition"
+              className="px-3.5 py-2 rounded-md bg-white hover:bg-slate-50 dark:bg-[#09090B] dark:hover:bg-[#27272A] border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 text-xs font-semibold shrink-0 inline-flex items-center justify-center gap-1.5 transition-colors"
             >
-              <Swords className="w-4 h-4" />
-              <span>Chơi Hiệp Sĩ Diệt Rồng Ngay →</span>
+              <Swords className="w-3.5 h-3.5" />
+              <span>Chơi Hiệp Sĩ Diệt Rồng →</span>
             </button>
           </div>
 
           {/* 2-Zone Selector: Live (Teacher Approval) vs Open Self-Practice + BXH */}
-          <div className="grid grid-cols-2 gap-2 p-1.5 rounded-2xl bg-white/95 dark:bg-slate-900/90 border border-slate-200 dark:border-slate-800 shadow-sm">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A]">
             <button
               type="button"
               onClick={() => setEntryZone('live')}
-              className={`px-4 py-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition ${
+              className={`px-3.5 py-2.5 rounded-md text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
                 entryZone === 'live'
-                  ? 'bg-[#007A7A] text-white shadow-md'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-800'
+                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                  : 'text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-[#F8FAFC] dark:hover:bg-[#27272A]'
               }`}
             >
               <ShieldCheck className="w-4 h-4 shrink-0" />
@@ -1020,46 +1014,47 @@ export default function GameArena({
             <button
               type="button"
               onClick={() => setEntryZone('practice')}
-              className={`px-4 py-3 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition ${
+              className={`px-3.5 py-2.5 rounded-md text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
                 entryZone === 'practice'
-                  ? 'bg-gradient-to-r from-[#007A7A] to-[#0F766E] text-white shadow-md'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-[#F8FAFC] dark:hover:bg-slate-800'
+                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                  : 'text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-[#F8FAFC] dark:hover:bg-[#27272A]'
               }`}
             >
               <Rocket className="w-4 h-4 shrink-0" />
-              <span>Zone Tự Luyện Tập Cùng Nhau (BXH)</span>
+              <span>Zone Tự Luyện Tập (BXH)</span>
             </button>
           </div>
 
           {entryZone === 'practice' ? (
             !canAccessPracticeGame ? (
-              <div className="bg-white/95 dark:bg-slate-900/90 backdrop-blur-xl border border-amber-300 dark:border-amber-500/40 rounded-3xl p-6 sm:p-8 shadow-xl space-y-5 text-center">
-                <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-100 dark:bg-amber-500/20 text-amber-600 dark:text-amber-300 flex items-center justify-center">
-                  <Lock className="w-7 h-7" />
-                </div>
-                <div className="space-y-2 max-w-lg mx-auto">
-                  <h1 className="text-xl sm:text-2xl font-extrabold text-[#0F172B] dark:text-white">
+              <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-5 sm:p-6 space-y-5 text-center">
+                <div className="space-y-1.5 max-w-lg mx-auto">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                    <Lock className="w-3.5 h-3.5" /> Cần Gói Tháng ({aieoVipPriceLabel}/tháng)
+                  </div>
+                  <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                     Khu Tự Luyện Tập Game Từ Vựng (14 Kho + Collocation)
                   </h1>
-                  <p className="text-xs sm:text-sm text-[#475569] dark:text-slate-300 leading-relaxed">
-                    Đăng ký <b>Gói Tháng ({aieoVipPriceLabel}/tháng)</b> để mở khóa toàn bộ quyền lợi:
-                  </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-left text-xs pt-2">
-                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-200">
-                      ✅ Luyện Tập Game Từ Vựng (14 kho + Collocation &amp; chọn từ làm luôn)
+                    <div className="p-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] font-medium text-[#334155] dark:text-[#D4D4D8] flex items-start gap-2">
+                      <Check className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8] shrink-0 mt-0.5" />
+                      <span>14 kho từ vựng + Collocation &amp; chọn từ luyện trực tiếp</span>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-200">
-                      ✅ Quyền Tạo Phòng Luyện Tập Từ Vựng theo Chủ Đề
+                    <div className="p-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] font-medium text-[#334155] dark:text-[#D4D4D8] flex items-start gap-2">
+                      <Check className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8] shrink-0 mt-0.5" />
+                      <span>Tạo phòng luyện tập từ vựng theo chủ đề</span>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-200">
-                      ✅ Chỉnh Màu Chữ Tên &amp; Chọn Khung Viền Avatar nổi bật
+                    <div className="p-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] font-medium text-[#334155] dark:text-[#D4D4D8] flex items-start gap-2">
+                      <Check className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8] shrink-0 mt-0.5" />
+                      <span>Tùy chỉnh màu tên &amp; khung viền Avatar</span>
                     </div>
-                    <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 font-semibold text-slate-700 dark:text-slate-200">
-                      ✅ Thêm &amp; Đổi Ảnh Bìa Hồ Sơ cá nhân
+                    <div className="p-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] font-medium text-[#334155] dark:text-[#D4D4D8] flex items-start gap-2">
+                      <Check className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8] shrink-0 mt-0.5" />
+                      <span>Thêm &amp; đổi ảnh bìa hồ sơ cá nhân</span>
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                   <button
                     type="button"
                     onClick={() =>
@@ -1070,7 +1065,7 @@ export default function GameArena({
                         itemPrice: normalizedPayCfg.aieoVipPrice ?? AIEO_VIP_PRICE_VND
                       })
                     }
-                    className="px-6 py-3 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] text-white text-sm font-extrabold inline-flex items-center gap-2 shadow-md transition"
+                    className="px-5 py-2.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors"
                   >
                     <Crown className="w-4 h-4 text-amber-300" />
                     <span>Mở Khóa Gói Tháng ({aieoVipPriceLabel}/tháng)</span>
@@ -1078,9 +1073,9 @@ export default function GameArena({
                   <button
                     type="button"
                     onClick={() => setEntryZone('live')}
-                    className="px-4 py-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:bg-slate-200 dark:hover:bg-slate-700 transition"
+                    className="px-4 py-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#334155] dark:text-[#D4D4D8] text-xs font-semibold hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors"
                   >
-                    Quay lại Phòng Đấu Live của Giáo Viên
+                    Quay lại Phòng Đấu Live
                   </button>
                 </div>
                 <div className="pt-2 text-left">
@@ -1088,16 +1083,13 @@ export default function GameArena({
                 </div>
               </div>
             ) : (
-            <div className="bg-white/95 dark:bg-slate-900/90 backdrop-blur-xl border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-xl space-y-5">
-              <div className="text-center space-y-1.5">
-                <span className="text-xs font-bold uppercase tracking-widest text-[#0F766E] dark:text-[#1EE1D6] bg-indigo-50 dark:bg-teal-500/20 border border-indigo-200 dark:border-[#007A7A]/40 px-3 py-1 rounded-full">
-                  4 Vòng Chuẩn IELTS: V1 Bắn Nghĩa • V2 Gõ Full • V3 Đồng/Trái Nghĩa &amp; MCQ • V4 Đọc Câu &amp; Gõ Đáp Án
-                </span>
-                <h1 className="text-2xl font-extrabold text-[#0F172B] dark:text-white pt-1">
+            <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-5 sm:p-6 space-y-4">
+              <div className="text-center space-y-1">
+                <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                   Luyện Tập Game 14 Kho Từ &amp; Câu Hỏi
                 </h1>
-                <p className="text-xs text-[#475569] dark:text-slate-400 max-w-lg mx-auto">
-                  Chọn 1 trong <b>14 kho từ</b> hoặc kho tự tạo, chọn số lượng từ hoặc tích chọn trực tiếp các câu muốn luyện ngay!
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] max-w-lg mx-auto">
+                  Chọn kho từ, số lượng từ hoặc chọn trực tiếp các câu muốn luyện.
                 </p>
               </div>
 
@@ -1138,10 +1130,10 @@ export default function GameArena({
 
                 return (
                   <>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white/90 dark:bg-slate-950/70 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-[#F8FAFC] dark:bg-[#09090B] p-4 rounded-lg border border-[#E2E8F0] dark:border-[#27272A]">
                       <div className="sm:col-span-1">
                         <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <label className="block text-xs font-bold text-slate-700 dark:text-slate-200">
+                          <label className="block text-xs font-semibold text-[#334155] dark:text-[#D4D4D8]">
                             Chọn Kho Từ (14 Kho + Tự Tạo)
                           </label>
                           {isTeacher && (
@@ -1151,7 +1143,7 @@ export default function GameArena({
                                 setCustomVocabInput(chosenRawVocab);
                                 setShowVocabModal(true);
                               }}
-                              className="text-[11px] font-extrabold text-[#007A7A] dark:text-[#1EE1D6] hover:underline inline-flex items-center gap-1"
+                              className="text-[11px] font-semibold text-[#0369A1] dark:text-[#38BDF8] hover:underline inline-flex items-center gap-1"
                             >
                               <Edit className="w-3 h-3" /> Soạn / Sửa Kho
                             </button>
@@ -1163,36 +1155,36 @@ export default function GameArena({
                             setPracticeTopicId(e.target.value);
                             setPracticeSelectedWords([]);
                           }}
-                          className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white"
+                          className="w-full px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
                         >
-                          <option value="core">🎯 IELTS Core Academic (Mặc định)</option>
+                          <option value="core">IELTS Core Academic (Mặc định)</option>
                           {Object.entries(VOCAB_PRESETS || {})
                             .filter(([key]) => !(hiddenPresetVocabKeys || []).includes(key))
                             .map(([key, preset]) => (
                               <option key={key} value={key}>
-                                📚 {preset.label}
+                                {preset.label}
                               </option>
                             ))}
                           {(customVocabTopics || []).map(t => (
                             <option key={t.id} value={`custom:${t.id}`}>
-                              ⭐ {t.label}
+                              [Tự tạo] {t.label}
                             </option>
                           ))}
                           {roomVocabCount > 0 && (
-                            <option value="room_custom">🏫 Bộ từ Phòng Đấu #{activePin} ({roomVocabCount} từ)</option>
+                            <option value="room_custom">Bộ từ Phòng #{activePin} ({roomVocabCount} từ)</option>
                           )}
                         </select>
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
-                          Số Từ Mỗi Vòng ({bankItems.length} từ có sẵn)
+                        <label className="block text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] mb-1.5">
+                          Số Từ Mỗi Vòng ({bankItems.length} từ)
                         </label>
                         <select
                           value={practiceRoundSize}
                           onChange={e => setPracticeRoundSize(Number(e.target.value) || 0)}
                           disabled={validSelectedWords.length > 0}
-                          className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white disabled:opacity-60"
+                          className="w-full px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] disabled:opacity-60"
                         >
                           <option value={0}>Tất cả ({bankItems.length} từ)</option>
                           {[4, 8, 12, 16, 20, 30, 50, 100].map(n => (
@@ -1202,7 +1194,7 @@ export default function GameArena({
                       </div>
 
                       <div>
-                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-200 mb-1.5">
+                        <label className="block text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] mb-1.5">
                           Tốc Độ Luyện Tập
                         </label>
                         <div className="grid grid-cols-3 gap-1">
@@ -1215,10 +1207,10 @@ export default function GameArena({
                               key={sp.id}
                               type="button"
                               onClick={() => setPracticeSpeed(sp.id)}
-                              className={`px-2 py-2.5 rounded-xl text-xs font-extrabold border transition ${
+                              className={`px-2 py-2 rounded-md text-xs font-semibold border transition-colors ${
                                 practiceSpeed === sp.id
-                                  ? 'bg-[#007A7A] text-white border-[#007A7A]'
-                                  : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                                  : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                               }`}
                             >
                               {sp.label}
@@ -1229,12 +1221,12 @@ export default function GameArena({
                     </div>
 
                     {/* Interactive Word Picker: Chọn từ làm luôn */}
-                    <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2.5">
+                    <div className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] p-3.5 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <button
                           type="button"
                           onClick={() => setShowPracticeWordPicker(v => !v)}
-                          className="text-xs font-extrabold text-[#0F766E] dark:text-[#1EE1D6] inline-flex items-center gap-1.5 hover:underline"
+                          className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8] inline-flex items-center gap-1.5 hover:underline"
                         >
                           <CheckSquare className="w-4 h-4" />
                           <span>
@@ -1250,14 +1242,14 @@ export default function GameArena({
                             <button
                               type="button"
                               onClick={() => setPracticeSelectedWords(bankItems.map(i => i.word))}
-                              className="font-bold text-teal-700 dark:text-teal-300 hover:underline"
+                              className="font-semibold text-[#0369A1] dark:text-[#38BDF8] hover:underline"
                             >
                               Chọn hết ({bankItems.length})
                             </button>
                             <button
                               type="button"
                               onClick={() => setPracticeSelectedWords([])}
-                              className="font-bold text-slate-500 hover:underline"
+                              className="font-semibold text-[#475569] dark:text-[#A1A1AA] hover:underline"
                             >
                               Bỏ chọn
                             </button>
@@ -1275,18 +1267,18 @@ export default function GameArena({
                                 key={item.word}
                                 type="button"
                                 onClick={() => toggleWordSelection(item.word)}
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border inline-flex items-center gap-1.5 transition ${
+                                className={`px-2.5 py-1.5 rounded-md text-xs font-medium border inline-flex items-center gap-1.5 transition-colors ${
                                   checked
-                                    ? 'bg-[#007A7A] text-white border-[#007A7A]'
+                                    ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
                                     : isColloc
-                                    ? 'bg-purple-50 dark:bg-purple-500/15 text-purple-800 dark:text-purple-200 border-purple-200 dark:border-purple-500/40 hover:border-purple-400'
-                                    : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-[#007A7A]'
+                                    ? 'bg-sky-50/70 dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60 hover:border-[#0369A1]'
+                                    : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                                 }`}
                                 title={item.prompt}
                               >
                                 {checked ? <CheckSquare className="w-3.5 h-3.5 shrink-0" /> : <Square className="w-3.5 h-3.5 shrink-0 opacity-60" />}
                                 <span>{item.word}</span>
-                                <span className={`text-[10px] font-medium truncate max-w-[110px] ${checked ? 'text-teal-100' : 'text-slate-400'}`}>
+                                <span className={`text-[10px] truncate max-w-[110px] ${checked ? 'text-sky-100' : 'text-[#64748B] dark:text-[#A1A1AA]'}`}>
                                   · {item.prompt}
                                 </span>
                               </button>
@@ -1311,17 +1303,17 @@ export default function GameArena({
                             singleRoundOnly: false
                           })
                         }
-                        className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#007A7A] to-[#0F766E] hover:opacity-95 text-white font-extrabold text-sm shadow-lg flex items-center justify-center gap-2 transition"
+                        className="w-full py-2.5 px-4 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
                       >
-                        <Play className="w-4 h-4 fill-current" /> BẮT ĐẦU TỰ LUYỆN ĐỦ 4 VÒNG ({effectiveRoundSize} từ/vòng)
+                        <Play className="w-4 h-4 fill-current" /> Bắt đầu tự luyện đủ 4 vòng ({effectiveRoundSize} từ/vòng)
                       </button>
 
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {[
                           { r: 1, title: 'V1: Bắn Nghĩa', desc: 'Từ ↔ Nghĩa' },
                           { r: 2, title: 'V2: Gõ Từ Full', desc: 'Chính tả đầy đủ' },
-                          { r: 3, title: 'V3: Đồng / Trái Nghĩa', desc: 'Đồng nghĩa · Trái nghĩa · MCQ' },
-                          { r: 4, title: 'V4: Đọc Câu & Gõ', desc: 'Hiện câu hỏi → Gõ đáp án' }
+                          { r: 3, title: 'V3: Đồng / Trái Nghĩa', desc: 'Đồng · Trái nghĩa · MCQ' },
+                          { r: 4, title: 'V4: Đọc Câu & Gõ', desc: 'Đọc câu → Gõ đáp án' }
                         ].map(item =>
                           isTeacher ? (
                             <button
@@ -1339,26 +1331,26 @@ export default function GameArena({
                                   singleRoundOnly: true
                                 })
                               }
-                              className="p-2.5 rounded-xl bg-white dark:bg-slate-950/75 hover:border-[#007A7A] border border-slate-200 dark:border-slate-700 text-left transition"
+                              className="p-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-left transition-colors"
                             >
-                              <span className="block text-xs font-extrabold text-[#0F766E] dark:text-[#1EE1D6]">
+                              <span className="block text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8]">
                                 {item.title}
                               </span>
-                              <span className="block text-xs text-[#475569] dark:text-slate-400">
+                              <span className="block text-[11px] text-[#475569] dark:text-[#A1A1AA]">
                                 {item.desc}
                               </span>
                             </button>
                           ) : (
                             <div
                               key={item.r}
-                              title="Chỉ Admin / Giáo viên mới được chọn luyện tập riêng từng màn. Học viên chinh phục lần lượt từ Vòng 1!"
-                              className="p-2.5 rounded-xl bg-slate-50/80 dark:bg-slate-950/40 border border-slate-200/80 dark:border-slate-800 text-left opacity-80 select-none"
+                              title="Chỉ Giáo viên mới chọn luyện riêng từng màn. Học viên chơi lần lượt từ Vòng 1."
+                              className="p-2.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-left opacity-80 select-none"
                             >
-                              <span className="flex items-center justify-between gap-1 text-xs font-extrabold text-slate-600 dark:text-slate-300">
+                              <span className="flex items-center justify-between gap-1 text-xs font-semibold text-[#334155] dark:text-[#D4D4D8]">
                                 <span>{item.title}</span>
-                                <Lock className="w-3 h-3 text-slate-400 shrink-0" />
+                                <Lock className="w-3 h-3 text-[#64748B] shrink-0" />
                               </span>
-                              <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                              <span className="block text-[11px] text-[#475569] dark:text-[#A1A1AA]">
                                 {item.desc}
                               </span>
                             </div>
@@ -1376,9 +1368,9 @@ export default function GameArena({
             )
           ) : (
           <div className="space-y-4">
-          <div className="bg-white/95 dark:bg-slate-900/90 backdrop-blur-xl border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 shadow-[0_18px_45px_-18px_rgba(15,23,42,0.14)] dark:shadow-2xl">
+          <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-5 sm:p-6">
             <div className="flex flex-col items-center text-center mb-5">
-              <div className="flex items-center justify-center gap-5 mb-3 bg-white/90 dark:bg-slate-950/75 px-6 py-3 rounded-2xl border border-slate-200 dark:border-slate-800/80 shadow-xs">
+              <div className="flex items-center justify-center gap-5 mb-3.5 bg-[#F8FAFC] dark:bg-[#09090B] px-6 py-3 rounded-lg border border-[#E2E8F0] dark:border-[#27272A]">
                 <div className="flex flex-col items-center">
                   <AnimalPilotAvatar
                     animalId={myAnimalId}
@@ -1388,9 +1380,9 @@ export default function GameArena({
                     size={58}
                     onShip={false}
                   />
-                  <span className="text-xs font-bold text-[#475569] dark:text-slate-400 mt-1">Trong Sảnh</span>
+                  <span className="text-xs font-medium text-[#475569] dark:text-[#A1A1AA] mt-1">Trong Sảnh</span>
                 </div>
-                <div className="h-10 w-px bg-pink-200 dark:bg-slate-800" />
+                <div className="h-10 w-px bg-[#E2E8F0] dark:bg-[#27272A]" />
                 <div className="flex flex-col items-center">
                   <AnimalPilotAvatar
                     animalId={myAnimalId}
@@ -1400,46 +1392,39 @@ export default function GameArena({
                     size={62}
                     onShip={true}
                   />
-                  <span className="text-xs font-bold text-[#007A7A] dark:text-cyan-300 mt-1">Phi Thuyền 4 Vòng</span>
+                  <span className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8] mt-1">Phi Thuyền 4 Vòng</span>
                 </div>
               </div>
-              <span className="text-xs font-bold uppercase tracking-widest text-[#007A7A] dark:text-cyan-400 bg-[#EDFFFD] dark:bg-cyan-500/10 border border-[#B5F5F1] dark:border-cyan-500/30 px-3 py-1 rounded-full mb-2">
-                Zone Thực Chiến Live · Cần Giáo Viên Duyệt
-              </span>
-              <h1 className="text-2xl font-extrabold text-[#0F172B] dark:text-white">Tham Gia Phòng Đấu Từ Vựng</h1>
-              <p className="text-xs text-[#475569] dark:text-slate-400 mt-1 max-w-md leading-relaxed">
-                Chọn <b>Thú Cưng &amp; Phụ Kiện</b> để cùng bạn lái phi thuyền vượt qua <b>4 vòng đấu (Bắn nghĩa → Gõ Full → Đồng/Trái nghĩa → Gõ Collocation diệt Boss)</b>. Trận đấu bắt đầu khi giáo viên duyệt &amp; bấm khởi hành!
+              <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#FAFAFA]">Tham Gia Phòng Đấu Từ Vựng</h1>
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 max-w-md">
+                Chọn phi công, nhập mã PIN và mật khẩu phòng để vào sảnh chờ giáo viên duyệt.
               </p>
             </div>
 
             {/* Pick Animal + Accessory + Ship Color before entering */}
-            <div className="mb-4 bg-white/80 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/90 rounded-2xl p-4">
+            <div className="mb-4 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4">
               {renderPilotCustomizer(false)}
             </div>
 
-            {/* VIP / 5k Pay-Per-Room Friend Room Creation Banner */}
-            <div className={`mb-5 rounded-2xl border p-4 flex flex-col gap-3 ${
-              canCreateFriendVipRoom
-                ? 'bg-gradient-to-r from-amber-50 via-rose-50 to-white dark:from-amber-950/30 dark:via-rose-950/20 dark:to-slate-900 border-amber-300 dark:border-amber-500/40'
-                : 'bg-gradient-to-r from-rose-50/90 via-white to-amber-50/80 dark:from-rose-950/25 dark:via-slate-900 dark:to-amber-950/20 border-rose-200 dark:border-rose-500/30'
-            }`}>
+            {/* VIP / Pay-Per-Room Friend Room Creation Banner */}
+            <div className="mb-5 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] p-4 flex flex-col gap-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-0.5 text-left">
-                  <p className="text-xs font-extrabold text-rose-800 dark:text-rose-200 flex items-center gap-1.5 flex-wrap">
-                    <Crown className="w-4 h-4 text-amber-500 shrink-0" />
-                    <span>Phòng Đấu Riêng Chơi Cùng Bạn Bè ({roomTicketPriceLabel}/lần hoặc Gói IELTS VIP)</span>
+                  <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5 flex-wrap">
+                    <Crown className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    <span>Phòng Đấu Riêng Cùng Bạn Bè ({roomTicketPriceLabel}/lần hoặc IELTS VIP)</span>
                     {!hasFullVipRoomAccess && roomTicketCredits > 0 && (
-                      <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-xs font-black">
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 text-[11px] font-semibold">
                         Còn {roomTicketCredits} lượt tạo
                       </span>
                     )}
                   </p>
-                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed">
                     {hasFullVipRoomAccess
-                      ? 'Tài khoản của bạn đã mở quyền tạo phòng không giới hạn - tự chọn số người, chia Team và đua cùng bạn bè ngay!'
+                      ? 'Đã mở quyền tạo phòng không giới hạn, chia Team và mời bạn bè vào miễn phí.'
                       : roomTicketCredits > 0
-                      ? `Bạn đang có ${roomTicketCredits} vé tạo phòng lẻ (${roomTicketPriceLabel}/lần). Bấm Tạo Phòng Bạn Bè để mở phòng riêng ngay!`
-                      : `Chọn mua vé lẻ ${roomTicketPriceLabel}/lần tạo phòng hoặc nâng cấp Gói IELTS VIP (${aieoVipPriceLabel}/1 tháng) để tạo vô hạn, Đổi Màu Chữ & Viền Bìa Neon! Bạn bè vào phòng miễn phí - bạn vẫn có thể Tập luyện 1 mình miễn phí!`}
+                      ? `Bạn đang có ${roomTicketCredits} vé tạo phòng lẻ (${roomTicketPriceLabel}/lần).`
+                      : `Mua vé lẻ ${roomTicketPriceLabel}/lần hoặc nâng cấp IELTS VIP (${aieoVipPriceLabel}/tháng) để tạo phòng không giới hạn. Bạn bè vào phòng miễn phí.`}
                   </p>
                 </div>
                 {canCreateFriendVipRoom && (
@@ -1447,9 +1432,9 @@ export default function GameArena({
                     <button
                       type="button"
                       onClick={() => setShowCreateRoomModal(true)}
-                      className="px-4 py-2.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-[#09090B] text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+                      className="px-3.5 py-2 rounded-md bg-amber-500 hover:bg-amber-600 text-[#09090B] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                     >
-                      <Plus className="w-4 h-4" />
+                      <Plus className="w-3.5 h-3.5" />
                       <span>
                         {!hasFullVipRoomAccess && roomTicketCredits > 0
                           ? `Tạo Phòng Bạn Bè (Dùng 1 vé · còn ${roomTicketCredits})`
@@ -1467,7 +1452,7 @@ export default function GameArena({
                             itemPrice: normalizedPayCfg.aieoVipPrice ?? AIEO_VIP_PRICE_VND
                           })
                         }
-                        className="px-3 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 border border-rose-200 dark:border-rose-500/40 text-rose-700 dark:text-rose-200 text-xs font-extrabold transition"
+                        className="px-3 py-2 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold transition-colors"
                       >
                         Mở VIP Vô Hạn
                       </button>
@@ -1477,7 +1462,7 @@ export default function GameArena({
               </div>
 
               {!canCreateFriendVipRoom && (
-                <div className="flex flex-wrap items-center gap-2 pt-1">
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
                   <button
                     type="button"
                     onClick={() =>
@@ -1488,9 +1473,9 @@ export default function GameArena({
                         itemPrice: normalizedPayCfg.friendRoomTicketPrice ?? FRIEND_ROOM_TICKET_PRICE_VND
                       })
                     }
-                    className="px-4 py-2.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-[#09090B] text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+                    className="px-3.5 py-2 rounded-md bg-amber-500 hover:bg-amber-600 text-[#09090B] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                   >
-                    <Zap className="w-4 h-4" /> Mua 1 Lượt Tạo Phòng ({roomTicketPriceLabel}/lần)
+                    <Zap className="w-3.5 h-3.5" /> Mua 1 Lượt Tạo Phòng ({roomTicketPriceLabel}/lần)
                   </button>
                   <button
                     type="button"
@@ -1502,24 +1487,24 @@ export default function GameArena({
                         itemPrice: normalizedPayCfg.aieoVipPrice ?? AIEO_VIP_PRICE_VND
                       })
                     }
-                    className="px-4 py-2.5 rounded-xl bg-[#991B1B] hover:bg-[#B91C1C] text-[#FFFFFF] text-xs font-semibold flex items-center justify-center gap-1.5 transition"
+                    className="px-3.5 py-2 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
                   >
-                    <Crown className="w-4 h-4 text-amber-200" /> Mở IELTS VIP ({aieoVipPriceLabel}/1 tháng - Vô hạn)
+                    <Crown className="w-3.5 h-3.5 text-amber-500" /> Mở IELTS VIP ({aieoVipPriceLabel}/tháng)
                   </button>
                 </div>
               )}
             </div>
 
             {roomJoinError && (
-              <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/15 border border-rose-200 dark:border-rose-500/40 text-xs text-rose-700 dark:text-rose-200 flex items-center gap-2 font-medium">
-                <AlertTriangle className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0" />
+              <div className="mb-4 p-3 rounded-md bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 text-xs text-rose-700 dark:text-rose-200 flex items-center gap-2 font-medium">
+                <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                 <span>{roomJoinError}</span>
               </div>
             )}
 
-            <form onSubmit={handleStudentJoinRoom} className="space-y-4">
+            <form onSubmit={handleStudentJoinRoom} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-[#334155] dark:text-slate-300 mb-1.5">Mã Phòng (PIN)</label>
+                <label className="block text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] mb-1.5">Mã Phòng (PIN)</label>
                 <input
                   type="text"
                   placeholder="VD: 686868"
@@ -1528,12 +1513,12 @@ export default function GameArena({
                     setRoomJoinForm({ ...roomJoinForm, pin: e.target.value });
                     if (roomJoinError) setRoomJoinError('');
                   }}
-                  className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-center font-mono text-lg font-extrabold tracking-widest text-[#007A7A] dark:text-cyan-300 placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:ring-2 focus:ring-[#007A7A] dark:focus:ring-cyan-500 focus:outline-none"
+                  className="w-full px-4 py-2.5 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-md text-center font-mono text-lg font-bold tracking-widest text-[#0369A1] dark:text-[#38BDF8] placeholder:text-[#94A3B8] dark:placeholder:text-zinc-600 focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#334155] dark:text-slate-300 mb-1.5">Mật Khẩu Phòng</label>
+                <label className="block text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] mb-1.5">Mật Khẩu Phòng</label>
                 <input
                   type="password"
                   placeholder="Nhập mật khẩu phòng..."
@@ -1542,21 +1527,21 @@ export default function GameArena({
                     setRoomJoinForm({ ...roomJoinForm, pass: e.target.value });
                     if (roomJoinError) setRoomJoinError('');
                   }}
-                  className="w-full px-4 py-3 bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-xl text-center text-sm font-semibold text-[#0F172B] dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:ring-2 focus:ring-[#007A7A] dark:focus:ring-cyan-500 focus:outline-none"
+                  className="w-full px-4 py-2.5 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-md text-center text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA] placeholder:text-[#94A3B8] dark:placeholder:text-zinc-600 focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8] focus:outline-none"
                 />
               </div>
 
               <button
                 type="submit"
-                className="w-full py-3.5 rounded-xl bg-gradient-to-r from-[#007A7A] to-[#0D9488] hover:from-[#065B5B] hover:to-[#0F766E] dark:from-cyan-500 dark:to-indigo-600 dark:hover:from-cyan-400 dark:hover:to-indigo-500 text-white font-extrabold text-sm shadow-lg shadow-teal-900/15 dark:shadow-cyan-500/20 transition flex items-center justify-center gap-2"
+                className="w-full py-2.5 px-4 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white font-semibold text-sm transition-colors flex items-center justify-center gap-2"
               >
-                <DoorOpen className="w-4 h-4" /> VÀO SẢNH CHỜ NGAY
+                <DoorOpen className="w-4 h-4" /> Vào Sảnh Chờ Ngay
               </button>
             </form>
 
             {allRoomsList.filter(r => r.status === 'LOBBY').length > 0 && (
-              <div className="mt-5 pt-4 border-t border-slate-200 dark:border-slate-800/90">
-                <p className="text-xs font-semibold text-[#475569] dark:text-slate-400 mb-2 text-center">
+              <div className="mt-5 pt-4 border-t border-[#E2E8F0] dark:border-[#27272A]">
+                <p className="text-xs font-medium text-[#475569] dark:text-[#A1A1AA] mb-2 text-center">
                   Phòng đang mở sảnh chờ (bấm để chọn nhanh mã PIN):
                 </p>
                 <div className="flex flex-wrap justify-center gap-2">
@@ -1568,16 +1553,16 @@ export default function GameArena({
                         setRoomJoinForm(prev => ({ ...prev, pin: r.pin }));
                         setRoomJoinError('');
                       }}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${
+                      className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors flex items-center gap-1.5 ${
                         roomJoinForm.pin === r.pin
-                          ? 'bg-[#EDFFFD] dark:bg-cyan-500/20 border-[#007A7A] dark:border-cyan-400 text-[#007A7A] dark:text-cyan-200'
-                          : 'bg-white dark:bg-slate-950 border-slate-200 dark:border-slate-800 text-[#334155] dark:text-slate-300 hover:border-[#007A7A]/60 dark:hover:border-cyan-500/50'
+                          ? 'bg-sky-50 dark:bg-sky-950/50 border-[#0369A1] dark:border-[#38BDF8] text-[#0369A1] dark:text-[#38BDF8]'
+                          : 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] text-[#334155] dark:text-[#D4D4D8] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                       }`}
                     >
-                      <span className="font-mono text-amber-600 dark:text-amber-300">#{r.pin}</span>
+                      <span className="font-mono text-amber-700 dark:text-amber-400">#{r.pin}</span>
                       <span className="truncate max-w-[140px]">{r.name}</span>
                       {r.roomMode === 'friend_vip' && (
-                        <span className="px-1.5 py-0.2 rounded-full bg-gradient-to-r from-red-600 to-amber-500 text-white text-xs font-black">
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60 text-[10px] font-semibold">
                           VIP
                         </span>
                       )}
@@ -1592,8 +1577,8 @@ export default function GameArena({
           )}
         </div>
 
-        <div className="text-center text-xs text-[#475569] dark:text-slate-500 relative z-10">
-          Mẹo: Nếu giáo viên mở phòng trong một tab/cửa sổ trình duyệt khác, danh sách người chơi sẽ đồng bộ trực tiếp.
+        <div className="text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
+          Danh sách người chơi đồng bộ trực tiếp khi giáo viên mở phòng.
         </div>
       </div>
     );
