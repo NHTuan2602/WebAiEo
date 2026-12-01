@@ -4300,9 +4300,12 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
             return { allowed: false, status: 403, error: `Bài làm này đã hết hạn nộp lúc ${formatViDateTimeServer(dueAtMs)}.` };
           }
         }
+        const isPerAttemptMock = Boolean(test && isPerAttemptPaidTest(test, store.paymentConfig));
         const effectiveMaxAttempts =
-          test && test.testMode !== 'single_skill'
+          test && test.testMode !== 'single_skill' && !isPerAttemptMock
             ? (Number(test.maxAttempts) > 0 ? Number(test.maxAttempts) : 1)
+            : isPerAttemptMock
+            ? 0
             : (Number(test?.maxAttempts) || 0);
         if (test && effectiveMaxAttempts > 0 && !existingAtt) {
           const prevCount = (store.attempts || []).filter(
