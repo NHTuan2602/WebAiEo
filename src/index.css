@@ -5,51 +5,58 @@
 :root {
   font-family: 'Be Vietnam Pro', 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   color-scheme: light;
-  --lexi-primary: #007A7A;
-  --lexi-primary-dark: #065B5B;
-  --lexi-primary-deep: #003538;
-  --lexi-cyan: #00B2AD;
-  --lexi-mint-bg: #EDFFFD;
-  --lexi-mint-border: #B5F5F1;
-  --lexi-navy: #0F172B;
+  --lexi-bg-page: #F8FAFC;
+  --lexi-surface: #FFFFFF;
+  --lexi-border: #E2E8F0;
+  --lexi-primary: #0369A1;
+  --lexi-primary-dark: #075985;
+  --lexi-primary-deep: #0C4A6E;
+  --lexi-accent-text: #0369A1;
+  --lexi-accent-bg: #0369A1;
+  --lexi-accent-bg-hover: #075985;
+  --lexi-navy: #0F172A;
   --lexi-slate: #334155;
   --lexi-muted: #475569;
-  --lexi-emerald: #059271;
-  --lexi-coral: #F25220;
-  --lexi-royal: #1447E6;
-  --lexi-amber: #E17100;
+  --lexi-emerald: #059669;
+  --lexi-coral: #DC2626;
+  --lexi-royal: #0369A1;
+  --lexi-amber: #D97706;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
-input,
-textarea {
-  caret-color: var(--lexi-primary);
+html.dark {
+  color-scheme: dark;
+  --lexi-bg-page: #09090B;
+  --lexi-surface: #18181B;
+  --lexi-border: #27272A;
+  --lexi-primary: #38BDF8;
+  --lexi-primary-dark: #0284C7;
+  --lexi-primary-deep: #0369A1;
+  --lexi-accent-text: #38BDF8;
+  --lexi-accent-bg: #0284C7;
+  --lexi-accent-bg-hover: #0369A1;
 }
 
-html.dark input,
-html.dark textarea {
-  caret-color: #1EE1D6;
+input,
+textarea {
+  caret-color: var(--lexi-accent-text);
 }
 
 ::selection {
-  background: rgba(0, 122, 122, 0.18);
-  color: #003538;
+  background: rgba(3, 105, 161, 0.16);
+  color: #0F172A;
 }
 
 html.dark ::selection {
-  background: rgba(161, 161, 170, 0.28);
-  color: #f4f4f5;
+  background: rgba(56, 189, 248, 0.24);
+  color: #FAFAFA;
 }
 
 :focus-visible {
-  outline: 2px solid #007A7A;
+  outline: 2px solid var(--lexi-accent-text);
   outline-offset: 2px;
-}
-
-html.dark :focus-visible {
-  outline-color: #d4d4d8;
 }
 
 .lexi-underlined {
@@ -61,49 +68,40 @@ html.dark :focus-visible {
 .lexi-underlined::after {
   content: '';
   position: absolute;
-  left: -2px;
-  right: -2px;
+  left: 0;
+  right: 0;
   bottom: 2px;
-  height: 0.34em;
-  background: linear-gradient(90deg, rgba(0, 178, 173, 0.35), rgba(30, 225, 214, 0.45));
-  border-radius: 9999px;
+  height: 0.22em;
+  background: rgba(3, 105, 161, 0.18);
+  border-radius: 2px;
   z-index: -1;
 }
 
 html.dark .lexi-underlined::after {
-  background: linear-gradient(90deg, rgba(0, 178, 173, 0.42), rgba(5, 146, 113, 0.45));
+  background: rgba(56, 189, 248, 0.26);
 }
 
 .lexi-hero-surface {
-  background-color: #F8FAFC;
-}
-
-html.dark .lexi-hero-surface {
-  background-color: #09090B;
+  background-color: var(--lexi-bg-page);
 }
 
 .lexi-card {
   transition:
-    transform 200ms var(--ease-out),
     border-color 160ms ease,
     background-color 160ms ease,
-    box-shadow 200ms var(--ease-out);
+    box-shadow 180ms var(--ease-out);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .lexi-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 12px 28px -14px rgba(15, 23, 42, 0.16), 0 4px 10px -6px rgba(15, 23, 42, 0.08);
+    border-color: #CBD5E1;
+    box-shadow: 0 2px 8px -2px rgba(15, 23, 42, 0.08);
   }
 
   html.dark .lexi-card:hover {
-    box-shadow: 0 14px 32px -12px rgba(0, 0, 0, 0.65), 0 4px 12px -6px rgba(0, 0, 0, 0.45);
+    border-color: #3F3F46;
+    box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.45);
   }
-}
-
-.lexi-card:active {
-  transform: translateY(0px) scale(0.992);
-  transition-duration: 100ms;
 }
 
 /* Apple Fluid Design System: Translucent Chrome, Gliding Segmented Pill, Spring Sheets & View Flow */
@@ -248,25 +246,16 @@ html.dark .apple-popover-origin {
   animation: appleTabFlowIn 190ms var(--ease-out) backwards;
 }
 
-.motion-stagger > * {
-  animation: appleTabFlowIn 200ms var(--ease-out) backwards;
-}
-.motion-stagger > *:nth-child(2) { animation-delay: 35ms; }
-.motion-stagger > *:nth-child(3) { animation-delay: 70ms; }
-.motion-stagger > *:nth-child(4) { animation-delay: 105ms; }
-.motion-stagger > *:nth-child(5) { animation-delay: 140ms; }
-.motion-stagger > *:nth-child(6) { animation-delay: 175ms; }
-
 .apple-route-progress-bar {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  height: 3px;
+  height: 2px;
   z-index: 140;
   pointer-events: none;
   transform-origin: left center;
-  background: linear-gradient(90deg, #007A7A 0%, #0D9488 60%, #14B8A6 100%);
+  background-color: var(--lexi-accent-text);
   animation: appleRouteBarSweep 480ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
@@ -279,22 +268,6 @@ html.dark .apple-popover-origin {
   visibility: hidden;
   pointer-events: none;
   animation: appleRoutePillHold 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .lexi-card,
-  .animate-crewmate-bob,
-  .vip-avatar-aura,
-  .vip-neon-aurora-frame,
-  .vip-neon-aurora-seam,
-  .vip-cover-led-aurora,
-  .vip-paid-badge {
-    transition: none !important;
-    animation: none !important;
-  }
-  .lexi-card:hover {
-    transform: none !important;
-  }
 }
 
 @keyframes crewmateBob {
@@ -465,6 +438,13 @@ html.dark .vip-color-pink { color: #f472b6 !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .lexi-card,
+  .animate-crewmate-bob,
+  .vip-avatar-aura,
+  .vip-neon-aurora-frame,
+  .vip-neon-aurora-seam,
+  .vip-cover-led-aurora,
+  .vip-paid-badge,
   .vip-modal-expand-from-top-right,
   .vip-modal-minimize-top-right,
   .vip-dock-pop-in,
@@ -472,8 +452,8 @@ html.dark .vip-color-pink { color: #f472b6 !important; }
   .apple-modal-sheet,
   .apple-popover-origin,
   .apple-view-enter,
-  .apple-tab-enter,
-  .motion-stagger > * {
+  .apple-tab-enter {
+    transition: none !important;
     animation: none !important;
   }
   .apple-route-progress-bar,
@@ -566,27 +546,19 @@ table td {
   }
 }
 
-html.dark {
-  color-scheme: dark;
-}
-
-* {
-  box-sizing: border-box;
-}
-
 body {
   margin: 0;
   padding: 0;
   min-height: 100vh;
-  background-color: #F8FAFC;
-  color: #0f172a;
+  background-color: var(--lexi-bg-page);
+  color: #0F172A;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 html.dark body {
-  background-color: #09090B;
+  background-color: var(--lexi-bg-page);
   color: #FAFAFA;
 }
 
