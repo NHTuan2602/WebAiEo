@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -21,6 +22,8 @@ import {
   roundIeltsBand,
   roundWholeBand
 } from '../../utils/examHelpers';
+import { createEditableAiDetailsSnapshot } from '../../utils/writingHighlight';
+import TeacherWritingAiEditor from '../teacher/TeacherWritingAiEditor';
 
 function sanitizeBandInput(val) {
   const parsed = parseFloat(val);
@@ -52,6 +55,20 @@ export default function TeacherGradingModal({
   setGradingAttempt,
   setGradingScores
 }) {
+  const [draftAiDetails, setDraftAiDetails] = useState(() =>
+    gradingAttempt?.aiDetails ? createEditableAiDetailsSnapshot(gradingAttempt.aiDetails) : null
+  );
+
+  useEffect(() => {
+    if (!gradingAttempt) {
+      setDraftAiDetails(null);
+      return;
+    }
+    setDraftAiDetails(
+      gradingAttempt.aiDetails ? createEditableAiDetailsSnapshot(gradingAttempt.aiDetails) : null
+    );
+  }, [gradingAttempt?.id, gradingAttempt?.aiDetails]);
+
   if (!gradingAttempt) return null;
 
   const isSingleSkill = gradingAttempt.testMode === 'single_skill' && Boolean(gradingAttempt.focusSkill);
@@ -133,8 +150,8 @@ export default function TeacherGradingModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto shadow-2xl border border-slate-200 dark:border-slate-700 p-6">
+    <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto apple-backdrop-enter">
+      <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-5xl w-full max-h-[92vh] overflow-y-auto cd-exam-scroll shadow-2xl border border-slate-200 dark:border-slate-700 p-6 apple-modal-sheet">
         <div className="flex justify-between items-center pb-4 border-b border-slate-200 dark:border-slate-800 mb-6">
           <div>
             <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -159,7 +176,7 @@ export default function TeacherGradingModal({
         </div>
 
         {/* Anti-Cheat Log Detail */}
-        <div className="bg-slate-900 dark:bg-slate-950 text-white p-4 rounded-2xl mb-6 border border-slate-800">
+        <div data-surface-panel="true" className="bg-slate-900 dark:bg-slate-950 text-white p-4 rounded-2xl mb-6 border border-slate-800">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
             <h4 className="font-bold text-xs text-amber-400 uppercase tracking-wider flex items-center gap-2">
               <ShieldAlert className="w-4 h-4" /> Nhật Ký Vi Phạm Chống Gian Lận (Stealth Log)
@@ -210,7 +227,7 @@ export default function TeacherGradingModal({
 
         {/* Listening & Reading Score Editor */}
         {(showListeningBlock || showReadingBlock) && (
-        <div className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 mb-6 space-y-4">
+        <div data-surface-panel="true" className="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-5 mb-6 space-y-4">
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
             <div>
               <h4 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
@@ -457,7 +474,7 @@ export default function TeacherGradingModal({
         )}
 
         {/* Writing Grading input OR General Feedback */}
-        <div className="bg-[#EDFFFD]/50 dark:bg-[#003538]/30 border border-[#B5F5F1] dark:border-teal-500/30 rounded-2xl p-5 mb-6 space-y-4">
+        <div data-surface-panel="true" className="bg-[#EDFFFD]/50 dark:bg-[#003538]/30 border border-[#B5F5F1] dark:border-teal-500/30 rounded-2xl p-5 mb-6 space-y-4">
           {showWritingBlock && (
           <>
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
@@ -534,7 +551,7 @@ export default function TeacherGradingModal({
           )}
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nhận Xét & Ghi Chú Của Giáo Viên</label>
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nhận Xét &amp; Ghi Chú Chung Của Giáo Viên</label>
             <textarea
               rows={4}
               placeholder="Viết nhận xét chi tiết cho học sinh..."
@@ -543,10 +560,28 @@ export default function TeacherGradingModal({
               className="w-full p-3 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-lg text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none font-sans"
             />
           </div>
+
+          {showWritingBlock && (
+            <div className="pt-2">
+              <TeacherWritingAiEditor
+                draftAiDetails={draftAiDetails}
+                setDraftAiDetails={setDraftAiDetails}
+                writingTaskScope={writingTaskScope}
+                task1Band={previewT1}
+                task2Band={previewT2}
+                onSyncTaskBand={(field, nextBand) =>
+                  setGradingScores(prev => ({ ...prev, [field]: nextBand }))
+                }
+                onRunAiGrade={() => handleTeacherAIGrade(gradingAttempt)}
+                isGradingAI={isGradingAI}
+                isPublishedToStudent={Boolean(gradingAttempt.teacherGraded)}
+              />
+            </div>
+          )}
         </div>
 
         {/* Live Overall Summary Preview */}
-        <div className="bg-slate-900 dark:bg-slate-800/90 text-white rounded-2xl p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-slate-800 dark:border-slate-700">
+        <div data-surface-panel="true" className="bg-slate-900 dark:bg-slate-800/90 text-white rounded-2xl p-4 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-slate-800 dark:border-slate-700">
           <div className="flex flex-wrap items-center gap-3 text-xs">
             {showListeningBlock && (
               <span className="px-2.5 py-1 rounded-lg bg-slate-800 dark:bg-slate-900 border border-slate-700 font-semibold">
@@ -585,22 +620,45 @@ export default function TeacherGradingModal({
           >
             Hủy
           </button>
+          {!gradingAttempt.teacherGraded && (showWritingBlock || isSpeakingAttempt) && (
+            <button
+              type="button"
+              onClick={() =>
+                saveTeacherGrading({
+                  includeWriting: showWritingBlock,
+                  publishToStudent: false,
+                  editedAiDetails: draftAiDetails
+                })
+              }
+              className="px-4 py-2 text-xs font-bold bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-500/40 rounded-xl transition flex items-center gap-1.5"
+              title="Lưu toàn bộ điểm số, lời phê và bảng chỉnh sửa AI dưới dạng bản nháp (Học sinh CHƯA nhìn thấy)"
+            >
+              <Save className="w-3.5 h-3.5" /> Lưu Nháp (HS Chưa Thấy)
+            </button>
+          )}
           {!gradingAttempt.teacherGraded && !isSingleSpeakingOnly && showListeningBlock && showReadingBlock && (
             <button
               type="button"
-              onClick={() => saveTeacherGrading({ includeWriting: false })}
+              onClick={() => saveTeacherGrading({ includeWriting: false, publishToStudent: false })}
               className="px-4 py-2 text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-600 rounded-xl transition flex items-center gap-1.5"
               title="Lưu riêng điểm Listening & Reading đã sửa, giữ nguyên trạng thái Chờ Duyệt"
             >
-              <Save className="w-3.5 h-3.5" /> Chỉ Lưu L &amp; R (Chưa Duyệt Trả Điểm)
+              <Save className="w-3.5 h-3.5" /> Chỉ Lưu L &amp; R
             </button>
           )}
           <button
             type="button"
-            onClick={() => saveTeacherGrading({ includeWriting: showWritingBlock })}
+            onClick={() =>
+              saveTeacherGrading({
+                includeWriting: showWritingBlock,
+                publishToStudent: true,
+                editedAiDetails: draftAiDetails
+              })
+            }
             className="px-5 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition shadow flex items-center gap-2"
           >
-            <Save className="w-4 h-4" /> Duyệt &amp; Trả Điểm Cho Học Sinh
+            <Save className="w-4 h-4" />{' '}
+            {gradingAttempt.teacherGraded ? 'Cập Nhật & Lưu Thay Đổi' : 'Duyệt & Trả Điểm Cho Học Sinh'}
           </button>
         </div>
       </div>

@@ -87,17 +87,17 @@ small,
   line-height: 1.4 !important;
 }
 
-/* Giới hạn chiều dài dòng văn bản mô tả để xóa lỗi LINE LENGTH TOO LONG */
-p {
-  max-width: 65ch;
+/* Giới hạn chiều dài dòng văn bản mô tả nhưng vẫn để bài viết/bảng/panel hiển thị trọn cột */
+p:not(.max-w-none):not(table p):not([data-surface-panel] p):not(.essay-prose p) {
+  max-width: 70ch;
 }
 
 p.text-center {
   margin-inline: auto;
 }
 
-/* 7. Tự động triệt tiêu lỗi NESTED CARDS (Thẻ có viền/nền nằm bên trong một thẻ khác) - loại trừ Avatar Badge & Khung Viền VIP */
-[class*="rounded-"][class*="border"]:not([class*="vip-"]) [class*="rounded-"][class*="border"]:not(button):not(input):not(select):not(textarea):not(span):not(a):not([data-avatar-badge]):not([class*="vip-"]) {
+/* 7. Tự động triệt tiêu lỗi NESTED CARDS (Thẻ có viền/nền nằm bên trong một thẻ khác) - loại trừ Avatar Badge, Khung Viền VIP & các Panel chức năng có data-surface-panel */
+[class*="rounded-"][class*="border"]:not([class*="vip-"]) [class*="rounded-"][class*="border"]:not(button):not(input):not(select):not(textarea):not(span):not(a):not([data-avatar-badge]):not([data-surface-panel]):not([class*="vip-"]) {
   background-color: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;

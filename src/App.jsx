@@ -5378,7 +5378,7 @@ export default function App() {
     }
   };
 
-  const saveTeacherGrading = ({ includeWriting = true } = {}) => {
+  const saveTeacherGrading = ({ includeWriting = true, publishToStudent = true, editedAiDetails = undefined } = {}) => {
     if (!gradingAttempt || currentUser?.role !== 'teacher') return;
 
     const lTotal = Number(gradingAttempt.scores?.listening?.total) || 0;
@@ -5422,6 +5422,10 @@ export default function App() {
         Boolean(linkedCfg?.order?.includes('speaking')) ||
         gradingAttempt.scores?.speaking !== undefined);
 
+    const shouldPublish = Boolean(publishToStudent);
+    const nextTeacherGraded = shouldPublish ? true : Boolean(gradingAttempt.teacherGraded);
+    const baseAiDetails = editedAiDetails !== undefined ? editedAiDetails : gradingAttempt.aiDetails;
+
     let updatedAttemptObj;
     if (isSingleSpeakingAttempt) {
       const spFc = roundWholeBand(gradingScores.speakingFc);
@@ -5437,7 +5441,7 @@ export default function App() {
       };
       updatedAttemptObj = {
         ...gradingAttempt,
-        teacherGraded: true,
+        teacherGraded: nextTeacherGraded,
         scores: {
           ...baseScores,
           speaking: { band: spBand, criteria: nextCrit }
@@ -5477,10 +5481,21 @@ export default function App() {
           criteria: { fc: spFc, lr: spLr, gra: spGra, pr: spPr }
         };
       }
+      const syncedAiDetails =
+        baseAiDetails && typeof baseAiDetails === 'object'
+          ? {
+              ...baseAiDetails,
+              task1Band: writingScope === 'task2' ? 0 : t1,
+              task2Band: writingScope === 'task1' ? 0 : t2,
+              overallBand: writingOverall,
+              feedback: gradingScores.feedback || baseAiDetails.feedback || ''
+            }
+          : baseAiDetails;
       const finalOverall = computeAttemptFinalOverall(nextScores, writingOverall, gradingAttempt);
       updatedAttemptObj = {
         ...gradingAttempt,
-        teacherGraded: true,
+        teacherGraded: nextTeacherGraded,
+        ...(syncedAiDetails ? { aiGraded: true, aiDetails: syncedAiDetails } : {}),
         scores: nextScores,
         overallBand: finalOverall,
         teacherFeedback: gradingScores.feedback
@@ -5502,6 +5517,7 @@ export default function App() {
         : null;
       updatedAttemptObj = {
         ...gradingAttempt,
+        ...(baseAiDetails ? { aiDetails: baseAiDetails } : {}),
         scores: baseScores,
         overallBand: nextOverall,
         teacherFeedback: gradingScores.feedback
@@ -5541,7 +5557,9 @@ export default function App() {
       });
     }
     setGradingAttempt(null);
-    if (isSingleSpeakingAttempt) {
+    if (!shouldPublish && !wasPreviouslyApproved) {
+      showToast('Đã lưu bản nháp điểm số & bảng phân tích AI đã chỉnh sửa (Học sinh CHƯA nhìn thấy)!');
+    } else if (isSingleSpeakingAttempt) {
       const crit = updatedAttemptObj.scores?.speaking?.criteria || {};
       showToast(
         `Đã duyệt & trả điểm Speaking: Band ${updatedAttemptObj.overallBand} (FC ${crit.fc ?? '-'} · LR ${crit.lr ?? '-'} · GRA ${crit.gra ?? '-'} · PR ${crit.pr ?? '-'})!`

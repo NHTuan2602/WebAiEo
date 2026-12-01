@@ -27,6 +27,7 @@ import {
   getWordCount
 } from '../utils/examHelpers';
 import { getQuestionDisplayNumber, stripLeadingQuestionNumber } from '../utils/examUiHelpers';
+import { renderWritingHighlightedTokens } from '../utils/writingHighlight';
 import SpeakingQuestionLuyennoiCard from '../components/speaking/SpeakingQuestionLuyennoiCard';
 import VerticalPodiumLeaderboard from '../components/common/VerticalPodiumLeaderboard';
 
@@ -158,61 +159,10 @@ export default function ResultView({
     ? resultReviewTab
     : (availableReviewTabs[0] || 'listening');
 
-  const renderHighlightedTokens = (text, highlightVariant = 'default') => {
-    if (!text) return null;
-    const str = String(text);
-    const segments = str.split(/(\*\*[^*]+\*\*|\[GR\]|\[LR\]|\[OK\])/g).filter(Boolean);
-    return segments.map((part, idx) => {
-      if (part === '[GR]') {
-        return (
-          <span
-            key={idx}
-            className="inline-block px-1.5 py-0.5 mx-0.5 rounded bg-rose-100 dark:bg-rose-500/25 text-rose-700 dark:text-rose-300 font-black text-[11px]"
-          >
-            [GR]
-          </span>
-        );
-      }
-      if (part === '[LR]') {
-        return (
-          <span
-            key={idx}
-            className="inline-block px-1.5 py-0.5 mx-0.5 rounded bg-amber-100 dark:bg-amber-500/25 text-amber-800 dark:text-amber-300 font-black text-[11px]"
-          >
-            [LR]
-          </span>
-        );
-      }
-      if (part === '[OK]') {
-        return (
-          <span
-            key={idx}
-            className="inline-block px-1.5 py-0.5 mx-0.5 rounded bg-emerald-100 dark:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 font-black text-[11px]"
-          >
-            [OK]
-          </span>
-        );
-      }
-      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
-        const inner = part.slice(2, -2);
-        const cls =
-          highlightVariant === 'error'
-            ? 'font-extrabold text-rose-700 dark:text-rose-300 bg-rose-100/80 dark:bg-rose-500/20 px-1 rounded underline decoration-rose-400/70'
-            : highlightVariant === 'correction'
-            ? 'font-extrabold text-emerald-800 dark:text-emerald-200 bg-emerald-100/85 dark:bg-emerald-500/25 px-1 rounded'
-            : 'font-extrabold text-slate-900 dark:text-white';
-        return (
-          <strong key={idx} className={cls}>
-            {inner}
-          </strong>
-        );
-      }
-      return <span key={idx}>{part}</span>;
-    });
-  };
+  const renderHighlightedTokens = renderWritingHighlightedTokens;
 
   const renderWritingCriteriaBox = (label, band, criteria, colorClass, firstCriterionKey, firstCriterionLabel) => (
-    <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
+    <div data-surface-panel="true" className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">
       <div className="flex justify-between items-center mb-2">
         <span className={`font-bold text-xs flex items-center gap-1.5 ${colorClass}`}>
           <PenTool className="w-3.5 h-3.5" /> {label}: Band {band ?? 0}
@@ -220,7 +170,7 @@ export default function ResultView({
         <span className="text-xs text-slate-400 font-semibold uppercase">4 Tiêu chí (Điểm chẵn 1–9)</span>
       </div>
       {criteria && (
-        <div className="grid grid-cols-4 gap-1 text-center py-2 bg-slate-50 dark:bg-slate-800 rounded text-xs mb-2 font-mono text-slate-900 dark:text-slate-100">
+        <div className="grid grid-cols-4 gap-1 text-center py-2 bg-slate-50 dark:bg-slate-800 rounded text-xs mb-2 font-mono tabular-nums text-slate-900 dark:text-slate-100">
           <div><span className="text-xs text-slate-400 block font-sans">{firstCriterionLabel}</span><strong>{criteria[firstCriterionKey] ?? 0}</strong></div>
           <div><span className="text-xs text-slate-400 block font-sans">CC</span><strong>{criteria.cc ?? 0}</strong></div>
           <div><span className="text-xs text-slate-400 block font-sans">LR</span><strong>{criteria.lr ?? 0}</strong></div>
@@ -234,7 +184,7 @@ export default function ResultView({
   const aiD = canShowApprovedScores ? (attempt.aiDetails || null) : null;
   const writingCriteriaGrid = aiD ? (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-500/30 text-xs text-indigo-900 dark:text-indigo-200 font-semibold">
+      <div data-surface-panel="true" className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-indigo-50/80 dark:bg-indigo-950/35 border border-indigo-200 dark:border-indigo-500/30 text-xs text-indigo-900 dark:text-indigo-200 font-semibold">
         <span>
           {writingTaskScope === 'task1' ? (
             <>Quy chuẩn chấm điểm IELTS Examiner (Task 1): 4 tiêu chí TA · CC · LR · GRA tính <strong>điểm chẵn (1–9)</strong></>
@@ -258,13 +208,13 @@ export default function ResultView({
 
       {/* Quick Spelling / Grammar / Vocab Error List */}
       {Array.isArray(aiD.spellingGrammarNotes) && aiD.spellingGrammarNotes.length > 0 && (
-        <div className="bg-rose-50/75 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-500/30 rounded-2xl p-4 space-y-2.5">
+        <div data-surface-panel="true" className="bg-rose-50/75 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-500/30 rounded-2xl p-4 space-y-2.5">
           <h4 className="text-xs font-extrabold text-rose-800 dark:text-rose-300 uppercase tracking-wide flex items-center gap-1.5">
             <XCircle className="w-4 h-4 shrink-0" /> Lỗi Chính Tả, Ngữ Pháp &amp; Dùng Từ Cần Sửa Ngay ({aiD.spellingGrammarNotes.length})
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
             {aiD.spellingGrammarNotes.map((item, idx) => (
-              <div key={idx} className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-rose-200/80 dark:border-rose-500/20 text-xs space-y-1">
+              <div key={idx} data-surface-panel="true" className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-rose-200/80 dark:border-rose-500/20 text-xs space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300">
                     {item.type || 'Lỗi'}
@@ -284,7 +234,7 @@ export default function ResultView({
 
       {/* Professional IELTS Examiner Sentence-by-Sentence Table */}
       {Array.isArray(aiD.sentenceAnalysis) && aiD.sentenceAnalysis.length > 0 && (
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden shadow-sm">
+        <div data-surface-panel="true" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl overflow-hidden shadow-sm">
           <div className="px-4 py-3 bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2">
             <h4 className="text-xs font-extrabold text-slate-900 dark:text-white uppercase tracking-wide">
               Bảng Phân Tích Từng Câu (Examiner Sentence Table)
@@ -407,7 +357,7 @@ export default function ResultView({
       {(aiD.revisedTask1 || aiD.revisedTask2) && (
         <div className="grid grid-cols-1 gap-4">
           {aiD.revisedTask1 && (
-            <div className="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-500/30 rounded-2xl p-4 space-y-1.5">
+            <div data-surface-panel="true" className="bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-500/30 rounded-2xl p-4 space-y-1.5">
               <h4 className="text-xs font-extrabold text-blue-800 dark:text-blue-300 uppercase">
                 Bài Sửa Nâng Cấp Task 1 (Tối ưu Task Achievement &amp; Coherence/Cohesion)
               </h4>
@@ -415,7 +365,7 @@ export default function ResultView({
             </div>
           )}
           {aiD.revisedTask2 && (
-            <div className="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-500/30 rounded-2xl p-4 space-y-1.5">
+            <div data-surface-panel="true" className="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-500/30 rounded-2xl p-4 space-y-1.5">
               <h4 className="text-xs font-extrabold text-indigo-800 dark:text-indigo-300 uppercase">
                 Bài Sửa Nâng Cấp Task 2 (Tối ưu Task Response, Coherence &amp; Lexical/Grammar)
               </h4>
@@ -423,7 +373,7 @@ export default function ResultView({
             </div>
           )}
           {Array.isArray(aiD.revisionKeyImprovementsVi) && aiD.revisionKeyImprovementsVi.length > 0 && (
-            <div className="bg-indigo-50/80 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-500/30 rounded-2xl p-4 space-y-2">
+            <div data-surface-panel="true" className="bg-indigo-50/80 dark:bg-indigo-950/25 border border-indigo-200 dark:border-indigo-500/30 rounded-2xl p-4 space-y-2">
               <h4 className="text-xs font-extrabold text-indigo-900 dark:text-indigo-300 uppercase">
                 Điểm Nâng Cấp Chính (TA/TR &amp; Coherence/Cohesion)
               </h4>
@@ -439,13 +389,13 @@ export default function ResultView({
 
       {/* Vietnamese [GR] Grammar Error Summary */}
       {Array.isArray(aiD.grErrorSummaryVi) && aiD.grErrorSummaryVi.length > 0 && (
-        <div className="bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-500/30 rounded-2xl p-4 space-y-3">
+        <div data-surface-panel="true" className="bg-rose-50/70 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-500/30 rounded-2xl p-4 space-y-3">
           <h4 className="text-xs font-extrabold text-rose-900 dark:text-rose-300 uppercase tracking-wide flex items-center gap-1.5">
             <XCircle className="w-4 h-4 shrink-0" /> Tổng Hợp Toàn Bộ Lỗi Sai Ngữ Pháp ([GR]) Trong Bài ({aiD.grErrorSummaryVi.length} nhóm)
           </h4>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {aiD.grErrorSummaryVi.map((grp, idx) => (
-              <div key={idx} className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-rose-200/80 dark:border-rose-500/20 text-xs space-y-1.5">
+              <div key={idx} data-surface-panel="true" className="bg-white dark:bg-slate-900 p-3.5 rounded-xl border border-rose-200/80 dark:border-rose-500/20 text-xs space-y-1.5">
                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <span className="font-extrabold text-rose-800 dark:text-rose-300">{grp.categoryVi}</span>
                   {Array.isArray(grp.sentenceNumbers) && grp.sentenceNumbers.length > 0 && (
