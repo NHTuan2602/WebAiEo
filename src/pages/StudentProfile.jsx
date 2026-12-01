@@ -40,7 +40,6 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Target,
   Trash2,
   TrendingUp,
@@ -658,7 +657,7 @@ export default function StudentProfile({
             >
               <div>
                 <p className="text-xs font-extrabold text-slate-900 dark:text-[#F4F4F5] flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-slate-600 dark:text-zinc-300" />
+                  <Palette className="w-3.5 h-3.5 text-slate-600 dark:text-zinc-300" />
                   <span>Viền Bìa Màu Neon VIP</span>
                 </p>
                 <p className="text-xs text-[#475569] dark:text-zinc-400">
@@ -742,15 +741,15 @@ export default function StudentProfile({
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <p className="text-xs font-extrabold text-slate-900 dark:text-[#F4F4F5] flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+                    <Crown className="w-3.5 h-3.5 text-amber-500" />
                     <span>Chọn Khung Viền Avatar VIP</span>
                   </p>
                   <p className="text-xs text-[#475569] dark:text-zinc-400">
-                    Đổi nhanh khung viền Avatar nổi bật trên Hồ sơ, Navbar &amp; BXH
+                    Đổi nhanh khung viền Avatar trên Hồ sơ, Navbar &amp; BXH
                   </p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 dark:border-zinc-800">
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
                 {AVATAR_FRAMES.map(frame => {
                   const selected = (student.avatarFrameId || 'none') === frame.id;
                   return (
@@ -767,10 +766,10 @@ export default function StudentProfile({
                               : `Đã trang bị khung viền Avatar "${frame.name}"!`
                         })
                       }
-                      className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs font-bold transition ${
+                      className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-xs font-semibold transition-colors ${
                         selected
-                          ? 'border-[#007A7A] bg-[#EDFFFD] dark:bg-zinc-800 dark:border-amber-400 text-[#0F172B] dark:text-white'
-                          : 'border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:border-slate-400'
+                          ? 'border-[#0369A1] bg-[#F0F9FF] dark:bg-[#27272A] dark:border-amber-400 text-[#0F172A] dark:text-[#FAFAFA]'
+                          : 'border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] hover:border-[#94A3B8]'
                       }`}
                     >
                       <span className={`w-3.5 h-3.5 rounded-full shrink-0 ${frame.previewBg}`} />
@@ -787,19 +786,19 @@ export default function StudentProfile({
   };
 
   const profileCardCls =
-    'bg-white dark:bg-[#18181B] rounded-2xl border border-[#E2E8F0] dark:border-zinc-800';
+    'bg-white dark:bg-[#18181B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A]';
   const profileActionBtnCls =
-    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-slate-100 hover:bg-slate-200/70 dark:bg-zinc-800 dark:hover:bg-zinc-700 border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-semibold transition';
+    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold transition-colors';
 
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-[#F8FAFC] dark:bg-[#09090B] transition-colors">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
       {/* Navigation & Header Controls */}
       <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
         <button
           type="button"
           onClick={handleBackNavigation}
-          className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-zinc-200 bg-white dark:bg-[#18181B] hover:bg-slate-50 dark:hover:bg-zinc-800 px-3.5 py-2 rounded-[6px] border border-slate-200 dark:border-zinc-700 transition"
+          className="flex items-center gap-2 text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] bg-white dark:bg-[#18181B] hover:bg-slate-50 dark:hover:bg-[#27272A] px-3.5 py-2 rounded-md border border-[#E2E8F0] dark:border-[#27272A] transition-colors"
         >
           <ChevronLeft className="w-4 h-4" />
           {effectiveBackLabel}
@@ -815,7 +814,7 @@ export default function StudentProfile({
               }}
               className={profileActionBtnCls}
             >
-              <UserCheck className="w-4 h-4 text-slate-600 dark:text-zinc-300" /> Quay về Hồ Sơ Của Tôi ({currentUser.name})
+              <UserCheck className="w-4 h-4 text-[#475569] dark:text-[#A1A1AA]" /> Quay về Hồ Sơ Của Tôi ({currentUser.name})
             </button>
           )}
 
@@ -827,27 +826,19 @@ export default function StudentProfile({
               onClick={() => setShowMemberDirectoryPopup(v => !v)}
               aria-expanded={showMemberDirectoryPopup}
               aria-label="Mở danh bạ hồ sơ thành viên"
-              className={`relative inline-flex items-center gap-2 px-3 py-1.5 rounded-full border text-xs font-bold transition ${
+              className={`relative inline-flex items-center gap-2 px-3 py-1.5 rounded-md border text-xs font-semibold transition-colors ${
                 showMemberDirectoryPopup
-                  ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                  : 'bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-zinc-800 border-[#E2E8F0] dark:border-zinc-700 text-[#0F172B] dark:text-zinc-100 shadow-sm'
+                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                  : 'bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA]'
               }`}
             >
-              <span
-                className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-                  showMemberDirectoryPopup
-                    ? 'bg-white/20 text-white'
-                    : 'bg-[#0F766E] text-white'
-                }`}
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-              </span>
+              <MessageCircle className={`w-3.5 h-3.5 shrink-0 ${showMemberDirectoryPopup ? 'text-white' : 'text-[#0369A1] dark:text-[#38BDF8]'}`} />
               <span>Danh Bạ</span>
               <span
-                className={`px-1.5 py-0.5 rounded-full text-xs font-extrabold tabular-nums ${
+                className={`px-1.5 py-0.5 rounded text-xs font-bold tabular-nums ${
                   showMemberDirectoryPopup
                     ? 'bg-white/20 text-white'
-                    : 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200'
+                    : 'bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA]'
                 }`}
               >
                 {allMembers.length}
@@ -859,7 +850,7 @@ export default function StudentProfile({
               />
               {newFeedbacksCount > 0 && isViewerSuperAdmin && (
                 <span
-                  className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center"
+                  className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-xs font-bold flex items-center justify-center"
                   title={`${newFeedbacksCount} góp ý chờ đọc`}
                 >
                   {newFeedbacksCount > 9 ? '9+' : newFeedbacksCount}
@@ -868,37 +859,34 @@ export default function StudentProfile({
             </button>
 
             {showMemberDirectoryPopup && (
-              <div className="apple-popover-origin fixed sm:absolute right-2 sm:right-0 top-16 sm:top-full sm:mt-2 w-[calc(100vw-1rem)] sm:w-[410px] max-h-[75vh] flex flex-col bg-white dark:bg-[#18181B] rounded-2xl shadow-2xl border border-[#E2E8F0] dark:border-zinc-700 z-[35] overflow-hidden">
-                <div className="px-4 py-3 bg-[#F8FAFC] dark:bg-zinc-900 border-b border-[#E2E8F0] dark:border-zinc-800 flex items-center justify-between gap-2 shrink-0">
-                  <div>
-                    <h2 className="text-sm font-extrabold text-[#0F172B] dark:text-[#F4F4F5] flex items-center gap-2">
-                      <Users className="w-4 h-4 text-slate-700 dark:text-zinc-200" />
-                      Danh Bạ Hồ Sơ Thành Viên ({filteredMembers.length}/{allMembers.length})
+              <div className="apple-popover-origin fixed sm:absolute right-2 sm:right-0 top-16 sm:top-full sm:mt-2 w-[calc(100vw-1rem)] sm:w-[410px] max-h-[75vh] flex flex-col bg-white dark:bg-[#18181B] rounded-xl shadow-lg border border-[#E2E8F0] dark:border-[#27272A] z-[35] overflow-hidden">
+                <div className="px-4 py-3 bg-[#F8FAFC] dark:bg-[#09090B] border-b border-[#E2E8F0] dark:border-[#27272A] flex items-center justify-between gap-2 shrink-0">
+                  <div className="min-w-0">
+                    <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+                      <Users className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
+                      <span className="truncate">Danh Bạ Thành Viên ({filteredMembers.length}/{allMembers.length})</span>
                     </h2>
-                    <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5">
-                      Chọn thành viên để xem nhanh hồ sơ, tiến trình &amp; góp ý.
-                    </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setShowMemberDirectoryPopup(false)}
                     aria-label="Đóng danh bạ thành viên"
-                    className="p-1.5 rounded-full text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-zinc-800 transition shrink-0"
+                    className="p-1.5 rounded-md text-[#475569] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA] hover:bg-slate-200/70 dark:hover:bg-[#27272A] transition-colors shrink-0"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="p-3.5 border-b border-[#E2E8F0] dark:border-zinc-800 space-y-2.5 shrink-0 bg-white dark:bg-[#18181B]">
+                <div className="p-3.5 border-b border-[#E2E8F0] dark:border-[#27272A] space-y-2.5 shrink-0 bg-white dark:bg-[#18181B]">
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 dark:text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search className="w-3.5 h-3.5 text-[#94A3B8] dark:text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={memberSearch}
                       onChange={e => setMemberSearch(e.target.value)}
                       placeholder="Tìm tên hoặc @username..."
                       aria-label="Tìm thành viên theo tên hoặc username"
-                      className="w-full pl-8 pr-3 py-2 text-xs bg-[#F8FAFC] dark:bg-zinc-900 text-[#0F172B] dark:text-zinc-100 border border-[#CBD5E1] dark:border-zinc-700 rounded-lg focus:ring-2 focus:ring-zinc-500 focus:outline-none"
+                      className="w-full pl-8 pr-3 py-2 text-xs bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] rounded-md focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8] focus:outline-none"
                     />
                   </div>
 
@@ -916,10 +904,10 @@ export default function StudentProfile({
                         key={f.id}
                         type="button"
                         onClick={() => setMemberRoleFilter(f.id)}
-                        className={`px-2.5 py-1 rounded-[6px] border transition ${
+                        className={`px-2.5 py-1 rounded-md border transition-colors ${
                           memberRoleFilter === f.id
-                            ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                            : 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700 hover:bg-slate-200/70 dark:hover:bg-zinc-700'
+                            ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                            : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
                         }`}
                       >
                         {f.label}
@@ -930,7 +918,7 @@ export default function StudentProfile({
 
                 <div className="flex-1 overflow-y-auto p-3 space-y-2">
                   {filteredMembers.length === 0 ? (
-                    <p className="text-xs text-[#475569] dark:text-zinc-400 py-6 text-center">
+                    <p className="text-xs text-[#475569] dark:text-[#A1A1AA] py-6 text-center">
                       Không tìm thấy thành viên nào khớp &quot;{memberSearch}&quot;.
                     </p>
                   ) : (
@@ -951,41 +939,41 @@ export default function StudentProfile({
                             setTempNoteText('');
                             setShowMemberDirectoryPopup(false);
                           }}
-                          className={`w-full flex items-center gap-3 px-3 py-2.5 text-left transition ${
+                          className={`w-full flex items-center gap-3 px-3 py-2.5 text-left transition-colors ${
                             memberVipVisual.showNeonCover
                               ? isSelected
                                 ? 'rounded-[10px] bg-slate-50 dark:bg-zinc-800/95'
                                 : 'rounded-[10px] bg-white dark:bg-[#18181B] hover:bg-slate-50 dark:hover:bg-zinc-900'
                               : isSelected
-                              ? 'rounded-xl border bg-slate-100 dark:bg-zinc-800 border-slate-400 dark:border-zinc-500'
-                              : 'rounded-xl border bg-[#F8FAFC] dark:bg-zinc-900 border-[#E2E8F0] dark:border-zinc-800 hover:border-slate-300 hover:bg-white dark:hover:bg-zinc-800'
+                              ? 'rounded-lg border bg-[#F0F9FF] dark:bg-sky-950/35 border-[#0369A1] dark:border-[#38BDF8]'
+                              : 'rounded-lg border bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#94A3B8] hover:bg-white dark:hover:bg-[#18181B]'
                           }`}
                         >
-                          <UserAvatarBadge user={member} sizeClass="w-10 h-10" textClass="text-xs" rounded="rounded-xl" />
+                          <UserAvatarBadge user={member} sizeClass="w-10 h-10" textClass="text-xs" rounded="rounded-lg" />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 flex-wrap">
                               <VipMemberName
                                 user={member}
                                 fallbackName={member.name || member.username}
-                                className="text-xs font-bold text-[#0F172B] dark:text-[#F4F4F5] truncate"
+                                className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate"
                                 badgeSize="xs"
                               />
                               {isMeChip && (
-                                <span className="text-xs font-bold px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-zinc-700 text-[#334155] dark:text-zinc-200 shrink-0">
+                                <span className="text-xs font-semibold px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] shrink-0">
                                   Bạn
                                 </span>
                               )}
                             </div>
-                            <div className="text-xs text-[#475569] dark:text-zinc-400 flex items-center gap-1 flex-wrap mt-0.5">
+                            <div className="text-xs text-[#475569] dark:text-[#A1A1AA] flex items-center gap-1 flex-wrap mt-0.5">
                               {(() => {
                                 const mTitle = resolveVisibleTitleBadge(member, attempts, roomsDb, customTitles, paymentConfig, titleExtraOpts);
                                 if (isMemberAdmin) {
                                   return (
                                     <>
-                                      <span className="text-slate-700 dark:text-zinc-200 font-bold inline-flex items-center gap-1">
+                                      <span className="text-[#0F172A] dark:text-[#FAFAFA] font-semibold inline-flex items-center gap-1">
                                         ADMIN &bull; Góp ý
                                         {newFeedbacksCount > 0 && (
-                                          <span className="px-1.5 py-0.2 rounded-full bg-[#0F766E] text-white text-xs font-bold">
+                                          <span className="px-1.5 py-0.5 rounded-md bg-[#0369A1] dark:bg-[#0284C7] text-white text-xs font-semibold">
                                             {newFeedbacksCount} mới
                                           </span>
                                         )}
@@ -1463,7 +1451,7 @@ export default function StudentProfile({
             if (snap) {
               setDonateNote('');
               showToast?.(
-                `Đã ghi nhận & gửi thông báo ủng hộ ${formatVndCurrency(cleanAmt)} tới Admin Tuấn! Cảm ơn bạn rất nhiều 💜`
+                `Đã ghi nhận & gửi thông báo ủng hộ ${formatVndCurrency(cleanAmt)} tới Admin Tuấn. Cảm ơn bạn rất nhiều.`
               );
             }
           } finally {
@@ -1527,16 +1515,16 @@ export default function StudentProfile({
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F1F5F9] dark:bg-[#27272A] text-[#1E293B] dark:text-[#E4E4E7] border border-[#E2E8F0] dark:border-zinc-700 text-xs font-bold">
                     <Heart className="w-3.5 h-3.5 text-[#1E293B] dark:text-[#E4E4E7]" /> Quỹ Duy Trì Website &amp; Server
                   </span>
-                  <span className="px-2.5 py-1 rounded-full bg-[#EDFFFD] dark:bg-teal-950/60 border border-[#B5F5F1] dark:border-teal-700 text-[#0F766E] dark:text-[#1EE1D6] text-xs font-bold tabular-nums">
+                  <span className="px-2.5 py-1 rounded-md bg-[#F0F9FF] dark:bg-sky-950/40 border border-[#BAE6FD] dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8] text-xs font-semibold tabular-nums">
                     Số tiền trên QR: {formatVndCurrency(effectiveDonateQrAmount)}
                   </span>
                 </div>
 
                 <div>
-                  <h2 className="text-base sm:text-lg font-extrabold text-[#0F172B] dark:text-[#FAFAFA]">
+                  <h2 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                     Ủng Hộ Admin Tuấn Chi Phí Duy Trì Trang Web &amp; Server
                   </h2>
-                  <p className="text-xs text-slate-600 dark:text-zinc-300 mt-1 leading-relaxed">
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 leading-relaxed">
                     {normalizedPayCfg.donateMessage ||
                       'Mọi khoản đóng góp tùy tâm (tối thiểu 5.000đ) đều giúp Tuấn duy trì máy chủ, tên miền, API chấm AI và phát triển thêm nhiều tính năng mới miễn phí cho cộng đồng.'}
                   </p>
@@ -1554,10 +1542,10 @@ export default function StudentProfile({
                           setCustomDonateInput(safeVal.toLocaleString('vi-VN'));
                           setDonateAmount(safeVal);
                         }}
-                        className={`px-3 py-1.5 rounded-[6px] text-xs font-semibold border transition ${
+                        className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
                           isCustomDonateMode
-                            ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                            : 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#1E293B] dark:text-[#E4E4E7] border-[#E2E8F0] dark:border-zinc-700 hover:border-slate-400 dark:hover:border-zinc-500'
+                            ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                            : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#94A3B8]'
                         }`}
                       >
                         Tùy tâm (≥ 5k)
@@ -1576,10 +1564,10 @@ export default function StudentProfile({
                             setDonateAmount(opt.val);
                             setQrDonateAmount(opt.val);
                           }}
-                          className={`px-3 py-1.5 rounded-[6px] text-xs font-semibold border transition ${
+                          className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
                             !isCustomDonateMode && donateAmount === opt.val
-                              ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                              : 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#1E293B] dark:text-[#E4E4E7] border-[#E2E8F0] dark:border-zinc-700 hover:border-slate-400 dark:hover:border-zinc-500'
+                              ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                              : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#94A3B8]'
                           }`}
                         >
                           {opt.label}
@@ -1623,17 +1611,17 @@ export default function StudentProfile({
                               }}
                               placeholder="Tối thiểu 5.000 VNĐ (VD: 15.000)..."
                               aria-label="Nhập số tiền ủng hộ tùy tâm tối thiểu 5.000 VNĐ"
-                              className={`w-full pl-3 pr-14 py-2 rounded-lg text-xs font-bold tabular-nums bg-[#F8FAFC] dark:bg-zinc-900 text-[#0F172B] dark:text-[#FAFAFA] border focus:outline-none focus:ring-2 ${
+                              className={`w-full pl-3 pr-14 py-2 rounded-md text-xs font-semibold tabular-nums bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border focus:outline-none focus:ring-2 ${
                                 isDonateAmountValid
-                                  ? 'border-[#CBD5E1] dark:border-zinc-700 focus:ring-[#0F766E]'
+                                  ? 'border-[#E2E8F0] dark:border-[#27272A] focus:ring-[#0369A1] dark:focus:ring-[#38BDF8]'
                                   : 'border-rose-400 dark:border-rose-500 focus:ring-rose-500'
                               }`}
                             />
-                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#475569] dark:text-zinc-400 pointer-events-none">
+                            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] pointer-events-none">
                               VNĐ
                             </span>
                           </div>
-                          <span className="text-xs text-[#475569] dark:text-zinc-400">
+                          <span className="text-xs text-[#475569] dark:text-[#A1A1AA]">
                             {isDonateAmountValid
                               ? 'Mã QR tự động điền đúng số tiền bạn nhập.'
                               : 'Tối thiểu 5.000đ (mã QR giữ mức 5.000đ).'}
@@ -1641,7 +1629,7 @@ export default function StudentProfile({
                         </div>
                         {!isDonateAmountValid && (
                           <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
-                            ⚠️ Số tiền ủng hộ tùy tâm tối thiểu là 5.000đ.
+                            Số tiền ủng hộ tùy tâm tối thiểu là 5.000đ.
                           </p>
                         )}
                       </div>
@@ -1649,10 +1637,10 @@ export default function StudentProfile({
                   </div>
                 )}
 
-                <div className="text-xs border-t border-slate-200 dark:border-zinc-800 divide-y divide-slate-200 dark:divide-zinc-800 border-b">
+                <div className="text-xs border-t border-[#E2E8F0] dark:border-[#27272A] divide-y divide-[#E2E8F0] dark:divide-[#27272A] border-b">
                   <div className="bg-transparent border-0 rounded-none py-2 flex items-center justify-between gap-3">
                     <span className="text-[#475569] dark:text-[#A1A1AA]">Ngân hàng</span>
-                    <span className="font-bold text-[#0F172B] dark:text-[#FAFAFA]">{normalizedPayCfg.bankName || donateBankCode}</span>
+                    <span className="font-semibold text-[#0F172A] dark:text-[#FAFAFA]">{normalizedPayCfg.bankName || donateBankCode}</span>
                   </div>
                   <div className="bg-transparent border-0 rounded-none py-2 flex items-center justify-between gap-3">
                     <span className="text-[#475569] dark:text-[#A1A1AA]">STK</span>
@@ -1662,15 +1650,15 @@ export default function StudentProfile({
                         navigator.clipboard?.writeText(donateAccountNumber);
                         showToast?.(`Đã sao chép STK ${donateAccountNumber}!`);
                       }}
-                      className="font-bold font-mono text-[#0F172B] dark:text-[#FAFAFA] hover:underline inline-flex items-center gap-1.5"
+                      className="font-semibold font-mono text-[#0F172A] dark:text-[#FAFAFA] hover:underline inline-flex items-center gap-1.5"
                     >
                       <span>{donateAccountNumber}</span>
-                      <Copy className="w-3.5 h-3.5 text-[#1E293B] dark:text-[#E4E4E7]" />
+                      <Copy className="w-3.5 h-3.5 text-[#475569] dark:text-[#A1A1AA]" />
                     </button>
                   </div>
                   <div className="bg-transparent border-0 rounded-none py-2 flex items-center justify-between gap-3">
                     <span className="text-[#475569] dark:text-[#A1A1AA]">Chủ tài khoản</span>
-                    <span className="font-bold text-[#0F172B] dark:text-[#FAFAFA]">{donateAccountName}</span>
+                    <span className="font-semibold text-[#0F172A] dark:text-[#FAFAFA]">{donateAccountName}</span>
                   </div>
                   <div className="bg-transparent border-0 rounded-none py-2 flex items-center justify-between gap-3">
                     <span className="text-[#475569] dark:text-[#A1A1AA]">Nội dung CK</span>
@@ -1680,9 +1668,9 @@ export default function StudentProfile({
                         navigator.clipboard?.writeText(donateAddInfo);
                         showToast?.(`Đã sao chép nội dung CK: ${donateAddInfo}`);
                       }}
-                      className="font-bold font-mono text-[#0F766E] dark:text-[#1EE1D6] hover:underline inline-flex items-center gap-1.5 text-right"
+                      className="font-semibold font-mono text-[#0369A1] dark:text-[#38BDF8] hover:underline inline-flex items-center gap-1.5 text-right"
                     >
-                      <span>{donateAddInfo}</span>
+                      <span className="break-all">{donateAddInfo}</span>
                       <Copy className="w-3.5 h-3.5 shrink-0" />
                     </button>
                   </div>
@@ -1696,13 +1684,13 @@ export default function StudentProfile({
                       onChange={e => setDonateNote(e.target.value)}
                       maxLength={140}
                       placeholder="Lời nhắn gửi Admin Tuấn (không bắt buộc)..."
-                      className="flex-1 px-3 py-2 rounded-lg text-xs bg-[#F8FAFC] dark:bg-zinc-900 text-[#0F172B] dark:text-[#FAFAFA] border border-[#CBD5E1] dark:border-zinc-700 focus:outline-none focus:ring-2 focus:ring-[#0F766E]"
+                      className="flex-1 min-w-0 px-3 py-2 rounded-md text-xs bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] focus:outline-none focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8]"
                     />
                     <button
                       type="button"
                       disabled={reportingDonate || !isDonateAmountValid}
                       onClick={handleReportDonateTransfer}
-                      className="px-4 py-2 rounded-lg bg-[#0F766E] hover:bg-[#0D5F59] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition shrink-0"
+                      className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       {reportingDonate
@@ -1713,7 +1701,7 @@ export default function StudentProfile({
                 )}
 
                 <p className="text-xs italic text-[#475569] dark:text-[#A1A1AA]">
-                  Cảm ơn bạn đã ủng hộ &amp; tin tưởng đồng hành cùng website Luyện Thi IELTS Nha Trang! (Hệ thống tự ghi nhận tài khoản &amp; thông báo ngay cho Admin.)
+                  Cảm ơn bạn đã ủng hộ &amp; đồng hành cùng website Luyện Thi IELTS Nha Trang.
                 </p>
               </div>
             </div>
@@ -1724,23 +1712,20 @@ export default function StudentProfile({
             <div className={`${profileCardCls} p-5 sm:p-6 space-y-4`}>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-sm sm:text-base font-extrabold text-[#0F172B] dark:text-[#F4F4F5] flex items-center gap-2">
+                  <h2 className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
                     <Trophy className="w-4 h-4 text-amber-500" />
                     Lịch Sử Tài Khoản Đã Nạp Tiền &amp; Ủng Hộ ({safePaymentList.length})
                   </h2>
-                  <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5">
-                    Tự động lưu mọi tài khoản thanh toán qua PayOS / SePay và các lượt báo chuyển khoản ủng hộ tùy tâm.
-                  </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-700 font-extrabold tabular-nums">
+                  <span className="px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 font-semibold tabular-nums">
                     Tổng đã nhận: {formatVndCurrency(totalPaidRevenue)}
                   </span>
-                  <span className="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 font-bold tabular-nums">
+                  <span className="px-2.5 py-1 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] font-semibold tabular-nums">
                     {uniquePayerCount} tài khoản
                   </span>
                   {reportedTxList.length > 0 && (
-                    <span className="px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700 font-extrabold tabular-nums">
+                    <span className="px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60 font-semibold tabular-nums">
                       {reportedTxList.length} chờ xác nhận
                     </span>
                   )}
@@ -1758,10 +1743,10 @@ export default function StudentProfile({
                     key={tab.id}
                     type="button"
                     onClick={() => setPaymentHistoryFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
                       paymentHistoryFilter === tab.id
-                        ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                        : 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700'
+                        ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                        : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
                     }`}
                   >
                     {tab.label}
@@ -1770,8 +1755,8 @@ export default function StudentProfile({
               </div>
 
               {filteredPaymentTx.length === 0 ? (
-                <div className="py-8 text-center text-xs text-[#475569] dark:text-zinc-400 bg-[#F8FAFC] dark:bg-zinc-900 rounded-xl border border-slate-200 dark:border-zinc-800">
-                  Chưa có giao dịch nạp tiền hoặc ủng hộ nào trong mục này.
+                <div className="py-8 text-center text-xs text-[#475569] dark:text-[#A1A1AA] bg-[#F8FAFC] dark:bg-[#09090B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A]">
+                  Chưa có giao dịch nào trong mục này.
                 </div>
               ) : (
                 <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
@@ -1791,9 +1776,9 @@ export default function StudentProfile({
                     return (
                       <div
                         key={tx.id}
-                        className={`p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
+                        className={`p-3.5 rounded-lg border flex flex-wrap items-center justify-between gap-3 ${
                           isPaid
-                            ? 'bg-white dark:bg-zinc-900 border-emerald-200 dark:border-emerald-800/60'
+                            ? 'bg-white dark:bg-[#09090B] border-emerald-200 dark:border-emerald-800/60'
                             : 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-300 dark:border-amber-700/70'
                         }`}
                       >
@@ -1805,37 +1790,37 @@ export default function StudentProfile({
                                 setSelectedProfileStudent(tx.username);
                                 setTempNoteText('');
                               }}
-                              className="text-xs font-extrabold text-[#0F766E] dark:text-[#1EE1D6] hover:underline"
+                              className="text-xs font-bold text-[#0369A1] dark:text-[#38BDF8] hover:underline"
                             >
                               {tx.userName || tx.username} (@{tx.username})
                             </button>
                             <span
-                              className={`text-xs font-extrabold px-2 py-0.5 rounded-full border ${
+                              className={`text-xs font-semibold px-2 py-0.5 rounded-md border ${
                                 isPaid
-                                  ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-200 border-emerald-200 dark:border-emerald-700'
-                                  : 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-700'
+                                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60'
+                                  : 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60'
                               }`}
                             >
-                              {isPaid ? '✓ Đã nhận' : '⏳ Chờ xác nhận'}
+                              {isPaid ? 'Đã nhận' : 'Chờ xác nhận'}
                             </span>
-                            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700">
+                            <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A]">
                               {gwLabel}
                             </span>
                           </div>
-                          <p className="text-xs font-semibold text-slate-800 dark:text-zinc-200">
+                          <p className="text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
                             {tx.itemLabel}
                             {tx.orderCode ? ` · Mã ${tx.orderCode}` : ''}
                           </p>
                           {tx.note && (
-                            <p className="text-xs italic text-slate-600 dark:text-zinc-400">
+                            <p className="text-xs italic text-[#475569] dark:text-[#A1A1AA]">
                               &ldquo;{tx.note}&rdquo;
                             </p>
                           )}
-                          <p className="text-xs text-[#475569] dark:text-zinc-400 tabular-nums">{timeStr}</p>
+                          <p className="text-xs text-[#475569] dark:text-[#A1A1AA] tabular-nums">{timeStr}</p>
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="text-sm font-black tabular-nums text-emerald-700 dark:text-emerald-300">
+                          <span className="text-sm font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
                             +{formatVndCurrency(tx.amount)}
                           </span>
                           {!isPaid && (
@@ -1851,7 +1836,7 @@ export default function StudentProfile({
                                   setBusyTxId('');
                                 }
                               }}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1 transition"
+                              className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors"
                             >
                               <Check className="w-3.5 h-3.5" /> Xác nhận
                             </button>
@@ -1869,7 +1854,7 @@ export default function StudentProfile({
                               }
                             }}
                             title="Xóa bản ghi này"
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition"
+                            className="p-1.5 rounded-md text-[#94A3B8] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1883,44 +1868,37 @@ export default function StudentProfile({
           )}
 
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-            {/* Submit New Feedback Card (Unified Primary Teal & Neutral Chrome) */}
+            {/* Submit New Feedback Card */}
             <form
               onSubmit={handleSendAdminFeedback}
-              className={`xl:col-span-5 ${profileCardCls} p-6 space-y-4 h-fit`}
+              className={`xl:col-span-5 ${profileCardCls} p-5 sm:p-6 space-y-4 h-fit`}
             >
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#27272A] border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-[#E4E4E7] flex items-center justify-center shrink-0">
-                  <Sparkles className="w-5 h-5" />
-                </div>
-                <div>
-                  <h2 className="text-base font-extrabold text-[#0F172B] dark:text-[#F4F4F5]">
-                    Gửi Góp Ý &amp; Yêu Cầu Tính Năng
-                  </h2>
-                  <p className="text-xs text-[#475569] dark:text-zinc-400">
-                    Đề xuất tính năng mới hoặc báo lỗi để Quản Trị Hệ Thống nâng cấp website theo nhu cầu của bạn.
-                  </p>
-                </div>
+              <div>
+                <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                  Gửi Góp Ý &amp; Yêu Cầu Tính Năng
+                </h2>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#334155] dark:text-zinc-300 mb-2">
+                <label className="block text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] mb-2">
                   Phân loại góp ý
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   {[
-                    { id: 'feature', label: '✨ Tính năng mới' },
-                    { id: 'ui', label: '🎨 Giao diện / UX' },
-                    { id: 'bug', label: '🐞 Báo lỗi hệ thống' },
-                    { id: 'other', label: '💬 Góp ý khác' }
+                    { id: 'feature', label: 'Tính năng mới' },
+                    { id: 'ui', label: 'Giao diện / UX' },
+                    { id: 'bug', label: 'Báo lỗi hệ thống' },
+                    { id: 'other', label: 'Góp ý khác' }
                   ].map(cat => (
                     <button
                       key={cat.id}
                       type="button"
                       onClick={() => setFbCategory(cat.id)}
-                      className={`px-3 py-2 rounded-[6px] border text-xs font-semibold text-left transition ${
+                      className={`px-3 py-2 rounded-md border text-xs font-semibold text-left transition-colors ${
                         fbCategory === cat.id
-                          ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                          : 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700 hover:border-slate-400 dark:hover:border-zinc-500'
+                          ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                          : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#94A3B8]'
                       }`}
                     >
                       {cat.label}
@@ -1930,7 +1908,7 @@ export default function StudentProfile({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#334155] dark:text-zinc-300 mb-1.5">
+                <label className="block text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] mb-1.5">
                   Nội dung chi tiết
                 </label>
                 <textarea
@@ -1939,42 +1917,37 @@ export default function StudentProfile({
                   value={fbContent}
                   onChange={e => setFbContent(e.target.value)}
                   placeholder="Ví dụ: Em muốn có thêm phần luyện phát âm từng từ vựng, hoặc giáo viên muốn lọc điểm theo từng tuần..."
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] dark:bg-zinc-900 text-[#0F172B] dark:text-zinc-100 border border-[#CBD5E1] dark:border-zinc-700 rounded-xl focus:ring-2 focus:ring-zinc-500 focus:outline-none resize-y"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] rounded-md focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8] focus:outline-none resize-y"
                 />
-                <p className="text-xs text-[#475569] dark:text-zinc-400 mt-1 text-right">{fbContent.length}/2000 ký tự</p>
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 text-right">{fbContent.length}/2000 ký tự</p>
               </div>
 
-              <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-zinc-300 cursor-pointer select-none">
+              <label className="flex items-center gap-2 text-xs font-medium text-[#475569] dark:text-[#A1A1AA] cursor-pointer select-none">
                 <input
                   type="checkbox"
                   checked={fbPrivate}
                   onChange={e => setFbPrivate(e.target.checked)}
-                  className="w-4 h-4 rounded border-slate-300 dark:border-zinc-600 text-[#0F766E] accent-[#0F766E] focus:ring-[#0F766E]"
+                  className="w-4 h-4 rounded border-[#CBD5E1] dark:border-[#3F3F46] text-[#0369A1] accent-[#0369A1]"
                 />
                 <span>Gửi riêng tư (chỉ bạn và Quản trị hệ thống đọc được)</span>
               </label>
 
               <button
                 type="submit"
-                className="!mt-4 w-full py-3 px-5 rounded-lg bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs sm:text-sm font-bold transition flex items-center justify-center gap-2"
+                className="!mt-4 w-full py-2.5 px-5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-2"
               >
                 <Send className="w-4 h-4" /> Gửi Góp Ý Đến Quản Trị
               </button>
             </form>
 
             {/* Feedback List & Admin Triage Board */}
-            <div className={`xl:col-span-7 ${profileCardCls} p-6 space-y-4`}>
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0] dark:border-zinc-800">
+            <div className={`xl:col-span-7 ${profileCardCls} p-5 sm:p-6 space-y-4`}>
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E2E8F0] dark:border-[#27272A]">
                 <div>
-                  <h2 className="text-base font-extrabold text-[#0F172B] dark:text-[#F4F4F5] flex items-center gap-2">
-                    <MessageSquare className="w-5 h-5 text-slate-700 dark:text-zinc-200" />
-                    Bảng Góp Ý &amp; Tiến Độ Cập Nhật ({filteredFeedbacks.length})
+                  <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+                    <MessageSquare className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                    Bảng Góp Ý &amp; Tiến Độ ({filteredFeedbacks.length})
                   </h2>
-                  <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5">
-                    {isViewerSuperAdmin
-                      ? 'Bạn đang xem với quyền Quản Trị Hệ Thống - hãy cập nhật trạng thái & phản hồi trực tiếp bên dưới.'
-                      : 'Theo dõi các góp ý từ Học viên & Giáo viên và phản hồi trực tiếp từ Quản Trị Hệ Thống.'}
-                  </p>
                 </div>
 
                 <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
@@ -1988,10 +1961,10 @@ export default function StudentProfile({
                       key={st.id}
                       type="button"
                       onClick={() => setFbStatusFilter(st.id)}
-                      className={`px-2.5 py-1.5 rounded-[6px] border transition ${
+                      className={`px-2.5 py-1.5 rounded-md border transition-colors ${
                         fbStatusFilter === st.id
-                          ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                          : 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700 hover:bg-slate-200/70 dark:hover:bg-zinc-700'
+                          ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                          : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
                       }`}
                     >
                       {st.label}
@@ -2001,32 +1974,29 @@ export default function StudentProfile({
               </div>
 
               {filteredFeedbacks.length === 0 ? (
-                <div className="py-12 text-center space-y-2">
-                  <MessageSquare className="w-8 h-8 text-slate-300 dark:text-zinc-600 mx-auto" />
-                  <p className="text-sm font-bold text-[#475569] dark:text-zinc-300">
+                <div className="py-10 text-center space-y-1.5">
+                  <MessageSquare className="w-7 h-7 text-[#CBD5E1] dark:text-[#3F3F46] mx-auto" />
+                  <p className="text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">
                     Chưa có góp ý nào trong mục này.
-                  </p>
-                  <p className="text-xs text-[#475569] dark:text-zinc-400">
-                    Hãy gửi đề xuất đầu tiên ở khung bên trái để Quản Trị bổ sung tính năng bạn cần!
                   </p>
                 </div>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-3.5">
                   {filteredFeedbacks.map(fb => {
                     const catLabel =
                       fb.category === 'bug'
-                        ? '🐞 Báo lỗi'
+                        ? 'Báo lỗi'
                         : fb.category === 'ui'
-                        ? '🎨 Giao diện'
+                        ? 'Giao diện'
                         : fb.category === 'other'
-                        ? '💬 Khác'
-                        : '✨ Tính năng mới';
+                        ? 'Khác'
+                        : 'Tính năng mới';
                     const statusBadge =
                       fb.status === 'done'
-                        ? { text: 'Đã thêm tính năng', cls: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-200 border-emerald-200 dark:border-emerald-700', Icon: CheckCircle2 }
+                        ? { text: 'Đã thêm tính năng', cls: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60', Icon: CheckCircle2 }
                         : fb.status === 'planned'
-                        ? { text: 'Đang triển khai', cls: 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-200 border-blue-200 dark:border-blue-700', Icon: Clock }
-                        : { text: 'Mới gửi', cls: 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-700', Icon: Sparkles };
+                        ? { text: 'Đang triển khai', cls: 'bg-[#F0F9FF] dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border-[#BAE6FD] dark:border-sky-800/60', Icon: Clock }
+                        : { text: 'Mới gửi', cls: 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60', Icon: Clock };
                     const StatusIcon = statusBadge.Icon;
                     const canDeleteFb = isViewerSuperAdmin || fb.authorUsername === currentUser?.username;
                     const draftStatus = statusDrafts[fb.id] || fb.status || 'new';
@@ -2035,29 +2005,29 @@ export default function StudentProfile({
                     return (
                       <div
                         key={fb.id}
-                        className="rounded-xl border border-[#E2E8F0] dark:border-zinc-800 bg-[#F8FAFC] dark:bg-zinc-900 p-4 space-y-3"
+                        className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] p-4 space-y-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-extrabold text-[#0F172B] dark:text-[#F4F4F5]">
+                            <span className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                               {fb.authorName || fb.authorUsername}
                             </span>
-                            <span className="text-xs font-mono text-[#475569] dark:text-zinc-400">@{fb.authorUsername}</span>
-                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200">
+                            <span className="text-xs font-mono text-[#475569] dark:text-[#A1A1AA]">@{fb.authorUsername}</span>
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA]">
                               {fb.authorRole === 'teacher' ? 'Giáo viên' : fb.authorRole === 'superadmin' ? 'Quản trị' : 'Học viên'}
                             </span>
-                            <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white dark:bg-zinc-800 border border-[#E2E8F0] dark:border-zinc-700 text-[#334155] dark:text-zinc-200">
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA]">
                               {catLabel}
                             </span>
                             {fb.isPrivate && (
-                              <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-200 border border-rose-200 dark:border-rose-700">
+                              <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60">
                                 <Lock className="w-2.5 h-2.5" /> Riêng tư
                               </span>
                             )}
                           </div>
 
                           <div className="flex items-center gap-2">
-                            <span className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-0.5 rounded-full border ${statusBadge.cls}`}>
+                            <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-md border ${statusBadge.cls}`}>
                               <StatusIcon className="w-3 h-3" /> {statusBadge.text}
                             </span>
                             {canDeleteFb && (
@@ -2065,7 +2035,7 @@ export default function StudentProfile({
                                 type="button"
                                 onClick={() => handleDeleteFeedbackItem(fb.id)}
                                 title="Xóa góp ý"
-                                className="p-1.5 rounded-lg text-[#475569] dark:text-zinc-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition"
+                                className="p-1.5 rounded-md text-[#475569] dark:text-[#A1A1AA] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -2073,33 +2043,33 @@ export default function StudentProfile({
                           </div>
                         </div>
 
-                        <p className="text-sm text-[#0F172B] dark:text-zinc-100 whitespace-pre-wrap leading-relaxed">
+                        <p className="text-sm text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-wrap leading-relaxed">
                           {fb.content}
                         </p>
 
-                        <div className="text-xs text-[#475569] dark:text-zinc-400">
+                        <div className="text-xs text-[#475569] dark:text-[#A1A1AA]">
                           Gửi lúc: {fb.createdAt}
                         </div>
 
                         {fb.adminReply && !isViewerSuperAdmin && (
-                          <div className="p-3 rounded-xl bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 space-y-1">
-                            <p className="text-xs font-extrabold text-[#0F172B] dark:text-[#F4F4F5] flex items-center gap-1">
-                              <ShieldAlert className="w-3.5 h-3.5" /> Phản hồi từ Quản Trị Hệ Thống {fb.repliedAt ? `(${fb.repliedAt})` : ''}
+                          <div className="p-3 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] space-y-1">
+                            <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1">
+                              <ShieldAlert className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Phản hồi từ Quản Trị Hệ Thống {fb.repliedAt ? `(${fb.repliedAt})` : ''}
                             </p>
-                            <p className="text-xs text-[#334155] dark:text-zinc-200 whitespace-pre-wrap">
+                            <p className="text-xs text-[#475569] dark:text-[#A1A1AA] whitespace-pre-wrap">
                               {fb.adminReply}
                             </p>
                           </div>
                         )}
 
                         {isViewerSuperAdmin && (
-                          <div className="pt-3 border-t border-[#E2E8F0] dark:border-zinc-800 space-y-2.5">
+                          <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-2.5">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs font-bold text-[#475569] dark:text-zinc-400">Trạng thái xử lý:</span>
+                              <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]">Trạng thái xử lý:</span>
                               <select
                                 value={draftStatus}
                                 onChange={e => setStatusDrafts(prev => ({ ...prev, [fb.id]: e.target.value }))}
-                                className="px-2.5 py-1 rounded-[6px] bg-white dark:bg-zinc-800 border border-[#CBD5E1] dark:border-zinc-700 text-xs font-bold text-[#0F172B] dark:text-zinc-100"
+                                className="px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
                               >
                                 <option value="new">Mới gửi</option>
                                 <option value="planned">Đang triển khai</option>
@@ -2112,12 +2082,12 @@ export default function StudentProfile({
                                 value={draftReply}
                                 onChange={e => setReplyDrafts(prev => ({ ...prev, [fb.id]: e.target.value }))}
                                 placeholder="Nhập phản hồi của Quản trị gửi học viên / giáo viên..."
-                                className="flex-1 px-3 py-2 text-xs bg-white dark:bg-zinc-800 text-[#0F172B] dark:text-zinc-100 border border-[#CBD5E1] dark:border-zinc-700 rounded-lg focus:ring-2 focus:ring-zinc-500 focus:outline-none"
+                                className="flex-1 min-w-0 px-3 py-2 text-xs bg-white dark:bg-[#18181B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] rounded-md focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8] focus:outline-none"
                               />
                               <button
                                 type="button"
                                 onClick={() => handleUpdateFeedbackByAdmin(fb)}
-                                className="px-3.5 py-2 rounded-lg bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 transition"
+                                className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition-colors"
                               >
                                 <Save className="w-3.5 h-3.5" /> Lưu phản hồi
                               </button>
@@ -2135,85 +2105,73 @@ export default function StudentProfile({
         );
       })() : isTargetTeacher ? (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mb-8">
-            <div className={`${profileCardCls} p-5 flex items-center gap-3.5`}>
-              <div className="p-3 bg-slate-100 dark:bg-[#27272A] text-slate-700 dark:text-[#E4E4E7] rounded-xl">
-                <BookOpen className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 font-bold uppercase">Kho Đề Thi</p>
-                <p className="text-2xl font-black text-[#0F172B] dark:text-[#F4F4F5]">{tests.length}</p>
-                <span className="text-xs text-[#475569] dark:text-zinc-400">{publicTests.length} đề công khai</span>
-              </div>
+          <div className="overflow-hidden rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#E2E8F0] dark:bg-[#27272A] grid grid-cols-2 sm:grid-cols-4 gap-px mb-6">
+            <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Kho Đề Thi
+              </p>
+              <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{tests.length}</p>
+              <span className="text-xs text-[#475569] dark:text-[#A1A1AA] block">{publicTests.length} đề công khai</span>
             </div>
-            <div className={`${profileCardCls} p-5 flex items-center gap-3.5`}>
-              <div className="p-3 bg-slate-100 dark:bg-[#27272A] text-slate-700 dark:text-[#E4E4E7] rounded-xl">
-                <CheckCircle className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 font-bold uppercase">Bài Đã Chấm</p>
-                <p className="text-2xl font-black text-[#0F172B] dark:text-[#F4F4F5]">{totalGradedByTeacher}</p>
-                <span className="text-xs text-[#475569] dark:text-zinc-400">Writing &amp; Nhận xét</span>
-              </div>
+            <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
+                <CheckCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Bài Đã Chấm
+              </p>
+              <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{totalGradedByTeacher}</p>
+              <span className="text-xs text-[#475569] dark:text-[#A1A1AA] block">Writing &amp; Nhận xét</span>
             </div>
-            <div className={`${profileCardCls} p-5 flex items-center gap-3.5`}>
-              <div className="p-3 bg-slate-100 dark:bg-[#27272A] text-slate-700 dark:text-[#E4E4E7] rounded-xl">
-                <Gamepad2 className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 font-bold uppercase">Phòng Đấu Game</p>
-                <p className="text-2xl font-black text-[#0F172B] dark:text-[#F4F4F5]">{totalActiveRooms}</p>
-                <span className="text-xs text-[#475569] dark:text-zinc-400">PIN hiện tại: {currentRoomPin}</span>
-              </div>
+            <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
+                <Gamepad2 className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Phòng Game
+              </p>
+              <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{totalActiveRooms}</p>
+              <span className="text-xs text-[#475569] dark:text-[#A1A1AA] block font-mono">PIN: {currentRoomPin}</span>
             </div>
-            <div className={`${profileCardCls} p-5 flex items-center gap-3.5`}>
-              <div className="p-3 bg-slate-100 dark:bg-[#27272A] text-slate-700 dark:text-[#E4E4E7] rounded-xl">
-                <GraduationCap className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 font-bold uppercase">Thành Viên Lớp</p>
-                <p className="text-2xl font-black text-[#0F172B] dark:text-[#F4F4F5]">
-                  {allMembers.filter(m => m.role !== 'teacher').length}
-                </p>
-                <span className="text-xs text-[#475569] dark:text-zinc-400">Học viên đang theo học</span>
-              </div>
+            <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
+                <GraduationCap className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Thành Viên Lớp
+              </p>
+              <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
+                {allMembers.filter(m => m.role !== 'teacher').length}
+              </p>
+              <span className="text-xs text-[#475569] dark:text-[#A1A1AA] block">Học viên đang học</span>
             </div>
           </div>
 
           {/* Contact & Support Info */}
-          <div className={`${profileCardCls} p-6 sm:p-8 mb-8`}>
-            <h2 className="text-lg font-extrabold text-[#0F172B] dark:text-[#F4F4F5] flex items-center gap-2 mb-4">
-              <Phone className="w-5 h-5 text-slate-700 dark:text-zinc-200" />
+          <div className={`${profileCardCls} p-5 sm:p-6 mb-6`}>
+            <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2 mb-4">
+              <Phone className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
               Thông Tin Liên Hệ &amp; Hỗ Trợ Học Viên
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               <a
                 href={BRAND_INFO.phoneHref}
-                className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-zinc-900 border border-[#E2E8F0] dark:border-zinc-800 hover:border-slate-400 dark:hover:border-zinc-600 transition flex items-start gap-3"
+                className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] transition-colors flex items-start gap-2.5"
               >
-                <Phone className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold text-[#475569] dark:text-zinc-400 uppercase text-xs">Hotline / Zalo</p>
-                  <p className="font-extrabold text-[#0F172B] dark:text-[#F4F4F5] text-sm mt-0.5">{BRAND_INFO.phoneDisplay}</p>
+                <Phone className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#475569] dark:text-[#A1A1AA] uppercase text-[11px]">Hotline / Zalo</p>
+                  <p className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-sm mt-0.5">{BRAND_INFO.phoneDisplay}</p>
                 </div>
               </a>
-              <div className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-zinc-900 border border-[#E2E8F0] dark:border-zinc-800 flex items-start gap-3">
-                <MapPin className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold text-[#475569] dark:text-zinc-400 uppercase text-xs">Cơ Sở Giảng Dạy</p>
-                  <p className="font-bold text-[#0F172B] dark:text-zinc-200 mt-0.5 leading-snug">{BRAND_INFO.address}</p>
+              <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] flex items-start gap-2.5">
+                <MapPin className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#475569] dark:text-[#A1A1AA] uppercase text-[11px]">Cơ Sở Giảng Dạy</p>
+                  <p className="font-semibold text-[#0F172A] dark:text-[#FAFAFA] mt-0.5 leading-snug">{BRAND_INFO.address}</p>
                 </div>
               </div>
               <a
                 href={BRAND_INFO.facebookUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-zinc-900 border border-[#E2E8F0] dark:border-zinc-800 hover:border-slate-400 dark:hover:border-zinc-600 transition flex items-start gap-3"
+                className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] transition-colors flex items-start gap-2.5"
               >
-                <Globe className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0 mt-0.5" />
+                <Globe className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0 mt-0.5" />
                 <div className="min-w-0">
-                  <p className="font-bold text-[#475569] dark:text-zinc-400 uppercase text-xs">Facebook Fanpage</p>
-                  <p className="font-bold text-[#0F766E] dark:text-zinc-100 mt-0.5 truncate flex items-center gap-1">
+                  <p className="font-semibold text-[#475569] dark:text-[#A1A1AA] uppercase text-[11px]">Facebook Fanpage</p>
+                  <p className="font-semibold text-[#0369A1] dark:text-[#38BDF8] mt-0.5 truncate flex items-center gap-1">
                     {BRAND_INFO.facebookHandle} <ExternalLink className="w-3 h-3 shrink-0" />
                   </p>
                 </div>
@@ -2222,12 +2180,12 @@ export default function StudentProfile({
                 href={BRAND_INFO.blogUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="p-4 rounded-xl bg-[#F8FAFC] dark:bg-zinc-900 border border-[#E2E8F0] dark:border-zinc-800 hover:border-slate-400 dark:hover:border-zinc-600 transition flex items-start gap-3"
+                className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8] transition-colors flex items-start gap-2.5"
               >
-                <BookOpen className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0 mt-0.5" />
+                <BookOpen className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0 mt-0.5" />
                 <div className="min-w-0">
-                  <p className="font-bold text-[#475569] dark:text-zinc-400 uppercase text-xs">Blog Tài Liệu IELTS</p>
-                  <p className="font-bold text-[#0F766E] dark:text-zinc-100 mt-0.5 truncate flex items-center gap-1">
+                  <p className="font-semibold text-[#475569] dark:text-[#A1A1AA] uppercase text-[11px]">Blog Tài Liệu IELTS</p>
+                  <p className="font-semibold text-[#0369A1] dark:text-[#38BDF8] mt-0.5 truncate flex items-center gap-1">
                     luyenthiieltsnhatrang <ExternalLink className="w-3 h-3 shrink-0" />
                   </p>
                 </div>
@@ -2236,47 +2194,42 @@ export default function StudentProfile({
           </div>
 
           {/* Public Exams Showcase */}
-          <div className={`${profileCardCls} p-6 sm:p-8 mb-8`}>
-            <div className="flex flex-wrap justify-between items-center gap-3 pb-4 border-b border-[#E2E8F0] dark:border-zinc-800 mb-4">
-              <div>
-                <h2 className="text-lg font-extrabold text-[#0F172B] dark:text-[#F4F4F5] flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-slate-700 dark:text-zinc-200" />
-                  Đề Thi Thử IELTS Đang Phát Hành ({publicTests.length})
-                </h2>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5">
-                  Bộ đề luyện thi chuẩn máy tính do giáo viên biên soạn và cập nhật.
-                </p>
-              </div>
+          <div className={`${profileCardCls} p-5 sm:p-6 mb-6`}>
+            <div className="flex flex-wrap justify-between items-center gap-3 pb-3.5 border-b border-[#E2E8F0] dark:border-[#27272A] mb-4">
+              <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+                <FileText className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                Đề Thi Thử IELTS Đang Phát Hành ({publicTests.length})
+              </h2>
               {isTeacherViewer && (
                 <button
                   type="button"
                   onClick={() => setView('TEACHER_DASHBOARD')}
-                  className="px-4 py-2 rounded-lg bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs font-bold transition"
+                  className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors"
                 >
                   Quản Lý Kho Đề →
                 </button>
               )}
             </div>
             {publicTests.length === 0 ? (
-              <p className="text-xs text-[#475569] dark:text-zinc-400 text-center py-6">Hiện chưa có đề thi công khai nào.</p>
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] text-center py-6">Hiện chưa có đề thi công khai nào.</p>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
                 {publicTests.map(t => (
                   <div
                     key={t.id}
-                    className="rounded-xl border border-[#E2E8F0] dark:border-zinc-800 bg-[#F8FAFC] dark:bg-zinc-900 p-4 flex flex-col justify-between gap-3"
+                    className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] p-4 flex flex-col justify-between gap-3"
                   >
                     <div>
-                      <p className="text-sm font-extrabold text-[#0F172B] dark:text-[#F4F4F5] line-clamp-2">{t.title}</p>
-                      <p className="text-xs text-[#475569] dark:text-zinc-400 mt-1 line-clamp-2">
-                        {t.description || 'Đề thi thử IELTS Full 4 kỹ năng chuẩn quốc tế.'}
+                      <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] line-clamp-2">{t.title}</p>
+                      <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 line-clamp-2">
+                        {t.description || 'Đề thi thử IELTS Full 4 kỹ năng.'}
                       </p>
                     </div>
                     {startExam && (
                       <button
                         type="button"
                         onClick={() => startExam(t.id)}
-                        className="w-full py-2 rounded-lg bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs font-bold transition flex items-center justify-center gap-1.5"
+                        className="w-full py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
                       >
                         <Play className="w-3.5 h-3.5 fill-white" /> Làm Đề Này
                       </button>
@@ -2289,90 +2242,72 @@ export default function StudentProfile({
         </>
       ) : (
         <>
-          {/* 4 Summary Metric Cards (Student Profile) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mb-8">
-            <div className={`${profileCardCls} p-5 flex items-center gap-3.5`}>
-              <div className="p-3 bg-slate-100 dark:bg-[#27272A] text-slate-700 dark:text-[#E4E4E7] rounded-xl">
-                <History className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 font-bold uppercase">Tổng Số Lần Thi</p>
-                <p className="text-2xl font-black text-[#0F172B] dark:text-[#F4F4F5]">{totalAttempts} <span className="text-xs font-normal text-[#475569] dark:text-zinc-400">lần</span></p>
-              </div>
+          {/* 4 Summary Metric Cards (Compact Metrics Strip) */}
+          <div className="overflow-hidden rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#E2E8F0] dark:bg-[#27272A] grid grid-cols-2 sm:grid-cols-4 gap-px mb-6">
+            <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
+                <History className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Số Lần Thi
+              </p>
+              <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
+                {totalAttempts} <span className="text-xs font-normal text-[#475569] dark:text-[#A1A1AA]">lần</span>
+              </p>
             </div>
 
-            <div className={`${profileCardCls} p-5 flex items-center gap-3.5`}>
-              <div className="p-3 bg-slate-100 dark:bg-[#27272A] text-slate-700 dark:text-[#E4E4E7] rounded-xl">
-                <Award className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 font-bold uppercase">Band Cao Nhất</p>
-                <p className="text-2xl font-black text-[#0F172B] dark:text-[#F4F4F5]">{highestBand ?? '-'}</p>
-              </div>
+            <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
+                <Award className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Band Cao Nhất
+              </p>
+              <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{highestBand ?? '-'}</p>
             </div>
 
-            <div className={`${profileCardCls} p-5 flex items-center gap-3.5`}>
-              <div className="p-3 bg-slate-100 dark:bg-[#27272A] text-slate-700 dark:text-[#E4E4E7] rounded-xl">
-                <BarChart2 className="w-6 h-6" />
-              </div>
-              <div>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 font-bold uppercase">Điểm Overall Trung Bình</p>
-                <p className="text-2xl font-black text-[#0F172B] dark:text-[#F4F4F5]">{overallAvg ?? '-'}</p>
-                {approvedStudentAttempts.length > 0 && (
-                  <span className="text-xs block font-semibold text-[#475569] dark:text-zinc-400 mt-0.5">
-                    L: {avgListening ?? '-'} • R: {avgReading ?? '-'} • W: {avgWriting ?? '-'} • S: {avgSpeaking ?? '-'}
-                  </span>
-                )}
-              </div>
+            <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
+                <BarChart2 className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Overall TB
+              </p>
+              <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{overallAvg ?? '-'}</p>
+              {approvedStudentAttempts.length > 0 && (
+                <span className="text-xs block font-medium text-[#475569] dark:text-[#A1A1AA] tabular-nums">
+                  L {avgListening ?? '-'} · R {avgReading ?? '-'} · W {avgWriting ?? '-'} · S {avgSpeaking ?? '-'}
+                </span>
+              )}
             </div>
 
             {isTeacherViewer ? (
-              <div className={`${profileCardCls} p-5 flex items-center gap-3.5`}>
-                <div className="p-3 bg-slate-100 dark:bg-[#27272A] text-slate-700 dark:text-[#E4E4E7] rounded-xl">
-                  <ShieldAlert className="w-6 h-6" />
-                </div>
-                <div>
-                  <p className="text-xs text-[#475569] dark:text-zinc-400 font-bold uppercase">Chống Gian Lận (Tab)</p>
-                  <p className={`text-xl font-black ${avgTabSwitches <= 1 ? 'text-[#0F172B] dark:text-[#F4F4F5]' : 'text-amber-600 dark:text-amber-400'}`}>
-                    {avgTabSwitches <= 1 ? 'An toàn' : 'Cần chú ý'}
-                    <span className="text-xs block font-normal text-[#475569] dark:text-zinc-400">TB {avgTabSwitches} lần/bài</span>
-                  </p>
-                </div>
+              <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Chuyển Tab
+                </p>
+                <p className={`text-xl font-bold ${avgTabSwitches <= 1 ? 'text-[#0F172A] dark:text-[#FAFAFA]' : 'text-amber-600 dark:text-amber-400'}`}>
+                  {avgTabSwitches <= 1 ? 'An toàn' : 'Cần chú ý'}
+                </p>
+                <span className="text-xs block text-[#475569] dark:text-[#A1A1AA] tabular-nums">TB {avgTabSwitches} lần/bài</span>
               </div>
             ) : (
-              <div className={`${profileCardCls} p-5 flex items-center gap-3.5`}>
-                <div className="p-3 bg-slate-100 dark:bg-[#27272A] text-slate-700 dark:text-[#E4E4E7] rounded-xl">
-                  <Target className="w-6 h-6" />
-                </div>
-                <div>
-                  <p className="text-xs text-[#475569] dark:text-zinc-400 font-bold uppercase">Mục Tiêu Band</p>
-                  <p className="text-2xl font-black text-[#0F172B] dark:text-[#F4F4F5]">
-                    Band {student.targetBand || '8.0'}
-                  </p>
-                  <span className="text-xs block font-normal text-[#475569] dark:text-zinc-400 mt-0.5">
-                    {highestBand && highestBand >= (student.targetBand || 8.0)
-                      ? 'Đã chạm mốc mục tiêu'
-                      : highestBand
-                        ? `Cần thêm ${((student.targetBand || 8.0) - highestBand).toFixed(1)} Band`
-                        : 'Luyện tập đều đặn mỗi ngày'}
-                  </span>
-                </div>
+              <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
+                  <Target className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Mục Tiêu Band
+                </p>
+                <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
+                  Band {student.targetBand || '8.0'}
+                </p>
+                <span className="text-xs block text-[#475569] dark:text-[#A1A1AA]">
+                  {highestBand && highestBand >= (student.targetBand || 8.0)
+                    ? 'Đã chạm mốc mục tiêu'
+                    : highestBand
+                      ? `Cần thêm ${((student.targetBand || 8.0) - highestBand).toFixed(1)} Band`
+                      : 'Chưa có bài chấm'}
+                </span>
               </div>
             )}
           </div>
 
-          {/* Mục Tiêu & Tiến Độ Từng Kỹ Năng (L · R · W · S + Band Overall) */}
-          <div className={`${profileCardCls} p-5 sm:p-6 mb-8`}>
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0] dark:border-zinc-800">
-              <div>
-                <h2 className="text-base sm:text-lg font-extrabold text-[#0F172B] dark:text-[#F4F4F5] flex items-center gap-2">
-                  <Target className="w-5 h-5 text-slate-700 dark:text-zinc-200" />
-                  Mục Tiêu &amp; Tiến Độ Từng Kỹ Năng (4 Kỹ Năng + Overall)
-                </h2>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5 max-w-2xl">
-                  Theo dõi điểm trung bình thực tế của từng kỹ năng riêng biệt so với mục tiêu cá nhân đã cài đặt.
-                </p>
-              </div>
+          {/* Mục Tiêu & Tiến Độ Từng Kỹ Năng (Overall col-span-2 on Mobile + 2x2 L/R/W/S, 5 cols on Desktop) */}
+          <div className={`${profileCardCls} p-5 sm:p-6 mb-6`}>
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E2E8F0] dark:border-[#27272A]">
+              <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+                <Target className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                Mục Tiêu &amp; Tiến Độ Từng Kỹ Năng
+              </h2>
               {canEditTargetInfo && (
                 <button
                   type="button"
@@ -2392,72 +2327,77 @@ export default function StudentProfile({
                   }
                   className={profileActionBtnCls}
                 >
-                  <Edit className="w-3.5 h-3.5 text-slate-600 dark:text-zinc-300" /> Cài Mục Tiêu 4 Kỹ Năng
+                  <Edit className="w-3.5 h-3.5 text-[#475569] dark:text-[#A1A1AA]" /> Cài Mục Tiêu 4 Kỹ Năng
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-2 sm:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-zinc-800 bg-transparent border-0 rounded-none pt-4">
+            <div className="mt-4 overflow-hidden rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#E2E8F0] dark:bg-[#27272A] grid grid-cols-2 sm:grid-cols-5 gap-px">
               {[
+                {
+                  key: 'overall',
+                  label: 'Band Overall',
+                  actual: overallAvg,
+                  count: approvedStudentAttempts.length,
+                  target: student.targetBand ?? 7.5,
+                  spanCls: 'col-span-2 sm:col-span-1'
+                },
                 {
                   key: 'listening',
                   label: 'Listening',
                   actual: avgListening,
                   count: gradedListeningAttempts.length,
-                  target: student.targetListening ?? student.targetBand ?? 7.5
+                  target: student.targetListening ?? student.targetBand ?? 7.5,
+                  spanCls: ''
                 },
                 {
                   key: 'reading',
                   label: 'Reading',
                   actual: avgReading,
                   count: gradedReadingAttempts.length,
-                  target: student.targetReading ?? student.targetBand ?? 7.5
+                  target: student.targetReading ?? student.targetBand ?? 7.5,
+                  spanCls: ''
                 },
                 {
                   key: 'writing',
                   label: 'Writing',
                   actual: avgWriting,
                   count: gradedWritingAttempts.length,
-                  target: student.targetWriting ?? student.targetBand ?? 7.5
+                  target: student.targetWriting ?? student.targetBand ?? 7.5,
+                  spanCls: ''
                 },
                 {
                   key: 'speaking',
                   label: 'Speaking',
                   actual: avgSpeaking,
                   count: gradedSpeakingAttempts.length,
-                  target: student.targetSpeaking ?? student.targetBand ?? 7.5
-                },
-                {
-                  key: 'overall',
-                  label: 'Band Overall',
-                  actual: overallAvg,
-                  count: approvedStudentAttempts.length,
-                  target: student.targetBand ?? 7.5
+                  target: student.targetSpeaking ?? student.targetBand ?? 7.5,
+                  spanCls: ''
                 }
               ].map((sk) => {
                 const actualNum = sk.actual !== null ? Number(sk.actual) : null;
                 const targetNum = Number(sk.target) || 7.5;
                 const reached = actualNum !== null && actualNum >= targetNum;
                 return (
-                  <div key={sk.key} className="py-2 sm:py-1 sm:px-4 first:sm:pl-0 last:sm:pr-0 bg-transparent border-0 rounded-none">
-                    <p className="text-xs font-bold uppercase text-[#475569] dark:text-zinc-400">
+                  <div key={sk.key} className={`bg-white dark:bg-[#18181B] p-3.5 ${sk.spanCls}`}>
+                    <p className="text-xs font-semibold uppercase text-[#475569] dark:text-[#A1A1AA]">
                       {sk.label}
                     </p>
-                    <p className="text-xl font-black text-[#0F172B] dark:text-[#F4F4F5] mt-1 tabular-nums">
+                    <p className="text-xl font-bold text-[#0F172A] dark:text-[#FAFAFA] mt-1 tabular-nums">
                       {sk.actual ?? '-'}
-                      <span className="text-xs font-semibold text-[#475569] dark:text-zinc-400 ml-1">
+                      <span className="text-xs font-medium text-[#475569] dark:text-[#A1A1AA] ml-1">
                         / {targetNum}
                       </span>
                     </p>
                     <p className={`text-xs font-semibold mt-0.5 ${
                       reached
-                        ? 'text-[#0F766E] dark:text-teal-400'
-                        : 'text-[#475569] dark:text-zinc-400'
+                        ? 'text-[#0369A1] dark:text-[#38BDF8]'
+                        : 'text-[#475569] dark:text-[#A1A1AA]'
                     }`}>
                       {actualNum === null
-                        ? 'Chưa có điểm duyệt'
+                        ? 'Chưa có điểm'
                         : reached
                           ? `Đạt mục tiêu (${sk.count} bài)`
-                          : `Còn thiếu ${(targetNum - actualNum).toFixed(1)} (${sk.count} bài)`}
+                          : `Thiếu ${(targetNum - actualNum).toFixed(1)} (${sk.count} bài)`}
                     </p>
                   </div>
                 );
@@ -2467,16 +2407,13 @@ export default function StudentProfile({
 
       {/* Gói Thành Viên 1 Tháng & Tùy Chỉnh IELTS VIP */}
       {(isSelf || isViewerSuperAdmin) && (
-        <div className={`${profileCardCls} p-5 sm:p-6 mb-8`}>
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#E2E8F0] dark:border-zinc-800">
+        <div className={`${profileCardCls} p-5 sm:p-6 mb-6`}>
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E2E8F0] dark:border-[#27272A]">
             <div>
-              <h2 className="text-base sm:text-lg font-extrabold text-[#0F172B] dark:text-[#F4F4F5] flex items-center gap-2">
-                <Crown className="w-5 h-5 text-slate-700 dark:text-zinc-200" />
+              <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+                <Crown className="w-4 h-4 text-amber-500" />
                 Gói Thành Viên 1 Tháng &amp; Đặc Quyền IELTS VIP
               </h2>
-              <p className="text-xs text-slate-600 dark:text-zinc-300 mt-0.5">
-                Mua đề lẻ hoặc gói Combo Lượt Thi Thực Chiến 4 Kỹ Năng (3 · 5 · 10 đề) hoặc nâng cấp trọn bộ IELTS VIP ({aieoVipPriceLabel}/1 tháng) mở khóa Kho Từ Vựng, Đấu Trường Game &amp; Ảnh Bìa Hồ Sơ.
-              </p>
             </div>
             {studentHasAieoVip && (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#991B1B] text-[#FFFFFF] border border-[#EF4444] text-xs font-semibold">
@@ -2486,23 +2423,23 @@ export default function StudentProfile({
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-200 dark:divide-zinc-800 mt-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#E2E8F0] dark:divide-[#27272A] mt-4">
             {/* Card 1: Đề Lẻ & Combo Thực Chiến 4 Kỹ Năng */}
             <div className="bg-transparent border-0 rounded-none py-3 md:py-1 md:pr-5 flex flex-col justify-between gap-3">
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-extrabold text-[#0F172B] dark:text-[#FAFAFA] flex items-center gap-1">
-                    <BookOpen className="w-4 h-4 text-[#1E293B] dark:text-[#E4E4E7]" /> Đề Lẻ &amp; Combo Thực Chiến
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                    <BookOpen className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" /> Đề Lẻ &amp; Combo Thực Chiến
                   </span>
-                  <span className="text-xs font-bold text-[#0F766E] dark:text-teal-300 bg-[#F0FDFA] dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 px-2.5 py-0.5 rounded-full whitespace-nowrap">
+                  <span className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8] bg-[#F0F9FF] dark:bg-sky-950/40 border border-[#BAE6FD] dark:border-sky-800/60 px-2.5 py-0.5 rounded-md whitespace-nowrap">
                     {studentRealExamCredits > 0 ? `Đang có ${studentRealExamCredits} lượt` : `Đề lẻ ${singleExamPriceLabel}`}
                   </span>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
-                  • <b>Đề lẻ:</b> {singleExamPriceLabel}/đề • <b>3 Đề:</b> {combo3PriceLabel} • <b>5 Đề:</b> {combo5PriceLabel} • <b>8 Đề:</b> {combo8PriceLabel} • <b>10 Đề:</b> {combo10PriceLabel}.
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed">
+                  Đề lẻ: <b>{singleExamPriceLabel}</b> · 3 Đề: <b>{combo3PriceLabel}</b> · 5 Đề: <b>{combo5PriceLabel}</b> · 8 Đề: <b>{combo8PriceLabel}</b> · 10 Đề: <b>{combo10PriceLabel}</b>.
                 </p>
-                <p className="text-xs font-bold text-[#1E293B] dark:text-[#E4E4E7]">
-                  ✓ Đang có {studentRealExamCredits} lượt · Tổng đã nạp {studentPurchasedCount} đề
+                <p className="text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
+                  Đang có {studentRealExamCredits} lượt · Tổng đã nạp {studentPurchasedCount} đề
                   {studentPurchaseTier
                     ? ` · Hạng ${studentPurchaseTier.label}`
                     : studentNextTier
@@ -2510,12 +2447,12 @@ export default function StudentProfile({
                     : ''}
                 </p>
                 {studentNextTier && (
-                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
                     Mốc tiếp theo: <b>{studentNextTier.label}</b> ({studentNextTier.minExams} đề) · Cao nhất: <b>{EXAM_PURCHASE_TIERS[EXAM_PURCHASE_TIERS.length - 1].label}</b> ({EXAM_PURCHASE_TIERS[EXAM_PURCHASE_TIERS.length - 1].minExams} đề) ·{' '}
                     <button
                       type="button"
                       onClick={() => setShowExamTierGuideModal(true)}
-                      className="font-bold text-[#0F766E] dark:text-teal-400 hover:underline"
+                      className="font-semibold text-[#0369A1] dark:text-[#38BDF8] hover:underline"
                     >
                       Xem cách mở &amp; cài đặt
                     </button>
@@ -2526,32 +2463,32 @@ export default function StudentProfile({
                 <button
                   type="button"
                   onClick={() => (onOpenRealExamPricing ? onOpenRealExamPricing() : setView('HOME'))}
-                  className="w-full py-2 rounded-lg bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs font-bold transition"
+                  className="w-full py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors"
                 >
                   Mua Lượt &amp; Xem Bảng Giá Combo
                 </button>
               )}
             </div>
 
-            {/* Card 2: Gói Tháng IELTS VIP 35k (hidden for Guest accounts) */}
+            {/* Card 2: Gói Tháng IELTS VIP (hidden for Guest accounts) */}
             {!currentUser?.isGuest && (
             <div className="bg-transparent border-0 rounded-none py-3 md:py-1 md:pl-5 flex flex-col justify-between gap-3">
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-black text-[#0F172B] dark:text-[#FAFAFA] flex items-center gap-1">
-                    <Crown className="w-4 h-4 text-amber-500" /> Gói Tháng IELTS VIP (Chỉ hơn 1.000đ/ngày)
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                    <Crown className="w-4 h-4 text-amber-500" /> Gói Tháng IELTS VIP
                   </span>
-                  <span className="text-xs font-semibold text-[#09090B] bg-[#F59E0B] px-2.5 py-0.5 rounded-full whitespace-nowrap">
+                  <span className="text-xs font-semibold text-[#09090B] bg-[#F59E0B] px-2.5 py-0.5 rounded-md whitespace-nowrap">
                     {aieoVipPriceLabel}/1 tháng
                   </span>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
-                  • Truy cập <b>Kho Từ Vựng Writing + Speaking + Collocation + Idiomatic Expression</b> • Truy cập <b>Đấu Trường Game + Chức Năng Solo + Team</b> • <b>Chỉnh Màu Chữ Tên, Khung Viền Avatar &amp; Ảnh Bìa Hồ Sơ</b>.
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed">
+                  Kho Từ Vựng Writing/Speaking/Collocation · Đấu Trường Game (Solo &amp; Team) · Màu Chữ Tên, Khung Viền Avatar &amp; Ảnh Bìa Hồ Sơ.
                 </p>
-                <p className={`text-xs font-bold ${studentHasAieoVip ? 'text-[#0F172B] dark:text-[#FAFAFA]' : 'text-slate-600 dark:text-zinc-300'}`}>
+                <p className={`text-xs font-semibold ${studentHasAieoVip ? 'text-[#0F172A] dark:text-[#FAFAFA]' : 'text-[#475569] dark:text-[#A1A1AA]'}`}>
                   {studentHasAieoVip
-                    ? `✓ Đang mở VIP (${aieoVipRemainingText || '30 ngày'})`
-                    : 'Gói đầy đủ đặc quyền tháng (bao gồm mở khóa Ảnh Bìa riêng)'}
+                    ? `Đang mở VIP (${aieoVipRemainingText || '30 ngày'})`
+                    : 'Gói đặc quyền tháng (bao gồm mở khóa Ảnh Bìa riêng)'}
                 </p>
               </div>
               {isSelf && (
@@ -2567,7 +2504,7 @@ export default function StudentProfile({
                         renew: studentHasAieoVip
                       })
                     }
-                    className="flex-1 py-2 px-3 rounded-lg bg-[#991B1B] hover:bg-[#B91C1C] text-[#FFFFFF] text-xs font-semibold transition"
+                    className="flex-1 py-2 px-3 rounded-md bg-[#991B1B] hover:bg-[#B91C1C] text-[#FFFFFF] text-xs font-semibold transition-colors"
                   >
                     {studentHasAieoVip
                       ? `Gia hạn VIP +30N (${aieoVipPriceLabel})`
@@ -2577,7 +2514,7 @@ export default function StudentProfile({
                     <button
                       type="button"
                       onClick={openCustomizeModal}
-                      className="py-2 px-3 rounded-lg bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs font-bold transition"
+                      className="py-2 px-3 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors"
                     >
                       Đổi Ảnh Bìa Ngay
                     </button>
@@ -2593,32 +2530,27 @@ export default function StudentProfile({
       )}
 
       {/* SECTION 1: TIẾN TRÌNH & ĐỘT PHÁ ĐIỂM SỐ QUA CÁC LẦN THI (SCORE PROGRESSION TIMELINE) */}
-      <div className={`${profileCardCls} p-6 sm:p-8 mb-8`}>
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6 pb-4 border-b border-[#E2E8F0] dark:border-zinc-800">
-          <div>
-            <h2 className="text-lg font-extrabold text-[#0F172B] dark:text-[#F4F4F5] flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-slate-700 dark:text-zinc-200" />
-              Tiến Trình & Đột Phá Điểm Số Qua Các Lần Thi
-            </h2>
-            <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5">
-              Theo dõi sự thay đổi band điểm qua từng bài thi từ lần đầu tiên đến lần thi gần nhất.
-            </p>
-          </div>
+      <div className={`${profileCardCls} p-5 sm:p-6 mb-6`}>
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-5 pb-3.5 border-b border-[#E2E8F0] dark:border-[#27272A]">
+          <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+            Tiến Trình Điểm Số Qua Các Lần Thi
+          </h2>
 
           {bandGrowth && Number(bandGrowth) > 0 && (
-            <span className="bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4" />
-              Tăng trưởng: +{bandGrowth} Band Overall!
+            <span className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 text-xs font-semibold px-2.5 py-1 rounded-md flex items-center gap-1.5">
+              <TrendingUp className="w-3.5 h-3.5" />
+              Tăng trưởng: +{bandGrowth} Band Overall
             </span>
           )}
         </div>
 
         {totalAttempts === 0 ? (
-          <div className="p-8 text-center text-[#475569] dark:text-zinc-400 text-xs">
+          <div className="p-8 text-center text-[#475569] dark:text-[#A1A1AA] text-xs">
             Học viên chưa có bài thi nào để phân tích tiến trình điểm.
           </div>
         ) : (
-          <div className="space-y-6">
+          <div className="space-y-5">
             {/* Chronological Trajectory Cards (capped at latest 12 by default to prevent DOM lag) */}
             {(() => {
               const visibleTimeline = showAllTimelineCards
@@ -2628,14 +2560,14 @@ export default function StudentProfile({
               return (
                 <>
                   {chronologicalAttempts.length > 12 && (
-                    <div className="flex items-center justify-between gap-2 text-xs text-[#475569] dark:text-zinc-400">
+                    <div className="flex items-center justify-between gap-2 text-xs text-[#475569] dark:text-[#A1A1AA] flex-wrap">
                       <span>
-                        Đang hiển thị <b>{visibleTimeline.length}</b> / <b>{chronologicalAttempts.length}</b> lần thi gần nhất
+                        Hiển thị <b>{visibleTimeline.length}</b> / <b>{chronologicalAttempts.length}</b> lần thi gần nhất
                       </span>
                       <button
                         type="button"
                         onClick={() => setShowAllTimelineCards(prev => !prev)}
-                        className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200 font-bold transition"
+                        className="px-3 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] hover:bg-slate-100 dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] font-semibold transition-colors"
                       >
                         {showAllTimelineCards
                           ? 'Thu gọn 12 lần gần nhất'
@@ -2643,31 +2575,31 @@ export default function StudentProfile({
                       </button>
                     </div>
                   )}
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
                     {visibleTimeline.map((att, localIdx) => {
                       const idx = idxOffset + localIdx;
                       const showScores = isAttemptApprovedForViewer(att);
                       return (
                       <div
                         key={att.id}
-                        className={`rounded-xl p-5 border transition ${
+                        className={`rounded-lg p-4 border transition-colors ${
                           idx === chronologicalAttempts.length - 1
-                            ? 'bg-[#F8FAFC] dark:bg-zinc-800/80 border-slate-300 dark:border-zinc-600'
-                            : 'bg-[#F8FAFC] dark:bg-zinc-900 border-[#E2E8F0] dark:border-zinc-800'
+                            ? 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#0369A1]/60 dark:border-[#38BDF8]/50'
+                            : 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A]'
                         }`}
                       >
                         <div className="flex justify-between items-start gap-2 mb-3">
-                          <span className={`text-xs font-bold px-2.5 py-1 rounded-md ${
+                          <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-md ${
                             idx === chronologicalAttempts.length - 1
-                              ? 'bg-[#0F766E] text-white'
-                              : 'bg-white dark:bg-zinc-800 text-[#334155] dark:text-zinc-200 border border-[#E2E8F0] dark:border-zinc-700'
+                              ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
+                              : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A]'
                           }`}>
-                            Lần thi #{idx + 1} {idx === chronologicalAttempts.length - 1 ? '(Gần nhất)' : ''}
+                            Lần #{idx + 1} {idx === chronologicalAttempts.length - 1 ? '(Gần nhất)' : ''}
                           </span>
                           <div className="text-right">
-                            <span className="text-xs text-[#475569] dark:text-zinc-400 font-medium block">{att.submittedAt}</span>
+                            <span className="text-xs text-[#475569] dark:text-[#A1A1AA] font-medium block">{att.submittedAt}</span>
                             {Number(att.durationSeconds) > 0 && (
-                              <span className="text-xs font-bold text-[#0F766E] dark:text-zinc-200 block">
+                              <span className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8] block">
                                 {formatDurationVi(att.durationSeconds)}
                                 {att.timelinessStatus === 'late' ? ` • Trễ ${att.lateByMinutes || 1}p` : ''}
                               </span>
@@ -2675,11 +2607,11 @@ export default function StudentProfile({
                           </div>
                         </div>
 
-                        <p className="font-bold text-[#0F172B] dark:text-zinc-100 text-sm mb-3 line-clamp-1">{att.testTitle}</p>
+                        <p className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-sm mb-3 line-clamp-1">{att.testTitle}</p>
 
-                        <div className="flex items-center justify-between py-2 border-y border-[#E2E8F0] dark:border-zinc-800 mb-3">
-                          <span className="text-xs text-[#475569] dark:text-zinc-400 font-semibold">Band Overall:</span>
-                          <span className={`font-black bg-slate-100 dark:bg-zinc-800 px-2.5 py-0.5 rounded-lg border border-slate-200 dark:border-zinc-700 ${showScores && typeof att.overallBand === 'number' ? 'text-xl text-[#0F172B] dark:text-[#F4F4F5]' : 'text-xs text-amber-700 dark:text-amber-300'}`}>
+                        <div className="flex items-center justify-between py-2 border-y border-[#E2E8F0] dark:border-[#27272A] mb-3">
+                          <span className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold">Band Overall:</span>
+                          <span className={`font-bold bg-white dark:bg-[#18181B] px-2.5 py-0.5 rounded-md border border-[#E2E8F0] dark:border-[#27272A] tabular-nums ${showScores && typeof att.overallBand === 'number' ? 'text-lg text-[#0F172A] dark:text-[#FAFAFA]' : 'text-xs text-amber-700 dark:text-amber-400'}`}>
                             {showScores ? (att.overallBand ?? 'Ms. Như đang check') : 'Ms. Như đang check'}
                           </span>
                         </div>
@@ -2687,11 +2619,11 @@ export default function StudentProfile({
                         {/* Skill breakdown mini bars */}
                         <div className="space-y-2 text-xs">
                           <div>
-                            <div className="flex justify-between text-slate-600 dark:text-zinc-300 font-semibold mb-1">
+                            <div className="flex justify-between text-[#475569] dark:text-[#A1A1AA] font-medium mb-1">
                               <span className="flex items-center gap-1">
-                                <Headphones className="w-3.5 h-3.5 text-[#1E293B] dark:text-[#E4E4E7]" /> Listening
+                                <Headphones className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Listening
                               </span>
-                              <span className="font-bold text-slate-900 dark:text-zinc-100">
+                              <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
                                 {typeof att.scores?.listening?.band === 'number'
                                   ? att.scores.listening.band
                                   : showScores
@@ -2699,9 +2631,9 @@ export default function StudentProfile({
                                   : 'Đang check'}
                               </span>
                             </div>
-                            <div className="h-1.5 w-full bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden">
+                            <div className="h-1.5 w-full bg-[#E2E8F0] dark:bg-[#27272A] rounded-full overflow-hidden">
                               <div
-                                className="h-full bg-slate-700 dark:bg-zinc-300 rounded-full transition-all"
+                                className="h-full bg-[#0369A1] dark:bg-[#38BDF8] rounded-full transition-all"
                                 style={{
                                   width: `${
                                     typeof att.scores?.listening?.band === 'number'
@@ -2714,11 +2646,11 @@ export default function StudentProfile({
                           </div>
 
                           <div>
-                            <div className="flex justify-between text-slate-600 dark:text-zinc-300 font-semibold mb-1">
+                            <div className="flex justify-between text-[#475569] dark:text-[#A1A1AA] font-medium mb-1">
                               <span className="flex items-center gap-1">
-                                <BookOpen className="w-3.5 h-3.5 text-[#1E293B] dark:text-[#E4E4E7]" /> Reading
+                                <BookOpen className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Reading
                               </span>
-                              <span className="font-bold text-slate-900 dark:text-zinc-100">
+                              <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
                                 {typeof att.scores?.reading?.band === 'number'
                                   ? att.scores.reading.band
                                   : showScores
@@ -2726,9 +2658,9 @@ export default function StudentProfile({
                                   : 'Đang check'}
                               </span>
                             </div>
-                            <div className="h-1.5 w-full bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden">
+                            <div className="h-1.5 w-full bg-[#E2E8F0] dark:bg-[#27272A] rounded-full overflow-hidden">
                               <div
-                                className="h-full bg-slate-700 dark:bg-zinc-300 rounded-full transition-all"
+                                className="h-full bg-[#0369A1] dark:bg-[#38BDF8] rounded-full transition-all"
                                 style={{
                                   width: `${
                                     typeof att.scores?.reading?.band === 'number'
@@ -2741,11 +2673,11 @@ export default function StudentProfile({
                           </div>
 
                           <div>
-                            <div className="flex justify-between text-slate-600 dark:text-zinc-300 font-semibold mb-1">
+                            <div className="flex justify-between text-[#475569] dark:text-[#A1A1AA] font-medium mb-1">
                               <span className="flex items-center gap-1">
-                                <PenTool className="w-3.5 h-3.5 text-[#1E293B] dark:text-[#E4E4E7]" /> {att.singleSkill === 'speaking' ? 'Speaking' : (att.scores?.speaking ? 'Writing · Speaking' : 'Writing')}
+                                <PenTool className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> {att.singleSkill === 'speaking' ? 'Speaking' : (att.scores?.speaking ? 'Writing · Speaking' : 'Writing')}
                               </span>
-                              <span className="font-bold text-slate-900 dark:text-zinc-100">
+                              <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
                                 {!showScores
                                   ? 'Ms. Như đang check'
                                   : att.singleSkill === 'speaking'
@@ -2755,9 +2687,9 @@ export default function StudentProfile({
                                       : (att.scores?.writing?.overallBand ?? '-')}
                               </span>
                             </div>
-                            <div className="h-1.5 w-full bg-slate-200 dark:bg-zinc-800 rounded-full overflow-hidden">
+                            <div className="h-1.5 w-full bg-[#E2E8F0] dark:bg-[#27272A] rounded-full overflow-hidden">
                               <div
-                                className="h-full bg-slate-700 dark:bg-zinc-300 rounded-full transition-all"
+                                className="h-full bg-[#0369A1] dark:bg-[#38BDF8] rounded-full transition-all"
                                 style={{ width: `${showScores ? (((att.singleSkill === 'speaking' ? att.scores?.speaking?.band : att.scores?.writing?.overallBand) || 0) / 9) * 100 : 0}%` }}
                               />
                             </div>
@@ -2771,7 +2703,7 @@ export default function StudentProfile({
                               setPreviousView('STUDENT_PROFILE');
                               setView('RESULT_VIEW');
                             }}
-                            className="mt-4 w-full bg-white dark:bg-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 text-xs font-bold py-2 rounded-xl transition"
+                            className="mt-4 w-full bg-white dark:bg-[#18181B] hover:bg-slate-50 dark:hover:bg-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold py-2 rounded-md transition-colors"
                           >
                             Xem Chi Tiết Bài Làm →
                           </button>
@@ -2786,14 +2718,12 @@ export default function StudentProfile({
 
             {/* Skill Growth Highlights */}
             {firstAttempt && latestAttempt && totalAttempts > 1 && (
-              <div className="bg-[#F8FAFC] dark:bg-zinc-900 rounded-lg p-5 border border-slate-200 dark:border-zinc-800 grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="overflow-hidden rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#E2E8F0] dark:bg-[#27272A] grid grid-cols-1 sm:grid-cols-3 gap-px">
                 {[
                   {
                     key: 'listening',
                     label: 'Tiến Độ Listening',
                     Icon: Headphones,
-                    iconWrap: 'bg-slate-100 dark:bg-[#27272A] text-slate-700 dark:text-[#E4E4E7]',
-                    latestCls: 'text-[#0F172B] dark:text-[#F4F4F5]',
                     firstBand: firstAttempt.scores?.listening?.band,
                     latestBand: latestAttempt.scores?.listening?.band
                   },
@@ -2801,8 +2731,6 @@ export default function StudentProfile({
                     key: 'reading',
                     label: 'Tiến Độ Reading',
                     Icon: BookOpen,
-                    iconWrap: 'bg-slate-100 dark:bg-[#27272A] text-slate-700 dark:text-[#E4E4E7]',
-                    latestCls: 'text-[#0F172B] dark:text-[#F4F4F5]',
                     firstBand: firstAttempt.scores?.reading?.band,
                     latestBand: latestAttempt.scores?.reading?.band
                   },
@@ -2810,40 +2738,35 @@ export default function StudentProfile({
                     key: 'writing',
                     label: 'Tiến Độ Writing',
                     Icon: PenTool,
-                    iconWrap: 'bg-slate-100 dark:bg-[#27272A] text-slate-700 dark:text-[#E4E4E7]',
-                    latestCls: 'text-[#0F172B] dark:text-[#F4F4F5]',
                     firstBand: firstAttempt.scores?.writing?.overallBand,
                     latestBand: latestAttempt.scores?.writing?.overallBand
                   }
-                ].map(({ key, label, Icon, iconWrap, latestCls, firstBand, latestBand }) => {
+                ].map(({ key, label, Icon, firstBand, latestBand }) => {
                   const hasFirst = typeof firstBand === 'number';
                   const hasLatest = typeof latestBand === 'number';
                   const delta = hasFirst && hasLatest ? latestBand - firstBand : null;
                   return (
-                    <div key={key} className="flex items-center gap-3">
-                      <div className={`p-2.5 ${iconWrap} rounded-xl font-bold text-xs`}>
-                        <Icon className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <p className="text-xs text-[#475569] dark:text-zinc-400 font-bold uppercase">{label}</p>
-                        <p className="text-sm font-extrabold text-slate-900 dark:text-[#F4F4F5]">
-                          {hasFirst ? `Band ${firstBand}` : 'Chờ chấm'} →{' '}
-                          <b className={latestCls}>{hasLatest ? `Band ${latestBand}` : 'Chờ chấm'}</b>
-                          {delta !== null && (
-                            <span
-                              className={`text-xs font-bold ml-1.5 ${
-                                delta > 0
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : delta < 0
-                                    ? 'text-rose-600 dark:text-rose-400'
-                                    : 'text-[#475569] dark:text-zinc-400'
-                              }`}
-                            >
-                              ({delta > 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1)})
-                            </span>
-                          )}
-                        </p>
-                      </div>
+                    <div key={key} className="bg-[#F8FAFC] dark:bg-[#09090B] p-3.5 space-y-1">
+                      <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
+                        <Icon className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> {label}
+                      </p>
+                      <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
+                        {hasFirst ? `Band ${firstBand}` : 'Chờ chấm'} →{' '}
+                        <b>{hasLatest ? `Band ${latestBand}` : 'Chờ chấm'}</b>
+                        {delta !== null && (
+                          <span
+                            className={`text-xs font-semibold ml-1.5 ${
+                              delta > 0
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : delta < 0
+                                  ? 'text-rose-600 dark:text-rose-400'
+                                  : 'text-[#475569] dark:text-[#A1A1AA]'
+                            }`}
+                          >
+                            ({delta > 0 ? `+${delta.toFixed(1)}` : delta.toFixed(1)})
+                          </span>
+                        )}
+                      </p>
                     </div>
                   );
                 })}
@@ -2854,20 +2777,17 @@ export default function StudentProfile({
       </div>
 
       {/* SECTION 2: BẢNG LỊCH SỬ CHI TIẾT TẤT CẢ CÁC LẦN THI */}
-      <div className={`${profileCardCls} p-6 mb-8 space-y-5`}>
+      <div className={`${profileCardCls} p-5 sm:p-6 mb-6 space-y-4`}>
         <div className="flex justify-between items-center gap-3 flex-wrap">
-          <div>
-            <h2 className="text-lg font-extrabold text-[#0F172B] dark:text-[#F4F4F5] flex items-center gap-2">
-              <FileText className="w-5 h-5 text-slate-700 dark:text-zinc-200" />
-              Lịch Sử Chi Tiết Từng Lần Thi
-            </h2>
-            <p className="text-sm text-[#475569] dark:text-zinc-400 mt-0.5 max-w-2xl">Danh sách các bài thi đã hoàn thành của học viên {student.name}.</p>
-          </div>
-          <span className="text-xs font-bold text-[#475569] dark:text-zinc-400">Tổng cộng: {studentAttempts.length} bài thi</span>
+          <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+            <FileText className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+            Lịch Sử Chi Tiết Từng Lần Thi
+          </h2>
+          <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] tabular-nums">Tổng cộng: {studentAttempts.length} bài thi</span>
         </div>
 
         {studentAttempts.length === 0 ? (
-          <div className="py-10 border-t border-[#E2E8F0] dark:border-zinc-800 text-center text-[#475569] dark:text-zinc-400 text-sm">
+          <div className="py-10 border-t border-[#E2E8F0] dark:border-[#27272A] text-center text-[#475569] dark:text-[#A1A1AA] text-sm">
             Chưa có dữ liệu bài thi.
           </div>
         ) : (() => {
@@ -2880,8 +2800,8 @@ export default function StudentProfile({
           });
           const profHistorySlice = paginateItems(filteredAttemptsList, profileHistoryPage, 5);
           return (
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-2">
+          <div className="space-y-3 min-w-0">
+            <div className="flex flex-wrap items-center gap-1.5">
               {[
                 { id: 'all', label: `Tất cả (${studentAttempts.length})` },
                 { id: 'full_exam', label: `Đề Full 4KN (${fullExamAttemptsCount})` },
@@ -2894,17 +2814,17 @@ export default function StudentProfile({
                     setAttemptModeFilter(tab.id);
                     setProfileHistoryPage(1);
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
                     attemptModeFilter === tab.id
-                      ? 'bg-[#0F766E] text-white border-[#0F766E]'
-                      : 'bg-slate-50 dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-slate-400'
+                      ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                      : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
                   }`}
                 >
                   {tab.label}
                 </button>
               ))}
             </div>
-            <div className="px-6 pt-3">
+            <div>
               <ListPaginationBar
                 currentPage={profHistorySlice.safePage}
                 totalItems={profHistorySlice.totalItems}
@@ -2913,25 +2833,25 @@ export default function StudentProfile({
                 itemLabel="lượt thi"
               />
             </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-[#334155] dark:text-zinc-300">
-                <thead className="bg-[#F8FAFC] dark:bg-zinc-900 border-y border-[#E2E8F0] dark:border-zinc-800 text-xs text-[#334155] dark:text-zinc-300 uppercase">
+            <div className="overflow-x-auto -mx-5 sm:mx-0">
+              <table className="w-full text-left text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA]">
+                <thead className="bg-[#F8FAFC] dark:bg-[#09090B] border-y border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#475569] dark:text-[#A1A1AA] uppercase">
                   <tr>
-                    <th className="px-6 py-3.5">Đề Thi</th>
-                    <th className="px-6 py-3.5">Thời Gian Nộp</th>
-                    <th className="px-6 py-3.5 text-center">Listening</th>
-                    <th className="px-6 py-3.5 text-center">Reading</th>
-                    <th className="px-6 py-3.5 text-center">Writing</th>
-                    <th className="px-6 py-3.5 text-center">Overall Band</th>
+                    <th className="px-3 sm:px-5 py-3">Đề Thi</th>
+                    <th className="px-3 sm:px-5 py-3">Thời Gian Nộp</th>
+                    <th className="px-3 sm:px-4 py-3 text-center">Listening</th>
+                    <th className="px-3 sm:px-4 py-3 text-center">Reading</th>
+                    <th className="px-3 sm:px-4 py-3 text-center">Writing</th>
+                    <th className="px-3 sm:px-4 py-3 text-center">Overall</th>
                     {isTeacherViewer && (
-                      <th className="px-6 py-3.5 text-center">Gian Lận (Tab)</th>
+                      <th className="px-3 sm:px-4 py-3 text-center">Gian Lận</th>
                     )}
                     {canInspectAttemptDetails && (
-                      <th className="px-6 py-3.5 text-right whitespace-nowrap">Chi Tiết</th>
+                      <th className="px-3 sm:px-5 py-3 text-right whitespace-nowrap">Chi Tiết</th>
                     )}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E2E8F0]/70 dark:divide-zinc-800">
+                <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#27272A]">
                   {profHistorySlice.pageItems.map((att, idx) => {
                     const risk = isTeacherViewer ? getRiskAssessment(att.tabSwitchCount, att.antiCheatLogs) : null;
                     const extSignals = isTeacherViewer ? countExtensionCheatSignals(att.antiCheatLogs) : 0;
@@ -2939,82 +2859,82 @@ export default function StudentProfile({
                     const showRowScores = isAttemptApprovedForViewer(att);
 
                     return (
-                      <tr key={att.id} className="hover:bg-[#F8FAFC] dark:hover:bg-zinc-800/50 transition">
-                        <td className="px-6 py-4">
-                          <p className="font-bold text-[#0F172B] dark:text-[#F4F4F5]">{att.testTitle}</p>
-                          <span className="text-xs font-medium text-[#475569] dark:text-zinc-400">Lần thi #{studentAttempts.length - (profHistorySlice.startIdx + idx)}</span>
+                      <tr key={att.id} className="hover:bg-[#F8FAFC] dark:hover:bg-[#09090B]/60 transition-colors">
+                        <td className="px-3 sm:px-5 py-3.5">
+                          <p className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{att.testTitle}</p>
+                          <span className="text-xs font-medium text-[#475569] dark:text-[#A1A1AA]">Lần #{studentAttempts.length - (profHistorySlice.startIdx + idx)}</span>
                         </td>
-                      <td className="px-6 py-4 text-xs text-[#475569] dark:text-zinc-400">
+                      <td className="px-3 sm:px-5 py-3.5 text-xs text-[#475569] dark:text-[#A1A1AA]">
                         <div className="space-y-0.5">
-                          <span className="font-semibold text-[#0F172B] dark:text-zinc-200 block">{att.submittedAt}</span>
+                          <span className="font-semibold text-[#0F172A] dark:text-[#FAFAFA] block">{att.submittedAt}</span>
                           {Number(att.durationSeconds) > 0 && (
-                            <span className="text-xs text-[#475569] dark:text-zinc-400 block">
-                              Làm trong {formatDurationVi(att.durationSeconds)}
+                            <span className="text-xs text-[#475569] dark:text-[#A1A1AA] block">
+                              {formatDurationVi(att.durationSeconds)}
                             </span>
                           )}
                           {att.timelinessStatus === 'late' ? (
-                            <span className="inline-block text-xs font-extrabold px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-200">
+                            <span className="inline-block text-xs font-semibold px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400">
                               Nộp muộn{att.lateByMinutes ? ` ${att.lateByMinutes}p` : ''}
                             </span>
                           ) : att.timelinessStatus === 'on_time' ? (
-                            <span className="inline-block text-xs font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-200">
+                            <span className="inline-block text-xs font-semibold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400">
                               Đúng hạn
                             </span>
                           ) : null}
                         </div>
                       </td>
-                      <td className="px-6 py-4 text-center">
+                      <td className="px-3 sm:px-4 py-3.5 text-center tabular-nums">
                         {showRowScores ? (
                           <>
-                            <span className="font-bold text-[#0F172B] dark:text-zinc-100">{att.scores?.listening?.band ?? '-'}</span>
-                            <span className="text-xs text-[#475569] dark:text-zinc-400 block font-normal">({att.scores?.listening?.raw || 0}/{att.scores?.listening?.total || 0} câu)</span>
+                            <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{att.scores?.listening?.band ?? '-'}</span>
+                            <span className="text-xs text-[#475569] dark:text-[#A1A1AA] block font-normal">({att.scores?.listening?.raw || 0}/{att.scores?.listening?.total || 0})</span>
                           </>
                         ) : (
-                          <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">Đang check</span>
+                          <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">Đang check</span>
                         )}
                       </td>
-                      <td className="px-6 py-4 text-center">
+                      <td className="px-3 sm:px-4 py-3.5 text-center tabular-nums">
                         {showRowScores ? (
                           <>
-                            <span className="font-bold text-[#0F172B] dark:text-zinc-100">{att.scores?.reading?.band ?? '-'}</span>
-                            <span className="text-xs text-[#475569] dark:text-zinc-400 block font-normal">({att.scores?.reading?.raw || 0}/{att.scores?.reading?.total || 0} câu)</span>
+                            <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{att.scores?.reading?.band ?? '-'}</span>
+                            <span className="text-xs text-[#475569] dark:text-[#A1A1AA] block font-normal">({att.scores?.reading?.raw || 0}/{att.scores?.reading?.total || 0})</span>
                           </>
                         ) : (
-                          <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">Đang check</span>
+                          <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">Đang check</span>
                         )}
                       </td>
-                      <td className="px-6 py-4 text-center">
+                      <td className="px-3 sm:px-4 py-3.5 text-center tabular-nums">
                         {!showRowScores ? (
-                          <span className="text-xs font-semibold text-amber-700 dark:text-amber-300">Ms. Như đang check</span>
+                          <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">Ms. Như đang check</span>
                         ) : att.singleSkill === 'speaking' ? (
                           <>
-                            <span className="font-bold text-[#0F172B] dark:text-zinc-100">Spk {att.scores?.speaking?.band ?? '-'}</span>
-                            <span className="text-xs text-[#475569] dark:text-zinc-400 block font-normal">Speaking</span>
+                            <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">Spk {att.scores?.speaking?.band ?? '-'}</span>
+                            <span className="text-xs text-[#475569] dark:text-[#A1A1AA] block font-normal">Speaking</span>
                           </>
                         ) : (
                           <>
-                            <span className="font-bold text-[#0F172B] dark:text-zinc-100">{att.scores?.writing?.overallBand ?? (att.testMode === 'single_skill' ? '-' : 'Chờ duyệt')}</span>
-                            <span className="text-xs text-[#475569] dark:text-zinc-400 block font-normal">
+                            <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{att.scores?.writing?.overallBand ?? (att.testMode === 'single_skill' ? '-' : 'Chờ duyệt')}</span>
+                            <span className="text-xs text-[#475569] dark:text-[#A1A1AA] block font-normal">
                               T1: {att.scores?.writing?.task1Band ?? '-'} | T2: {att.scores?.writing?.task2Band ?? '-'}
                               {att.scores?.speaking?.band != null ? ` | S: ${att.scores.speaking.band}` : ''}
                             </span>
                           </>
                         )}
                       </td>
-                      <td className="px-6 py-4 text-center">
-                        <span className={`font-black bg-slate-100 dark:bg-zinc-800 px-3 py-1 rounded-lg border border-slate-200 dark:border-zinc-700 ${showRowScores && typeof att.overallBand === 'number' ? 'text-base text-[#0F172B] dark:text-[#F4F4F5]' : 'text-xs text-amber-700 dark:text-amber-300'}`}>
+                      <td className="px-3 sm:px-4 py-3.5 text-center">
+                        <span className={`font-bold bg-[#F8FAFC] dark:bg-[#09090B] px-2.5 py-1 rounded-md border border-[#E2E8F0] dark:border-[#27272A] tabular-nums ${showRowScores && typeof att.overallBand === 'number' ? 'text-sm text-[#0F172A] dark:text-[#FAFAFA]' : 'text-xs text-amber-700 dark:text-amber-400'}`}>
                           {showRowScores ? (att.overallBand ?? 'Ms. Như đang check') : 'Ms. Như đang check'}
                         </span>
                       </td>
                       {isTeacherViewer && risk && (
-                        <td className="px-6 py-4 text-center">
+                        <td className="px-3 sm:px-4 py-3.5 text-center">
                           <div className="inline-flex flex-col items-center gap-1">
-                            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${risk.color}`}>
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border ${risk.color}`}>
                               <RiskIcon className="w-3 h-3" />
                               {risk.label} ({att.tabSwitchCount})
                             </span>
                             {extSignals > 0 && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-extrabold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60">
                                 Extension / Bypass: {extSignals}
                               </span>
                             )}
@@ -3022,14 +2942,14 @@ export default function StudentProfile({
                         </td>
                       )}
                       {canInspectAttemptDetails && (
-                        <td className="px-6 py-4 text-right whitespace-nowrap">
+                        <td className="px-3 sm:px-5 py-3.5 text-right whitespace-nowrap">
                           <button
                             onClick={() => {
                               setSelectedAttemptId(att.id);
                               setPreviousView('STUDENT_PROFILE');
                               setView('RESULT_VIEW');
                             }}
-                            className="whitespace-nowrap inline-flex items-center justify-center bg-slate-100 dark:bg-zinc-800 hover:bg-[#0F766E] text-slate-700 dark:text-zinc-200 hover:text-white dark:hover:bg-[#0D9488] dark:hover:text-white border border-slate-200 dark:border-zinc-700 hover:border-[#0F766E] text-xs px-3.5 py-1.5 rounded-[6px] font-semibold transition"
+                            className="whitespace-nowrap inline-flex items-center justify-center bg-white dark:bg-[#09090B] hover:bg-[#0369A1] dark:hover:bg-[#0284C7] text-[#0F172A] dark:text-[#FAFAFA] hover:text-white border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#0284C7] text-xs px-3 py-1.5 rounded-md font-semibold transition-colors"
                           >
                             Xem Chi Tiết
                           </button>
@@ -3041,7 +2961,7 @@ export default function StudentProfile({
               </tbody>
             </table>
             </div>
-            <div className="px-6 pb-3">
+            <div>
               <ListPaginationBar
                 currentPage={profHistorySlice.safePage}
                 totalItems={profHistorySlice.totalItems}
@@ -3057,28 +2977,25 @@ export default function StudentProfile({
 
       {/* SECTION 3: NHẬN XÉT & ĐÁNH GIÁ CỦA GIÁO VIÊN (Bảo mật riêng giữa GV & HS) */}
       {canSeeTeacherNotes && (
-      <div className={`${profileCardCls} p-6 sm:p-8 mb-8`}>
-        <div className="flex justify-between items-center pb-4 border-b border-[#E2E8F0] dark:border-zinc-800 mb-4 gap-2 flex-wrap">
-          <div>
-            <h2 className="text-lg font-extrabold text-[#0F172B] dark:text-[#F4F4F5] flex items-center gap-2">
-              <MessageSquare className="w-5 h-5 text-slate-700 dark:text-zinc-200" />
-              Đánh Giá & Nhận Xét Của Giáo Viên Quản Nhiệm
-            </h2>
-            <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5">Lời khuyên, phân tích điểm yếu và lộ trình rèn luyện cá nhân hóa.</p>
-          </div>
-          <span className="text-xs bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 px-3 py-1 rounded-full font-semibold">
+      <div className={`${profileCardCls} p-5 sm:p-6 mb-6`}>
+        <div className="flex justify-between items-center pb-3.5 border-b border-[#E2E8F0] dark:border-[#27272A] mb-4 gap-2 flex-wrap">
+          <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+            <MessageSquare className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+            Đánh Giá &amp; Nhận Xét Của Giáo Viên
+          </h2>
+          <span className="text-xs bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] px-2.5 py-1 rounded-md font-semibold">
             Ms. Như (Giáo Viên Phụ Trách)
           </span>
         </div>
 
         {isTeacherViewer ? (
-          <div className="space-y-4">
+          <div className="space-y-3">
             <textarea
               rows={4}
               value={tempNoteText !== '' ? tempNoteText : (teacherNotes[activeUsername] || '')}
               onChange={e => setTempNoteText(e.target.value)}
-              placeholder="Nhập nhận xét chi tiết về quá trình học tập, các điểm cần khắc phục và định hướng cho học viên này..."
-              className="w-full p-4 text-xs leading-relaxed bg-[#F8FAFC] dark:bg-zinc-900 text-[#0F172B] dark:text-zinc-100 border border-[#CBD5E1] dark:border-zinc-700 rounded-xl focus:ring-2 focus:ring-zinc-500 focus:outline-none font-sans"
+              placeholder="Nhập nhận xét chi tiết về quá trình học tập, điểm cần khắc phục và định hướng..."
+              className="w-full p-3.5 text-xs leading-relaxed bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] rounded-md focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8] focus:outline-none font-sans"
             />
             <div className="flex justify-end">
               <button
@@ -3088,16 +3005,16 @@ export default function StudentProfile({
                   dispatchSyncAction('UPSERT_NOTE', { username: activeUsername, text: textToSave });
                   showToast('Đã lưu nhận xét hồ sơ học viên thành công!');
                 }}
-                className="bg-[#0F766E] hover:bg-[#0D9488] text-white text-xs font-bold px-5 py-2.5 rounded-lg transition flex items-center gap-2"
+                className="bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold px-4 py-2 rounded-md transition-colors flex items-center gap-2"
               >
                 <Save className="w-4 h-4" /> Lưu Nhận Xét Hồ Sơ
               </button>
             </div>
           </div>
         ) : (
-          <div className="bg-[#F8FAFC] dark:bg-zinc-900 rounded-xl p-6 border border-[#E2E8F0] dark:border-zinc-800">
-            <p className="text-xs text-[#334155] dark:text-zinc-200 leading-relaxed font-medium whitespace-pre-line">
-              {teacherNotes[activeUsername] || 'Chưa có ghi chú nhận xét nào từ giáo viên. Hãy làm thêm các bài thi thử để giáo viên đánh giá năng lực.'}
+          <div className="bg-[#F8FAFC] dark:bg-[#09090B] rounded-md p-4 border border-[#E2E8F0] dark:border-[#27272A]">
+            <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] leading-relaxed whitespace-pre-line">
+              {teacherNotes[activeUsername] || 'Chưa có nhận xét nào từ giáo viên.'}
             </p>
           </div>
         )}
@@ -3128,17 +3045,12 @@ export default function StudentProfile({
         const dragonsSlainCount = Number(rpgInfo?.dragonsSlain) || 0;
 
         return (
-          <div className={`${profileCardCls} p-6 sm:p-8 mb-8`}>
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 pb-4 border-b border-[#E2E8F0] dark:border-zinc-800">
-              <div>
-                <h2 className="text-lg font-extrabold text-[#0F172B] dark:text-[#F4F4F5] flex items-center gap-2">
-                  <Gamepad2 className="w-5 h-5 text-slate-700 dark:text-zinc-200" />
-                  Thành Tích Đấu Trường Game Từ Vựng (Phi Thuyền &amp; Hiệp Sĩ Diệt Rồng)
-                </h2>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5">
-                  Tổng hợp kỷ lục tuần ở cả 2 tựa game phản xạ từ vựng IELTS (reset điểm BXH 00:00 Thứ 2 hàng tuần).
-                </p>
-              </div>
+          <div className={`${profileCardCls} p-5 sm:p-6 mb-6`}>
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-4 pb-3.5 border-b border-[#E2E8F0] dark:border-[#27272A]">
+              <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+                <Gamepad2 className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                Thành Tích Đấu Trường Game Từ Vựng
+              </h2>
               <button
                 onClick={() => {
                   if (isTeacherViewer) {
@@ -3147,49 +3059,49 @@ export default function StudentProfile({
                     openStudentGamePortal();
                   }
                 }}
-                className="bg-[#0F766E] hover:bg-[#0D9488] text-white font-bold text-xs px-4 py-2 rounded-lg transition flex items-center gap-1.5 whitespace-nowrap"
+                className="bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white font-semibold text-xs px-3.5 py-2 rounded-md transition-colors flex items-center gap-1.5 whitespace-nowrap"
               >
                 <Play className="w-3.5 h-3.5 fill-white" /> Vào Sảnh Chờ Đấu Trường
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 dark:divide-zinc-800">
-              <div className="bg-transparent border-0 rounded-none py-3 sm:py-1 sm:pr-5">
-                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-bold uppercase">🚀 Phi Thuyền Từ Vựng</p>
-                <p className="text-2xl font-black text-[#0F172B] dark:text-[#FAFAFA] font-mono mt-1">
+            <div className="overflow-hidden rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#E2E8F0] dark:bg-[#27272A] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-px">
+              <div className="bg-white dark:bg-[#18181B] p-3.5">
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase">Phi Thuyền Từ Vựng</p>
+                <p className="text-xl font-bold text-[#0F172A] dark:text-[#FAFAFA] font-mono tabular-nums mt-1">
                   {spaceBestTotal.toLocaleString('vi-VN')} pts
                 </p>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5">
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">
                   {playerGameRecord ? `${playerGameRecord.streak || 0}x Combo · ${playerGameRecord.status || '4 Vòng'}` : 'Luyện tập & Phòng đấu'}
                 </p>
               </div>
 
-              <div className="bg-transparent border-0 rounded-none py-3 sm:py-1 sm:px-5">
-                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-bold uppercase">⚔️ Hiệp Sĩ Diệt Rồng</p>
-                <p className="text-2xl font-black text-[#0F172B] dark:text-[#FAFAFA] font-mono mt-1">
+              <div className="bg-white dark:bg-[#18181B] p-3.5">
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase">Hiệp Sĩ Diệt Rồng</p>
+                <p className="text-xl font-bold text-[#0F172A] dark:text-[#FAFAFA] font-mono tabular-nums mt-1">
                   {knightBestTotal.toLocaleString('vi-VN')} pts
                 </p>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5">
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">
                   {rpgInfo ? `Hạ ${monstersSlainCount} quái · ${dragonsSlainCount} rồng` : 'Đấu Boss 4 Cửa Ải'}
                 </p>
               </div>
 
-              <div className="bg-transparent border-0 rounded-none py-3 sm:py-1 sm:px-5">
-                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-bold uppercase">🌠 Lượt Quay &amp; Tướng</p>
-                <p className="text-lg font-extrabold text-[#0F172B] dark:text-[#FAFAFA] mt-1">
+              <div className="bg-white dark:bg-[#18181B] p-3.5">
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase">Lượt Quay &amp; Tướng</p>
+                <p className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] mt-1">
                   {isSelf && rpgInfo ? `${rpgInfo.wishes || 0} Lượt Quay · ${unlockedHeroCount} Nhân Vật` : `Đã sở hữu ≥ ${unlockedHeroCount} Nhân Vật`}
                 </p>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5">
-                  {student.starterFirstGameGiftClaimed ? 'Đã nhận Quà Tân Thủ (+10 lượt)' : 'Chơi trận đầu nhận ngay +10 lượt quay'}
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">
+                  {student.starterFirstGameGiftClaimed ? 'Đã nhận Quà Tân Thủ (+10 lượt)' : 'Chơi trận đầu nhận +10 lượt quay'}
                 </p>
               </div>
 
-              <div className="bg-transparent border-0 rounded-none py-3 sm:py-1 sm:pl-5">
-                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-bold uppercase">🎫 Số Dư Lượt Học &amp; Phòng</p>
-                <p className="text-lg font-extrabold text-[#0F172B] dark:text-[#FAFAFA] mt-1">
+              <div className="bg-white dark:bg-[#18181B] p-3.5">
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase">Lượt Học &amp; Vé Phòng</p>
+                <p className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] mt-1">
                   {studentRealExamCredits} Lượt Đề · {Number(student.roomCreateCredits) || 0} Vé Phòng
                 </p>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5">
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">
                   Đã tích lũy {studentPurchasedCount} đề Thực Chiến
                 </p>
               </div>
@@ -3208,40 +3120,35 @@ export default function StudentProfile({
         const txSlice = paginateItems(rawTxSource, myTxPage, 5);
 
         return (
-          <div className={`${profileCardCls} p-6 sm:p-8`}>
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-4 border-b border-[#E2E8F0] dark:border-zinc-800">
-              <div>
-                <h2 className="text-lg font-extrabold text-[#0F172B] dark:text-[#F4F4F5] flex items-center gap-2">
-                  <History className="w-5 h-5 text-slate-700 dark:text-zinc-200" />
-                  Nhật Ký Giao Dịch, Nạp Gói &amp; Đổi Lượt Cá Nhân
-                </h2>
-                <p className="text-xs text-[#475569] dark:text-zinc-400 mt-0.5">
-                  Bảo mật riêng tư: Chỉ {isSelf ? 'bạn' : 'Quản trị hệ thống'} mới nhìn thấy lịch sử nạp gói và biến động lượt của tài khoản này.
-                </p>
-              </div>
-              <span className="text-xs font-bold text-[#475569] dark:text-zinc-400">
-                Tổng cộng: {rawTxSource.length} giao dịch
+          <div className={`${profileCardCls} p-5 sm:p-6`}>
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3.5 border-b border-[#E2E8F0] dark:border-[#27272A]">
+              <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+                <History className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                Nhật Ký Giao Dịch &amp; Đổi Lượt Cá Nhân
+              </h2>
+              <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] tabular-nums">
+                {rawTxSource.length} giao dịch
               </span>
             </div>
 
             {rawTxSource.length === 0 ? (
-              <div className="py-6 text-center text-xs text-[#475569] dark:text-zinc-400">
+              <div className="py-6 text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
                 Chưa phát sinh giao dịch nạp gói hoặc đổi lượt Combo nào.
               </div>
             ) : (
-              <div className="space-y-3">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs text-[#334155] dark:text-zinc-300">
-                    <thead className="bg-[#F8FAFC] dark:bg-zinc-900 border-y border-[#E2E8F0] dark:border-zinc-800 uppercase">
+              <div className="space-y-3 min-w-0">
+                <div className="overflow-x-auto -mx-5 sm:mx-0">
+                  <table className="w-full text-left text-xs text-[#475569] dark:text-[#A1A1AA]">
+                    <thead className="bg-[#F8FAFC] dark:bg-[#09090B] border-y border-[#E2E8F0] dark:border-[#27272A] uppercase">
                       <tr>
-                        <th className="px-4 py-3">Thời Gian</th>
-                        <th className="px-4 py-3">Nội Dung / Mã Tham Chiếu</th>
-                        <th className="px-4 py-3 text-right">Số Tiền</th>
-                        <th className="px-4 py-3 text-center">Biến Động Số Dư</th>
-                        <th className="px-4 py-3 text-right">Trạng Thái</th>
+                        <th className="px-3 sm:px-4 py-3">Thời Gian</th>
+                        <th className="px-3 sm:px-4 py-3">Nội Dung / Mã</th>
+                        <th className="px-3 sm:px-4 py-3 text-right">Số Tiền</th>
+                        <th className="px-3 sm:px-4 py-3 text-center">Biến Động Số Dư</th>
+                        <th className="px-3 sm:px-4 py-3 text-right">Trạng Thái</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E2E8F0]/70 dark:divide-zinc-800">
+                    <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#27272A]">
                       {txSlice.pageItems.map(tx => {
                         const tsMs = Number(tx.paidAt || tx.createdAt) || 0;
                         const timeStr = tsMs ? new Date(tsMs).toLocaleString('vi-VN') : '-';
@@ -3263,28 +3170,28 @@ export default function StudentProfile({
                           }
                         }
                         return (
-                          <tr key={tx.id} className="hover:bg-[#F8FAFC] dark:hover:bg-zinc-800/40">
-                            <td className="px-4 py-3 whitespace-nowrap font-medium">{timeStr}</td>
-                            <td className="px-4 py-3">
-                              <p className="font-bold text-[#0F172B] dark:text-[#F4F4F5]">{tx.itemLabel || tx.itemType}</p>
+                          <tr key={tx.id} className="hover:bg-[#F8FAFC] dark:hover:bg-[#09090B]/60">
+                            <td className="px-3 sm:px-4 py-3 whitespace-nowrap font-medium">{timeStr}</td>
+                            <td className="px-3 sm:px-4 py-3">
+                              <p className="font-semibold text-[#0F172A] dark:text-[#FAFAFA]">{tx.itemLabel || tx.itemType}</p>
                               {tx.orderCode && (
-                                <span className="text-[11px] font-mono text-[#475569] dark:text-zinc-400">
+                                <span className="text-[11px] font-mono text-[#475569] dark:text-[#A1A1AA]">
                                   Mã: {tx.orderCode}
                                 </span>
                               )}
                             </td>
-                            <td className="px-4 py-3 text-right font-mono font-bold">
+                            <td className="px-3 sm:px-4 py-3 text-right font-mono font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                               {Number(tx.amount) > 0 ? formatVndCurrency(tx.amount) : '0đ (Đổi lượt)'}
                             </td>
-                            <td className="px-4 py-3 text-center font-semibold text-[#0F766E] dark:text-teal-400">
+                            <td className="px-3 sm:px-4 py-3 text-center font-semibold text-[#0369A1] dark:text-[#38BDF8]">
                               {balanceDeltaLabel}
                             </td>
-                            <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <td className="px-3 sm:px-4 py-3 text-right whitespace-nowrap">
                               <span
-                                className={`inline-flex items-center px-2.5 py-0.5 rounded-full font-bold ${
+                                className={`inline-flex items-center px-2 py-0.5 rounded-md font-semibold ${
                                   isPaid
-                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                                    : 'bg-amber-50 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
                                 }`}
                               >
                                 {isPaid ? 'Thành công' : 'Chờ đối soát'}
@@ -3357,55 +3264,54 @@ export default function StudentProfile({
 
         return (
         <div
-          className="apple-backdrop-enter fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-[110] flex items-center justify-center p-4"
+          className="apple-backdrop-enter fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-xs z-[110] flex items-center justify-center p-4"
           onClick={() => setShowTitlesModal(false)}
         >
           <div
-            className="apple-modal-sheet bg-white dark:bg-[#18181B] rounded-2xl max-w-3xl w-full max-h-[90dvh] flex flex-col border border-[#E2E8F0] dark:border-zinc-800 shadow-2xl overflow-hidden"
+            className="apple-modal-sheet bg-white dark:bg-[#18181B] rounded-xl max-w-3xl w-full max-h-[90dvh] flex flex-col border border-[#E2E8F0] dark:border-[#27272A] overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
-            <div className="shrink-0 px-6 py-4 bg-zinc-900 text-white border-b border-zinc-800 flex items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base sm:text-lg font-extrabold flex items-center gap-2">
-                  <Trophy className="w-5 h-5 text-amber-400" /> Bảng Danh Hiệu - {student.name}
+            <div className="shrink-0 px-5 sm:px-6 py-4 bg-[#09090B] text-white border-b border-[#27272A] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-bold flex items-center gap-2">
+                  <Trophy className="w-5 h-5 text-amber-400 shrink-0" />
+                  <span className="truncate">Bảng Danh Hiệu - {student.name}</span>
                 </h2>
-                <p className="text-xs text-zinc-300 mt-0.5">
+                <p className="text-xs text-[#A1A1AA] mt-0.5">
                   {titleSummary.autoUnlockedAll && isViewerSuperAdmin
-                    ? 'Đặc quyền Quản trị Hệ thống: Tự động mở khóa 100% tất cả danh hiệu hiện tại và mọi danh hiệu mới trong tương lai!'
+                    ? 'Đặc quyền Quản trị Hệ thống: Tự động mở khóa 100% danh hiệu.'
                     : isTargetSystemAdmin
-                    ? 'Bộ sưu tập danh hiệu & cột mốc thành tựu trên hệ thống.'
-                    : isTargetTeacher
-                    ? 'Giảng viên & Học viên đều có thể cày mở khóa, trang bị hoặc bật/tắt Danh Hiệu trên hồ sơ và Đấu Trường.'
-                    : 'Chinh phục cột mốc điểm IELTS, Daily Zone, Top BXH Theo Ngày, Game & thử thách bí ẩn để mở khóa toàn bộ!'}
+                    ? 'Bộ sưu tập danh hiệu & cột mốc thành tựu.'
+                    : 'Hoàn thành các mốc IELTS, Daily Zone, BXH ngày và Đấu Trường để mở khóa.'}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowTitlesModal(false)}
-                className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white transition"
+                className="p-2 rounded-md bg-[#18181B] hover:bg-[#27272A] text-white transition-colors shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-4">
               {/* Metrics Summary + Visibility Switch */}
-              <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-xl bg-[#F8FAFC] dark:bg-zinc-900 border border-[#E2E8F0] dark:border-zinc-800">
+              <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">
                 {isTargetSystemAdmin && !isViewerSuperAdmin ? (
-                  <div className="flex items-center gap-2 text-xs font-bold text-slate-700 dark:text-zinc-200">
-                    <ShieldAlert className="w-4 h-4 text-slate-600 dark:text-zinc-300 shrink-0" />
-                    <span>Hồ sơ Quản Trị Hệ Thống · Đang trưng bày bộ sưu tập danh hiệu.</span>
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
+                    <ShieldAlert className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
+                    <span>Hồ sơ Quản Trị Hệ Thống · Bộ sưu tập danh hiệu.</span>
                   </div>
                 ) : (
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-                    <span>📝 Tổng bài: <b className="text-slate-900 dark:text-[#F4F4F5]">{titleSummary.stats?.examCount || 0}</b></span>
-                    <span>☀️ Daily Zone: <b className="text-teal-700 dark:text-teal-300">{titleSummary.stats?.dailyZoneCount || 0} bài</b></span>
-                    <span>🎯 Band cao nhất: <b className="text-[#0F172B] dark:text-[#F4F4F5]">{titleSummary.stats?.highestBand ? titleSummary.stats.highestBand.toFixed(1) : '0.0'}</b></span>
-                    <span>✨ Lượt 7.0+: <b className="text-amber-700 dark:text-amber-300">{titleSummary.stats?.band70Count || 0} lần</b></span>
-                    <span>🎮 Game kỷ lục: <b className="text-amber-700 dark:text-amber-300">{titleSummary.stats?.bestGameScore || 0}đ</b></span>
-                    <span>⚔️ Đối kháng 1v1: <b className="text-rose-700 dark:text-rose-300">{titleSummary.stats?.pvpPeakRp || 0} Điểm</b> ({titleSummary.stats?.pvpWins || 0} thắng)</span>
-                    <span>📅 Đăng nhập: <b className="text-slate-900 dark:text-[#F4F4F5]">{titleSummary.stats?.totalLoginDays || 0}N</b> (Chuỗi {titleSummary.stats?.bestLoginStreak || 0}N)</span>
-                    <span>🌟 Kỹ năng: <b className="text-slate-900 dark:text-[#F4F4F5]">{titleSummary.stats?.coveredSkillsCount || 0}/4</b></span>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#475569] dark:text-[#A1A1AA]">
+                    <span>Tổng bài: <b className="text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{titleSummary.stats?.examCount || 0}</b></span>
+                    <span>Daily Zone: <b className="text-[#0369A1] dark:text-[#38BDF8] tabular-nums">{titleSummary.stats?.dailyZoneCount || 0} bài</b></span>
+                    <span>Band cao nhất: <b className="text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{titleSummary.stats?.highestBand ? titleSummary.stats.highestBand.toFixed(1) : '0.0'}</b></span>
+                    <span>Lượt 7.0+: <b className="text-amber-700 dark:text-amber-400 tabular-nums">{titleSummary.stats?.band70Count || 0} lần</b></span>
+                    <span>Game kỷ lục: <b className="text-amber-700 dark:text-amber-400 tabular-nums">{titleSummary.stats?.bestGameScore || 0}đ</b></span>
+                    <span>Đối kháng 1v1: <b className="text-rose-700 dark:text-rose-400 tabular-nums">{titleSummary.stats?.pvpPeakRp || 0} Điểm</b> ({titleSummary.stats?.pvpWins || 0} thắng)</span>
+                    <span>Đăng nhập: <b className="text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{titleSummary.stats?.totalLoginDays || 0}N</b> (Chuỗi {titleSummary.stats?.bestLoginStreak || 0}N)</span>
+                    <span>Kỹ năng: <b className="text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{titleSummary.stats?.coveredSkillsCount || 0}/4</b></span>
                   </div>
                 )}
 
@@ -3420,33 +3326,33 @@ export default function StudentProfile({
                           : 'Đã TẮT hiển thị danh hiệu trên Profile & Game.'
                       })
                     }
-                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 transition ${
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold border flex items-center gap-1.5 transition-colors ${
                       student.showTitleBadge !== false
                         ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
-                        : 'bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border-slate-300 dark:border-zinc-700'
+                        : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A]'
                     }`}
                   >
                     {student.showTitleBadge !== false ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                    {student.showTitleBadge !== false ? 'Đang HIỆN danh hiệu (Bấm để tắt)' : 'Đang ẨN danh hiệu (Bấm để bật)'}
+                    {student.showTitleBadge !== false ? 'Đang HIỆN danh hiệu (Bấm tắt)' : 'Đang ẨN danh hiệu (Bấm bật)'}
                   </button>
                 )}
               </div>
 
-              {/* Filter Tabs — Tách riêng rõ Game & RPG, Đối Kháng 1v1, Dễ, Bình Thường, Khó, Cực Khó, BXH Theo Ngày... */}
+              {/* Filter Tabs */}
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
                   { id: 'all', label: `Tất cả (${allTitleItems.length})` },
-                  { id: 'pvp_1v1', label: `⚔️ Đối Kháng 1v1 (${pvpTitleCount})` },
-                  { id: 'game_rpg', label: `🎮 Game & Meme RPG (${gameAndRpgTitleCount})` },
-                  { id: 'easy', label: `🌱 Dễ (${easyCount})` },
-                  { id: 'normal', label: `⚡ Bình Thường (${normalCount})` },
-                  { id: 'hard', label: `🔥 Khó (${hardTitleCount})` },
-                  { id: 'extreme', label: `👑 Cực Khó (${extremeTitleCount})` },
-                  { id: 'daily_rank', label: `🏅 BXH Theo Ngày (${dailyRankCount})` },
-                  { id: 'checkin', label: `📅 Điểm Danh (${checkinTitleCount})` },
-                  { id: 'secret', label: `❓ Bí Ẩn (${secretTitleCount})` },
-                  { id: 'holiday', label: `🎉 Ngày Lễ (${holidayTitleCount})` },
-                  { id: 'vip', label: `💎 Donate & VIP (${vipTitleCount})` },
+                  { id: 'pvp_1v1', label: `Đối Kháng 1v1 (${pvpTitleCount})` },
+                  { id: 'game_rpg', label: `Game & Meme RPG (${gameAndRpgTitleCount})` },
+                  { id: 'easy', label: `Dễ (${easyCount})` },
+                  { id: 'normal', label: `Bình Thường (${normalCount})` },
+                  { id: 'hard', label: `Khó (${hardTitleCount})` },
+                  { id: 'extreme', label: `Cực Khó (${extremeTitleCount})` },
+                  { id: 'daily_rank', label: `BXH Theo Ngày (${dailyRankCount})` },
+                  { id: 'checkin', label: `Điểm Danh (${checkinTitleCount})` },
+                  { id: 'secret', label: `Bí Ẩn (${secretTitleCount})` },
+                  { id: 'holiday', label: `Ngày Lễ (${holidayTitleCount})` },
+                  { id: 'vip', label: `Donate & VIP (${vipTitleCount})` },
                   { id: 'unlocked', label: `Đã mở (${titleSummary.unlockedIds?.length || 0})` },
                   { id: 'locked', label: `Chưa mở (${Math.max(0, allTitleItems.length - (titleSummary.unlockedIds?.length || 0))})` }
                 ].map(tab => (
@@ -3454,10 +3360,10 @@ export default function StudentProfile({
                     key={tab.id}
                     type="button"
                     onClick={() => setTitleFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${
+                    className={`px-2.5 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
                       titleFilter === tab.id
-                        ? 'bg-[#007A7A] text-white border-[#007A7A]'
-                        : 'bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700 hover:border-slate-400'
+                        ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                        : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
                     }`}
                   >
                     {tab.label}
@@ -3466,23 +3372,23 @@ export default function StudentProfile({
               </div>
 
               {titleFilter === 'daily_rank' && (
-                <div className="p-3.5 rounded-xl bg-amber-50/90 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-600/50 text-xs text-amber-950 dark:text-amber-100 leading-relaxed space-y-1">
-                  <p className="font-extrabold flex items-center gap-1.5">
-                    <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0" />
-                    <span>Luật Danh Hiệu BXH Theo Ngày (Hiệu lực 1 ngày · Độc quyền không trùng lặp)</span>
+                <div className="p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/60 text-xs text-amber-900 dark:text-amber-200 leading-relaxed space-y-1">
+                  <p className="font-bold flex items-center gap-1.5">
+                    <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                    <span>Luật Danh Hiệu BXH Theo Ngày (Hiệu lực 1 ngày · Độc quyền)</span>
                   </p>
-                  <p className="text-amber-900/90 dark:text-amber-200/90">
-                    Top 1 · Top 2 · Top 3 từng phần (<b>Tổng 4 KN, Reading, Listening, Writing, Speaking, Game</b>) được chốt trực tiếp theo thành tích <b>trong ngày hôm nay</b> (hết hiệu lực lúc <b>23:59</b> giờ VN). Mỗi hạng chỉ cấp cho <b>duy nhất 1 học viên</b> và mỗi học viên chỉ nhận <b>tối đa 1 danh hiệu BXH cao nhất/ngày</b> — tuyệt đối không trùng lặp.
+                  <p>
+                    Top 1 · Top 2 · Top 3 từng phần (<b>Tổng 4 KN, Reading, Listening, Writing, Speaking, Game</b>) chốt theo thành tích <b>trong ngày hôm nay</b> (hết hiệu lực lúc <b>23:59</b> giờ VN). Mỗi hạng cấp cho <b>1 học viên</b> và mỗi học viên nhận tối đa <b>1 danh hiệu BXH cao nhất/ngày</b>.
                   </p>
                 </div>
               )}
 
               {filteredTitles.length === 0 ? (
-                <div className="p-8 text-center text-xs text-[#475569] dark:text-zinc-400 bg-slate-50 dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800">
+                <div className="p-8 text-center text-xs text-[#475569] dark:text-[#A1A1AA] bg-[#F8FAFC] dark:bg-[#09090B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A]">
                   Không có danh hiệu nào trong nhóm lọc này.
                 </div>
               ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {filteredTitles.map(item => {
                   const isEquipped = titleSummary.title?.id === item.id;
                   const viewerCanSeeSecret = Boolean(
@@ -3498,71 +3404,71 @@ export default function StudentProfile({
                   return (
                     <div
                       key={item.id}
-                      className={`p-4 rounded-2xl border transition flex flex-col justify-between gap-3 ${
+                      className={`p-3.5 rounded-lg border transition-colors flex flex-col justify-between gap-3 ${
                         isLuxuryVipCard
                           ? isEquipped
-                            ? 'bg-amber-50/70 dark:bg-zinc-800 border-amber-500'
-                            : 'bg-[#F8FAFC] dark:bg-zinc-900 border-amber-400/70 dark:border-amber-600/60'
+                            ? 'bg-amber-50/70 dark:bg-[#27272A] border-amber-500'
+                            : 'bg-[#F8FAFC] dark:bg-[#09090B] border-amber-400/70 dark:border-amber-600/60'
                           : isDailyCard
                           ? item.unlocked
                             ? 'bg-amber-50/85 dark:bg-amber-950/30 border-amber-400 dark:border-amber-500/70'
-                            : 'bg-slate-50/85 dark:bg-zinc-900/80 border-amber-200/70 dark:border-zinc-800 opacity-95'
+                            : 'bg-[#F8FAFC] dark:bg-[#09090B] border-amber-200/70 dark:border-[#27272A] opacity-95'
                           : item.unlocked
                           ? isEquipped
-                            ? 'bg-[#EDFFFD]/90 dark:bg-zinc-800 border-[#007A7A] dark:border-zinc-500'
-                            : 'bg-white dark:bg-zinc-900 border-emerald-200 dark:border-zinc-700'
-                          : 'bg-slate-50/80 dark:bg-zinc-900/80 border-slate-200 dark:border-zinc-800 opacity-90'
+                            ? 'bg-[#F0F9FF] dark:bg-sky-950/35 border-[#0369A1] dark:border-[#38BDF8]'
+                            : 'bg-white dark:bg-[#09090B] border-emerald-200 dark:border-emerald-800/60'
+                          : 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] opacity-90'
                       }`}
                     >
                       <div className="space-y-2">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <span className="w-10 h-10 rounded-xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 flex items-center justify-center text-xl shrink-0">
-                              {maskSecret ? '❓' : item.icon}
+                            <span className="w-9 h-9 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] flex items-center justify-center text-lg shrink-0">
+                              {maskSecret ? '?' : item.icon}
                             </span>
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className="text-xs font-extrabold uppercase tracking-wider text-[#475569] dark:text-zinc-400">
+                                <span className="text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
                                   {maskSecret ? 'Bí Ẩn' : item.tier}
                                 </span>
-                                <span className={`text-xs font-extrabold px-1.5 py-0.2 rounded-full border ${diffBadgeCls(item.difficulty)}`}>
+                                <span className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-md border ${diffBadgeCls(item.difficulty)}`}>
                                   {item.difficulty}
                                 </span>
                               </div>
-                              <h3 className="text-sm font-extrabold text-slate-900 dark:text-[#F4F4F5] truncate">
+                              <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">
                                 {maskSecret ? 'Danh Hiệu Bí Ẩn (???)' : item.label}
                               </h3>
                             </div>
                           </div>
-                          <span className={`text-xs font-extrabold px-2 py-0.5 rounded-full border shrink-0 ${
+                          <span className={`text-xs font-semibold px-2 py-0.5 rounded-md border shrink-0 ${
                             item.unlocked
-                              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-200 border-emerald-200 dark:border-emerald-700'
-                              : 'bg-slate-100 dark:bg-zinc-800 text-[#475569] dark:text-zinc-400 border-slate-200 dark:border-zinc-700'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800/60'
+                              : 'bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A]'
                           }`}>
                             {item.unlocked ? (maskSecret ? 'Bí ẩn' : 'Đã đạt') : maskSecret ? 'Bí ẩn' : 'Chưa mở'}
                           </span>
                         </div>
 
-                        <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
+                        <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed">
                           <b>Cách đạt được:</b>{' '}
                           {maskSecret
-                            ? 'Thử thách ẩn — Hãy luyện tập chăm chỉ và bứt phá kỷ lục bất ngờ để tự mình khai mở bí mật này!'
+                            ? 'Thử thách ẩn — luyện tập và phá kỷ lục để tự khai mở.'
                             : item.conditionText}
                         </p>
                       </div>
 
                       <div className="space-y-2">
                         <div>
-                          <div className="flex items-center justify-between text-xs font-bold text-[#475569] dark:text-zinc-400 mb-1 gap-2">
+                          <div className="flex items-center justify-between text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] mb-1 gap-2">
                             <span className="shrink-0">Tiến độ</span>
                             <span className={`text-right truncate ${item.unlocked ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>
                               {safeProgressText}
                             </span>
                           </div>
-                          <div className="h-2 rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden">
+                          <div className="h-2 rounded-full bg-[#E2E8F0] dark:bg-[#27272A] overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all ${
-                                item.unlocked ? 'bg-emerald-500' : 'bg-[#007A7A] dark:bg-zinc-400'
+                                item.unlocked ? 'bg-emerald-500' : 'bg-[#0369A1] dark:bg-[#38BDF8]'
                               }`}
                               style={{ width: `${maskSecret && !item.unlocked ? 0 : item.progressPct}%` }}
                             />
@@ -3580,10 +3486,10 @@ export default function StudentProfile({
                                 customToast: `Đã trang bị danh hiệu ${item.icon} ${item.label}!`
                               })
                             }
-                            className={`w-full py-2 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 ${
+                            className={`w-full py-2 rounded-md text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
                               isEquipped && student.showTitleBadge !== false
-                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-200 cursor-default'
-                                : 'bg-[#007A7A] hover:bg-[#065B5B] text-white'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/60 cursor-default'
+                                : 'bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white'
                             }`}
                           >
                             {isEquipped && student.showTitleBadge !== false ? (
@@ -3608,7 +3514,7 @@ export default function StudentProfile({
                                 renew: true
                               });
                             }}
-                            className="w-full py-1.5 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/60 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700"
+                            className="w-full py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60"
                           >
                             <Clock className="w-3 h-3" /> Gia hạn +30N ({formatVndCurrency(item.priceVnd)})
                           </button>
@@ -3627,9 +3533,9 @@ export default function StudentProfile({
                                 itemPrice: item.priceVnd
                               });
                             }}
-                            className="w-full py-2 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 bg-[#F59E0B] hover:bg-[#D97706] text-[#09090B]"
+                            className="w-full py-2 rounded-md text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 bg-[#F59E0B] hover:bg-[#D97706] text-[#09090B]"
                           >
-                            <Sparkles className="w-3.5 h-3.5" />
+                            <Crown className="w-3.5 h-3.5" />
                             {item.isPermanentDonateTitle
                               ? `Donate Mở Vĩnh Viễn (${formatVndCurrency(item.priceVnd)})`
                               : `Mua 1 Tháng (${formatVndCurrency(item.priceVnd)})`}
@@ -3647,7 +3553,7 @@ export default function StudentProfile({
                                 itemPrice: normalizedPayCfg.aieoVipPrice ?? AIEO_VIP_PRICE_VND
                               });
                             }}
-                            className="w-full py-2 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F4F5]"
+                            className="w-full py-2 rounded-md text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 bg-[#991B1B] hover:bg-[#B91C1C] text-[#F4F4F5]"
                           >
                             <Crown className="w-3.5 h-3.5" /> Đăng Ký Gói IELTS VIP ({aieoVipPriceLabel}/1 tháng)
                           </button>
@@ -3658,10 +3564,10 @@ export default function StudentProfile({
                             <button
                               type="button"
                               onClick={() => onGrantUserTitles(student.username, [item.id], isGrantedToTarget ? 'remove' : 'add')}
-                              className={`mt-2 w-full py-1.5 rounded-xl text-xs font-extrabold transition flex items-center justify-center gap-1.5 border ${
+                              className={`mt-1 w-full py-1.5 rounded-md text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 border ${
                                 isGrantedToTarget
-                                  ? 'bg-amber-50 hover:bg-rose-50 dark:bg-amber-950/60 dark:hover:bg-rose-950/60 text-amber-800 hover:text-rose-700 dark:text-amber-200 border-amber-300 dark:border-amber-700'
-                                  : 'bg-slate-100 hover:bg-amber-50 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 hover:text-amber-800 dark:text-zinc-200 border-slate-200 dark:border-zinc-700'
+                                  ? 'bg-amber-50 hover:bg-rose-50 dark:bg-amber-950/40 dark:hover:bg-rose-950/40 text-amber-800 hover:text-rose-700 dark:text-amber-300 border-amber-300 dark:border-amber-700/60'
+                                  : 'bg-white hover:bg-amber-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] text-[#0F172A] hover:text-amber-800 dark:text-[#FAFAFA] border-[#E2E8F0] dark:border-[#27272A]'
                               }`}
                             >
                               <Crown className="w-3 h-3" />
@@ -3688,28 +3594,28 @@ export default function StudentProfile({
           onClick={() => setShowCustomizeModal(false)}
         >
           <div
-            className="apple-modal-sheet bg-white dark:bg-[#18181B] rounded-2xl max-w-2xl w-full max-h-[90dvh] flex flex-col border border-[#E2E8F0] dark:border-zinc-800 shadow-2xl overflow-hidden"
+            className="apple-modal-sheet bg-white dark:bg-[#18181B] rounded-xl max-w-2xl w-full max-h-[90dvh] flex flex-col border border-[#E2E8F0] dark:border-[#27272A] shadow-lg overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
-            <div className="shrink-0 px-6 py-4 bg-[#F8FAFC] dark:bg-zinc-900 border-b border-[#E2E8F0] dark:border-zinc-800 flex items-center justify-between gap-3">
+            <div className="shrink-0 px-5 py-3.5 bg-[#F8FAFC] dark:bg-[#09090B] border-b border-[#E2E8F0] dark:border-[#27272A] flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-extrabold text-[#0F172B] dark:text-[#F4F4F5] flex items-center gap-2">
-                  <Palette className="w-4 h-4 text-slate-700 dark:text-zinc-200" /> Tùy Chỉnh Hồ Sơ Cá Nhân
+                <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+                  <Palette className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" /> Tùy Chỉnh Hồ Sơ Cá Nhân
                 </h2>
-                <p className="text-xs sm:text-sm text-[#475569] dark:text-zinc-400 max-w-2xl">
-                  Cá nhân hóa hình nền Profile, khung viền Avatar và danh hiệu để mọi người trong lớp nhìn thấy phong cách riêng của bạn!
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+                  Chọn hình nền, khung Avatar, màu chữ tên và khẩu hiệu hiển thị.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCustomizeModal(false)}
-                className="p-2 rounded-lg text-slate-400 dark:text-zinc-400 hover:text-[#0F172B] dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-zinc-800"
+                className="p-1.5 rounded-md text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-slate-200/70 dark:hover:bg-[#27272A]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-6 overflow-y-auto space-y-5">
+            <div className="p-5 overflow-y-auto space-y-5">
               {/* Live Mini Preview */}
               {(() => {
                 const previewBanner = getProfileBannerById(customDraft.profileBannerId);
@@ -3733,16 +3639,16 @@ export default function StudentProfile({
                     className={
                       vipVisual.showNeonCover
                         ? `vip-neon-frame rounded-2xl p-[3px] ${vipVisual.neonCoverMeta.frameWrapClass}`
-                        : 'rounded-xl overflow-hidden border border-[#E2E8F0] dark:border-zinc-800 bg-white dark:bg-[#18181B]'
+                        : 'rounded-lg overflow-hidden border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B]'
                     }
                   >
                     <div
                       className={`relative h-24 w-full overflow-hidden ${
                         vipVisual.showNeonCover
                           ? 'rounded-t-[13px]'
-                          : 'border-b border-[#E2E8F0] dark:border-zinc-800'
+                          : 'border-b border-[#E2E8F0] dark:border-[#27272A]'
                       } ${
-                        previewCoverOk ? 'bg-slate-100 dark:bg-zinc-900' : previewBanner.heroClass
+                        previewCoverOk ? 'bg-[#F8FAFC] dark:bg-[#09090B]' : previewBanner.heroClass
                       }`}
                     >
                       {previewCoverOk && (
@@ -3769,11 +3675,11 @@ export default function StudentProfile({
                         </div>
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs uppercase tracking-wider text-[#475569] dark:text-zinc-400 font-bold">Xem trước trực tiếp</p>
-                        <p className="text-sm font-extrabold text-[#0F172B] dark:text-[#F4F4F5] truncate">
+                        <p className="text-xs uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA] font-semibold">Xem trước trực tiếp</p>
+                        <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">
                           <VipMemberName user={previewUser} fallbackName={student.name} badgeSize="xs" />
                         </p>
-                        <p className="text-xs text-slate-600 dark:text-zinc-300 truncate">{customDraft.studyGoal || 'Mục tiêu chinh phục IELTS!'}</p>
+                        <p className="text-xs text-[#475569] dark:text-[#A1A1AA] truncate">{customDraft.studyGoal || 'Mục tiêu chinh phục IELTS!'}</p>
                       </div>
                     </div>
                   </div>
@@ -3782,7 +3688,7 @@ export default function StudentProfile({
 
               {/* Preset Wallpaper Grid */}
               <div className="space-y-2.5">
-                <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
                   1. Chọn Hình Nền Gradient Có Sẵn
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
@@ -3793,15 +3699,15 @@ export default function StudentProfile({
                         key={b.id}
                         type="button"
                         onClick={() => setCustomDraft(prev => ({ ...prev, profileBannerId: b.id, profileCoverUrl: '' }))}
-                        className={`p-2.5 rounded-2xl border text-left transition ${
+                        className={`p-2.5 rounded-lg border text-left transition-colors ${
                           active
-                            ? 'border-[#007A7A] bg-[#EDFFFD]/50 dark:bg-zinc-800 dark:border-zinc-400'
-                            : 'border-slate-200 dark:border-zinc-800 hover:border-slate-400 dark:hover:border-zinc-600'
+                            ? 'border-[#0369A1] dark:border-[#38BDF8] bg-[#F0F9FF] dark:bg-sky-950/35'
+                            : 'border-[#E2E8F0] dark:border-[#27272A] hover:border-slate-400 dark:hover:border-zinc-600'
                         }`}
                       >
-                        <div className={`h-9 rounded-xl ${b.previewClass} mb-2`} />
-                        <p className="text-xs font-extrabold text-slate-900 dark:text-[#F4F4F5] truncate">{b.name}</p>
-                        <p className="text-xs text-[#475569] dark:text-zinc-400 truncate">{b.desc}</p>
+                        <div className={`h-9 rounded-md ${b.previewClass} mb-2`} />
+                        <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">{b.name}</p>
+                        <p className="text-xs text-[#475569] dark:text-[#A1A1AA] truncate">{b.desc}</p>
                       </button>
                     );
                   })}
@@ -3811,16 +3717,16 @@ export default function StudentProfile({
               {/* Custom Wallpaper Image Upload or 5k Paywall */}
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
                     Hoặc Tải Ảnh Hình Nền Riêng Từ Máy
                   </label>
                   {canUseCustomCover ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-700 text-xs font-extrabold text-emerald-700 dark:text-emerald-200">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-700/60 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                       <CheckCircle2 className="w-3 h-3" />{' '}
                       {isTargetTeacher || isTargetSystemAdmin ? 'Miễn phí Giáo viên / Admin' : 'Đã mở khóa Ảnh Nền Riêng'}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-xs font-extrabold text-amber-800 dark:text-amber-200">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/60 text-xs font-semibold text-amber-800 dark:text-amber-300">
                       <Lock className="w-3 h-3" /> Giá mở khóa {unlockPriceLabel}
                     </span>
                   )}
@@ -3828,8 +3734,8 @@ export default function StudentProfile({
 
                 {canUseCustomCover ? (
                   <>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <label className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-bold cursor-pointer hover:opacity-90 transition">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold cursor-pointer transition-colors">
                         <Upload className="w-3.5 h-3.5" /> Chọn Ảnh Hình Nền
                         <input
                           type="file"
@@ -3852,7 +3758,7 @@ export default function StudentProfile({
                         <button
                           type="button"
                           onClick={() => setCoverCropSource(customDraft.profileCoverUrl)}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 text-xs font-bold hover:bg-slate-200/70 dark:hover:bg-zinc-700 transition"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold hover:bg-[#F8FAFC] dark:hover:bg-[#27272A] transition-colors"
                         >
                           <Crop className="w-3.5 h-3.5" /> Cắt lại ảnh nền
                         </button>
@@ -3861,7 +3767,7 @@ export default function StudentProfile({
                         <button
                           type="button"
                           onClick={() => setCustomDraft(prev => ({ ...prev, profileCoverUrl: '' }))}
-                          className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-200 text-xs font-bold border border-rose-200 dark:border-rose-700"
+                          className="px-3 py-1.5 rounded-md bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-xs font-semibold border border-rose-200 dark:border-rose-800/60"
                         >
                           Xóa ảnh nền riêng
                         </button>
@@ -3872,17 +3778,17 @@ export default function StudentProfile({
                       value={customDraft.profileCoverUrl?.startsWith('https://') ? customDraft.profileCoverUrl : ''}
                       onChange={e => setCustomDraft(prev => ({ ...prev, profileCoverUrl: e.target.value.trim() }))}
                       placeholder="Hoặc dán URL ảnh https://... (tùy chọn)"
-                      className="w-full px-3.5 py-2 bg-slate-50 dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded-xl text-xs text-slate-800 dark:text-zinc-100"
+                      className="w-full px-3 py-2 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-md text-xs text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                     />
                   </>
                 ) : (
-                  <div className="p-4 rounded-2xl border border-amber-300 dark:border-amber-700 bg-amber-50/70 dark:bg-zinc-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="p-3.5 rounded-lg border border-amber-300 dark:border-amber-700/60 bg-amber-50/70 dark:bg-[#09090B] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="space-y-1">
-                      <p className="text-xs font-extrabold text-slate-900 dark:text-[#F4F4F5] flex items-center gap-1.5">
+                      <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
                         <Lock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
                         <span>Tính năng Tải &amp; Cắt Ảnh Bìa Riêng thuộc Gói IELTS VIP ({aieoVipPriceLabel}/1 tháng)</span>
                       </p>
-                      <p className="text-xs text-slate-600 dark:text-zinc-300 leading-relaxed">
+                      <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed">
                         Đăng ký Gói IELTS VIP để mở khóa tải Ảnh Bìa riêng, chỉnh Màu Chữ Tên, Khung Viền Avatar, Kho Từ Vựng &amp; Đấu Trường Game (6 nền Gradient phía trên vẫn miễn phí).
                       </p>
                     </div>
@@ -3896,7 +3802,7 @@ export default function StudentProfile({
                           itemPrice: normalizedPayCfg.aieoVipPrice ?? AIEO_VIP_PRICE_VND
                         })
                       }
-                      className="shrink-0 px-4 py-2.5 rounded-xl bg-[#991B1B] hover:bg-[#B91C1C] text-white text-xs font-extrabold transition inline-flex items-center justify-center gap-1.5"
+                      className="shrink-0 px-3.5 py-2 rounded-md bg-[#991B1B] hover:bg-[#B91C1C] text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
                     >
                       <Crown className="w-3.5 h-3.5" /> Đăng Ký IELTS VIP ({aieoVipPriceLabel})
                     </button>
@@ -3907,7 +3813,7 @@ export default function StudentProfile({
               {/* Avatar Frame Picker (VIP / Giáo viên / Admin) */}
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
                     2. Chọn Khung Viền Avatar ({canUseVipNameAndFrame ? 'Đã Mở Khóa VIP' : `Gói Tháng ${aieoVipPriceLabel}`})
                   </label>
                   {!canUseVipNameAndFrame && isSelf && (
@@ -3921,7 +3827,7 @@ export default function StudentProfile({
                           itemPrice: normalizedPayCfg.aieoVipPrice ?? AIEO_VIP_PRICE_VND
                         })
                       }
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/40 text-xs font-extrabold text-amber-800 dark:text-amber-200 hover:opacity-90"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 text-xs font-semibold text-amber-800 dark:text-amber-300 hover:opacity-90"
                     >
                       <Crown className="w-3 h-3" /> Mở Khóa VIP ({aieoVipPriceLabel})
                     </button>
@@ -3951,12 +3857,12 @@ export default function StudentProfile({
                           }
                           setCustomDraft(prev => ({ ...prev, avatarFrameId: frame.id }));
                         }}
-                        className={`relative p-2 rounded-2xl border flex flex-col items-center gap-1.5 transition ${
+                        className={`relative p-2 rounded-lg border flex flex-col items-center gap-1.5 transition-colors ${
                           !frameAllowed
-                            ? 'border-amber-200 dark:border-amber-700/60 bg-amber-50/40 dark:bg-zinc-900 opacity-75'
+                            ? 'border-amber-200 dark:border-amber-700/60 bg-amber-50/40 dark:bg-[#09090B] opacity-75'
                             : active
-                            ? 'border-[#007A7A] bg-[#EDFFFD] dark:bg-zinc-800 dark:border-zinc-400'
-                            : 'border-slate-200 dark:border-zinc-700 hover:border-slate-400'
+                            ? 'border-[#0369A1] dark:border-[#38BDF8] bg-[#F0F9FF] dark:bg-sky-950/35'
+                            : 'border-[#E2E8F0] dark:border-[#27272A] hover:border-slate-400 dark:hover:border-zinc-600'
                         }`}
                       >
                         {!frameAllowed && frame.id !== 'none' && (
@@ -3965,7 +3871,7 @@ export default function StudentProfile({
                           </span>
                         )}
                         <span className={`w-7 h-7 rounded-full ${frame.previewBg} ${frame.id !== 'none' ? frame.ringClass : ''}`} />
-                        <span className="text-xs font-bold text-slate-700 dark:text-zinc-200 truncate max-w-full">{frame.name}</span>
+                        <span className="text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] truncate max-w-full">{frame.name}</span>
                       </button>
                     );
                   })}
@@ -3975,7 +3881,7 @@ export default function StudentProfile({
               {/* VIP Name Color Picker inside Customize Modal */}
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
                     3. Chọn Màu Chữ Tên VIP ({canUseVipNameAndFrame ? 'Đã Mở Khóa' : `Gói Tháng ${aieoVipPriceLabel}`})
                   </label>
                   {canUseVipNameAndFrame ? (
@@ -3984,10 +3890,10 @@ export default function StudentProfile({
                       onClick={() =>
                         setCustomDraft(prev => ({ ...prev, vipRedNameEnabled: !prev.vipRedNameEnabled }))
                       }
-                      className={`px-2.5 py-1 rounded-full text-xs font-bold transition ${
+                      className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
                         customDraft.vipRedNameEnabled
                           ? 'bg-[#F59E0B] text-[#09090B]'
-                          : 'bg-slate-200 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300'
+                          : 'bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA]'
                       }`}
                     >
                       {customDraft.vipRedNameEnabled ? 'ĐANG BẬT MÀU TÊN' : 'ĐANG TẮT MÀU TÊN'}
@@ -4003,7 +3909,7 @@ export default function StudentProfile({
                           itemPrice: normalizedPayCfg.aieoVipPrice ?? AIEO_VIP_PRICE_VND
                         })
                       }
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-500/20 border border-amber-300 dark:border-amber-500/40 text-xs font-extrabold text-amber-800 dark:text-amber-200"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 text-xs font-semibold text-amber-800 dark:text-amber-300"
                     >
                       <Lock className="w-3 h-3" /> Mở Khóa VIP ({aieoVipPriceLabel})
                     </button>
@@ -4011,7 +3917,7 @@ export default function StudentProfile({
                 </div>
 
                 {canUseVipNameAndFrame ? (
-                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 flex flex-wrap items-center gap-2.5">
+                  <div className="p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] flex flex-wrap items-center gap-2.5">
                     {VIP_NAME_COLORS.map(preset => {
                       const selected =
                         Boolean(customDraft.vipRedNameEnabled) &&
@@ -4039,7 +3945,7 @@ export default function StudentProfile({
                         </button>
                       );
                     })}
-                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-700 dark:text-zinc-200 cursor-pointer">
+                    <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] cursor-pointer">
                       <input
                         type="color"
                         aria-label="Tự chọn màu chữ tên tùy ý"
@@ -4061,7 +3967,7 @@ export default function StudentProfile({
                     </label>
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
                     Đăng ký Gói Tháng ({aieoVipPriceLabel}/tháng) để tùy chọn màu chữ tên, khung viền Avatar, ảnh bìa và vào luyện tập Game 14 kho từ.
                   </p>
                 )}
@@ -4070,7 +3976,7 @@ export default function StudentProfile({
               {/* Study Goal / Bio + Student Title Toggle */}
               <div className="space-y-3">
                 <div>
-                  <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-700 dark:text-zinc-300 mb-1">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA] mb-1">
                     4. Khẩu Hiệu / Giới Thiệu Bản Thân
                   </label>
                   <input
@@ -4078,16 +3984,16 @@ export default function StudentProfile({
                     value={customDraft.studyGoal}
                     onChange={e => setCustomDraft(prev => ({ ...prev, studyGoal: e.target.value }))}
                     placeholder="VD: Quyết tâm Band 7.5 trước tháng 12!"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-zinc-900 border border-slate-300 dark:border-zinc-700 rounded-xl text-xs text-slate-900 dark:text-[#F4F4F5]"
+                    className="w-full px-3 py-2 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-md text-xs text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                   />
                 </div>
 
                 {!isTargetTeacher && !isTargetSystemAdmin && (
                   <>
-                    <label className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 cursor-pointer">
+                    <label className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] cursor-pointer">
                       <div>
-                        <p className="text-xs font-extrabold text-slate-900 dark:text-[#F4F4F5]">Hiển thị Danh Hiệu trước tên</p>
-                        <p className="text-xs text-[#475569] dark:text-zinc-400">
+                        <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">Hiển thị Danh Hiệu trước tên</p>
+                        <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
                           Bật để bạn bè thấy Danh Hiệu ({titleSummary?.title?.icon} {titleSummary?.title?.label}) trong Game &amp; Hồ sơ.
                         </p>
                       </div>
@@ -4095,17 +4001,17 @@ export default function StudentProfile({
                         type="checkbox"
                         checked={Boolean(customDraft.showTitleBadge)}
                         onChange={e => setCustomDraft(prev => ({ ...prev, showTitleBadge: e.target.checked }))}
-                        className="w-4 h-4 accent-[#007A7A]"
+                        className="w-4 h-4 accent-[#0369A1]"
                       />
                     </label>
 
-                    <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 space-y-2">
+                    <div className="p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-2">
                       <label className="flex items-center justify-between gap-3 cursor-pointer">
                         <div>
-                          <p className="text-xs font-extrabold text-slate-900 dark:text-[#F4F4F5]">
+                          <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                             Hiển thị chữ Hạng cạnh tên (Basic / Standard / Plus...)
                           </p>
-                          <p className="text-xs text-[#475569] dark:text-zinc-400">
+                          <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
                             Hiện huy hiệu hạng theo số đề Thực Chiến đã nạp ngay cạnh tên bạn. Người khác bấm vào chữ hạng sẽ thấy bảng 10 mốc cách mở khóa.
                           </p>
                         </div>
@@ -4113,13 +4019,13 @@ export default function StudentProfile({
                           type="checkbox"
                           checked={Boolean(customDraft.showExamTierBadge)}
                           onChange={e => setCustomDraft(prev => ({ ...prev, showExamTierBadge: e.target.checked }))}
-                          className="w-4 h-4 accent-[#007A7A]"
+                          className="w-4 h-4 accent-[#0369A1]"
                         />
                       </label>
                       <button
                         type="button"
                         onClick={() => setShowExamTierGuideModal(true)}
-                        className="text-xs font-bold text-[#0F766E] dark:text-teal-400 hover:underline inline-flex items-center gap-1"
+                        className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8] hover:underline inline-flex items-center gap-1"
                       >
                         <Crown className="w-3.5 h-3.5" /> Xem bảng 10 hạng &amp; cách mở khóa →
                       </button>
@@ -4129,11 +4035,11 @@ export default function StudentProfile({
               </div>
             </div>
 
-            <div className="shrink-0 px-6 py-4 bg-slate-50 dark:bg-zinc-900 border-t border-slate-200 dark:border-zinc-800 flex justify-end gap-2">
+            <div className="shrink-0 px-5 py-3.5 bg-[#F8FAFC] dark:bg-[#09090B] border-t border-[#E2E8F0] dark:border-[#27272A] flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowCustomizeModal(false)}
-                className="px-4 py-2 text-xs font-bold text-slate-600 dark:text-zinc-300 hover:bg-slate-200/70 dark:hover:bg-zinc-800 rounded-xl"
+                className="px-3.5 py-2 text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:bg-slate-200/70 dark:hover:bg-[#27272A] rounded-md"
               >
                 Hủy
               </button>
@@ -4164,7 +4070,7 @@ export default function StudentProfile({
                   setIsSavingProfileTheme(false);
                   setShowCustomizeModal(false);
                 }}
-                className="px-5 py-2 rounded-xl bg-[#007A7A] hover:bg-[#065B5B] text-white text-xs font-extrabold transition flex items-center gap-1.5"
+                className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors flex items-center gap-1.5"
               >
                 <Save className="w-3.5 h-3.5" /> {isSavingProfileTheme ? 'Đang lưu...' : 'Lưu Tùy Chỉnh Profile'}
               </button>
