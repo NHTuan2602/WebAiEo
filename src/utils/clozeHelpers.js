@@ -9,7 +9,8 @@ export function parseBlankNumberFromToken(token = '') {
   if (!match) return null;
   const rawNum = match[1] || match[2] || match[3];
   const parsed = Number(rawNum);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  const maxAllowed = match[2] ? 60 : 100;
+  return Number.isFinite(parsed) && parsed > 0 && parsed <= maxAllowed ? parsed : null;
 }
 
 export function extractBlankNumbers(clozeText = '') {
@@ -370,7 +371,8 @@ export const INLINE_CLOZE_QUESTION_TYPES = new Set([
   'summary_nobox',
   'diagram_label',
   'form_completion',
-  'flowchart_completion'
+  'flowchart_completion',
+  'table_completion'
 ]);
 
 export function isInlineClozeQuestion(question = {}) {
@@ -409,7 +411,17 @@ export function resolveQuestionForBlank(questions = [], blankNum, scopeField, sc
 
   // 3. Fallback: inline-capable question inside scope whose title starts with "<blankNum>." or "Câu <blankNum>"
   const numRegex = new RegExp(`^(?:(?:câu|questions?|q)\\s*)?${targetNum}(?:[.)\\s:]|$)`, 'i');
-  return scoped.find(q => isInlineClozeQuestion(q) && numRegex.test(String(q.question || '').trim())) || null;
+  const byTitleInline = scoped.find(q => isInlineClozeQuestion(q) && numRegex.test(String(q.question || '').trim()));
+  if (byTitleInline) return byTitleInline;
+
+  // 4. Safeguard: if a non-range question already owns this exact printed questionNumber in this scope,
+  //    reuse it rather than appending a duplicate question (prevents 40 -> 41 jumps)
+  const byExactNumber = scoped.find(q => {
+    const qNum = Number(q?.questionNumber);
+    const qEnd = Number(q?.questionEndNumber);
+    return qNum === targetNum && !(Number.isFinite(qEnd) && qEnd > qNum);
+  });
+  return byExactNumber || null;
 }
 
 export function getQuestionOrigin(question = {}) {
@@ -751,11 +763,16 @@ export function applyAnswerKeyTextToQuestions(
         new Set(rawParts.map(part => resolveOptionAnswerForQuestion(part, q)).filter(Boolean))
       );
       if (isMcq) {
+        const isMultiRangeOrMultiSelect =
+          endKey > numKey || Math.max(1, Number(q.requiredSelections) || 1) > 1;
+        const nextReq = isMultiRangeOrMultiSelect
+          ? Math.max(1, Number(q.requiredSelections) || 1, endKey - numKey + 1, matchedAnswers.length)
+          : 1;
         return {
           ...q,
-          correctAnswers: matchedAnswers,
+          correctAnswers: nextReq > 1 ? matchedAnswers : matchedAnswers.slice(0, 1),
           correctAnswer: matchedAnswers[0] || '',
-          requiredSelections: Math.max(1, Number(q.requiredSelections) || 1, matchedAnswers.length)
+          requiredSelections: nextReq
         };
       }
       return {

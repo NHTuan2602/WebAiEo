@@ -174,12 +174,60 @@ export function repairReadingPdfNumbering(rawPassages = [], { answerKey = new Ma
     let lastEnd = 0;
     sorted.forEach(q => {
       const prev = result[result.length - 1];
+      const sameOptions = (a, b) => {
+        const oa = Array.isArray(a?.options) ? a.options.map(x => String(x || '').trim()).filter(Boolean) : [];
+        const ob = Array.isArray(b?.options) ? b.options.map(x => String(x || '').trim()).filter(Boolean) : [];
+        return oa.length >= 2 && oa.length === ob.length && oa.join('||') === ob.join('||');
+      };
+      if (
+        prev &&
+        prev.type === 'mcq' &&
+        q.type === 'mcq' &&
+        Math.max(1, Number(prev.requiredSelections) || 1) > 1 &&
+        getEnd(prev) === prev.questionNumber &&
+        q.questionNumber === prev.questionNumber + 1 &&
+        (normalizePrompt(prev.question) === normalizePrompt(q.question) || sameOptions(prev, q))
+      ) {
+        // Two consecutive multi-select MCQ entries representing the same Choose TWO/THREE group -> merge into one range card
+        prev.questionEndNumber = Math.max(
+          q.questionNumber,
+          prev.questionNumber + Math.max(1, Number(prev.requiredSelections) || 1) - 1
+        );
+        const mergedAnswers = Array.from(
+          new Set([
+            ...(Array.isArray(prev.correctAnswers) ? prev.correctAnswers : prev.correctAnswer ? [prev.correctAnswer] : []),
+            ...(Array.isArray(q.correctAnswers) ? q.correctAnswers : q.correctAnswer ? [q.correctAnswer] : [])
+          ].filter(Boolean))
+        );
+        if (mergedAnswers.length > 0) {
+          prev.correctAnswers = mergedAnswers;
+          prev.correctAnswer = mergedAnswers[0];
+        }
+        lastEnd = Math.max(lastEnd, getEnd(prev));
+        return;
+      }
       if (prev && q.questionNumber <= lastEnd) {
         const samePrompt = normalizePrompt(prev.question) === normalizePrompt(q.question) ||
           !normalizePrompt(q.question);
         const sameSlot = q.questionNumber >= prev.questionNumber && q.questionNumber <= getEnd(prev);
-        if (samePrompt && sameSlot) {
-          if (!hasAnswer(prev) && hasAnswer(q)) {
+        const overlapsMultiRangeMcq =
+          sameSlot &&
+          getEnd(prev) > prev.questionNumber &&
+          prev.type === 'mcq' &&
+          (q.type === 'mcq' || sameOptions(prev, q));
+        if ((samePrompt && sameSlot) || overlapsMultiRangeMcq) {
+          if (prev.type === 'mcq' && (overlapsMultiRangeMcq || Math.max(1, Number(prev.requiredSelections) || 1) > 1)) {
+            const mergedAnswers = Array.from(
+              new Set([
+                ...(Array.isArray(prev.correctAnswers) ? prev.correctAnswers : prev.correctAnswer ? [prev.correctAnswer] : []),
+                ...(Array.isArray(q.correctAnswers) ? q.correctAnswers : q.correctAnswer ? [q.correctAnswer] : [])
+              ].filter(Boolean))
+            );
+            if (mergedAnswers.length > 0) {
+              prev.correctAnswers = mergedAnswers;
+              prev.correctAnswer = mergedAnswers[0];
+            }
+          } else if (!hasAnswer(prev) && hasAnswer(q)) {
             prev.correctAnswer = q.correctAnswer;
             if (q.correctAnswers) prev.correctAnswers = q.correctAnswers;
           }

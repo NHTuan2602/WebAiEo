@@ -80,7 +80,9 @@ import {
   getFriendRoomTicketCredits,
   hasGamePracticeAccess,
   hasVipFriendRoomAccess,
+  isAnimatedDataUrl,
   normalizePaymentConfig,
+  resolveEffectiveUserAvatarUrl,
   resolveUserVipNameVisual,
   resolveVisibleTitleBadge
 } from '../constants/profileCustomization';
@@ -269,7 +271,12 @@ export default function GameArena({
   const activeAccessoryId = myLobbyEntry?.accessoryId || myAccessoryId;
   const activeAnimalObj = ANIMAL_CHARACTERS.find(a => a.id === activeAnimalId) || ANIMAL_CHARACTERS[0];
   const activeAccessoryObj = ANIMAL_ACCESSORIES.find(a => a.id === activeAccessoryId) || ANIMAL_ACCESSORIES[0];
-  const myAvatarUrl = currentUser?.avatarUrl || '';
+  const resolveSafePlayerAvatar = (username, fallbackAvatarUrl = '') => {
+    const userObj = username && usersDb?.[username] ? usersDb[username] : null;
+    if (userObj) return resolveEffectiveUserAvatarUrl(userObj);
+    return fallbackAvatarUrl && !isAnimatedDataUrl(fallbackAvatarUrl) ? fallbackAvatarUrl : '';
+  };
+  const myAvatarUrl = resolveEffectiveUserAvatarUrl(currentUser);
   const liveSelfUser = (currentUser?.username && usersDb?.[currentUser.username]) || currentUser;
   const isStarterGiftAvailable = Boolean(
     currentUser &&
@@ -643,7 +650,7 @@ export default function GameArena({
           roomChatMessages.map(msg => {
             const isMine = msg.username === currentUser?.username;
             const swatch = CREWMATE_COLORS.find(c => c.id === msg.colorId)?.fill || '#0369A1';
-            const msgAvatar = msg.avatarUrl || usersDb[msg.username]?.avatarUrl || '';
+            const msgAvatar = resolveSafePlayerAvatar(msg.username, msg.avatarUrl);
             return (
               <div key={msg.id} className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
                 <div className="flex items-center gap-1.5 mb-0.5 text-xs text-[#475569] dark:text-[#A1A1AA]">
@@ -2122,7 +2129,7 @@ export default function GameArena({
                           animalId={player.animalId || 'cat'}
                           accessoryId={player.accessoryId || 'none'}
                           colorId={player.colorId || 'cyan'}
-                          avatarUrl={player.avatarUrl || usersDb[player.username]?.avatarUrl || ''}
+                          avatarUrl={resolveSafePlayerAvatar(player.username, player.avatarUrl)}
                           size={46}
                           flip={idx % 2 === 1}
                           animate={true}
@@ -2230,7 +2237,7 @@ export default function GameArena({
                         animalId={player.animalId || 'cat'}
                         accessoryId={player.accessoryId || 'none'}
                         colorId={player.colorId || 'cyan'}
-                        avatarUrl={player.avatarUrl || usersDb[player.username]?.avatarUrl || ''}
+                        avatarUrl={resolveSafePlayerAvatar(player.username, player.avatarUrl)}
                         size={54}
                         flip={idx % 2 === 1}
                         animate={true}
@@ -2646,7 +2653,7 @@ export default function GameArena({
         role: 'student',
         teamId: lp.teamId || '',
         colorId: lp.colorId || 'cyan',
-        avatarUrl: lp.avatarUrl || usersDb[lp.username]?.avatarUrl || '',
+        avatarUrl: resolveSafePlayerAvatar(lp.username, lp.avatarUrl),
         score: 0,
         streak: 0,
         lives: 3,
@@ -2662,7 +2669,7 @@ export default function GameArena({
         ...(mergedMap[lm.username] || {}),
         ...lm,
         teamId: lm.teamId || mergedMap[lm.username]?.teamId || '',
-        avatarUrl: lm.avatarUrl || mergedMap[lm.username]?.avatarUrl || usersDb[lm.username]?.avatarUrl || ''
+        avatarUrl: resolveSafePlayerAvatar(lm.username, lm.avatarUrl || mergedMap[lm.username]?.avatarUrl || '')
       };
     });
 

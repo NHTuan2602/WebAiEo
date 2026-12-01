@@ -82,8 +82,10 @@ import {
   getTestPurchasePriceVnd,
   hasActiveAieoVip,
   hasCustomCoverPermission,
+  isAnimatedDataUrl,
   formatRemainingSubscriptionText,
   normalizePaymentConfig,
+  resolveEffectiveUserAvatarUrl,
   resolveVisibleTitleBadge
 } from '../constants/profileCustomization';
 import { countExtensionCheatSignals, exportAttemptsToCsv, getRiskAssessment, normalizeRoomObject } from '../utils/examHelpers';
@@ -2240,7 +2242,11 @@ export default function TeacherDashboard({
                         animalId={lp.animalId || 'cat'}
                         accessoryId={lp.accessoryId || 'none'}
                         colorId={lp.colorId}
-                        avatarUrl={lp.avatarUrl || usersDb[lp.username]?.avatarUrl || ''}
+                        avatarUrl={
+                          usersDb[lp.username]
+                            ? resolveEffectiveUserAvatarUrl(usersDb[lp.username])
+                            : (!isAnimatedDataUrl(lp.avatarUrl) ? (lp.avatarUrl || '') : '')
+                        }
                         size={32}
                         animate={false}
                         onShip={true}
@@ -2787,7 +2793,7 @@ export default function TeacherDashboard({
                                         role: account.role || 'student',
                                         targetBand: account.targetBand || 7.5,
                                         studyGoal: account.studyGoal || '',
-                                        avatarUrl: account.avatarUrl || ''
+                                        avatarUrl: resolveEffectiveUserAvatarUrl(account)
                                       })
                                     }
                                     title="Chỉnh sửa Target Band & thông tin tài khoản"
@@ -2845,7 +2851,7 @@ export default function TeacherDashboard({
                                     role: account.role || 'student',
                                     targetBand: account.targetBand || 7.5,
                                     studyGoal: account.studyGoal || '',
-                                    avatarUrl: account.avatarUrl || ''
+                                    avatarUrl: resolveEffectiveUserAvatarUrl(account)
                                   })
                                 }
                                 className="min-h-[32px] px-2.5 py-1 rounded-md bg-white dark:bg-[#09090B] hover:bg-[#F8FAFC] dark:hover:bg-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-1"

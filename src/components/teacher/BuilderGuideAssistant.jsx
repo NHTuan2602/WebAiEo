@@ -23,16 +23,7 @@ import {
   getReadingPassages,
   getSpeakingQuestionItems
 } from '../../constants/seedData';
-
-function countQuestionSlots(questions = []) {
-  if (!Array.isArray(questions)) return 0;
-  return questions.reduce((sum, q) => {
-    const start = Number(q?.questionNumber ?? q?.blankNum) || 0;
-    const end = Number(q?.questionEndNumber) || start;
-    if (start > 0 && end > start) return sum + (end - start + 1);
-    return sum + Math.max(1, Number(q?.requiredSelections) || 1);
-  }, 0);
-}
+import { countExamQuestionSlots as countQuestionSlots } from '../../utils/examUiHelpers';
 
 const GUIDE_TAB_TIPS = {
   general: {

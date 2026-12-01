@@ -7,6 +7,7 @@ import {
   Sparkles,
   X
 } from 'lucide-react';
+import { countExamQuestionSlots } from '../../utils/examUiHelpers';
 
 function getQuestionNumber(q, fallbackIdx = 0) {
   if (typeof q?.questionNumber === 'number' && q.questionNumber > 0) return q.questionNumber;
@@ -26,14 +27,14 @@ export default function QuickPassageSplitModal({
   passages = [],
   onApply
 }) {
-  const [p1End, setP1End] = useState(14);
-  const [p2End, setP2End] = useState(27);
+  const [p1End, setP1End] = useState(13);
+  const [p2End, setP2End] = useState(26);
 
   if (!isOpen) return null;
 
-  const totalQuestions = questions.length;
-  const p1Val = Math.max(1, Number(p1End) || 14);
-  const p2Val = Math.max(p1Val + 1, Number(p2End) || 27);
+  const totalQuestions = countExamQuestionSlots(questions);
+  const p1Val = Math.max(1, Number(p1End) || 13);
+  const p2Val = Math.max(p1Val + 1, Number(p2End) || 26);
 
   const p1List = questions.filter((q, i) => getQuestionNumber(q, i) <= p1Val);
   const p2List = questions.filter((q, i) => {
@@ -41,10 +42,13 @@ export default function QuickPassageSplitModal({
     return n > p1Val && n <= p2Val;
   });
   const p3List = questions.filter((q, i) => getQuestionNumber(q, i) > p2Val);
+  const p1SlotCount = countExamQuestionSlots(p1List);
+  const p2SlotCount = countExamQuestionSlots(p2List);
+  const p3SlotCount = countExamQuestionSlots(p3List);
 
   const presets = [
-    { label: 'Mẫu 1: 1-14 | 15-27 | 28-40', p1: 14, p2: 27 },
-    { label: 'Mẫu 2: 1-13 | 14-26 | 27-40', p1: 13, p2: 26 },
+    { label: 'Chuẩn IELTS: 1-13 | 14-26 | 27-40', p1: 13, p2: 26 },
+    { label: 'Mẫu 2: 1-14 | 15-27 | 28-40', p1: 14, p2: 27 },
     { label: 'Mẫu 3: 1-13 | 14-27 | 28-40', p1: 13, p2: 27 }
   ];
 
@@ -184,7 +188,7 @@ export default function QuickPassageSplitModal({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black text-indigo-950 dark:text-indigo-200">Passage 1</span>
                   <span className="px-2 py-0.5 rounded-full text-xs font-extrabold bg-indigo-600 text-white">
-                    {p1List.length} câu
+                    {p1SlotCount} câu
                   </span>
                 </div>
                 <p className="text-[11px] text-indigo-800/80 dark:text-indigo-300/80 mt-1">
@@ -196,7 +200,7 @@ export default function QuickPassageSplitModal({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black text-teal-950 dark:text-teal-200">Passage 2</span>
                   <span className="px-2 py-0.5 rounded-full text-xs font-extrabold bg-[#007A7A] text-white">
-                    {p2List.length} câu
+                    {p2SlotCount} câu
                   </span>
                 </div>
                 <p className="text-[11px] text-teal-800/80 dark:text-teal-300/80 mt-1">
@@ -208,7 +212,7 @@ export default function QuickPassageSplitModal({
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black text-amber-950 dark:text-amber-200">Passage 3</span>
                   <span className="px-2 py-0.5 rounded-full text-xs font-extrabold bg-amber-600 text-white">
-                    {p3List.length} câu
+                    {p3SlotCount} câu
                   </span>
                 </div>
                 <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80 mt-1">

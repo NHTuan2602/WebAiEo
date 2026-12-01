@@ -56,7 +56,7 @@ import {
   toDatetimeLocalInputValue
 } from '../constants/seedData';
 import { applyAnswerKeyTextToQuestions, syncClozeBlanksWithQuestions } from '../utils/clozeHelpers';
-import { getQuestionDisplayNumber, sortClozeTextSectionsByBlankNumber } from '../utils/examUiHelpers';
+import { countExamQuestionSlots, getQuestionDisplayNumber, sortClozeTextSectionsByBlankNumber } from '../utils/examUiHelpers';
 import { clearBuilderDraft } from '../utils/sessionPersistence';
 import BuilderGuideBanner, { BuilderGuideModal } from '../components/teacher/BuilderGuideAssistant';
 import AiWritingExtractorPanel from '../components/teacher/AiWritingExtractorPanel';
@@ -109,9 +109,9 @@ export default function ExamBuilder({
   const [customHashtagInput, setCustomHashtagInput] = useState('');
   const [showPassageSplitModal, setShowPassageSplitModal] = useState(false);
 
-  const handleApplyPassageSplit = ({ p1End = 14, p2End = 27 } = {}) => {
-    const p1E = Math.max(1, Number(p1End) || 14);
-    const p2E = Math.max(p1E + 1, Number(p2End) || 27);
+  const handleApplyPassageSplit = ({ p1End = 13, p2End = 26 } = {}) => {
+    const p1E = Math.max(1, Number(p1End) || 13);
+    const p2E = Math.max(p1E + 1, Number(p2End) || 26);
 
     setTestForm(prev => {
       const currentPassages = getReadingPassages(prev.reading);
@@ -163,11 +163,12 @@ export default function ExamBuilder({
         };
       });
 
-      const p1Count = updatedQuestions.filter(q => q.passageIdx === 0).length;
-      const p2Count = updatedQuestions.filter(q => q.passageIdx === 1).length;
-      const p3Count = updatedQuestions.filter(q => q.passageIdx === 2).length;
+      const p1Count = countExamQuestionSlots(updatedQuestions.filter(q => q.passageIdx === 0));
+      const p2Count = countExamQuestionSlots(updatedQuestions.filter(q => q.passageIdx === 1));
+      const p3Count = countExamQuestionSlots(updatedQuestions.filter(q => q.passageIdx === 2));
+      const totalSlots = p1Count + p2Count + p3Count;
 
-      showToast?.(`Đã chia ${updatedQuestions.length} câu: Passage 1 (${p1Count} câu), Passage 2 (${p2Count} câu), Passage 3 (${p3Count} câu)!`);
+      showToast?.(`Đã chia ${totalSlots} câu: Passage 1 (${p1Count} câu), Passage 2 (${p2Count} câu), Passage 3 (${p3Count} câu)!`);
 
       return {
         ...prev,
@@ -182,14 +183,6 @@ export default function ExamBuilder({
     setBuilderReadingIdx(0);
     setShowPassageSplitModal(false);
   };
-
-  const countExamQuestionSlots = (questions = []) =>
-    (Array.isArray(questions) ? questions : []).reduce((sum, q, idx) => {
-      const start = getQuestionDisplayNumber(q, idx + 1);
-      const end = Number(q?.questionEndNumber) > start ? Number(q.questionEndNumber) : start;
-      const req = q?.type === 'mcq' ? Math.max(1, Number(q?.requiredSelections) || 1) : 1;
-      return sum + Math.max(1, end - start + 1, req);
-    }, 0);
 
   const handleQuickSplitListening4Parts = () => {
     setTestForm(prev => {
@@ -3216,7 +3209,13 @@ Write ONE WORD AND/OR A NUMBER for each answer.
             {/* Numbered Topic Selector Bar (1, 2, 3...) */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[#F8FAFC] dark:bg-[#09090B] p-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] min-w-0">
               <div className="flex flex-nowrap overflow-x-auto max-w-full gap-1.5 whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0 flex-1">
-                {tracks.map((tr, trIdx) => (
+                {tracks.map((tr, trIdx) => {
+                  const trackSlotCount = countExamQuestionSlots(
+                    (testForm.listening?.questions || []).filter(q =>
+                      typeof q?.trackIdx === 'number' ? q.trackIdx === trIdx : trIdx === 0
+                    )
+                  );
+                  return (
                   <button
                     key={tr.id || trIdx}
                     type="button"
@@ -3237,6 +3236,15 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                       {trIdx + 1}
                     </span>
                     <span className="max-w-[160px] truncate">{tr.title || `Chủ đề ${trIdx + 1}`}</span>
+                    <span
+                      className={`text-[11px] font-extrabold tabular-nums px-1.5 py-0.5 rounded ${
+                        trIdx === activeIdx
+                          ? 'bg-white/20 text-white'
+                          : 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA]'
+                      }`}
+                    >
+                      {trackSlotCount} câu
+                    </span>
                     {tr.audioUrl && (
                       <span title="Đã có file audio" className="inline-flex items-center">
                         <Headphones className="w-3 h-3 shrink-0 opacity-85" />
@@ -3248,7 +3256,8 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                       </span>
                     )}
                   </button>
-                ))}
+                  );
+                })}
               </div>
 
               {tracks.length > 1 && (
@@ -3574,10 +3583,10 @@ Write ONE WORD AND/OR A NUMBER for each answer.
               <div className="min-w-0">
                 <h2 className="text-base sm:text-lg font-extrabold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2 flex-wrap tabular-nums">
                   <BookOpen className="w-5 h-5 shrink-0 text-[#0369A1] dark:text-[#38BDF8]" />
-                  <span>Nội Dung Bài Đọc Reading ({passages.length} Chủ Đề / Bài)</span>
+                  <span>Nội Dung Bài Đọc Reading ({passages.length} Bài · {countExamQuestionSlots(testForm.reading?.questions)}/40 câu)</span>
                 </h2>
                 <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1">
-                  Chia nhiều Passage đánh số 1, 2, 3... để nhập đoạn đọc hoặc ảnh riêng từng bài.
+                  Chuẩn IELTS gồm 3 Passage: Bài 1 (Q1–13 · 13 câu), Bài 2 (Q14–26 · 13 câu), Bài 3 (Q27–40 · 14 câu) — tổng 40 câu.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -3603,7 +3612,13 @@ Write ONE WORD AND/OR A NUMBER for each answer.
             {/* Numbered Passage Selector Bar (1, 2, 3...) */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 bg-[#F8FAFC] dark:bg-[#09090B] p-2.5 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] min-w-0">
               <div className="flex flex-nowrap overflow-x-auto max-w-full gap-1.5 whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden min-w-0 flex-1">
-                {passages.map((p, pIdx) => (
+                {passages.map((p, pIdx) => {
+                  const passageSlotCount = countExamQuestionSlots(
+                    (testForm.reading?.questions || []).filter(q =>
+                      typeof q?.passageIdx === 'number' ? q.passageIdx === pIdx : pIdx === 0
+                    )
+                  );
+                  return (
                   <button
                     key={p.id || pIdx}
                     type="button"
@@ -3624,8 +3639,18 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                       {pIdx + 1}
                     </span>
                     <span className="max-w-[160px] truncate">{p.title || `Bài đọc ${pIdx + 1}`}</span>
+                    <span
+                      className={`text-[11px] font-extrabold tabular-nums px-1.5 py-0.5 rounded ${
+                        pIdx === activeIdx
+                          ? 'bg-white/20 text-white'
+                          : 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA]'
+                      }`}
+                    >
+                      {passageSlotCount} câu
+                    </span>
                   </button>
-                ))}
+                  );
+                })}
               </div>
 
               {passages.length > 1 && (

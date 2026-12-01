@@ -1430,6 +1430,15 @@ Return ONLY strictly valid JSON matching this schema:
   };
 }
 
+function inferMultiSelectPromptCount(questionText = '', instruction = '') {
+  const combined = `${instruction || ''} ${questionText || ''}`;
+  const match = /\b(?:choose|select|pick|which)\s+(two|three|four|five|2|3|4|5)\b/i.exec(combined);
+  if (!match) return 1;
+  const word = match[1].toLowerCase();
+  const map = { two: 2, three: 3, four: 4, five: 5 };
+  return map[word] || Math.max(1, Number(word) || 1);
+}
+
 function parsePrintedReadingQuestionNumber(value) {
   if (Number.isFinite(Number(value)) && Number(value) > 0) {
     const number = Number(value);
@@ -1505,6 +1514,18 @@ export function normalizeRawExtractedPassages(rawPassages, questionTypes = getQu
 
       const rawInstruction = String(q?.instruction || '').trim();
       const hasNB = Boolean(q?.hasNB || /NB\b/i.test(rawInstruction) || /NB\b/i.test(q?.question || ''));
+      const promptMultiCount = type === 'mcq' ? inferMultiSelectPromptCount(q?.question, rawInstruction) : 1;
+      const rangeSpan =
+        typeof questionEndNumber === 'number' && typeof questionNumber === 'number' && questionEndNumber > questionNumber
+          ? questionEndNumber - questionNumber + 1
+          : 1;
+      const explicitReq = Number(q?.requiredSelections) || 1;
+      const resolvedRequiredSelections =
+        type === 'mcq'
+          ? (rangeSpan > 1 || explicitReq > 1 || promptMultiCount > 1
+              ? Math.max(rangeSpan, explicitReq, promptMultiCount, correctAnswers.length)
+              : 1)
+          : 1;
 
       return {
         blankNum,
@@ -1517,8 +1538,8 @@ export function normalizeRawExtractedPassages(rawPassages, questionTypes = getQu
         options,
         wordLimit: String(q?.wordLimit || '').trim(),
         correctAnswer: correctAnswers[0] || '',
-        ...(type === 'mcq' ? { correctAnswers } : {}),
-        ...(type === 'mcq' ? { requiredSelections: Math.max(1, Number(q?.requiredSelections) || correctAnswers.length || 1) } : {})
+        ...(type === 'mcq' ? { correctAnswers: resolvedRequiredSelections > 1 ? correctAnswers : correctAnswers.slice(0, 1) } : {}),
+        ...(type === 'mcq' ? { requiredSelections: resolvedRequiredSelections } : {})
       };
     });
 
@@ -1793,6 +1814,18 @@ export function normalizeRawExtractedListeningParts(
 
         const rawInstruction = String(q?.instruction || '').trim();
         const hasNB = Boolean(q?.hasNB || /NB\b/i.test(rawInstruction) || /NB\b/i.test(q?.question || ''));
+        const promptMultiCount = type === 'mcq' ? inferMultiSelectPromptCount(q?.question, rawInstruction) : 1;
+        const rangeSpan =
+          typeof questionEndNumber === 'number' && typeof questionNumber === 'number' && questionEndNumber > questionNumber
+            ? questionEndNumber - questionNumber + 1
+            : 1;
+        const explicitReq = Number(q?.requiredSelections) || 1;
+        const resolvedRequiredSelections =
+          type === 'mcq'
+            ? (rangeSpan > 1 || explicitReq > 1 || promptMultiCount > 1
+                ? Math.max(rangeSpan, explicitReq, promptMultiCount, correctAnswers.length)
+                : 1)
+            : 1;
 
         return {
           ...(typeof blankNum === 'number' ? { blankNum } : {}),
@@ -1805,10 +1838,8 @@ export function normalizeRawExtractedListeningParts(
           options,
           wordLimit: String(q?.wordLimit || '').trim(),
           correctAnswer: options.length > 0 ? (correctAnswers[0] || '') : correctAnswers.join('|'),
-          ...(type === 'mcq' ? { correctAnswers } : {}),
-          ...(type === 'mcq'
-            ? { requiredSelections: Math.max(1, Number(q?.requiredSelections) || correctAnswers.length || 1) }
-            : {})
+          ...(type === 'mcq' ? { correctAnswers: resolvedRequiredSelections > 1 ? correctAnswers : correctAnswers.slice(0, 1) } : {}),
+          ...(type === 'mcq' ? { requiredSelections: resolvedRequiredSelections } : {})
         };
       });
 

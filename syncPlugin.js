@@ -73,6 +73,9 @@ import {
   normalizePaymentConfig,
   normalizeVipNameColor,
   normalizeVipNeonCoverColor,
+  resolveEffectiveAvatarFrameId,
+  resolveEffectiveProfileCoverUrl,
+  resolveEffectiveUserAvatarUrl,
   MAX_AUDIO_UPLOAD_BYTES,
   STATIC_IMAGE_MAX_DATA_URL_LENGTH,
   VIP_ANIMATED_AVATAR_MAX_DATA_URL_LENGTH
@@ -497,15 +500,15 @@ const SERVER_TRANSIENT_GEMINI_STATUSES = new Set([408, 429, 500, 502, 503, 504])
 const sleepMsServer = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 const LISTENING_40_THRESHOLDS = [
-  [39, 9.0], [37, 8.5], [35, 8.0], [32, 7.5], [30, 7.0],
-  [26, 6.5], [23, 6.0], [18, 5.5], [16, 5.0], [13, 4.5],
-  [10, 4.0], [6, 3.5], [4, 3.0], [2, 2.0], [1, 1.0]
+  [39, 9.0], [37, 8.5], [35, 8.0], [33, 7.5], [30, 7.0],
+  [27, 6.5], [23, 6.0], [20, 5.5], [16, 5.0], [13, 4.5],
+  [10, 4.0], [7, 3.5], [5, 3.0], [3, 2.5], [2, 2.0], [1, 1.0]
 ];
 
 const ACADEMIC_READING_40_THRESHOLDS = [
   [39, 9.0], [37, 8.5], [35, 8.0], [33, 7.5], [30, 7.0],
-  [27, 6.5], [23, 6.0], [19, 5.5], [15, 5.0], [13, 4.5],
-  [10, 4.0], [8, 3.5], [6, 3.0], [4, 2.5], [2, 2.0], [1, 1.0]
+  [27, 6.5], [23, 6.0], [20, 5.5], [16, 5.0], [13, 4.5],
+  [10, 4.0], [7, 3.5], [5, 3.0], [3, 2.5], [2, 2.0], [1, 1.0]
 ];
 
 function hashPassword(rawPassword) {
@@ -905,15 +908,14 @@ function sanitizeUserForViewer(user, viewer) {
     targetSpeaking: user.targetSpeaking ?? null,
     studyGoal: user.studyGoal || '',
     joinedDate: user.joinedDate || '',
-    avatarUrl: user.avatarUrl || '',
+    avatarUrl: resolveEffectiveUserAvatarUrl(user),
+    previousStaticAvatarUrl:
+      typeof user.previousStaticAvatarUrl === 'string' && !isAnimatedDataUrl(user.previousStaticAvatarUrl)
+        ? user.previousStaticAvatarUrl
+        : '',
     profileBannerId: typeof user.profileBannerId === 'string' && user.profileBannerId ? user.profileBannerId : 'ocean',
-    profileCoverUrl: typeof user.profileCoverUrl === 'string' ? user.profileCoverUrl : '',
-    avatarFrameId:
-      typeof user.avatarFrameId === 'string' &&
-      user.avatarFrameId &&
-      hasUnlockedAvatarFrame(user, user.avatarFrameId)
-        ? user.avatarFrameId
-        : 'none',
+    profileCoverUrl: resolveEffectiveProfileCoverUrl(user),
+    avatarFrameId: resolveEffectiveAvatarFrameId(user),
     isGuest: Boolean(user.isGuest),
     totalPurchasedExams: getPurchasedExamCount(user),
     equippedTitleId:
@@ -931,7 +933,20 @@ function sanitizeUserForViewer(user, viewer) {
       user.purchasedTitleExpiries && typeof user.purchasedTitleExpiries === 'object'
         ? user.purchasedTitleExpiries
         : {},
-    customCoverUnlocked: hasCustomCoverPermission(user),
+    customCoverUnlocked: (() => {
+      const coverExp = Number(user.customCoverExpiresAt) || 0;
+      if (coverExp > 0) return coverExp > Date.now();
+      if (
+        Boolean(user.customCoverUnlocked) &&
+        Number(user.aieoVipExpiresAt) > 0 &&
+        Number(user.aieoVipExpiresAt) <= Date.now() &&
+        !Number(user.customCoverUnlockedAt) &&
+        !String(user.customCoverUnlockedBy || '').trim()
+      ) {
+        return false;
+      }
+      return Boolean(user.customCoverUnlocked);
+    })(),
     customCoverUnlockedAt: Number(user.customCoverUnlockedAt) || 0,
     customCoverExpiresAt: Number(user.customCoverExpiresAt) || 0,
     customCoverUnlockedBy: typeof user.customCoverUnlockedBy === 'string' ? user.customCoverUnlockedBy : '',
@@ -1613,6 +1628,9 @@ function createInitialStore(audioDir = '', mediaDir = '') {
     _mediaDir: mediaDir,
     _mediaMem: new Map(),
     _mediaCache: new Map(),
+    _persistFile: '',
+    _persistDir: '',
+    _gcTimer: null,
     _protectedCredentialsVersion: 0
   };
   seedCanonicalDefaults(store);
@@ -1635,6 +1653,269 @@ function getEffectiveGeminiKey(store, clientOverride = '') {
   ).trim().replace(/^['"]|['"]$/g, '');
 }
 
+function isDiskFullError(err) {
+  if (!err) return false;
+  if (err.code === 'ENOSPC' || err.errno === -28) return true;
+  return /ENOSPC|no space left on device/i.test(String(err.message || err));
+}
+
+function collectReferencedStorageIds(store) {
+  const audioIds = new Set();
+  const mediaIds = new Set();
+  if (!store || typeof store !== 'object') return { audioIds, mediaIds };
+
+  const audioUrlRegex = /\/api\/sync\/audio\/([a-zA-Z0-9._-]{4,120})/g;
+  const mediaUrlRegex = /\/api\/sync\/media\/([a-zA-Z0-9._-]{6,120})/g;
+  const visited = new Set();
+  const stack = [];
+
+  for (const [key, val] of Object.entries(store)) {
+    if (key.startsWith('_') || val == null) continue;
+    stack.push(val);
+  }
+
+  while (stack.length > 0) {
+    const cur = stack.pop();
+    if (cur == null) continue;
+    if (typeof cur === 'string') {
+      if (cur.includes('/api/sync/audio/')) {
+        audioUrlRegex.lastIndex = 0;
+        let m;
+        while ((m = audioUrlRegex.exec(cur)) !== null) {
+          const clean = sanitizeAudioId(m[1]);
+          if (clean) audioIds.add(clean);
+        }
+      }
+      if (cur.includes('/api/sync/media/')) {
+        mediaUrlRegex.lastIndex = 0;
+        let m;
+        while ((m = mediaUrlRegex.exec(cur)) !== null) {
+          const clean = sanitizeMediaId(m[1]);
+          if (clean) mediaIds.add(clean);
+        }
+      }
+      continue;
+    }
+    if (typeof cur !== 'object') continue;
+    if (visited.has(cur)) continue;
+    visited.add(cur);
+    if (Array.isArray(cur)) {
+      for (let i = 0; i < cur.length; i += 1) {
+        if (cur[i] != null) stack.push(cur[i]);
+      }
+      continue;
+    }
+    if (typeof cur.audioId === 'string' && cur.audioId) {
+      const clean = sanitizeAudioId(cur.audioId);
+      if (clean) audioIds.add(clean);
+    }
+    if (typeof cur.mediaId === 'string' && cur.mediaId) {
+      const clean = sanitizeMediaId(cur.mediaId);
+      if (clean) mediaIds.add(clean);
+    }
+    for (const [k, v] of Object.entries(cur)) {
+      if (k.startsWith('_') || v == null) continue;
+      stack.push(v);
+    }
+  }
+
+  return { audioIds, mediaIds };
+}
+
+function pruneOrphanStorageFiles(store, { minAgeMs = 60 * 60 * 1000, removeBackupOnEmergency = false } = {}) {
+  const result = { deletedFiles: 0, freedBytes: 0, freedMb: 0 };
+  if (!store || typeof store !== 'object') return result;
+
+  const now = Date.now();
+  const { audioIds, mediaIds } = collectReferencedStorageIds(store);
+
+  const sweepAssetDir = (dirPath, referencedSet, stripAssetBase) => {
+    if (!dirPath || !fs.existsSync(dirPath)) return;
+    let entries;
+    try {
+      entries = fs.readdirSync(dirPath);
+    } catch {
+      return;
+    }
+    for (const name of entries) {
+      const fullPath = path.join(dirPath, name);
+      let stat;
+      try {
+        stat = fs.statSync(fullPath);
+      } catch {
+        continue;
+      }
+      if (!stat.isFile()) continue;
+      const isTemp = name.endsWith('.tmp');
+      const ageMs = now - (stat.mtimeMs || 0);
+      if (isTemp) {
+        if (ageMs >= Math.min(minAgeMs, 2 * 60 * 1000)) {
+          try {
+            fs.unlinkSync(fullPath);
+            result.deletedFiles += 1;
+            result.freedBytes += stat.size || 0;
+          } catch {}
+        }
+        continue;
+      }
+      const baseId = stripAssetBase(name);
+      if (!baseId) continue;
+      if (referencedSet.has(baseId)) continue;
+      if (ageMs < minAgeMs) continue;
+      try {
+        fs.unlinkSync(fullPath);
+        result.deletedFiles += 1;
+        result.freedBytes += stat.size || 0;
+      } catch {}
+    }
+  };
+
+  sweepAssetDir(store._audioDir, audioIds, (name) => {
+    if (name.endsWith('.bin')) return sanitizeAudioId(name.slice(0, -4));
+    if (name.endsWith('.meta.json')) return sanitizeAudioId(name.slice(0, -10));
+    return '';
+  });
+
+  sweepAssetDir(store._mediaDir, mediaIds, (name) => {
+    if (name.endsWith('.bin')) return sanitizeMediaId(name.slice(0, -4));
+    if (name.endsWith('.meta.json')) return sanitizeMediaId(name.slice(0, -10));
+    return '';
+  });
+
+  if (store._persistDir && fs.existsSync(store._persistDir)) {
+    try {
+      const entries = fs.readdirSync(store._persistDir);
+      const backupName = store._persistFile ? `${path.basename(store._persistFile)}.bak` : '';
+      for (const name of entries) {
+        const isStaleTmp = name.endsWith('.tmp');
+        const isEmergencyBak = removeBackupOnEmergency && backupName && name === backupName;
+        if (!isStaleTmp && !isEmergencyBak) continue;
+        const fullPath = path.join(store._persistDir, name);
+        try {
+          const stat = fs.statSync(fullPath);
+          if (!stat.isFile()) continue;
+          if (isStaleTmp && now - (stat.mtimeMs || 0) < 2 * 60 * 1000) continue;
+          fs.unlinkSync(fullPath);
+          result.deletedFiles += 1;
+          result.freedBytes += stat.size || 0;
+        } catch {}
+      }
+    } catch {}
+  }
+
+  result.freedMb = Number((result.freedBytes / (1024 * 1024)).toFixed(2));
+  if (result.deletedFiles > 0) {
+    console.log(
+      `[LexiPrep Sync] Storage GC pruned ${result.deletedFiles} orphan/temp file(s), freed ${result.freedMb} MB.`
+    );
+  }
+  return result;
+}
+
+function inspectStorageStats(store) {
+  const { audioIds, mediaIds } = collectReferencedStorageIds(store);
+  const summarizeDir = (dirPath, refSet, stripBase) => {
+    const info = { files: 0, totalBytes: 0, orphanFiles: 0, orphanBytes: 0 };
+    if (!dirPath || !fs.existsSync(dirPath)) return info;
+    let entries = [];
+    try {
+      entries = fs.readdirSync(dirPath);
+    } catch {
+      return info;
+    }
+    for (const name of entries) {
+      const fullPath = path.join(dirPath, name);
+      try {
+        const st = fs.statSync(fullPath);
+        if (!st.isFile()) continue;
+        info.files += 1;
+        info.totalBytes += st.size || 0;
+        const baseId = stripBase(name);
+        if (name.endsWith('.tmp') || (baseId && !refSet.has(baseId))) {
+          info.orphanFiles += 1;
+          info.orphanBytes += st.size || 0;
+        }
+      } catch {}
+    }
+    return info;
+  };
+  const audio = summarizeDir(store._audioDir, audioIds, (name) =>
+    name.endsWith('.bin') ? sanitizeAudioId(name.slice(0, -4)) : name.endsWith('.meta.json') ? sanitizeAudioId(name.slice(0, -10)) : ''
+  );
+  const media = summarizeDir(store._mediaDir, mediaIds, (name) =>
+    name.endsWith('.bin') ? sanitizeMediaId(name.slice(0, -4)) : name.endsWith('.meta.json') ? sanitizeMediaId(name.slice(0, -10)) : ''
+  );
+  let stateBytes = 0;
+  let backupBytes = 0;
+  let disk = null;
+  if (store._persistFile) {
+    try {
+      if (fs.existsSync(store._persistFile)) stateBytes = fs.statSync(store._persistFile).size || 0;
+      const bak = `${store._persistFile}.bak`;
+      if (fs.existsSync(bak)) backupBytes = fs.statSync(bak).size || 0;
+    } catch {}
+  }
+  if (store._persistDir && typeof fs.statfsSync === 'function') {
+    try {
+      const sfs = fs.statfsSync(store._persistDir);
+      const total = Number(sfs.blocks) * Number(sfs.bsize);
+      const free = Number(sfs.bavail) * Number(sfs.bsize);
+      disk = {
+        totalMb: Number((total / (1024 * 1024)).toFixed(2)),
+        freeMb: Number((free / (1024 * 1024)).toFixed(2)),
+        usedPct: total > 0 ? Number((((total - free) / total) * 100).toFixed(1)) : 0
+      };
+    } catch {}
+  }
+  return {
+    persistDir: store._persistDir || 'in-memory',
+    stateMb: Number((stateBytes / (1024 * 1024)).toFixed(2)),
+    backupMb: Number((backupBytes / (1024 * 1024)).toFixed(2)),
+    audio: { ...audio, totalMb: Number((audio.totalBytes / (1024 * 1024)).toFixed(2)), orphanMb: Number((audio.orphanBytes / (1024 * 1024)).toFixed(2)), referencedCount: audioIds.size },
+    media: { ...media, totalMb: Number((media.totalBytes / (1024 * 1024)).toFixed(2)), orphanMb: Number((media.orphanBytes / (1024 * 1024)).toFixed(2)), referencedCount: mediaIds.size },
+    disk
+  };
+}
+
+function writeBinaryAndMetaWithEnospcRecovery(store, binPath, buffer, metaPath, meta) {
+  const attemptWrite = () => {
+    try {
+      fs.writeFileSync(binPath, buffer);
+      fs.writeFileSync(metaPath, JSON.stringify(meta), 'utf8');
+    } catch (err) {
+      try {
+        if (fs.existsSync(binPath)) fs.unlinkSync(binPath);
+      } catch {}
+      try {
+        if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath);
+      } catch {}
+      throw err;
+    }
+  };
+
+  try {
+    attemptWrite();
+  } catch (err) {
+    if (!isDiskFullError(err)) throw err;
+    const gc = pruneOrphanStorageFiles(store, {
+      minAgeMs: 5 * 60 * 1000,
+      removeBackupOnEmergency: true
+    });
+    try {
+      attemptWrite();
+    } catch (retryErr) {
+      if (isDiskFullError(retryErr)) {
+        const friendly = new Error(
+          `Ổ đĩa lưu trữ trên máy chủ đã đầy (ENOSPC). Hệ thống đã tự dọn ${gc.freedMb} MB file rác nhưng vẫn thiếu dung lượng — vui lòng mở rộng Volume trên Railway (hoặc nén file MP3 nhẹ hơn / dán Link URL audio).`
+        );
+        friendly.code = 'ENOSPC';
+        throw friendly;
+      }
+      throw retryErr;
+    }
+  }
+}
+
 function saveAudioRecord(store, { audioId, mimeType, dataBase64, buffer: rawBuffer, username = '', attemptId = '', questionId = '' }) {
   const safeId = sanitizeAudioId(audioId) || `spk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const cleanMime = cleanAudioMimeType(mimeType);
@@ -1654,8 +1935,13 @@ function saveAudioRecord(store, { audioId, mimeType, dataBase64, buffer: rawBuff
 
   if (store._audioDir) {
     fs.mkdirSync(store._audioDir, { recursive: true });
-    fs.writeFileSync(path.join(store._audioDir, `${safeId}.bin`), buffer);
-    fs.writeFileSync(path.join(store._audioDir, `${safeId}.meta.json`), JSON.stringify(meta), 'utf8');
+    writeBinaryAndMetaWithEnospcRecovery(
+      store,
+      path.join(store._audioDir, `${safeId}.bin`),
+      buffer,
+      path.join(store._audioDir, `${safeId}.meta.json`),
+      meta
+    );
   } else {
     store._audioMem.set(safeId, { buffer, meta });
   }
@@ -1772,8 +2058,13 @@ function externalizeDataUrl(store, rawVal) {
       fs.mkdirSync(store._mediaDir, { recursive: true });
       const binPath = path.join(store._mediaDir, `${mediaId}.bin`);
       if (!fs.existsSync(binPath)) {
-        fs.writeFileSync(binPath, buffer);
-        fs.writeFileSync(path.join(store._mediaDir, `${mediaId}.meta.json`), JSON.stringify(meta), 'utf8');
+        writeBinaryAndMetaWithEnospcRecovery(
+          store,
+          binPath,
+          buffer,
+          path.join(store._mediaDir, `${mediaId}.meta.json`),
+          meta
+        );
       }
     } catch (err) {
       console.error(`[LexiPrep Sync] Failed persisting externalized media ${mediaId}:`, err?.message || err);
@@ -2031,6 +2322,10 @@ function externalizeStoreMedia(store) {
         const r = externalizeDataUrl(store, u.avatarUrl);
         if (r.changed) { nextU = { ...nextU, avatarUrl: r.url }; uChanged = true; }
       }
+      if (typeof u.previousStaticAvatarUrl === 'string' && u.previousStaticAvatarUrl.startsWith('data:')) {
+        const r = externalizeDataUrl(store, u.previousStaticAvatarUrl);
+        if (r.changed) { nextU = { ...nextU, previousStaticAvatarUrl: r.url }; uChanged = true; }
+      }
       if (typeof u.profileCoverUrl === 'string' && u.profileCoverUrl.startsWith('data:')) {
         const r = externalizeDataUrl(store, u.profileCoverUrl);
         if (r.changed) { nextU = { ...nextU, profileCoverUrl: r.url }; uChanged = true; }
@@ -2250,6 +2545,8 @@ export function createPersistentSyncStore(persistFile = '') {
   const audioDir = persistFile ? path.join(path.dirname(persistFile), 'audio') : '';
   const mediaDir = persistFile ? path.join(path.dirname(persistFile), 'media') : '';
   const store = createInitialStore(audioDir, mediaDir);
+  store._persistFile = persistFile || '';
+  store._persistDir = persistFile ? path.dirname(persistFile) : '';
   const bootTimestamp = Date.now();
   const backupFile = persistFile ? `${persistFile}.bak` : '';
   let lastDiskMtimeMs = 0;
@@ -2314,42 +2611,63 @@ export function createPersistentSyncStore(persistFile = '') {
   let writeTimer = null;
   const writeStoreSync = () => {
     if (!persistFile) return;
-    const tmpFile = `${persistFile}.${process.pid}.${Date.now()}.tmp`;
-    try {
-      fs.mkdirSync(path.dirname(persistFile), { recursive: true });
-      const {
-        _audioDir,
-        _audioMem,
-        _mediaDir,
-        _mediaMem,
-        _mediaCache,
-        _rateLimits,
-        _otpChallenges,
-        _unlockedSpeakingRooms,
-        _unlockedExamRooms,
-        _processedGameMatchIds,
-        _knightPvpQueue,
-        _knightPvpMatches,
-        _knightPvpRooms,
-        _dailyRankCache,
-        _bootId,
-        _localMutated,
-        ...serializableStore
-      } = store;
-      const serialized = JSON.stringify(serializableStore);
-      fs.writeFileSync(tmpFile, serialized, 'utf8');
-      if (fs.existsSync(persistFile) && backupFile) {
-        try {
-          fs.copyFileSync(persistFile, backupFile);
-        } catch {}
-      }
-      fs.renameSync(tmpFile, persistFile);
-      lastDiskMtimeMs = fs.statSync(persistFile).mtimeMs || Date.now();
-    } catch (err) {
-      console.error(`[LexiPrep Sync] Failed persisting store to ${persistFile}:`, err?.message || err);
+    const performWrite = (skipBackup = false) => {
+      const tmpFile = `${persistFile}.${process.pid}.${Date.now()}.tmp`;
       try {
-        if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
-      } catch {}
+        fs.mkdirSync(path.dirname(persistFile), { recursive: true });
+        const {
+          _audioDir,
+          _audioMem,
+          _mediaDir,
+          _mediaMem,
+          _mediaCache,
+          _persistFile,
+          _persistDir,
+          _gcTimer,
+          _rateLimits,
+          _otpChallenges,
+          _unlockedSpeakingRooms,
+          _unlockedExamRooms,
+          _processedGameMatchIds,
+          _knightPvpQueue,
+          _knightPvpMatches,
+          _knightPvpRooms,
+          _dailyRankCache,
+          _bootId,
+          _localMutated,
+          ...serializableStore
+        } = store;
+        const serialized = JSON.stringify(serializableStore);
+        fs.writeFileSync(tmpFile, serialized, 'utf8');
+        if (!skipBackup && fs.existsSync(persistFile) && backupFile) {
+          try {
+            fs.copyFileSync(persistFile, backupFile);
+          } catch {}
+        }
+        fs.renameSync(tmpFile, persistFile);
+        lastDiskMtimeMs = fs.statSync(persistFile).mtimeMs || Date.now();
+      } catch (err) {
+        try {
+          if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+        } catch {}
+        throw err;
+      }
+    };
+
+    try {
+      performWrite(false);
+    } catch (err) {
+      if (isDiskFullError(err)) {
+        pruneOrphanStorageFiles(store, { minAgeMs: 5 * 60 * 1000, removeBackupOnEmergency: true });
+        try {
+          performWrite(true);
+          return;
+        } catch (retryErr) {
+          console.error(`[LexiPrep Sync] Failed persisting store to ${persistFile} after GC:`, retryErr?.message || retryErr);
+          return;
+        }
+      }
+      console.error(`[LexiPrep Sync] Failed persisting store to ${persistFile}:`, err?.message || err);
     }
   };
 
@@ -2362,6 +2680,19 @@ export function createPersistentSyncStore(persistFile = '') {
       console.log('[LexiPrep Sync] Reconciled stale objective Listening/Reading attempt scores against current answer keys.');
     }
     writeStoreSync();
+  }
+
+  // Safely prune unreferenced audio/media/tmp files older than 1 hour on boot & every 6 hours
+  if (persistFile) {
+    try {
+      pruneOrphanStorageFiles(store, { minAgeMs: 60 * 60 * 1000 });
+    } catch {}
+    store._gcTimer = setInterval(() => {
+      try {
+        pruneOrphanStorageFiles(store, { minAgeMs: 60 * 60 * 1000 });
+      } catch {}
+    }, 6 * 60 * 60 * 1000);
+    store._gcTimer.unref?.();
   }
 
   /**
@@ -3344,7 +3675,7 @@ function buildFighterSlotFromUser(userRecord, fallbackUsername = '') {
   return {
     username: uname,
     name: userRecord?.name || uname,
-    avatarUrl: userRecord?.avatarUrl || '',
+    avatarUrl: resolveEffectiveUserAvatarUrl(userRecord),
     isNpc: false,
     rp: pvp.rp,
     skinId: rpg.equippedSkin || 'holy_paladin',
@@ -4565,15 +4896,32 @@ function upsertSingleUserInStore(store, rawUname, rawUser, viewer) {
     return Math.min(9.0, Math.max(4.0, Math.round(n * 2) / 2));
   };
 
+  const resolveNextPreviousStaticAvatar = (nextAvatarUrl, prevUserObj) => {
+    const cleanNext = String(nextAvatarUrl || '').trim();
+    const prevAvatar = String(prevUserObj?.avatarUrl || '').trim();
+    const prevSavedStatic = String(prevUserObj?.previousStaticAvatarUrl || '').trim();
+    if (!cleanNext) return '';
+    if (!isAnimatedDataUrl(cleanNext)) return cleanNext;
+    if (prevAvatar && !isAnimatedDataUrl(prevAvatar)) return prevAvatar;
+    if (prevSavedStatic && !isAnimatedDataUrl(prevSavedStatic)) return prevSavedStatic;
+    return '';
+  };
+
   if (!isTeacher && prevUser) {
     // Student may only update non-privilege profile fields on own account
     const mergedAckSelf = mergeAcknowledgedTitleIds(prevUser.acknowledgedTitleIds, rawUser.acknowledgedTitleIds);
     const hasCoverPerm = hasCustomCoverPermission(prevUser);
     const hasAnimAvatarPerm = hasAnimatedAvatarPermission(prevUser);
+    const prevEffectiveAvatar = resolveEffectiveUserAvatarUrl(prevUser);
+    const nextAvatarSelf = sanitizeMediaUrl(rawUser.avatarUrl, prevEffectiveAvatar, {
+      allowRelativeBrand: true,
+      allowAnimated: hasAnimAvatarPerm
+    });
     const cleanSelf = {
       ...prevUser,
       name: typeof rawUser.name === 'string' && rawUser.name.trim() ? rawUser.name.trim() : prevUser.name,
-      avatarUrl: sanitizeMediaUrl(rawUser.avatarUrl, prevUser.avatarUrl, { allowRelativeBrand: true, allowAnimated: hasAnimAvatarPerm }),
+      avatarUrl: nextAvatarSelf,
+      previousStaticAvatarUrl: resolveNextPreviousStaticAvatar(nextAvatarSelf, prevUser),
       targetBand: rawUser.targetBand ?? prevUser.targetBand,
       targetListening: clampTargetSkillBand(rawUser.targetListening, prevUser.targetListening),
       targetReading: clampTargetSkillBand(rawUser.targetReading, prevUser.targetReading),
@@ -4817,20 +5165,29 @@ function upsertSingleUserInStore(store, rawUname, rawUser, viewer) {
       : mergeAcknowledgedTitleIds(['newbie'], incoming.acknowledgedTitleIds);
     if (mergedAckTeacher !== undefined) incoming.acknowledgedTitleIds = mergedAckTeacher;
     else delete incoming.acknowledgedTitleIds;
-    incoming.avatarUrl = sanitizeMediaUrl(incoming.avatarUrl, prevUser?.avatarUrl || '', {
+    const targetUserPreview = { ...prevUser, ...incoming, username: uname };
+    const targetAllowAnimAvatar = hasAnimatedAvatarPermission(targetUserPreview);
+    const targetAllowCover = hasCustomCoverPermission(targetUserPreview);
+    incoming.avatarUrl = sanitizeMediaUrl(incoming.avatarUrl, resolveEffectiveUserAvatarUrl(prevUser), {
       allowRelativeBrand: true,
-      allowAnimated: hasAnimatedAvatarPermission({ ...prevUser, ...incoming, username: uname })
+      allowAnimated: targetAllowAnimAvatar
     });
+    incoming.previousStaticAvatarUrl = resolveNextPreviousStaticAvatar(incoming.avatarUrl, prevUser);
     incoming.profileBannerId = typeof incoming.profileBannerId === 'string' && incoming.profileBannerId
       ? incoming.profileBannerId.slice(0, 40)
       : (prevUser?.profileBannerId || 'ocean');
-    incoming.profileCoverUrl = sanitizeMediaUrl(incoming.profileCoverUrl, prevUser?.profileCoverUrl || '', {
-      allowRelativeBrand: false,
-      allowAnimated: true
-    });
-    incoming.avatarFrameId = typeof incoming.avatarFrameId === 'string' && incoming.avatarFrameId
-      ? incoming.avatarFrameId.slice(0, 40)
-      : (prevUser?.avatarFrameId || 'none');
+    incoming.profileCoverUrl = targetAllowCover
+      ? sanitizeMediaUrl(incoming.profileCoverUrl, prevUser?.profileCoverUrl || '', {
+          allowRelativeBrand: false,
+          allowAnimated: true
+        })
+      : '';
+    incoming.avatarFrameId = (() => {
+      const candidate = typeof incoming.avatarFrameId === 'string' && incoming.avatarFrameId
+        ? incoming.avatarFrameId.slice(0, 40)
+        : (prevUser?.avatarFrameId || 'none');
+      return hasUnlockedAvatarFrame(targetUserPreview, candidate) ? candidate : 'none';
+    })();
     const defaultRoleTitle =
       incoming.role === 'teacher' || prevUser?.role === 'teacher' || uname === SUPER_ADMIN_USERNAME
         ? 'staff_ielts_10'
@@ -4867,20 +5224,21 @@ function upsertSingleUserInStore(store, rawUname, rawUser, viewer) {
   }
 
   const savedUser = store.users[uname];
+  const effectiveSavedAvatar = resolveEffectiveUserAvatarUrl(savedUser);
   // Propagate updated avatarUrl & display name into any active room lobbies / live races
   Object.entries(store.rooms).forEach(([_pin, r]) => {
     if (r?.lobbyPlayers?.[uname]) {
       r.lobbyPlayers[uname] = {
         ...r.lobbyPlayers[uname],
         name: savedUser.name || r.lobbyPlayers[uname].name,
-        avatarUrl: savedUser.avatarUrl ?? r.lobbyPlayers[uname].avatarUrl
+        avatarUrl: effectiveSavedAvatar
       };
     }
     if (r?.liveMatch?.[uname]) {
       r.liveMatch[uname] = {
         ...r.liveMatch[uname],
         name: savedUser.name || r.liveMatch[uname].name,
-        avatarUrl: savedUser.avatarUrl ?? r.liveMatch[uname].avatarUrl
+        avatarUrl: effectiveSavedAvatar
       };
     }
   });
@@ -5138,6 +5496,12 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       if (typeof nextPatch.avatarUrl === 'string' && nextPatch.avatarUrl.startsWith('data:')) {
         nextPatch.avatarUrl = externalizeDataUrl(store, nextPatch.avatarUrl).url;
       }
+      if (typeof nextPatch.avatarUrl === 'string' && isAnimatedDataUrl(nextPatch.avatarUrl)) {
+        const userRec = store.users?.[username];
+        if (!hasAnimatedAvatarPermission(userRec)) {
+          nextPatch.avatarUrl = resolveEffectiveUserAvatarUrl(userRec);
+        }
+      }
       base.lobbyPlayers[username] = {
         ...current,
         ...nextPatch
@@ -5255,7 +5619,9 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
             colorId: lp.colorId || 'cyan',
             animalId: lp.animalId || 'cat',
             accessoryId: lp.accessoryId || 'none',
-            avatarUrl: lp.avatarUrl || store.users?.[lp.username]?.avatarUrl || '',
+            avatarUrl:
+              resolveEffectiveUserAvatarUrl(store.users?.[lp.username]) ||
+              (!isAnimatedDataUrl(lp.avatarUrl) ? (lp.avatarUrl || '') : ''),
             score: 0,
             streak: 0,
             lives: 3,
@@ -9548,7 +9914,7 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
           colorId: pilot.colorId || existingPlayer?.colorId || 'cyan',
           animalId: pilot.animalId || existingPlayer?.animalId || 'cat',
           accessoryId: pilot.accessoryId || existingPlayer?.accessoryId || 'crown',
-          avatarUrl: viewer.avatarUrl || '',
+          avatarUrl: resolveEffectiveUserAvatarUrl(viewer),
           approved: normRoom.roomMode === 'friend_vip' ? true : Boolean(existingPlayer?.approved),
           ready: (viewer.role === 'teacher' || isRoomHostJoin) ? true : Boolean(existingPlayer?.ready),
           chat: existingPlayer?.chat || '',
@@ -9646,10 +10012,42 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
           sizeBytes: meta.sizeBytes
         }));
       } catch (err) {
-        res.statusCode = String(err?.message || '').includes('vượt quá giới hạn 100MB') ? 413 : 400;
+        const isSpaceErr = isDiskFullError(err);
+        res.statusCode = isSpaceErr
+          ? 507
+          : String(err?.message || '').includes('vượt quá giới hạn 100MB')
+          ? 413
+          : 400;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({ ok: false, error: err?.message || 'Audio upload failed' }));
+        res.end(JSON.stringify({ ok: false, error: err?.message || 'Audio upload failed', code: isSpaceErr ? 'ENOSPC' : undefined }));
       }
+      return;
+    }
+
+    if (req.method === 'GET' && reqUrl === '/storage/stats') {
+      if (!viewer || (viewer.role !== 'teacher' && !viewer.isSuperAdmin)) {
+        res.statusCode = 403;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Chỉ Giáo viên hoặc Admin mới được xem dung lượng lưu trữ.' }));
+        return;
+      }
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, stats: inspectStorageStats(store) }));
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/storage/prune') {
+      if (!viewer || (viewer.role !== 'teacher' && !viewer.isSuperAdmin)) {
+        res.statusCode = 403;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Chỉ Giáo viên hoặc Admin mới được dọn bộ nhớ lưu trữ.' }));
+        return;
+      }
+      const result = pruneOrphanStorageFiles(store, { minAgeMs: 60 * 1000 });
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ ok: true, pruned: result, stats: inspectStorageStats(store) }));
       return;
     }
 

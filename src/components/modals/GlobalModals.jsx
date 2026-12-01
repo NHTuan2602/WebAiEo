@@ -29,7 +29,8 @@ import {
   hasVipFriendRoomAccess,
   isAnimatedDataUrl,
   isSyncMediaUrl,
-  normalizePaymentConfig
+  normalizePaymentConfig,
+  resolveEffectiveUserAvatarUrl
 } from '../../constants/profileCustomization';
 import { detectAnimatedImageFile, normalizeRoomObject, parseBulkStudentsText, readImageFileAsDataUrl } from '../../utils/examHelpers';
 import UserAvatarBadge from '../../components/common/UserAvatarBadge';
@@ -113,6 +114,7 @@ export default function GlobalModals({
 
   const canUseSelfAnimatedAvatar = hasAnimatedAvatarPermission(currentUser);
   const canUseTargetAnimatedAvatar = hasAnimatedAvatarPermission(editingTargetUser);
+  const effectiveSelfAvatarUrl = resolveEffectiveUserAvatarUrl(currentUser);
   const vipPriceLabel = formatVndCurrency(normalizePaymentConfig(paymentConfig || {}).aieoVipPrice ?? AIEO_VIP_PRICE_VND);
 
   return (
@@ -987,7 +989,7 @@ export default function GlobalModals({
             <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 p-4 flex flex-col items-center text-center">
               <p className="text-xs font-bold text-[#475569] dark:text-slate-400 mb-2">Avatar Tài Khoản</p>
               <UserAvatarBadge user={currentUser} sizeClass="w-20 h-20" textClass="text-2xl" rounded="rounded-2xl" />
-              {isAnimatedDataUrl(currentUser.avatarUrl) && (
+              {isAnimatedDataUrl(effectiveSelfAvatarUrl) && (
                 <span className="mt-2 px-2 py-0.5 rounded-full bg-gradient-to-r from-red-600 to-amber-500 text-white text-xs font-black uppercase">
                   ✨ Avatar Động VIP
                 </span>
@@ -998,8 +1000,8 @@ export default function GlobalModals({
               <AnimalPilotAvatar
                 animalId={myAnimalId}
                 accessoryId={myAccessoryId}
-                colorId={currentUser.avatarUrl ? 'avatar' : myCrewColor}
-                avatarUrl={currentUser.avatarUrl}
+                colorId={effectiveSelfAvatarUrl ? 'avatar' : myCrewColor}
+                avatarUrl={effectiveSelfAvatarUrl}
                 size={68}
                 animate={true}
                 onShip={true}
@@ -1105,12 +1107,12 @@ export default function GlobalModals({
               />
             </label>
 
-            {currentUser.avatarUrl && (
+            {effectiveSelfAvatarUrl && (
               <div className="flex flex-wrap items-center gap-2">
-                {(currentUser.avatarUrl.startsWith('data:image/') || isSyncMediaUrl(currentUser.avatarUrl)) && !isAnimatedDataUrl(currentUser.avatarUrl) && (
+                {(effectiveSelfAvatarUrl.startsWith('data:image/') || isSyncMediaUrl(effectiveSelfAvatarUrl)) && !isAnimatedDataUrl(effectiveSelfAvatarUrl) && (
                   <button
                     type="button"
-                    onClick={() => setAvatarCropState({ sourceUrl: currentUser.avatarUrl, target: 'self_avatar' })}
+                    onClick={() => setAvatarCropState({ sourceUrl: effectiveSelfAvatarUrl, target: 'self_avatar' })}
                     className="flex-1 min-w-[110px] py-2 px-3 rounded-xl bg-[#EDFFFD] dark:bg-teal-950/50 hover:bg-teal-100/70 dark:hover:bg-teal-900/50 border border-teal-200 dark:border-teal-800 text-[#007A7A] dark:text-[#1EE1D6] text-xs font-bold transition inline-flex items-center justify-center gap-1.5"
                   >
                     <Crop className="w-3.5 h-3.5" /> Cắt Ảnh

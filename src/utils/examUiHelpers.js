@@ -597,6 +597,58 @@ function remapClozeBlankTokens(clozeText = '', delta = 0) {
   );
 }
 
+function areLinkedMultiSelectMcqCards(a, b) {
+  if (!a || !b || a.type !== 'mcq' || b.type !== 'mcq') return false;
+  const reqA = Math.max(1, Number(a.requiredSelections) || 1);
+  const reqB = Math.max(1, Number(b.requiredSelections) || 1);
+  if (reqA <= 1 || reqB <= 1) return false;
+  const stemA = stripLeadingQuestionNumber(a.question || '').trim().toLowerCase();
+  const stemB = stripLeadingQuestionNumber(b.question || '').trim().toLowerCase();
+  const optsA = Array.isArray(a.options) ? a.options.map(o => String(o || '').trim()).filter(Boolean).join('||') : '';
+  const optsB = Array.isArray(b.options) ? b.options.map(o => String(o || '').trim()).filter(Boolean).join('||') : '';
+  return Boolean(stemA && stemA === stemB && optsA && optsA === optsB);
+}
+
+/**
+ * Count logical IELTS question slots (e.g. 40 total) across a skill's questions list.
+ * Respects explicit questionEndNumber ranges and avoids double-counting linked multi-select MCQ cards.
+ */
+export function countExamQuestionSlots(questions = []) {
+  const list = Array.isArray(questions) ? questions : [];
+  let total = 0;
+  let i = 0;
+  while (i < list.length) {
+    const q = list[i];
+    const start = getQuestionDisplayNumber(q, i + 1);
+    const explicitEnd = Number(q?.questionEndNumber);
+    const hasExplicitEnd = Number.isFinite(explicitEnd) && explicitEnd >= start;
+
+    let j = i + 1;
+    while (j < list.length && areLinkedMultiSelectMcqCards(q, list[j])) {
+      j += 1;
+    }
+    const runLen = j - i;
+    if (runLen > 1) {
+      const req = Math.max(1, Number(q?.requiredSelections) || 1);
+      const lastStart = getQuestionDisplayNumber(list[j - 1], j);
+      const lastEnd = Number(list[j - 1]?.questionEndNumber);
+      const effectiveEnd = Number.isFinite(lastEnd) && lastEnd >= lastStart ? lastEnd : lastStart;
+      total += Math.max(runLen, req, effectiveEnd >= start ? Math.min(runLen, effectiveEnd - start + 1) : runLen);
+      i = j;
+      continue;
+    }
+
+    if (hasExplicitEnd) {
+      total += explicitEnd - start + 1;
+    } else {
+      const req = q?.type === 'mcq' ? Math.max(1, Number(q?.requiredSelections) || 1) : 1;
+      total += req;
+    }
+    i += 1;
+  }
+  return total;
+}
+
 /**
  * Resolve continuous, non-overlapping question numbers across all Parts / Passages.
  * Handles multi-question ranges (e.g. 11–12 or 28–30), missing questionNumber fields,
@@ -652,6 +704,21 @@ export function resolveScopedItemsAndQuestions({
     // 2. Sort within Part/Passage by rawStart ascending
     prelim.sort((a, b) => a.rawStart - b.rawStart || a.questionIdx - b.questionIdx);
 
+    // 2b. Normalize consecutive linked multi-select MCQ cards (e.g. separate Q21 and Q22 cards sharing stem+options)
+    //     so each card occupies 1 slot instead of each claiming span=2 and shifting Q23..Q40 -> Q24..Q41
+    for (let p = 0; p < prelim.length; ) {
+      let q = p + 1;
+      while (q < prelim.length && areLinkedMultiSelectMcqCards(prelim[p].question, prelim[q].question)) {
+        q += 1;
+      }
+      if (q - p > 1) {
+        for (let k = p; k < q; k += 1) {
+          prelim[k].span = 1;
+        }
+      }
+      p = q;
+    }
+
     // 3. Check if this later Part/Passage (idx > 0) restarted numbering at <= runningMaxEnd (e.g. Part 2 numbered 1..10 after Part 1 1..10)
     let groupClozeText = String(rawGroupItem?.clozeText || '').trim();
     const minRawStart = prelim.length > 0 ? prelim[0].rawStart : 0;
@@ -668,22 +735,10 @@ export function resolveScopedItemsAndQuestions({
 
     // 4. Assign strictly increasing, collision-free displayNum & endNum
     let prevEndInScope = runningMaxEnd;
-    const finalizedQuestions = prelim.map((entry, sortedIdx) => {
+    const finalizedQuestions = prelim.map((entry) => {
       let start = entry.rawStart + scopeDelta;
       if (start <= prevEndInScope) {
-        // Keep identical number only if this is a multi-card representation of the same multi-select question;
-        // otherwise bump colliding/duplicate question numbers to the next slot
-        const prevQ = sortedIdx > 0 ? prelim[sortedIdx - 1].question : null;
-        const isLinkedMultiSelect =
-          prevQ &&
-          entry.question?.type === 'mcq' &&
-          prevQ?.type === 'mcq' &&
-          Math.max(1, Number(entry.question?.requiredSelections) || 1) > 1 &&
-          stripLeadingQuestionNumber(entry.question?.question || '').trim().toLowerCase() ===
-            stripLeadingQuestionNumber(prevQ?.question || '').trim().toLowerCase();
-        if (!isLinkedMultiSelect) {
-          start = prevEndInScope + 1;
-        }
+        start = prevEndInScope + 1;
       }
       const end = start + entry.span - 1;
       prevEndInScope = Math.max(prevEndInScope, end);
@@ -693,6 +748,9 @@ export function resolveScopedItemsAndQuestions({
         questionNumber: start,
         ...(end > start ? { questionEndNumber: end } : {})
       };
+      if (end <= start && 'questionEndNumber' in nextQ) {
+        delete nextQ.questionEndNumber;
+      }
       if (typeof nextQ.blankNum === 'number' && scopeDelta > 0) {
         nextQ.blankNum = start;
       }
@@ -705,7 +763,9 @@ export function resolveScopedItemsAndQuestions({
       };
     });
 
-    const clozeNumsAfter = extractBlankNumbers(groupClozeText);
+    const clozeNumsAfter = extractBlankNumbers(groupClozeText).filter(
+      n => n > runningMaxEnd && n <= Math.max(40, prevEndInScope + 20)
+    );
     if (clozeNumsAfter.length > 0) {
       prevEndInScope = Math.max(prevEndInScope, ...clozeNumsAfter);
     }

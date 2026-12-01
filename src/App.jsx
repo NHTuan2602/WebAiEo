@@ -21,6 +21,7 @@ import {
   normalizePaymentConfig,
   normalizeVipNameColor,
   normalizeVipNeonCoverColor,
+  resolveEffectiveUserAvatarUrl,
   resolveStudentTitleSummary
 } from './constants/profileCustomization';
 import {
@@ -662,6 +663,16 @@ export default function App() {
       return Math.min(9.0, Math.max(4.0, Math.round(n * 2) / 2));
     };
     const nextAvatar = patch.avatarUrl !== undefined ? (patch.avatarUrl || '') : targetUser.avatarUrl;
+    const nextPrevStaticAvatar =
+      patch.avatarUrl === undefined
+        ? targetUser.previousStaticAvatarUrl
+        : !nextAvatar
+        ? ''
+        : !isAnimatedDataUrl(nextAvatar)
+        ? nextAvatar
+        : targetUser.avatarUrl && !isAnimatedDataUrl(targetUser.avatarUrl)
+        ? targetUser.avatarUrl
+        : targetUser.previousStaticAvatarUrl || '';
     const mergedAckIds = Array.isArray(patch.acknowledgedTitleIds)
       ? Array.from(new Set([...(Array.isArray(targetUser.acknowledgedTitleIds) ? targetUser.acknowledgedTitleIds : []), ...patch.acknowledgedTitleIds]))
       : targetUser.acknowledgedTitleIds;
@@ -675,7 +686,7 @@ export default function App() {
       ...(patch.targetWriting !== undefined ? { targetWriting: cleanSkillTarget(patch.targetWriting, targetUser.targetWriting) } : {}),
       ...(patch.targetSpeaking !== undefined ? { targetSpeaking: cleanSkillTarget(patch.targetSpeaking, targetUser.targetSpeaking) } : {}),
       ...(patch.studyGoal !== undefined ? { studyGoal: patch.studyGoal.trim() } : {}),
-      ...(patch.avatarUrl !== undefined ? { avatarUrl: nextAvatar } : {}),
+      ...(patch.avatarUrl !== undefined ? { avatarUrl: nextAvatar, previousStaticAvatarUrl: nextPrevStaticAvatar } : {}),
       ...(patch.profileBannerId !== undefined ? { profileBannerId: patch.profileBannerId || 'ocean' } : {}),
       ...(patch.profileCoverUrl !== undefined ? { profileCoverUrl: patch.profileCoverUrl || '' } : {}),
       ...(patch.avatarFrameId !== undefined ? { avatarFrameId: patch.avatarFrameId || 'none' } : {}),
@@ -2977,8 +2988,20 @@ export default function App() {
   // Update Account Avatar & propagate to Lobby Character
   const handleUpdateUserAvatar = async (newAvatarUrl) => {
     if (!currentUser) return false;
-    const updatedUser = { ...currentUser, avatarUrl: newAvatarUrl || '' };
-    const nextColor = newAvatarUrl
+    const cleanNextAvatar = newAvatarUrl || '';
+    const nextPrevStatic = !cleanNextAvatar
+      ? ''
+      : !isAnimatedDataUrl(cleanNextAvatar)
+      ? cleanNextAvatar
+      : currentUser.avatarUrl && !isAnimatedDataUrl(currentUser.avatarUrl)
+      ? currentUser.avatarUrl
+      : currentUser.previousStaticAvatarUrl || '';
+    const updatedUser = {
+      ...currentUser,
+      avatarUrl: cleanNextAvatar,
+      previousStaticAvatarUrl: nextPrevStatic
+    };
+    const nextColor = cleanNextAvatar
       ? 'avatar'
       : (myCrewColor === 'avatar' ? 'cyan' : myCrewColor);
     const activePin = joinedRoomPin || currentRoomPin;
@@ -3037,28 +3060,31 @@ export default function App() {
   };
 
   // Lobby & Room Flow Actions
-  const buildLobbyPlayerEntry = (user, overrides = {}) => ({
-    username: user.username,
-    name: user.name || user.username,
-    role: user.role,
-    colorId: overrides.colorId ?? (user.avatarUrl && myCrewColor === 'avatar' ? 'avatar' : myCrewColor),
-    animalId: overrides.animalId ?? myAnimalId,
-    accessoryId: overrides.accessoryId ?? myAccessoryId,
-    avatarUrl: overrides.avatarUrl ?? user.avatarUrl ?? '',
-    ready: overrides.ready ?? (user.role === 'teacher'),
-    ...(overrides.approved !== undefined ? { approved: Boolean(overrides.approved) } : {}),
-    ...(overrides.teamId ? { teamId: overrides.teamId } : {}),
-    ...(Number(user.aieoVipExpiresAt) > 0 ? { aieoVipExpiresAt: Number(user.aieoVipExpiresAt) } : {}),
-    ...(user.vipRedNameEnabled !== undefined ? { vipRedNameEnabled: Boolean(user.vipRedNameEnabled) } : {}),
-    ...(user.vipNameColor ? { vipNameColor: normalizeVipNameColor(user.vipNameColor) } : {}),
-    ...(user.vipTagEnabled !== undefined ? { vipTagEnabled: Boolean(user.vipTagEnabled) } : {}),
-    ...(user.vipNeonCoverEnabled !== undefined ? { vipNeonCoverEnabled: Boolean(user.vipNeonCoverEnabled) } : {}),
-    ...(user.vipNeonCoverColor ? { vipNeonCoverColor: normalizeVipNeonCoverColor(user.vipNeonCoverColor) } : {}),
-    ...(user.isSuperAdmin ? { isSuperAdmin: true } : {}),
-    chat: '',
-    chatAt: 0,
-    joinedAt: Date.now()
-  });
+  const buildLobbyPlayerEntry = (user, overrides = {}) => {
+    const effectiveAvatar = resolveEffectiveUserAvatarUrl(user);
+    return {
+      username: user.username,
+      name: user.name || user.username,
+      role: user.role,
+      colorId: overrides.colorId ?? (effectiveAvatar && myCrewColor === 'avatar' ? 'avatar' : myCrewColor),
+      animalId: overrides.animalId ?? myAnimalId,
+      accessoryId: overrides.accessoryId ?? myAccessoryId,
+      avatarUrl: overrides.avatarUrl ?? effectiveAvatar,
+      ready: overrides.ready ?? (user.role === 'teacher'),
+      ...(overrides.approved !== undefined ? { approved: Boolean(overrides.approved) } : {}),
+      ...(overrides.teamId ? { teamId: overrides.teamId } : {}),
+      ...(Number(user.aieoVipExpiresAt) > 0 ? { aieoVipExpiresAt: Number(user.aieoVipExpiresAt) } : {}),
+      ...(user.vipRedNameEnabled !== undefined ? { vipRedNameEnabled: Boolean(user.vipRedNameEnabled) } : {}),
+      ...(user.vipNameColor ? { vipNameColor: normalizeVipNameColor(user.vipNameColor) } : {}),
+      ...(user.vipTagEnabled !== undefined ? { vipTagEnabled: Boolean(user.vipTagEnabled) } : {}),
+      ...(user.vipNeonCoverEnabled !== undefined ? { vipNeonCoverEnabled: Boolean(user.vipNeonCoverEnabled) } : {}),
+      ...(user.vipNeonCoverColor ? { vipNeonCoverColor: normalizeVipNeonCoverColor(user.vipNeonCoverColor) } : {}),
+      ...(user.isSuperAdmin ? { isSuperAdmin: true } : {}),
+      chat: '',
+      chatAt: 0,
+      joinedAt: Date.now()
+    };
+  };
 
   const openStudentGamePortal = () => {
     if (currentUser?.isGuest && currentUser.role !== 'teacher') {
@@ -3546,7 +3572,7 @@ export default function App() {
         role: 'student',
         teamId: lp.teamId || '',
         colorId: lp.colorId || 'cyan',
-        avatarUrl: lp.avatarUrl || usersDb[lp.username]?.avatarUrl || '',
+        avatarUrl: resolveEffectiveUserAvatarUrl(usersDb[lp.username]) || (!isAnimatedDataUrl(lp.avatarUrl) ? (lp.avatarUrl || '') : ''),
         score: 0,
         streak: 0,
         lives: 3,
@@ -3609,7 +3635,7 @@ export default function App() {
   const updateLobbyPilotCustomization = (patch) => {
     const activePin = joinedRoomPin || currentRoomPin;
     if (!activePin || !currentUser) return;
-    const avatarUrl = currentUser.avatarUrl || '';
+    const avatarUrl = resolveEffectiveUserAvatarUrl(currentUser);
     const fullPatch = { ...patch, avatarUrl };
     const fallbackPlayer = buildLobbyPlayerEntry(currentUser, fullPatch);
     setRoomsDb(prev => {
@@ -3635,7 +3661,7 @@ export default function App() {
   };
 
   const handleChangeCrewColor = (colorId) => {
-    if (colorId === 'avatar' && !currentUser?.avatarUrl) {
+    if (colorId === 'avatar' && !resolveEffectiveUserAvatarUrl(currentUser)) {
       setShowAvatarModal(true);
       showToast('Hãy tải lên ảnh Avatar trước để dùng làm mặt nhân vật!', 'info');
       return;

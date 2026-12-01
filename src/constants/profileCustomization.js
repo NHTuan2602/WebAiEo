@@ -3869,7 +3869,54 @@ export function hasCustomCoverPermission(user, nowMs = Date.now()) {
   if (hasActiveAieoVip(user, nowMs)) return true;
   const coverExp = Number(user.customCoverExpiresAt) || 0;
   if (coverExp > 0) return coverExp > nowMs;
+  if (
+    Boolean(user.customCoverUnlocked) &&
+    Number(user.aieoVipExpiresAt) > 0 &&
+    Number(user.aieoVipExpiresAt) <= nowMs &&
+    !Number(user.customCoverUnlockedAt) &&
+    !String(user.customCoverUnlockedBy || '').trim()
+  ) {
+    return false;
+  }
   return Boolean(user.customCoverUnlocked);
+}
+
+/**
+ * Resolve the currently visible avatar URL for a user.
+ * When Monthly VIP expires, animated avatars (.gif / .apng / animated .webp)
+ * automatically fall back to the user's previous static avatar (or default initials).
+ */
+export function resolveEffectiveUserAvatarUrl(user, nowMs = Date.now()) {
+  if (!user || typeof user !== 'object') return '';
+  const rawAvatar = typeof user.avatarUrl === 'string' ? user.avatarUrl.trim() : '';
+  if (!rawAvatar) return '';
+  if (!isAnimatedDataUrl(rawAvatar) || hasAnimatedAvatarPermission(user, nowMs)) {
+    return rawAvatar;
+  }
+  const fallbackStatic = typeof user.previousStaticAvatarUrl === 'string' ? user.previousStaticAvatarUrl.trim() : '';
+  if (fallbackStatic && !isAnimatedDataUrl(fallbackStatic)) {
+    return fallbackStatic;
+  }
+  return '';
+}
+
+/**
+ * Resolve the currently visible custom profile cover URL for a user.
+ * Automatically reverts to '' (default gradient banner) once VIP / cover pass expires.
+ */
+export function resolveEffectiveProfileCoverUrl(user, nowMs = Date.now()) {
+  if (!user || typeof user !== 'object') return '';
+  if (!hasCustomCoverPermission(user, nowMs)) return '';
+  return typeof user.profileCoverUrl === 'string' ? user.profileCoverUrl.trim() : '';
+}
+
+/**
+ * Resolve the currently visible avatar frame ID (reverts to 'none' when VIP expires).
+ */
+export function resolveEffectiveAvatarFrameId(user, nowMs = Date.now()) {
+  if (!user || typeof user !== 'object') return 'none';
+  const frameId = typeof user.avatarFrameId === 'string' && user.avatarFrameId ? user.avatarFrameId : 'none';
+  return hasUnlockedAvatarFrame(user, frameId, nowMs) ? frameId : 'none';
 }
 
 export function formatVndCurrency(amount = CUSTOM_COVER_UNLOCK_PRICE_VND) {

@@ -78,6 +78,9 @@ import {
   isStaffOrAdminUser,
   isSyncMediaUrl,
   normalizePaymentConfig,
+  resolveEffectiveAvatarFrameId,
+  resolveEffectiveProfileCoverUrl,
+  resolveEffectiveUserAvatarUrl,
   resolveExamPurchaseTier,
   resolveStudentTitleSummary,
   resolveUserVipNameVisual,
@@ -283,17 +286,19 @@ export default function StudentProfile({
   const aieoVipRemainingText = student.aieoVipExpiresAt > Date.now()
     ? formatRemainingSubscriptionText(student.aieoVipExpiresAt)
     : '';
+  const effectiveProfileCoverUrl = resolveEffectiveProfileCoverUrl(student);
+  const effectiveStudentAvatarUrl = resolveEffectiveUserAvatarUrl(student);
+  const effectiveStudentFrameId = resolveEffectiveAvatarFrameId(student);
   const hasCustomCover = Boolean(
-    studentHasCoverPermission &&
-    student.profileCoverUrl &&
-    (student.profileCoverUrl.startsWith('data:image/') || student.profileCoverUrl.startsWith('https://') || isSyncMediaUrl(student.profileCoverUrl))
+    effectiveProfileCoverUrl &&
+    (effectiveProfileCoverUrl.startsWith('data:image/') || effectiveProfileCoverUrl.startsWith('https://') || isSyncMediaUrl(effectiveProfileCoverUrl))
   );
 
   const openCustomizeModal = () => {
     setCustomDraft({
       profileBannerId: student.profileBannerId || 'ocean',
-      profileCoverUrl: student.profileCoverUrl || '',
-      avatarFrameId: student.avatarFrameId || 'none',
+      profileCoverUrl: effectiveProfileCoverUrl,
+      avatarFrameId: effectiveStudentFrameId,
       studyGoal: student.studyGoal || '',
       equippedTitleId: student.equippedTitleId || titleSummary?.title?.id || 'newbie',
       showTitleBadge: student.showTitleBadge !== false,
@@ -1061,7 +1066,7 @@ export default function StudentProfile({
         >
           {hasCustomCover && (
             <img
-              src={student.profileCoverUrl}
+              src={effectiveProfileCoverUrl}
               alt={`Ảnh bìa của ${student.name || student.username}`}
               className="w-full h-full object-cover object-center select-none"
             />
@@ -1118,7 +1123,7 @@ export default function StudentProfile({
                           role: student.role || 'student',
                           targetBand: student.targetBand || 7.5,
                           studyGoal: student.studyGoal || '',
-                          avatarUrl: student.avatarUrl || ''
+                          avatarUrl: effectiveStudentAvatarUrl
                         });
                       }
                     }}
