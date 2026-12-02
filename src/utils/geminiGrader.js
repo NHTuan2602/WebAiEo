@@ -12,15 +12,21 @@ import { extractBlankNumbers, isInlineClozeQuestion, parseAnswerKeyText } from '
 import { buildAnswerKeyMap, repairReadingPdfNumbering } from './readingNumberRepair.js';
 
 export const GEMINI_PREFERRED_MODELS = [
-  'gemini-2.5-flash',
+  'gemini-3.1-flash-lite',
+  'gemini-3.1-flash-lite-preview',
   'gemini-2.5-flash-lite',
-  'gemini-2.5-pro',
-  'gemini-flash-latest',
-  'gemini-flash-lite-latest'
+  'gemini-2.5-flash',
+  'gemini-flash-lite-latest',
+  'gemini-flash-latest'
 ];
 
 const RETIRED_OR_NON_TEXT_GEMINI_RE =
   /(^gemini-(1\.0|1\.5|2\.0)\b|embedding|imagen|veo|lyria|tts|aqa|robotics|computer-use|native-audio|live|image-generation|-image\b|deep-research|text-bison|chat-bison|learnlm|^gemma)/i;
+
+const sanitizeGeminiApiKey = (raw = '') =>
+  String(raw || '')
+    .replace(/[\s\u200B-\u200D\uFEFF'"]/g, '')
+    .trim();
 
 const isUsableGeminiModelId = (id = '') => {
   const clean = String(id || '').replace(/^models\//, '').trim();
@@ -29,11 +35,24 @@ const isUsableGeminiModelId = (id = '') => {
   return /^gemini-/i.test(clean);
 };
 
-const supportsZeroThinkingBudget = (modelId = '') => {
+// Cost-optimized thinking config per model generation:
+// - Gemini 3.x (incl. gemini-3.1-flash-lite) uses thinkingLevel: "MINIMAL" (thinkingBudget: 0 causes HTTP 400!)
+// - Gemini 2.5 Flash / Flash-Lite uses thinkingBudget: 0 (avoids paying output rate for hidden reasoning tokens)
+// - Latest aliases / Pro omit thinkingConfig by default to avoid 400 Invalid Argument
+const buildThinkingConfigForModel = (modelId = '') => {
   const id = String(modelId || '').toLowerCase();
-  if (!id || id.includes('pro')) return false;
-  return id.includes('2.5-flash') || id.includes('flash-latest') || id.includes('flash-lite');
+  if (!id || id.includes('pro')) return null;
+  if (id.includes('gemini-3')) {
+    return { thinkingLevel: 'MINIMAL' };
+  }
+  if (id.includes('2.5-flash')) {
+    return { thinkingBudget: 0 };
+  }
+  return null;
 };
+
+const DISCOVERED_MODELS_CACHE = new Map();
+const DISCOVERED_MODELS_TTL_MS = 10 * 60 * 1000;
 
 function extractGeminiResponseText(data) {
   const parts = data?.candidates?.[0]?.content?.parts;
@@ -82,6 +101,12 @@ export function formatGeminiErrorMessage(status, rawText = '') {
 }
 
 export async function discoverGeminiModels(cleanKey) {
+  const sanitizedKey = sanitizeGeminiApiKey(cleanKey);
+  const cached = sanitizedKey ? DISCOVERED_MODELS_CACHE.get(sanitizedKey) : null;
+  if (cached && Date.now() - cached.at < DISCOVERED_MODELS_TTL_MS) {
+    return [...cached.models];
+  }
+
   const ordered = [];
   const pushUnique = (id) => {
     if (id && !ordered.includes(id)) ordered.push(id);
@@ -89,7 +114,7 @@ export async function discoverGeminiModels(cleanKey) {
 
   try {
     const listRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}`
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(sanitizedKey)}`
     );
     if (!listRes.ok) {
       const errText = await listRes.text();
@@ -106,12 +131,16 @@ export async function discoverGeminiModels(cleanKey) {
         })
         .map(m => String(m.name || '').replace(/^models\//, ''));
 
+      // Prefer cheapest Flash-Lite / Flash models first; avoid costly Pro models unless no Flash exists
       GEMINI_PREFERRED_MODELS.forEach(pref => {
         if (validIds.includes(pref)) pushUnique(pref);
       });
+      validIds.filter(id => id.includes('flash-lite') && !id.includes('exp')).forEach(pushUnique);
       validIds.filter(id => id.includes('flash') && !id.includes('exp')).forEach(pushUnique);
-      validIds.filter(id => id.includes('pro') && !id.includes('exp')).forEach(pushUnique);
-      validIds.forEach(pushUnique);
+      if (ordered.length === 0) {
+        validIds.filter(id => !id.includes('pro') && !id.includes('exp')).forEach(pushUnique);
+        validIds.forEach(pushUnique);
+      }
     }
   } catch (err) {
     if (err.message && (err.message.includes('API Key') || err.message.includes('quyền'))) {
@@ -122,7 +151,11 @@ export async function discoverGeminiModels(cleanKey) {
   if (ordered.length === 0) {
     GEMINI_PREFERRED_MODELS.forEach(pushUnique);
   }
-  return ordered.slice(0, 6);
+  const finalList = ordered.slice(0, 6);
+  if (sanitizedKey && finalList.length > 0) {
+    DISCOVERED_MODELS_CACHE.set(sanitizedKey, { at: Date.now(), models: finalList });
+  }
+  return finalList;
 }
 
 function dataUrlToGeminiPart(input) {
@@ -142,7 +175,14 @@ function dataUrlToGeminiPart(input) {
   };
 }
 
-async function callServerAiProxy({ promptText, images = [], documents = [], temperature = 0.2, clientApiKey = '' }) {
+async function callServerAiProxy({
+  promptText,
+  images = [],
+  documents = [],
+  temperature = 0.2,
+  maxOutputTokens = 65536,
+  clientApiKey = ''
+}) {
   if (typeof window === 'undefined' || typeof fetch !== 'function') {
     throw new Error('Server AI proxy only available in browser context.');
   }
@@ -154,7 +194,8 @@ async function callServerAiProxy({ promptText, images = [], documents = [], temp
       images,
       documents,
       temperature,
-      clientApiKey
+      maxOutputTokens,
+      clientApiKey: sanitizeGeminiApiKey(clientApiKey)
     })
   });
   const data = await res.json().catch(() => ({}));
@@ -468,9 +509,10 @@ export async function callGeminiGenerateJson({
   images = [],
   documents = [],
   temperature = 0.2,
+  maxOutputTokens = 65536,
   _disableServerProxy = false
 }) {
-  const cleanKey = (apiKey || '').trim().replace(/^['"]|['"]$/g, '');
+  const cleanKey = sanitizeGeminiApiKey(apiKey);
   const canTryServerProxy =
     !_disableServerProxy &&
     typeof window !== 'undefined' &&
@@ -479,7 +521,7 @@ export async function callGeminiGenerateJson({
 
   if (!cleanKey) {
     if (canTryServerProxy) {
-      return callServerAiProxy({ promptText, images, documents, temperature, clientApiKey: '' });
+      return callServerAiProxy({ promptText, images, documents, temperature, maxOutputTokens, clientApiKey: '' });
     }
     throw new Error('Chưa nhập Google Gemini API Key.');
   }
@@ -523,21 +565,23 @@ export async function callGeminiGenerateJson({
 
   let primaryError = null;
   let notFoundError = null;
-  let sawTransientOrNetwork = false;
+  let sawNetworkError = false;
 
   for (const modelId of candidates) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-    const defaultDisableThinking = supportsZeroThinkingBudget(modelId);
+    const defaultThinkingConfig = buildThinkingConfigForModel(modelId);
 
     const attemptRequest = async ({
       useJsonMime = true,
       includeMaxTokens = true,
-      disableThinking = defaultDisableThinking
+      thinkingConfig = defaultThinkingConfig
     } = {}) => {
       const generationConfig = { temperature };
       if (useJsonMime) generationConfig.responseMimeType = 'application/json';
-      if (includeMaxTokens) generationConfig.maxOutputTokens = 65536;
-      if (disableThinking) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      if (includeMaxTokens && Number(maxOutputTokens) > 0) {
+        generationConfig.maxOutputTokens = Number(maxOutputTokens);
+      }
+      if (thinkingConfig) generationConfig.thinkingConfig = thinkingConfig;
       return fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -551,20 +595,24 @@ export async function callGeminiGenerateJson({
     let reqOpts = {
       useJsonMime: true,
       includeMaxTokens: true,
-      disableThinking: defaultDisableThinking
+      thinkingConfig: defaultThinkingConfig
     };
     let response = null;
     try {
       response = await attemptRequest(reqOpts);
-      for (let retry400 = 0; retry400 < 2 && response.status === 400; retry400 += 1) {
+      for (let retry400 = 0; retry400 < 3 && response.status === 400; retry400 += 1) {
         const errPreview = await response.clone().text();
-        if (reqOpts.disableThinking && /thinking/i.test(errPreview)) {
-          reqOpts = { ...reqOpts, disableThinking: false };
+        if (/api[_\s-]?key|api_key_invalid|expired|permission/i.test(errPreview)) {
+          break;
+        }
+        const isGenericInvalidArg = /invalid argument|invalid_argument/i.test(errPreview);
+        if (reqOpts.thinkingConfig && (/thinking/i.test(errPreview) || isGenericInvalidArg)) {
+          reqOpts = { ...reqOpts, thinkingConfig: null };
           response = await attemptRequest(reqOpts);
-        } else if (reqOpts.includeMaxTokens && /maxOutputTokens|token/i.test(errPreview)) {
+        } else if (reqOpts.includeMaxTokens && (/maxOutputTokens|token/i.test(errPreview) || isGenericInvalidArg)) {
           reqOpts = { ...reqOpts, includeMaxTokens: false };
           response = await attemptRequest(reqOpts);
-        } else if (reqOpts.useJsonMime && /mime|json/i.test(errPreview)) {
+        } else if (reqOpts.useJsonMime && (/mime|json/i.test(errPreview) || isGenericInvalidArg)) {
           reqOpts = { ...reqOpts, useJsonMime: false };
           response = await attemptRequest(reqOpts);
         } else {
@@ -577,7 +625,7 @@ export async function callGeminiGenerateJson({
         response = await attemptRequest(reqOpts);
       }
     } catch (netErr) {
-      sawTransientOrNetwork = true;
+      sawNetworkError = true;
       primaryError = netErr;
       continue;
     }
@@ -617,16 +665,23 @@ export async function callGeminiGenerateJson({
       continue;
     }
     if (TRANSIENT_GEMINI_STATUSES.has(response.status)) {
-      sawTransientOrNetwork = true;
       primaryError = new Error(formatted);
       continue;
     }
     throw new Error(formatted);
   }
 
-  if (canTryServerProxy && sawTransientOrNetwork) {
+  // Only fall back to server proxy on browser network/CORS errors so a paid key is never double-billed
+  if (canTryServerProxy && sawNetworkError) {
     try {
-      return await callServerAiProxy({ promptText, images, documents, temperature, clientApiKey: cleanKey });
+      return await callServerAiProxy({
+        promptText,
+        images,
+        documents,
+        temperature,
+        maxOutputTokens,
+        clientApiKey: cleanKey
+      });
     } catch (_proxyErr) {}
   }
 
@@ -640,7 +695,7 @@ export async function callGeminiGenerateText({
   documents = [],
   temperature = 0.2
 }) {
-  const cleanKey = (apiKey || '').trim().replace(/^['"]|['"]$/g, '');
+  const cleanKey = sanitizeGeminiApiKey(apiKey);
   if (!cleanKey) {
     throw new Error('Chưa nhập Google Gemini API Key.');
   }
@@ -831,6 +886,7 @@ export async function testGeminiApiConnection(apiKey, options = {}) {
     apiKey: apiKey || '',
     promptText: 'Return strictly valid JSON: {"status":"ok"}',
     temperature: 0,
+    maxOutputTokens: 64,
     ...(options && typeof options === 'object' ? options : {})
   });
   return result.usedModel;

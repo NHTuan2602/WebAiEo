@@ -492,15 +492,21 @@ const MAX_SYNC_ACTION_BODY_BYTES = 32 * 1024 * 1024;
 const ALLOWED_AUDIO_MIMES = new Set(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/m4a', 'audio/mpeg', 'audio/mp3', 'audio/x-mpeg-3', 'audio/wav', 'audio/wave', 'audio/x-wav', 'audio/vnd.wave', 'audio/aac', 'audio/x-m4a', 'audio/flac']);
 
 const GEMINI_AUDIO_PREFERRED_MODELS = [
-  'gemini-2.5-flash',
+  'gemini-3.1-flash-lite',
+  'gemini-3.1-flash-lite-preview',
   'gemini-2.5-flash-lite',
-  'gemini-2.5-pro',
-  'gemini-flash-latest',
-  'gemini-flash-lite-latest'
+  'gemini-2.5-flash',
+  'gemini-flash-lite-latest',
+  'gemini-flash-latest'
 ];
 
 const SERVER_RETIRED_OR_NON_TEXT_GEMINI_RE =
   /(^gemini-(1\.0|1\.5|2\.0)\b|embedding|imagen|veo|lyria|tts|aqa|robotics|computer-use|native-audio|live|image-generation|-image\b|deep-research|text-bison|chat-bison|learnlm|^gemma)/i;
+
+const sanitizeServerGeminiKey = (raw = '') =>
+  String(raw || '')
+    .replace(/[\s\u200B-\u200D\uFEFF'"]/g, '')
+    .trim();
 
 const isUsableServerGeminiModelId = (id = '') => {
   const clean = String(id || '').replace(/^models\//, '').trim();
@@ -509,11 +515,20 @@ const isUsableServerGeminiModelId = (id = '') => {
   return /^gemini-/i.test(clean);
 };
 
-const supportsServerZeroThinkingBudget = (modelId = '') => {
+const buildServerThinkingConfigForModel = (modelId = '') => {
   const id = String(modelId || '').toLowerCase();
-  if (!id || id.includes('pro')) return false;
-  return id.includes('2.5-flash') || id.includes('flash-latest') || id.includes('flash-lite');
+  if (!id || id.includes('pro')) return null;
+  if (id.includes('gemini-3')) {
+    return { thinkingLevel: 'MINIMAL' };
+  }
+  if (id.includes('2.5-flash')) {
+    return { thinkingBudget: 0 };
+  }
+  return null;
 };
+
+const SERVER_DISCOVERED_MODELS_CACHE = new Map();
+const SERVER_DISCOVERED_MODELS_TTL_MS = 10 * 60 * 1000;
 
 function extractServerGeminiResponseText(data) {
   const parts = data?.candidates?.[0]?.content?.parts;
@@ -1687,13 +1702,13 @@ function sanitizeAudioId(raw = '') {
 }
 
 function getEffectiveGeminiKey(store, clientOverride = '') {
-  return String(
+  return sanitizeServerGeminiKey(
     store?.aiConfig?.geminiApiKey ||
     process.env.GEMINI_API_KEY ||
     process.env.VITE_GEMINI_API_KEY ||
     clientOverride ||
     ''
-  ).trim().replace(/^['"]|['"]$/g, '');
+  );
 }
 
 function isDiskFullError(err) {
@@ -7389,7 +7404,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
     }
 
     case 'SET_AI_CONFIG': {
-      const nextKey = String(payload.geminiApiKey ?? '').trim().replace(/^['"]|['"]$/g, '');
+      const nextKey = sanitizeServerGeminiKey(payload.geminiApiKey ?? '');
       const prevKey = String(store.aiConfig?.geminiApiKey || '');
       if (nextKey !== prevKey) {
         store.aiConfig = { ...(store.aiConfig || {}), geminiApiKey: nextKey };
@@ -8219,12 +8234,18 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 }
 
 async function discoverServerGeminiModels(cleanKey) {
+  const sanitizedKey = sanitizeServerGeminiKey(cleanKey);
+  const cached = sanitizedKey ? SERVER_DISCOVERED_MODELS_CACHE.get(sanitizedKey) : null;
+  if (cached && Date.now() - cached.at < SERVER_DISCOVERED_MODELS_TTL_MS) {
+    return [...cached.models];
+  }
+
   const ordered = [];
   const pushUnique = (id) => {
     if (id && !ordered.includes(id)) ordered.push(id);
   };
   try {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(cleanKey)}`);
+    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(sanitizedKey)}`);
     if (res.ok) {
       const data = await res.json();
       const ids = (data?.models || [])
@@ -8235,15 +8256,22 @@ async function discoverServerGeminiModels(cleanKey) {
         })
         .map(m => String(m.name || '').replace(/^models\//, ''));
       GEMINI_AUDIO_PREFERRED_MODELS.forEach(p => { if (ids.includes(p)) pushUnique(p); });
+      ids.filter(id => id.includes('flash-lite') && !id.includes('exp')).forEach(pushUnique);
       ids.filter(id => id.includes('flash') && !id.includes('exp')).forEach(pushUnique);
-      ids.filter(id => id.includes('pro') && !id.includes('exp')).forEach(pushUnique);
-      ids.forEach(pushUnique);
+      if (ordered.length === 0) {
+        ids.filter(id => !id.includes('pro') && !id.includes('exp')).forEach(pushUnique);
+        ids.forEach(pushUnique);
+      }
     }
   } catch (_err) {}
   if (ordered.length === 0) {
     GEMINI_AUDIO_PREFERRED_MODELS.forEach(pushUnique);
   }
-  return ordered.slice(0, 6);
+  const finalList = ordered.slice(0, 6);
+  if (sanitizedKey && finalList.length > 0) {
+    SERVER_DISCOVERED_MODELS_CACHE.set(sanitizedKey, { at: Date.now(), models: finalList });
+  }
+  return finalList;
 }
 
 function safeParseServerAiJson(rawText = '') {
@@ -8266,8 +8294,8 @@ function safeParseServerAiJson(rawText = '') {
   }
 }
 
-async function callGeminiServerJson({ apiKey, requestParts, temperature = 0.2 }) {
-  const cleanKey = String(apiKey || '').trim().replace(/^['"]|['"]$/g, '');
+async function callGeminiServerJson({ apiKey, requestParts, temperature = 0.2, maxOutputTokens = 65536 }) {
+  const cleanKey = sanitizeServerGeminiKey(apiKey);
   if (!cleanKey) {
     throw new Error('Chưa cấu hình Google Gemini API Key trên máy chủ.');
   }
@@ -8284,16 +8312,18 @@ async function callGeminiServerJson({ apiKey, requestParts, temperature = 0.2 })
 
   for (const modelId of models) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-    const defaultDisableThinking = supportsServerZeroThinkingBudget(modelId);
+    const defaultThinkingConfig = buildServerThinkingConfigForModel(modelId);
     const doFetch = async ({
       useJsonMime = true,
       includeMaxTokens = true,
-      disableThinking = defaultDisableThinking
+      thinkingConfig = defaultThinkingConfig
     } = {}) => {
       const generationConfig = { temperature };
       if (useJsonMime) generationConfig.responseMimeType = 'application/json';
-      if (includeMaxTokens) generationConfig.maxOutputTokens = 65536;
-      if (disableThinking) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+      if (includeMaxTokens && Number(maxOutputTokens) > 0) {
+        generationConfig.maxOutputTokens = Number(maxOutputTokens);
+      }
+      if (thinkingConfig) generationConfig.thinkingConfig = thinkingConfig;
       return fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -8308,20 +8338,24 @@ async function callGeminiServerJson({ apiKey, requestParts, temperature = 0.2 })
     let reqOpts = {
       useJsonMime: true,
       includeMaxTokens: true,
-      disableThinking: defaultDisableThinking
+      thinkingConfig: defaultThinkingConfig
     };
     let response = null;
     try {
       response = await doFetch(reqOpts);
-      for (let retry400 = 0; retry400 < 2 && response.status === 400; retry400 += 1) {
+      for (let retry400 = 0; retry400 < 3 && response.status === 400; retry400 += 1) {
         const preview = await response.clone().text();
-        if (reqOpts.disableThinking && /thinking/i.test(preview)) {
-          reqOpts = { ...reqOpts, disableThinking: false };
+        if (/api[_\s-]?key|api_key_invalid|expired|permission/i.test(preview)) {
+          break;
+        }
+        const isGenericInvalidArg = /invalid argument|invalid_argument/i.test(preview);
+        if (reqOpts.thinkingConfig && (/thinking/i.test(preview) || isGenericInvalidArg)) {
+          reqOpts = { ...reqOpts, thinkingConfig: null };
           response = await doFetch(reqOpts);
-        } else if (reqOpts.includeMaxTokens && /maxOutputTokens|token/i.test(preview)) {
+        } else if (reqOpts.includeMaxTokens && (/maxOutputTokens|token/i.test(preview) || isGenericInvalidArg)) {
           reqOpts = { ...reqOpts, includeMaxTokens: false };
           response = await doFetch(reqOpts);
-        } else if (reqOpts.useJsonMime && /mime|json/i.test(preview)) {
+        } else if (reqOpts.useJsonMime && (/mime|json/i.test(preview) || isGenericInvalidArg)) {
           reqOpts = { ...reqOpts, useJsonMime: false };
           response = await doFetch(reqOpts);
         } else {
@@ -9433,7 +9467,10 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
           }
         });
         const temperature = Number.isFinite(Number(body?.temperature)) ? Number(body.temperature) : 0.2;
-        const { parsed, usedModel } = await callGeminiServerJson({ apiKey: effectiveKey, requestParts, temperature });
+        const maxOutputTokens = Number.isFinite(Number(body?.maxOutputTokens)) && Number(body.maxOutputTokens) > 0
+          ? Math.min(65536, Math.max(32, Math.floor(Number(body.maxOutputTokens))))
+          : 65536;
+        const { parsed, usedModel } = await callGeminiServerJson({ apiKey: effectiveKey, requestParts, temperature, maxOutputTokens });
         sendJsonResponse(res, 200, { ok: true, parsed, usedModel });
       } catch (err) {
         sendJsonResponse(res, 502, { ok: false, error: err?.message || 'Gọi Gemini AI qua máy chủ thất bại.' });

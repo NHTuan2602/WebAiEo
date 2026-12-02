@@ -5077,7 +5077,7 @@ export default function App() {
   autoAdvanceFnRef.current = () => advanceToNextExamSection(true);
 
   const handleTestGeminiKey = async (keyOverride = aiApiKey) => {
-    const cleanKey = (keyOverride || '').trim();
+    const cleanKey = String(keyOverride || '').replace(/[\s\u200B-\u200D\uFEFF'"]/g, '').trim();
     if (!cleanKey && !aiConfigured) {
       setApiTestState({ testing: false, ok: false, message: 'Vui lòng nhập API Key trước khi kiểm tra.', model: '' });
       return;
