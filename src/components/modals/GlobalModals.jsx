@@ -125,7 +125,7 @@ export default function GlobalModals({
         <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 dark:border-slate-700 p-6">
           <div className="flex justify-between items-center pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-              <Key className="w-4 h-4 text-indigo-600 dark:text-indigo-400" /> Cấu Hình Google Gemini API Key
+              <Key className="w-4 h-4 text-indigo-600 dark:text-indigo-400" /> Cấu Hình Gemini / OpenRouter API Key
             </h3>
             <button onClick={() => setShowApiKeyModal(false)} className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
               <X className="w-5 h-5" />
@@ -135,7 +135,7 @@ export default function GlobalModals({
           <div className="space-y-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                Google Gemini API Key (Dùng chung toàn hệ thống cho Giáo viên / Admin)
+                API Key — hỗ trợ Google AI Studio (<code className="font-mono">AIza...</code>) hoặc OpenRouter (<code className="font-mono">sk-or-v1-...</code>)
               </label>
               {aiConfigured && (
                 <div className="mb-2.5 p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-xs font-bold text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
@@ -165,7 +165,7 @@ export default function GlobalModals({
               <div className="flex gap-2">
                 <input
                   type="password"
-                  placeholder={aiConfigured ? 'Đã đồng bộ trên máy chủ (nhập key mới nếu muốn thay thế)...' : 'AIzaSy...'}
+                  placeholder={aiConfigured ? 'Đã đồng bộ trên máy chủ (nhập key mới nếu muốn thay thế)...' : 'AIzaSy... hoặc sk-or-v1-...'}
                   value={aiApiKey}
                   onChange={e => {
                     setAiApiKey(e.target.value);
@@ -186,8 +186,13 @@ export default function GlobalModals({
                   )}
                 </button>
               </div>
+              {/^sk-or-/i.test((aiApiKey || '').replace(/[\s\u200B-\u200D\uFEFF'"]/g, '')) && (
+                <p className="text-[11px] font-bold text-indigo-600 dark:text-indigo-300 mt-1.5">
+                  Đã nhận diện OpenRouter Key — tự dùng chuỗi: google/gemini-3.1-flash-lite → 3.1-flash-lite-preview → 2.5-flash-lite → 2.5-flash (native PDF, minimal reasoning).
+                </p>
+              )}
               <p className="text-xs text-[#475569] dark:text-slate-400 mt-2 leading-relaxed">
-                Tạo Key miễn phí tại <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-blue-600 dark:text-blue-400 underline font-semibold">Google AI Studio</a>. Hệ thống tự động thử lại nếu gặp lỗi 503 &amp; tự chuyển model dự phòng qua máy chủ.
+                Dán key từ <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-blue-600 dark:text-blue-400 underline font-semibold">Google AI Studio</a> hoặc <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer" className="text-blue-600 dark:text-blue-400 underline font-semibold">OpenRouter</a> — hệ thống tự nhận diện, đồng bộ toàn bộ máy giáo viên và tự chuyển model dự phòng.
               </p>
             </div>
 

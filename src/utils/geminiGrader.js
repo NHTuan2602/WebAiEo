@@ -20,6 +20,13 @@ export const GEMINI_PREFERRED_MODELS = [
   'gemini-flash-latest'
 ];
 
+export const OPENROUTER_PREFERRED_MODELS = [
+  'google/gemini-3.1-flash-lite',
+  'google/gemini-3.1-flash-lite-preview',
+  'google/gemini-2.5-flash-lite',
+  'google/gemini-2.5-flash'
+];
+
 const RETIRED_OR_NON_TEXT_GEMINI_RE =
   /(^gemini-(1\.0|1\.5|2\.0)\b|embedding|imagen|veo|lyria|tts|aqa|robotics|computer-use|native-audio|live|image-generation|-image\b|deep-research|text-bison|chat-bison|learnlm|^gemma)/i;
 
@@ -27,6 +34,8 @@ const sanitizeGeminiApiKey = (raw = '') =>
   String(raw || '')
     .replace(/[\s\u200B-\u200D\uFEFF'"]/g, '')
     .trim();
+
+export const isOpenRouterApiKey = (raw = '') => /^sk-or-/i.test(sanitizeGeminiApiKey(raw));
 
 const isUsableGeminiModelId = (id = '') => {
   const clean = String(id || '').replace(/^models\//, '').trim();
@@ -156,6 +165,258 @@ export async function discoverGeminiModels(cleanKey) {
     DISCOVERED_MODELS_CACHE.set(sanitizedKey, { at: Date.now(), models: finalList });
   }
   return finalList;
+}
+
+const OPENROUTER_MODELS_CACHE = { at: 0, models: [] };
+
+export async function discoverOpenRouterModels(cleanKey) {
+  if (
+    OPENROUTER_MODELS_CACHE.models.length > 0 &&
+    Date.now() - OPENROUTER_MODELS_CACHE.at < DISCOVERED_MODELS_TTL_MS
+  ) {
+    return [...OPENROUTER_MODELS_CACHE.models];
+  }
+  try {
+    const res = await fetch('https://openrouter.ai/api/v1/models', {
+      headers: cleanKey ? { Authorization: `Bearer ${cleanKey}` } : {}
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const availableSet = new Set((data?.data || []).map(m => String(m?.id || '').trim()).filter(Boolean));
+      const matched = OPENROUTER_PREFERRED_MODELS.filter(slug => availableSet.has(slug));
+      if (matched.length > 0) {
+        OPENROUTER_MODELS_CACHE.at = Date.now();
+        OPENROUTER_MODELS_CACHE.models = matched;
+        return [...matched];
+      }
+    }
+  } catch (_err) {}
+  return [...OPENROUTER_PREFERRED_MODELS];
+}
+
+function mapAudioMimeToOpenRouterFormat(mimeType = '') {
+  const m = String(mimeType || '').toLowerCase();
+  if (m.includes('wav')) return 'wav';
+  if (m.includes('mpeg') || m.includes('mp3')) return 'mp3';
+  if (m.includes('ogg')) return 'ogg';
+  if (m.includes('flac')) return 'flac';
+  if (m.includes('aac')) return 'aac';
+  if (m.includes('m4a') || m.includes('mp4')) return 'm4a';
+  return 'webm';
+}
+
+function buildOpenRouterMessageContent(parts = []) {
+  const content = [];
+  let hasPdf = false;
+  let pdfIndex = 0;
+  for (const part of parts) {
+    if (!part) continue;
+    if (typeof part.text === 'string' && part.text.length > 0) {
+      content.push({ type: 'text', text: part.text });
+    } else if (part.inlineData?.mimeType && part.inlineData?.data) {
+      const mime = String(part.inlineData.mimeType).toLowerCase();
+      const b64 = String(part.inlineData.data);
+      if (mime === 'application/pdf') {
+        hasPdf = true;
+        pdfIndex += 1;
+        content.push({
+          type: 'file',
+          file: {
+            filename: `document_${pdfIndex}.pdf`,
+            file_data: `data:application/pdf;base64,${b64}`
+          }
+        });
+      } else if (mime.startsWith('image/')) {
+        content.push({
+          type: 'image_url',
+          image_url: { url: `data:${mime};base64,${b64}` }
+        });
+      } else if (mime.startsWith('audio/')) {
+        content.push({
+          type: 'input_audio',
+          input_audio: {
+            data: b64,
+            format: mapAudioMimeToOpenRouterFormat(mime)
+          }
+        });
+      }
+    }
+  }
+  return { content, hasPdf };
+}
+
+function extractOpenRouterMessageText(data) {
+  const rawContent = data?.choices?.[0]?.message?.content;
+  if (typeof rawContent === 'string') return rawContent.trim();
+  if (Array.isArray(rawContent)) {
+    return rawContent
+      .map(block => (typeof block === 'string' ? block : typeof block?.text === 'string' ? block.text : ''))
+      .filter(Boolean)
+      .join('\n')
+      .trim();
+  }
+  return '';
+}
+
+function formatOpenRouterErrorMessage(status, rawText = '') {
+  let parsedMsg = rawText;
+  try {
+    const parsed = JSON.parse(rawText);
+    parsedMsg = parsed?.error?.message || parsed?.message || rawText;
+  } catch (_e) {}
+  if (status === 401) {
+    return 'API Key OpenRouter không hợp lệ hoặc đã bị thu hồi. Kiểm tra lại key tại openrouter.ai/keys.';
+  }
+  if (status === 402) {
+    return 'Tài khoản OpenRouter đã hết credit (số dư). Vui lòng nạp thêm tại openrouter.ai/credits.';
+  }
+  if (status === 403) {
+    return `OpenRouter từ chối quyền truy cập (${parsedMsg}).`;
+  }
+  if (status === 429) {
+    return 'OpenRouter đang giới hạn tốc độ (429 Rate Limit). Vui lòng thử lại sau vài giây.';
+  }
+  if (status === 404) {
+    return `Model trên OpenRouter không khả dụng (${parsedMsg}).`;
+  }
+  return `OpenRouter API lỗi (${status}): ${parsedMsg}`;
+}
+
+async function callOpenRouterGenerate({
+  apiKey,
+  parts,
+  temperature = 0.2,
+  maxOutputTokens = 65536,
+  expectJson = true
+}) {
+  const cleanKey = sanitizeGeminiApiKey(apiKey);
+  const candidates = await discoverOpenRouterModels(cleanKey);
+  const { content, hasPdf } = buildOpenRouterMessageContent(parts);
+  const referer =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://luyenthiieltsnhatrang.up.railway.app';
+
+  let primaryError = null;
+  let notFoundError = null;
+
+  for (const modelId of candidates) {
+    const isGemini3 = /gemini-3/i.test(modelId);
+    const defaultReasoning = isGemini3 ? { effort: 'minimal' } : { enabled: false };
+
+    const attemptRequest = async ({
+      useJsonFormat = expectJson,
+      includeMaxTokens = true,
+      reasoning = defaultReasoning,
+      useNativePdfPlugin = hasPdf
+    } = {}) => {
+      const payload = {
+        model: modelId,
+        messages: [{ role: 'user', content }],
+        temperature
+      };
+      if (useJsonFormat) payload.response_format = { type: 'json_object' };
+      if (includeMaxTokens && Number(maxOutputTokens) > 0) {
+        payload.max_tokens = Number(maxOutputTokens);
+      }
+      if (reasoning) payload.reasoning = reasoning;
+      if (useNativePdfPlugin) {
+        payload.plugins = [{ id: 'file-parser', pdf: { engine: 'native' } }];
+      }
+      return fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cleanKey}`,
+          'HTTP-Referer': referer,
+          'X-Title': 'Luyen Thi IELTS Nha Trang - IELTS with Ms. Nhu'
+        },
+        body: JSON.stringify(payload)
+      });
+    };
+
+    let reqOpts = {
+      useJsonFormat: expectJson,
+      includeMaxTokens: true,
+      reasoning: defaultReasoning,
+      useNativePdfPlugin: hasPdf
+    };
+    let response = null;
+    try {
+      response = await attemptRequest(reqOpts);
+      for (let retry400 = 0; retry400 < 3 && response.status === 400; retry400 += 1) {
+        const errPreview = await response.clone().text();
+        if (/no endpoints found|not a valid model|model.*not found/i.test(errPreview)) {
+          break;
+        }
+        if (reqOpts.reasoning && /reasoning|effort|invalid/i.test(errPreview)) {
+          reqOpts = { ...reqOpts, reasoning: null };
+          response = await attemptRequest(reqOpts);
+        } else if (reqOpts.includeMaxTokens && /max_tokens|token|context|invalid/i.test(errPreview)) {
+          reqOpts = { ...reqOpts, includeMaxTokens: false };
+          response = await attemptRequest(reqOpts);
+        } else if (reqOpts.useJsonFormat && /response_format|json|invalid/i.test(errPreview)) {
+          reqOpts = { ...reqOpts, useJsonFormat: false };
+          response = await attemptRequest(reqOpts);
+        } else if (reqOpts.useNativePdfPlugin && /plugin|file-parser|pdf/i.test(errPreview)) {
+          reqOpts = { ...reqOpts, useNativePdfPlugin: false };
+          response = await attemptRequest(reqOpts);
+        } else {
+          break;
+        }
+      }
+      if (TRANSIENT_GEMINI_STATUSES.has(response.status)) {
+        await delayMs(1200);
+        response = await attemptRequest(reqOpts);
+      }
+    } catch (netErr) {
+      primaryError = netErr;
+      continue;
+    }
+
+    if (response.ok) {
+      const data = await response.json();
+      const textContent = extractOpenRouterMessageText(data);
+      const finishReason = data?.choices?.[0]?.finish_reason || '';
+      if (!textContent) {
+        primaryError = new Error(`OpenRouter (${modelId}) không trả về nội dung${finishReason ? ` (${finishReason})` : ''}.`);
+        continue;
+      }
+      if (!expectJson) {
+        return { text: textContent, usedModel: modelId };
+      }
+      const parsed = safeParseAiJsonObject(textContent);
+      if (!parsed) {
+        primaryError = new Error(
+          finishReason === 'length'
+            ? `Phản hồi JSON từ ${modelId} quá dài bị cắt cụt.`
+            : 'OpenRouter không trả về đúng định dạng JSON.'
+        );
+        continue;
+      }
+      return { parsed, usedModel: modelId };
+    }
+
+    const errText = await response.text();
+    const formatted = formatOpenRouterErrorMessage(response.status, errText);
+    if (response.status === 401 || response.status === 402 || response.status === 403) {
+      throw new Error(formatted);
+    }
+    if (
+      response.status === 404 ||
+      /no endpoints found|not a valid model|model.*not found|does not support/i.test(errText)
+    ) {
+      if (!notFoundError) notFoundError = new Error(formatted);
+      continue;
+    }
+    if (TRANSIENT_GEMINI_STATUSES.has(response.status)) {
+      primaryError = new Error(formatted);
+      continue;
+    }
+    throw new Error(formatted);
+  }
+
+  throw primaryError || notFoundError || new Error('Không tìm thấy model Gemini phù hợp trên OpenRouter.');
 }
 
 function dataUrlToGeminiPart(input) {
@@ -536,6 +797,16 @@ export async function callGeminiGenerateJson({
     if (part?.inlineData?.mimeType === 'application/pdf') parts.push(part);
   });
 
+  if (isOpenRouterApiKey(cleanKey)) {
+    return callOpenRouterGenerate({
+      apiKey: cleanKey,
+      parts,
+      temperature,
+      maxOutputTokens,
+      expectJson: true
+    });
+  }
+
   let candidates = [];
   let discoverFatalError = null;
   try {
@@ -709,6 +980,16 @@ export async function callGeminiGenerateText({
     const part = dataUrlToGeminiPart(document);
     if (part?.inlineData?.mimeType === 'application/pdf') parts.push(part);
   });
+
+  if (isOpenRouterApiKey(cleanKey)) {
+    return callOpenRouterGenerate({
+      apiKey: cleanKey,
+      parts,
+      temperature,
+      maxOutputTokens: 16384,
+      expectJson: false
+    });
+  }
 
   let candidates = [];
   try {

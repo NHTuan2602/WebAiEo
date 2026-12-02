@@ -500,6 +500,13 @@ const GEMINI_AUDIO_PREFERRED_MODELS = [
   'gemini-flash-latest'
 ];
 
+const SERVER_OPENROUTER_PREFERRED_MODELS = [
+  'google/gemini-3.1-flash-lite',
+  'google/gemini-3.1-flash-lite-preview',
+  'google/gemini-2.5-flash-lite',
+  'google/gemini-2.5-flash'
+];
+
 const SERVER_RETIRED_OR_NON_TEXT_GEMINI_RE =
   /(^gemini-(1\.0|1\.5|2\.0)\b|embedding|imagen|veo|lyria|tts|aqa|robotics|computer-use|native-audio|live|image-generation|-image\b|deep-research|text-bison|chat-bison|learnlm|^gemma)/i;
 
@@ -507,6 +514,8 @@ const sanitizeServerGeminiKey = (raw = '') =>
   String(raw || '')
     .replace(/[\s\u200B-\u200D\uFEFF'"]/g, '')
     .trim();
+
+const isServerOpenRouterKey = (raw = '') => /^sk-or-/i.test(sanitizeServerGeminiKey(raw));
 
 const isUsableServerGeminiModelId = (id = '') => {
   const clean = String(id || '').replace(/^models\//, '').trim();
@@ -1704,6 +1713,7 @@ function sanitizeAudioId(raw = '') {
 function getEffectiveGeminiKey(store, clientOverride = '') {
   return sanitizeServerGeminiKey(
     store?.aiConfig?.geminiApiKey ||
+    process.env.OPENROUTER_API_KEY ||
     process.env.GEMINI_API_KEY ||
     process.env.VITE_GEMINI_API_KEY ||
     clientOverride ||
@@ -8294,10 +8304,217 @@ function safeParseServerAiJson(rawText = '') {
   }
 }
 
+const SERVER_OPENROUTER_MODELS_CACHE = { at: 0, models: [] };
+
+async function discoverServerOpenRouterModels(cleanKey) {
+  if (
+    SERVER_OPENROUTER_MODELS_CACHE.models.length > 0 &&
+    Date.now() - SERVER_OPENROUTER_MODELS_CACHE.at < SERVER_DISCOVERED_MODELS_TTL_MS
+  ) {
+    return [...SERVER_OPENROUTER_MODELS_CACHE.models];
+  }
+  try {
+    const res = await fetch('https://openrouter.ai/api/v1/models', {
+      headers: cleanKey ? { Authorization: `Bearer ${cleanKey}` } : {},
+      signal: AbortSignal.timeout(15_000)
+    });
+    if (res.ok) {
+      const data = await res.json();
+      const availableSet = new Set((data?.data || []).map(m => String(m?.id || '').trim()).filter(Boolean));
+      const matched = SERVER_OPENROUTER_PREFERRED_MODELS.filter(slug => availableSet.has(slug));
+      if (matched.length > 0) {
+        SERVER_OPENROUTER_MODELS_CACHE.at = Date.now();
+        SERVER_OPENROUTER_MODELS_CACHE.models = matched;
+        return [...matched];
+      }
+    }
+  } catch (_err) {}
+  return [...SERVER_OPENROUTER_PREFERRED_MODELS];
+}
+
+function mapServerAudioMimeToOpenRouterFormat(mimeType = '') {
+  const m = String(mimeType || '').toLowerCase();
+  if (m.includes('wav')) return 'wav';
+  if (m.includes('mpeg') || m.includes('mp3')) return 'mp3';
+  if (m.includes('ogg')) return 'ogg';
+  if (m.includes('flac')) return 'flac';
+  if (m.includes('aac')) return 'aac';
+  if (m.includes('m4a') || m.includes('mp4')) return 'm4a';
+  return 'webm';
+}
+
+function buildServerOpenRouterContent(requestParts = []) {
+  const content = [];
+  let hasPdf = false;
+  let pdfIndex = 0;
+  for (const part of requestParts) {
+    if (!part) continue;
+    if (typeof part.text === 'string' && part.text.length > 0) {
+      content.push({ type: 'text', text: part.text });
+    } else if (part.inlineData?.mimeType && part.inlineData?.data) {
+      const mime = String(part.inlineData.mimeType).toLowerCase();
+      const b64 = String(part.inlineData.data);
+      if (mime === 'application/pdf') {
+        hasPdf = true;
+        pdfIndex += 1;
+        content.push({
+          type: 'file',
+          file: {
+            filename: `document_${pdfIndex}.pdf`,
+            file_data: `data:application/pdf;base64,${b64}`
+          }
+        });
+      } else if (mime.startsWith('image/')) {
+        content.push({
+          type: 'image_url',
+          image_url: { url: `data:${mime};base64,${b64}` }
+        });
+      } else if (mime.startsWith('audio/')) {
+        content.push({
+          type: 'input_audio',
+          input_audio: {
+            data: b64,
+            format: mapServerAudioMimeToOpenRouterFormat(mime)
+          }
+        });
+      }
+    }
+  }
+  return { content, hasPdf };
+}
+
+async function callOpenRouterServerJson({ apiKey, requestParts, temperature = 0.2, maxOutputTokens = 65536 }) {
+  const cleanKey = sanitizeServerGeminiKey(apiKey);
+  const models = await discoverServerOpenRouterModels(cleanKey);
+  const { content, hasPdf } = buildServerOpenRouterContent(requestParts);
+  let primaryErr = null;
+  let notFoundErr = null;
+
+  for (const modelId of models) {
+    const isGemini3 = /gemini-3/i.test(modelId);
+    const defaultReasoning = isGemini3 ? { effort: 'minimal' } : { enabled: false };
+
+    const doFetch = async ({
+      useJsonFormat = true,
+      includeMaxTokens = true,
+      reasoning = defaultReasoning,
+      useNativePdfPlugin = hasPdf
+    } = {}) => {
+      const payload = {
+        model: modelId,
+        messages: [{ role: 'user', content }],
+        temperature
+      };
+      if (useJsonFormat) payload.response_format = { type: 'json_object' };
+      if (includeMaxTokens && Number(maxOutputTokens) > 0) {
+        payload.max_tokens = Number(maxOutputTokens);
+      }
+      if (reasoning) payload.reasoning = reasoning;
+      if (useNativePdfPlugin) {
+        payload.plugins = [{ id: 'file-parser', pdf: { engine: 'native' } }];
+      }
+      return fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${cleanKey}`,
+          'HTTP-Referer': 'https://luyenthiieltsnhatrang.up.railway.app',
+          'X-Title': 'Luyen Thi IELTS Nha Trang - IELTS with Ms. Nhu'
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(120_000)
+      });
+    };
+
+    let reqOpts = {
+      useJsonFormat: true,
+      includeMaxTokens: true,
+      reasoning: defaultReasoning,
+      useNativePdfPlugin: hasPdf
+    };
+    let response = null;
+    try {
+      response = await doFetch(reqOpts);
+      for (let retry400 = 0; retry400 < 3 && response.status === 400; retry400 += 1) {
+        const preview = await response.clone().text();
+        if (/no endpoints found|not a valid model|model.*not found/i.test(preview)) {
+          break;
+        }
+        if (reqOpts.reasoning && /reasoning|effort|invalid/i.test(preview)) {
+          reqOpts = { ...reqOpts, reasoning: null };
+          response = await doFetch(reqOpts);
+        } else if (reqOpts.includeMaxTokens && /max_tokens|token|context|invalid/i.test(preview)) {
+          reqOpts = { ...reqOpts, includeMaxTokens: false };
+          response = await doFetch(reqOpts);
+        } else if (reqOpts.useJsonFormat && /response_format|json|invalid/i.test(preview)) {
+          reqOpts = { ...reqOpts, useJsonFormat: false };
+          response = await doFetch(reqOpts);
+        } else if (reqOpts.useNativePdfPlugin && /plugin|file-parser|pdf/i.test(preview)) {
+          reqOpts = { ...reqOpts, useNativePdfPlugin: false };
+          response = await doFetch(reqOpts);
+        } else {
+          break;
+        }
+      }
+      if (SERVER_TRANSIENT_GEMINI_STATUSES.has(response.status)) {
+        await sleepMsServer(1200);
+        response = await doFetch(reqOpts);
+      }
+    } catch (netErr) {
+      primaryErr = netErr;
+      continue;
+    }
+
+    if (response.ok) {
+      const data = await response.json();
+      const rawContent = data?.choices?.[0]?.message?.content;
+      const textContent = typeof rawContent === 'string'
+        ? rawContent.trim()
+        : Array.isArray(rawContent)
+        ? rawContent.map(b => (typeof b === 'string' ? b : b?.text || '')).join('\n').trim()
+        : '';
+      const parsed = safeParseServerAiJson(textContent);
+      if (!parsed) {
+        primaryErr = new Error(`OpenRouter (${modelId}) không trả về JSON hợp lệ hoặc bị cắt cụt.`);
+        continue;
+      }
+      return { parsed, usedModel: modelId };
+    }
+
+    const errText = await response.text();
+    if (response.status === 401) {
+      throw new Error('API Key OpenRouter trên máy chủ không hợp lệ hoặc đã bị thu hồi.');
+    }
+    if (response.status === 402) {
+      throw new Error('Tài khoản OpenRouter đã hết credit (số dư). Vui lòng nạp thêm tại openrouter.ai/credits.');
+    }
+    if (response.status === 403) {
+      throw new Error(`OpenRouter từ chối quyền truy cập (${errText.slice(0, 180)}).`);
+    }
+    if (
+      response.status === 404 ||
+      /no endpoints found|not a valid model|model.*not found|does not support/i.test(errText)
+    ) {
+      if (!notFoundErr) notFoundErr = new Error(`Model ${modelId} trên OpenRouter không khả dụng.`);
+      continue;
+    }
+    if (SERVER_TRANSIENT_GEMINI_STATUSES.has(response.status)) {
+      primaryErr = new Error(`OpenRouter tạm quá tải (${response.status}), đã thử model ${modelId}.`);
+      continue;
+    }
+    throw new Error(`OpenRouter API lỗi (${response.status}): ${errText.slice(0, 220)}`);
+  }
+
+  throw primaryErr || notFoundErr || new Error('Không tìm thấy model Gemini khả dụng trên OpenRouter.');
+}
+
 async function callGeminiServerJson({ apiKey, requestParts, temperature = 0.2, maxOutputTokens = 65536 }) {
   const cleanKey = sanitizeServerGeminiKey(apiKey);
   if (!cleanKey) {
-    throw new Error('Chưa cấu hình Google Gemini API Key trên máy chủ.');
+    throw new Error('Chưa cấu hình Google Gemini / OpenRouter API Key trên máy chủ.');
+  }
+  if (isServerOpenRouterKey(cleanKey)) {
+    return callOpenRouterServerJson({ apiKey: cleanKey, requestParts, temperature, maxOutputTokens });
   }
   let models = await discoverServerGeminiModels(cleanKey);
   const hasMediaParts = Array.isArray(requestParts) && requestParts.some(p => p && p.inlineData);
