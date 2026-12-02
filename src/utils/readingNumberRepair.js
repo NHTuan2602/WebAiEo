@@ -9,7 +9,7 @@
 
 import { isInlineClozeQuestion } from './clozeHelpers.js';
 import { matchChoiceOption } from './examHelpers.js';
-import { extractPassageParagraphLetters } from './examUiHelpers.js';
+import { extractPassageParagraphLetters, splitClozeTextIntoOrderedChunks } from './examUiHelpers.js';
 
 const CLOZE_TOKEN_REGEX = /\{\{\s*(\d+)\s*\}\}|\[\s*(\d+)\s*\]|\(__+\s*(\d+)\s*__+\)/g;
 const LEADING_NUMBER_REGEX = /^(\s*(?:(?:câu|questions?|q)\s*)?)(\d{1,3})(\s*[-–—]\s*\d{1,3})?(?=\s*[.):\-–—]|\s|$)/i;
@@ -272,7 +272,77 @@ export function repairReadingPdfNumbering(rawPassages = [], { answerKey = new Ma
     return next;
   });
 
+  // 4.5. Route misplaced clozeText chunks across passages before creating any missing fill questions
+  //      (prevents e.g. Passage 3's Questions 33-37 cloze block from spawning duplicate fill questions in Passage 2).
+  if (passages.length > 1) {
+    const ownerPassageByNum = new Map();
+    passages.forEach((p, pIdx) => {
+      p.questions.forEach(q => {
+        for (let n = q.questionNumber; n <= getEnd(q); n += 1) {
+          if (!ownerPassageByNum.has(n)) ownerPassageByNum.set(n, pIdx);
+        }
+      });
+    });
+    const routedChunks = passages.map(() => []);
+    const seenChunkSig = passages.map(() => new Set());
+    let movedAnyChunk = false;
+    passages.forEach((p, pIdx) => {
+      const rawCloze = String(p.clozeText || '').trim();
+      if (!rawCloze) return;
+      const chunks = splitClozeTextIntoOrderedChunks(rawCloze);
+      if (chunks.length === 0) {
+        routedChunks[pIdx].push({ clozeText: rawCloze, blanks: [], displayNum: Number.POSITIVE_INFINITY, originalChunkIdx: 0 });
+        return;
+      }
+      chunks.forEach(chunk => {
+        let targetIdx = pIdx;
+        if (chunk.blanks.length > 0) {
+          const votes = new Map();
+          chunk.blanks.forEach(b => {
+            const owner = ownerPassageByNum.get(b);
+            if (typeof owner === 'number') votes.set(owner, (votes.get(owner) || 0) + 1);
+          });
+          let bestIdx = pIdx;
+          let bestVotes = votes.get(pIdx) || 0;
+          votes.forEach((v, candIdx) => {
+            if (v > bestVotes) {
+              bestVotes = v;
+              bestIdx = candIdx;
+            }
+          });
+          if (bestIdx !== pIdx && bestVotes > (votes.get(pIdx) || 0)) {
+            targetIdx = bestIdx;
+            movedAnyChunk = true;
+          }
+        }
+        const sig = chunk.blanks.length > 0 ? chunk.blanks.slice().sort((a, b) => a - b).join(',') : '';
+        if (sig && seenChunkSig[targetIdx].has(sig)) {
+          movedAnyChunk = true;
+          return;
+        }
+        if (sig) seenChunkSig[targetIdx].add(sig);
+        routedChunks[targetIdx].push(chunk);
+      });
+    });
+    if (movedAnyChunk) {
+      passages = passages.map((p, pIdx) => ({
+        ...p,
+        clozeText: routedChunks[pIdx]
+          .slice()
+          .sort((a, b) => a.displayNum - b.displayNum || (a.originalChunkIdx || 0) - (b.originalChunkIdx || 0))
+          .map(c => c.clozeText)
+          .filter(Boolean)
+          .join('\n\n')
+          .trim()
+      }));
+    }
+  }
+
   // 5. Link inline cloze gaps {{N}} to fill / summary_box / summary_nobox / diagram_label questions; repair or create missing ones.
+  const allPassageCoveredNumbers = new Set();
+  passages.forEach(p => p.questions.forEach(q => {
+    for (let n = q.questionNumber; n <= getEnd(q); n += 1) allPassageCoveredNumbers.add(n);
+  }));
   const created = [];
   passages = passages.map((passage, passageIdx) => {
     const clozeNums = listClozeNumbers(passage.clozeText);
@@ -320,9 +390,10 @@ export function repairReadingPdfNumbering(rawPassages = [], { answerKey = new Ma
       }
     }
 
-    // 5c. Still missing -> create a fill question only when no question with that number exists.
+    // 5c. Still missing -> create a fill question only when no passage already owns that question number.
     unlinked.forEach(n => {
-      if (questions.some(q => q.questionNumber === n)) return;
+      if (questions.some(q => q.questionNumber === n) || allPassageCoveredNumbers.has(n)) return;
+      allPassageCoveredNumbers.add(n);
       const answers = answerKey.get(n) || [];
       questions.push({
         type: 'fill',

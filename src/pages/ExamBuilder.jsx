@@ -56,7 +56,12 @@ import {
   toDatetimeLocalInputValue
 } from '../constants/seedData';
 import { applyAnswerKeyTextToQuestions, syncClozeBlanksWithQuestions } from '../utils/clozeHelpers';
-import { countExamQuestionSlots, getQuestionDisplayNumber, sortClozeTextSectionsByBlankNumber } from '../utils/examUiHelpers';
+import {
+  countExamQuestionSlots,
+  getQuestionDisplayNumber,
+  reconcileScopedClozeAndQuestions,
+  sortClozeTextSectionsByBlankNumber
+} from '../utils/examUiHelpers';
 import { clearBuilderDraft } from '../utils/sessionPersistence';
 import BuilderGuideBanner, { BuilderGuideModal } from '../components/teacher/BuilderGuideAssistant';
 import AiWritingExtractorPanel from '../components/teacher/AiWritingExtractorPanel';
@@ -163,9 +168,16 @@ export default function ExamBuilder({
         };
       });
 
-      const p1Count = countExamQuestionSlots(updatedQuestions.filter(q => q.passageIdx === 0));
-      const p2Count = countExamQuestionSlots(updatedQuestions.filter(q => q.passageIdx === 1));
-      const p3Count = countExamQuestionSlots(updatedQuestions.filter(q => q.passageIdx === 2));
+      const reconciled = reconcileScopedClozeAndQuestions({
+        items: nextPassages,
+        allQuestions: updatedQuestions,
+        scopeField: 'passageIdx'
+      });
+      const finalPassages = reconciled.items;
+      const finalQuestions = reconciled.questions;
+      const p1Count = countExamQuestionSlots(finalQuestions.filter(q => q.passageIdx === 0));
+      const p2Count = countExamQuestionSlots(finalQuestions.filter(q => q.passageIdx === 1));
+      const p3Count = countExamQuestionSlots(finalQuestions.filter(q => q.passageIdx === 2));
       const totalSlots = p1Count + p2Count + p3Count;
 
       showToast?.(`Đã chia ${totalSlots} câu: Passage 1 (${p1Count} câu), Passage 2 (${p2Count} câu), Passage 3 (${p3Count} câu)!`);
@@ -174,8 +186,9 @@ export default function ExamBuilder({
         ...prev,
         reading: {
           ...prev.reading,
-          passages: nextPassages,
-          questions: updatedQuestions
+          passages: finalPassages,
+          clozeText: finalPassages[0]?.clozeText || '',
+          questions: finalQuestions
         }
       };
     });
@@ -214,7 +227,14 @@ export default function ExamBuilder({
         const targetTrackIdx = num <= 10 ? 0 : num <= 20 ? 1 : num <= 30 ? 2 : 3;
         return { ...q, trackIdx: targetTrackIdx };
       });
-      const counts = [0, 1, 2, 3].map(i => countExamQuestionSlots(updatedQs.filter(q => q.trackIdx === i)));
+      const reconciled = reconcileScopedClozeAndQuestions({
+        items: nextTracks,
+        allQuestions: updatedQs,
+        scopeField: 'trackIdx'
+      });
+      const finalTracks = reconciled.items;
+      const finalQs = reconciled.questions;
+      const counts = [0, 1, 2, 3].map(i => countExamQuestionSlots(finalQs.filter(q => q.trackIdx === i)));
       showToast?.(
         `Đã chuẩn hóa Listening thành 4 Part: P1 (${counts[0]} câu) · P2 (${counts[1]} câu) · P3 (${counts[2]} câu) · P4 (${counts[3]} câu)!`
       );
@@ -222,8 +242,9 @@ export default function ExamBuilder({
         ...prev,
         listening: {
           ...prev.listening,
-          tracks: nextTracks,
-          questions: updatedQs
+          tracks: finalTracks,
+          clozeText: finalTracks[0]?.clozeText || '',
+          questions: finalQs
         }
       };
     });
@@ -1401,7 +1422,14 @@ Write ONE WORD AND/OR A NUMBER for each answer.
       let readingQuestions = shouldReplaceAll
         ? importedQuestions
         : [...(Array.isArray(prev.reading?.questions) ? prev.reading.questions : []), ...importedQuestions];
-      nextPassages.forEach((p, pIdx) => {
+      const preReconciled = reconcileScopedClozeAndQuestions({
+        items: nextPassages,
+        allQuestions: readingQuestions,
+        scopeField: 'passageIdx'
+      });
+      const routedPassages = preReconciled.items;
+      readingQuestions = preReconciled.questions;
+      routedPassages.forEach((p, pIdx) => {
         if (String(p?.clozeText || '').trim()) {
           readingQuestions = syncClozeBlanksWithQuestions({
             clozeText: p.clozeText,
@@ -1413,14 +1441,20 @@ Write ONE WORD AND/OR A NUMBER for each answer.
           });
         }
       });
-      readingQuestions = sortQuestionsListByNumber(readingQuestions, 'passageIdx');
-      const firstPassage = nextPassages[0] || {};
+      const postReconciled = reconcileScopedClozeAndQuestions({
+        items: routedPassages,
+        allQuestions: readingQuestions,
+        scopeField: 'passageIdx'
+      });
+      const finalPassages = postReconciled.items;
+      readingQuestions = sortQuestionsListByNumber(postReconciled.questions, 'passageIdx');
+      const firstPassage = finalPassages[0] || {};
 
       return {
         ...prev,
         reading: {
           ...prev.reading,
-          passages: nextPassages,
+          passages: finalPassages,
           passageTitle: firstPassage.title || '',
           passageText: firstPassage.passageText || '',
           clozeText: firstPassage.clozeText || '',
@@ -1508,7 +1542,14 @@ Write ONE WORD AND/OR A NUMBER for each answer.
       let listeningQuestions = shouldReplaceAll
         ? importedQuestions
         : [...(Array.isArray(prev.listening?.questions) ? prev.listening.questions : []), ...importedQuestions];
-      nextTracks.forEach((tr, tIdx) => {
+      const preReconciled = reconcileScopedClozeAndQuestions({
+        items: nextTracks,
+        allQuestions: listeningQuestions,
+        scopeField: 'trackIdx'
+      });
+      const routedTracks = preReconciled.items;
+      listeningQuestions = preReconciled.questions;
+      routedTracks.forEach((tr, tIdx) => {
         if (String(tr?.clozeText || '').trim()) {
           listeningQuestions = syncClozeBlanksWithQuestions({
             clozeText: tr.clozeText,
@@ -1520,14 +1561,20 @@ Write ONE WORD AND/OR A NUMBER for each answer.
           });
         }
       });
-      listeningQuestions = sortQuestionsListByNumber(listeningQuestions, 'trackIdx');
-      const firstTrack = nextTracks[0] || {};
+      const postReconciled = reconcileScopedClozeAndQuestions({
+        items: routedTracks,
+        allQuestions: listeningQuestions,
+        scopeField: 'trackIdx'
+      });
+      const finalTracks = postReconciled.items;
+      listeningQuestions = sortQuestionsListByNumber(postReconciled.questions, 'trackIdx');
+      const firstTrack = finalTracks[0] || {};
 
       return {
         ...prev,
         listening: {
           ...prev.listening,
-          tracks: nextTracks,
+          tracks: finalTracks,
           audioUrl: firstTrack.audioUrl || prev.listening?.audioUrl || '',
           transcript: firstTrack.transcript || '',
           clozeText: firstTrack.clozeText || '',

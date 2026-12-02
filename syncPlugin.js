@@ -27,6 +27,10 @@ import {
   roundWholeBand
 } from './src/utils/examHelpers.js';
 import {
+  dedupeCrossScopeGhostQuestions,
+  reconcileScopedClozeAndQuestions
+} from './src/utils/examUiHelpers.js';
+import {
   buildOtpEmailContent,
   formatMailTransportError,
   getEffectiveMailConfig,
@@ -1212,7 +1216,10 @@ function evaluateObjectiveScoresForAttempt(test, answers = {}) {
   const scores = {};
 
   if (cfgMode !== 'single_skill' || focusSkill === 'listening') {
-    const qs = Array.isArray(test.listening?.questions) ? test.listening.questions : [];
+    const qs = dedupeCrossScopeGhostQuestions(
+      Array.isArray(test.listening?.questions) ? test.listening.questions : [],
+      'trackIdx'
+    );
     const raw = qs.reduce((acc, q) => acc + getObjectiveAnswerScore(q, answers?.[q.id]), 0);
     const total = qs.reduce((acc, q) => acc + getObjectiveAnswerMaxScore(q), 0);
     scores.listening = {
@@ -1223,7 +1230,10 @@ function evaluateObjectiveScoresForAttempt(test, answers = {}) {
   }
 
   if (cfgMode !== 'single_skill' || focusSkill === 'reading') {
-    const qs = Array.isArray(test.reading?.questions) ? test.reading.questions : [];
+    const qs = dedupeCrossScopeGhostQuestions(
+      Array.isArray(test.reading?.questions) ? test.reading.questions : [],
+      'passageIdx'
+    );
     const raw = qs.reduce((acc, q) => acc + getObjectiveAnswerScore(q, answers?.[q.id]), 0);
     const total = qs.reduce((acc, q) => acc + getObjectiveAnswerMaxScore(q), 0);
     scores.reading = {
@@ -2537,6 +2547,68 @@ function applyParsedStoreSnapshot(store, parsed) {
   }
 }
 
+function reconcileTestScopedClozeAndQuestions(test) {
+  if (!test || typeof test !== 'object') return { test, changed: false };
+  let nextTest = test;
+  let changed = false;
+
+  if (test.reading && Array.isArray(test.reading.passages) && test.reading.passages.length > 1 && Array.isArray(test.reading.questions)) {
+    const res = reconcileScopedClozeAndQuestions({
+      items: test.reading.passages,
+      allQuestions: test.reading.questions,
+      scopeField: 'passageIdx'
+    });
+    if (res.changed) {
+      nextTest = {
+        ...nextTest,
+        reading: {
+          ...nextTest.reading,
+          passages: res.items,
+          clozeText: res.items[0]?.clozeText || '',
+          questions: res.questions
+        }
+      };
+      changed = true;
+    }
+  }
+
+  if (test.listening && Array.isArray(test.listening.tracks) && test.listening.tracks.length > 1 && Array.isArray(test.listening.questions)) {
+    const res = reconcileScopedClozeAndQuestions({
+      items: test.listening.tracks,
+      allQuestions: test.listening.questions,
+      scopeField: 'trackIdx'
+    });
+    if (res.changed) {
+      nextTest = {
+        ...nextTest,
+        listening: {
+          ...nextTest.listening,
+          tracks: res.items,
+          clozeText: res.items[0]?.clozeText || '',
+          questions: res.questions
+        }
+      };
+      changed = true;
+    }
+  }
+
+  return { test: nextTest, changed };
+}
+
+function reconcileAllTestsScopedClozeInStore(store) {
+  if (!store || !Array.isArray(store.tests)) return false;
+  let anyChanged = false;
+  const nextTests = store.tests.map(t => {
+    const res = reconcileTestScopedClozeAndQuestions(t);
+    if (res.changed) anyChanged = true;
+    return res.test;
+  });
+  if (anyChanged) {
+    store.tests = nextTests;
+  }
+  return anyChanged;
+}
+
 /**
  * Create a sync store optionally backed by a JSON file on disk (debounced writes).
  * Keeps existing in-memory behavior when `persistFile` is empty.
@@ -2602,9 +2674,10 @@ export function createPersistentSyncStore(persistFile = '') {
   }
 
   const mediaMigratedOnBoot = externalizeStoreMedia(store);
+  const testsClozeRepairedOnBoot = reconcileAllTestsScopedClozeInStore(store);
   const attemptsRepairedOnBoot = reconcileAllStaleAttemptsInStore(store);
   const mondayResetOnBoot = ensureWeeklyMondayReset(store, bootTimestamp);
-  if (attemptsRepairedOnBoot || mondayResetOnBoot) {
+  if (testsClozeRepairedOnBoot || attemptsRepairedOnBoot || mondayResetOnBoot) {
     store.version += 1;
   }
 
@@ -2672,9 +2745,12 @@ export function createPersistentSyncStore(persistFile = '') {
   };
 
   // Persist protected default accounts, _authSecret, migrated media & repaired objective scores immediately on boot
-  if (persistFile && (!hadExistingFile || (loadedFromDisk && (protectedChanged || seedInitializedOnBoot || seedMergedOnBoot || mediaMigratedOnBoot || attemptsRepairedOnBoot)))) {
+  if (persistFile && (!hadExistingFile || (loadedFromDisk && (protectedChanged || seedInitializedOnBoot || seedMergedOnBoot || mediaMigratedOnBoot || testsClozeRepairedOnBoot || attemptsRepairedOnBoot)))) {
     if (mediaMigratedOnBoot) {
       console.log('[LexiPrep Sync] Migrated inline Base64 media to cached /api/sync/media/ files.');
+    }
+    if (testsClozeRepairedOnBoot) {
+      console.log('[LexiPrep Sync] Reconciled misplaced cross-passage/part cloze sections and duplicate ghost blanks.');
     }
     if (attemptsRepairedOnBoot) {
       console.log('[LexiPrep Sync] Reconciled stale objective Listening/Reading attempt scores against current answer keys.');
@@ -5824,13 +5900,14 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const openAt = parseScheduleTimestampServer(sanitizedBaseTest.openAt);
       const dueAt = parseScheduleTimestampServer(sanitizedBaseTest.dueAt);
       const assignedClassIds = normalizeClassIdList(sanitizedBaseTest.assignedClassIds);
-      const test = externalizeTestMedia(store, {
+      const externalizedTest = externalizeTestMedia(store, {
         ...sanitizedBaseTest,
         assignedClassIds,
         scheduleMode,
         openAt,
         dueAt
       }).test;
+      const test = reconcileTestScopedClozeAndQuestions(externalizedTest).test;
       const idx = store.tests.findIndex(t => t.id === test.id);
       const prevTest = idx >= 0 ? store.tests[idx] : null;
       const wasPublicBefore = prevTest ? (prevTest.visibility || 'public') !== 'private' : false;

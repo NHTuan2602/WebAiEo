@@ -1080,7 +1080,7 @@ export default function ExamMode({
                           onPassageTextSelect={handlePassageTextSelect}
                           onToggleBookmark={toggleBookmarkQuestion}
                           onZoomImage={setZoomedReadingImg}
-                          questions={allReadingQs}
+                          questions={block.scopeQuestions || allReadingQs}
                           renderText={renderHighlightRuns}
                           scopeField="passageIdx"
                           scopeIdx={block.passageIdx}
@@ -1206,7 +1206,7 @@ export default function ExamMode({
                       onPassageTextSelect={handlePassageTextSelect}
                       onToggleBookmark={toggleBookmarkQuestion}
                       onZoomImage={setZoomedReadingImg}
-                      questions={allListeningQs}
+                      questions={block.scopeQuestions || allListeningQs}
                       renderText={renderHighlightRuns}
                       scopeField="trackIdx"
                       scopeIdx={block.trackIdx}

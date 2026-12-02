@@ -494,11 +494,22 @@ export function syncClozeBlanksWithQuestions({
         };
       }
     } else {
+      // Never create a ghost duplicate fill question if another Passage/Part already owns this exact questionNumber
+      const ownedByAnotherScope =
+        Boolean(scopeField && typeof scopeIdx === 'number') &&
+        nextQuestions.some(q => {
+          if (typeof q?.[scopeField] !== 'number' || q[scopeField] === scopeIdx) return false;
+          const qStart = Number(q?.questionNumber || q?.blankNum);
+          const qEnd = Number(q?.questionEndNumber) > qStart ? Number(q.questionEndNumber) : qStart;
+          return Number.isFinite(qStart) && qStart > 0 && num >= qStart && num <= qEnd;
+        });
+      if (ownedByAnotherScope) return;
       nextQuestions.push({
         id: `${skill[0]}q_${Date.now()}_${num}_${Math.random().toString(36).slice(2, 6)}`,
         type: 'fill',
         source: defaultSource,
         blankNum: num,
+        questionNumber: num,
         [scopeField]: scopeIdx,
         question: findContextForBlank(num),
         options: [],

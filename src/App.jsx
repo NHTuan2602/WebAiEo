@@ -86,7 +86,7 @@ import { KeyRound, Lock, X } from 'lucide-react';
 import { roundSpeakingBand } from './utils/speakingAiEngine';
 import { speakWord, playSound } from './utils/mediaHelpers';
 import { syncClozeBlanksWithQuestions } from './utils/clozeHelpers';
-import { getQuestionDisplayNumber, sortClozeTextSectionsByBlankNumber } from './utils/examUiHelpers';
+import { dedupeCrossScopeGhostQuestions, getQuestionDisplayNumber, sortClozeTextSectionsByBlankNumber } from './utils/examUiHelpers';
 import {
   buildInitialExamState,
   loadExamDraft,
@@ -4697,14 +4697,14 @@ export default function App() {
     const cfg = normalizeExamConfig(activeTest);
 
     let listeningRaw = 0;
-    const lQuestions = activeTest.listening?.questions || [];
+    const lQuestions = dedupeCrossScopeGhostQuestions(activeTest.listening?.questions || [], 'trackIdx');
     lQuestions.forEach(q => {
       listeningRaw += getObjectiveAnswerScore(q, examState.answers[q.id]);
     });
     const listeningTotal = lQuestions.reduce((total, q) => total + getObjectiveAnswerMaxScore(q), 0);
 
     let readingRaw = 0;
-    const rQuestions = activeTest.reading?.questions || [];
+    const rQuestions = dedupeCrossScopeGhostQuestions(activeTest.reading?.questions || [], 'passageIdx');
     rQuestions.forEach(q => {
       readingRaw += getObjectiveAnswerScore(q, examState.answers[q.id]);
     });
@@ -5341,8 +5341,8 @@ export default function App() {
     let rTotal = Number(gradingAttempt.scores?.reading?.total) || 0;
 
     if (linkedTest) {
-      const lQuestions = linkedTest.listening?.questions || [];
-      const rQuestions = linkedTest.reading?.questions || [];
+      const lQuestions = dedupeCrossScopeGhostQuestions(linkedTest.listening?.questions || [], 'trackIdx');
+      const rQuestions = dedupeCrossScopeGhostQuestions(linkedTest.reading?.questions || [], 'passageIdx');
       if (lQuestions.length > 0) {
         const calcLRaw = lQuestions.reduce(
           (total, q) => total + getObjectiveAnswerScore(q, gradingAttempt.answers?.[q.id]),

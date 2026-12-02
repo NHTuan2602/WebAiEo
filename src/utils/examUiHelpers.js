@@ -650,6 +650,258 @@ export function countExamQuestionSlots(questions = []) {
 }
 
 /**
+ * Detect and remove cross-scope duplicate ghost questions (e.g. auto-created blank fill
+ * questions for Q33-37 leaked into Passage 2 when Passage 3 already owns real Q33-37)
+ * AND route any misplaced clozeText chunks to their true owner Passage / Part.
+ *
+ * Safely preserves restarted-at-1 scopes (e.g. Passage 2 numbered 1..13) without dropping them.
+ */
+export function reconcileScopedClozeAndQuestions({
+  items = [],
+  allQuestions = [],
+  scopeField = 'passageIdx'
+}) {
+  const safeItems = Array.isArray(items) && items.length > 0 ? items : [{}];
+  const safeQuestions = Array.isArray(allQuestions) ? allQuestions : [];
+  const hasScopedQs = safeQuestions.some(q => typeof q?.[scopeField] === 'number');
+  if (safeItems.length <= 1 || !hasScopedQs) {
+    return { items: safeItems, questions: safeQuestions, changed: false };
+  }
+
+  // 1. Collect per-scope question numbers to identify restarted-at-1 scopes vs true cross-scope duplicates
+  const scopeNumsList = safeItems.map(() => []);
+  const numScopesMap = new Map();
+  safeQuestions.forEach((q, idx) => {
+    const sIdx = typeof q?.[scopeField] === 'number'
+      ? Math.max(0, Math.min(safeItems.length - 1, q[scopeField]))
+      : 0;
+    const num = getQuestionDisplayNumber(q, 0);
+    if (num > 0) {
+      scopeNumsList[sIdx].push(num);
+      if (!numScopesMap.has(num)) numScopesMap.set(num, new Set());
+      numScopesMap.get(num).add(sIdx);
+    }
+    void idx;
+  });
+
+  // Identify restarted scopes (e.g. Passage 2 starting at Q1..Q13 overlapping Passage 1)
+  const restartedScopes = new Set();
+  for (let s = 1; s < safeItems.length; s += 1) {
+    const nums = scopeNumsList[s];
+    if (nums.length === 0) continue;
+    const minN = Math.min(...nums);
+    if (minN <= 2) {
+      const overlapCount = nums.filter(n => (numScopesMap.get(n)?.size || 0) > 1).length;
+      if (overlapCount >= Math.ceil(nums.length * 0.4)) {
+        restartedScopes.add(s);
+      }
+    }
+  }
+
+  // Compute anchor ranges from non-colliding questions in each non-restarted scope
+  const anchorRangeByScope = safeItems.map((_, s) => {
+    if (restartedScopes.has(s)) return null;
+    const uniqueNums = scopeNumsList[s].filter(n => (numScopesMap.get(n)?.size || 0) === 1);
+    if (uniqueNums.length === 0) return null;
+    return { min: Math.min(...uniqueNums), max: Math.max(...uniqueNums) };
+  });
+
+  const distanceToAnchor = (num, range) => {
+    if (!range) return 999;
+    if (num >= range.min && num <= range.max) return 0;
+    return num < range.min ? range.min - num : num - range.max;
+  };
+
+  const scoreCandidate = (q, sIdx, num) => {
+    const anchor = anchorRangeByScope[sIdx];
+    const dist = distanceToAnchor(num, anchor);
+    let score = 0;
+    if (dist === 0) score += 200;
+    else if (dist <= 2) score += 120 - dist * 20;
+    else score -= Math.min(180, dist * 15);
+    const optsLen = Array.isArray(q?.options) ? q.options.filter(Boolean).length : 0;
+    if (optsLen > 0) score += 30;
+    const hasAns = Boolean(String(q?.correctAnswer || '').trim()) || (Array.isArray(q?.correctAnswers) && q.correctAnswers.length > 0);
+    if (hasAns) score += 20;
+    const isPlaceholderPrompt = /^\s*\d+\s*[.):-]?\s*(?:ô trống số|điền vào chỗ trống)\b/i.test(String(q?.question || ''));
+    if (!isPlaceholderPrompt) score += 12;
+    if (q?.source !== 'cloze') score += 8;
+    if (q?.instruction || q?.wordLimit) score += 5;
+    return { score, dist };
+  };
+
+  // 2. Purge cross-scope ghost duplicates (keeping the winning owner's ID intact)
+  const dropIndices = new Set();
+  const patchByIndex = new Map();
+  let changed = false;
+
+  numScopesMap.forEach((scopeSet, num) => {
+    if (scopeSet.size <= 1) return;
+    const activeScopes = Array.from(scopeSet).filter(s => !restartedScopes.has(s));
+    if (activeScopes.length <= 1) return;
+
+    const candidates = [];
+    safeQuestions.forEach((q, idx) => {
+      const sIdx = typeof q?.[scopeField] === 'number'
+        ? Math.max(0, Math.min(safeItems.length - 1, q[scopeField]))
+        : 0;
+      if (!activeScopes.includes(sIdx)) return;
+      if (getQuestionDisplayNumber(q, 0) !== num) return;
+      const metrics = scoreCandidate(q, sIdx, num);
+      candidates.push({ idx, sIdx, q, ...metrics });
+    });
+    if (candidates.length <= 1) return;
+
+    candidates.sort((a, b) => b.score - a.score || a.dist - b.dist || a.idx - b.idx);
+    const winner = candidates[0];
+    // Drop losers that live in a DIFFERENT scope from winner and clearly lost on contiguity or richness
+    for (let k = 1; k < candidates.length; k += 1) {
+      const loser = candidates[k];
+      if (loser.sIdx === winner.sIdx) continue;
+      const clearlyOutOfScopeGhost =
+        (winner.dist <= 2 && loser.dist > 2) ||
+        (winner.score - loser.score >= 25);
+      if (clearlyOutOfScopeGhost) {
+        dropIndices.add(loser.idx);
+        changed = true;
+        // Preserve any answer/blankNum from loser if winner lacked it
+        const winnerHasAns =
+          Boolean(String(winner.q?.correctAnswer || '').trim()) ||
+          (Array.isArray(winner.q?.correctAnswers) && winner.q.correctAnswers.length > 0);
+        const loserHasAns =
+          Boolean(String(loser.q?.correctAnswer || '').trim()) ||
+          (Array.isArray(loser.q?.correctAnswers) && loser.q.correctAnswers.length > 0);
+        if (!winnerHasAns && loserHasAns) {
+          patchByIndex.set(winner.idx, {
+            ...(patchByIndex.get(winner.idx) || {}),
+            correctAnswer: loser.q.correctAnswer || '',
+            ...(Array.isArray(loser.q.correctAnswers) ? { correctAnswers: loser.q.correctAnswers } : {})
+          });
+        }
+      }
+    }
+  });
+
+  let nextQuestions = safeQuestions
+    .map((q, idx) => (patchByIndex.has(idx) ? { ...q, ...patchByIndex.get(idx) } : q))
+    .filter((_, idx) => !dropIndices.has(idx));
+
+  // 3. Build authoritative ownerScopeByNum map from cleaned questions (non-restarted scopes only)
+  const ownerScopeByNum = new Map();
+  nextQuestions.forEach((q) => {
+    const sIdx = typeof q?.[scopeField] === 'number'
+      ? Math.max(0, Math.min(safeItems.length - 1, q[scopeField]))
+      : 0;
+    if (restartedScopes.has(sIdx)) return;
+    const start = getQuestionDisplayNumber(q, 0);
+    if (start <= 0) return;
+    const explicitEnd = Number(q?.questionEndNumber);
+    const end = Number.isFinite(explicitEnd) && explicitEnd >= start ? explicitEnd : start;
+    for (let n = start; n <= end; n += 1) {
+      if (!ownerScopeByNum.has(n)) ownerScopeByNum.set(n, sIdx);
+    }
+  });
+
+  // 4. Route misplaced clozeText chunks to the Passage/Part that actually owns those blank numbers
+  const chunksByScope = safeItems.map(() => []);
+  const seenBlankSigByScope = safeItems.map(() => new Set());
+  let clozeChanged = false;
+
+  safeItems.forEach((item, sIdx) => {
+    const rawCloze = String(item?.clozeText || '').trim();
+    if (!rawCloze) return;
+    const chunks = splitClozeTextIntoOrderedChunks(rawCloze);
+    if (chunks.length === 0) {
+      chunksByScope[sIdx].push({ clozeText: rawCloze, blanks: [], displayNum: Number.POSITIVE_INFINITY, originalChunkIdx: 0 });
+      return;
+    }
+    chunks.forEach((chunk) => {
+      let targetScope = sIdx;
+      if (!restartedScopes.has(sIdx) && chunk.blanks.length > 0) {
+        const voteCounts = new Map();
+        chunk.blanks.forEach(b => {
+          const owner = ownerScopeByNum.get(b);
+          if (typeof owner === 'number') {
+            voteCounts.set(owner, (voteCounts.get(owner) || 0) + 1);
+          }
+        });
+        let bestScope = sIdx;
+        let bestVotes = voteCounts.get(sIdx) || 0;
+        voteCounts.forEach((votes, candidateScope) => {
+          if (votes > bestVotes) {
+            bestVotes = votes;
+            bestScope = candidateScope;
+          }
+        });
+        if (bestScope !== sIdx && bestVotes > (voteCounts.get(sIdx) || 0)) {
+          targetScope = bestScope;
+          clozeChanged = true;
+        }
+      }
+      const sig = chunk.blanks.length > 0 ? chunk.blanks.slice().sort((a, b) => a - b).join(',') : '';
+      if (sig && seenBlankSigByScope[targetScope].has(sig)) {
+        clozeChanged = true;
+        return;
+      }
+      if (sig) seenBlankSigByScope[targetScope].add(sig);
+      chunksByScope[targetScope].push(chunk);
+    });
+  });
+
+  const nextItems = clozeChanged
+    ? safeItems.map((item, sIdx) => {
+        const list = chunksByScope[sIdx]
+          .slice()
+          .sort((a, b) => a.displayNum - b.displayNum || (a.originalChunkIdx || 0) - (b.originalChunkIdx || 0));
+        const joined = list.map(c => c.clozeText).filter(Boolean).join('\n\n').trim();
+        return { ...item, clozeText: joined };
+      })
+    : safeItems;
+
+  if (clozeChanged) {
+    changed = true;
+    // Ensure questions whose printed number matches a routed blank in their own scope carry blankNum
+    const scopeBlankSets = nextItems.map(item => new Set(extractBlankNumbers(item?.clozeText || '')));
+    nextQuestions = nextQuestions.map(q => {
+      const sIdx = typeof q?.[scopeField] === 'number'
+        ? Math.max(0, Math.min(nextItems.length - 1, q[scopeField]))
+        : 0;
+      const num = getQuestionDisplayNumber(q, 0);
+      if (
+        num > 0 &&
+        scopeBlankSets[sIdx]?.has(num) &&
+        typeof q.blankNum !== 'number' &&
+        q.type !== 'tfng' &&
+        !(q.type === 'mcq' && Math.max(1, Number(q.requiredSelections) || 1) > 1)
+      ) {
+        return { ...q, blankNum: num };
+      }
+      return q;
+    });
+  }
+
+  return { items: nextItems, questions: nextQuestions, changed };
+}
+
+/** Convenience helper for objective grading: drop cross-scope ghost duplicates so total stays 40. */
+export function dedupeCrossScopeGhostQuestions(allQuestions = [], scopeField = 'passageIdx') {
+  const safeQuestions = Array.isArray(allQuestions) ? allQuestions : [];
+  let maxScope = -1;
+  safeQuestions.forEach(q => {
+    if (typeof q?.[scopeField] === 'number' && q[scopeField] > maxScope) {
+      maxScope = q[scopeField];
+    }
+  });
+  if (maxScope <= 0) return safeQuestions;
+  const dummyItems = Array.from({ length: maxScope + 1 }, () => ({}));
+  return reconcileScopedClozeAndQuestions({
+    items: dummyItems,
+    allQuestions: safeQuestions,
+    scopeField
+  }).questions;
+}
+
+/**
  * Resolve continuous, non-overlapping question numbers across all Parts / Passages.
  * Handles multi-question ranges (e.g. 11–12 or 28–30), missing questionNumber fields,
  * and Parts/Passages where numbering accidentally restarted at 1.
@@ -660,8 +912,13 @@ export function resolveScopedItemsAndQuestions({
   hasScopedQs = false,
   scopeField = 'passageIdx'
 }) {
-  const safeItems = Array.isArray(items) && items.length > 0 ? items : [{}];
-  const safeQuestions = Array.isArray(allQuestions) ? allQuestions : [];
+  const rawItems = Array.isArray(items) && items.length > 0 ? items : [{}];
+  const rawQuestions = Array.isArray(allQuestions) ? allQuestions : [];
+  const reconciled = hasScopedQs && rawItems.length > 1
+    ? reconcileScopedClozeAndQuestions({ items: rawItems, allQuestions: rawQuestions, scopeField })
+    : { items: rawItems, questions: rawQuestions };
+  const safeItems = reconciled.items;
+  const safeQuestions = reconciled.questions;
   const resolvedGroups = [];
   let runningMaxEnd = 0;
 
@@ -763,11 +1020,12 @@ export function resolveScopedItemsAndQuestions({
       };
     });
 
-    const clozeNumsAfter = extractBlankNumbers(groupClozeText).filter(
-      n => n > runningMaxEnd && n <= Math.max(40, prevEndInScope + 20)
-    );
-    if (clozeNumsAfter.length > 0) {
-      prevEndInScope = Math.max(prevEndInScope, ...clozeNumsAfter);
+    const clozeNumsAfter = extractBlankNumbers(groupClozeText);
+    if (prelim.length === 0 && clozeNumsAfter.length > 0) {
+      const bounded = clozeNumsAfter.filter(n => n > runningMaxEnd && n <= runningMaxEnd + 20);
+      if (bounded.length > 0) {
+        prevEndInScope = Math.max(prevEndInScope, ...bounded);
+      }
     }
 
     resolvedGroups.push({
@@ -1041,6 +1299,7 @@ export function buildReadingDisplayBlocks({
           kind: 'cloze',
           passageIdx,
           clozeText: chunk.clozeText,
+          scopeQuestions: passageQuestions,
           displayNum: chunk.displayNum,
           chunkIdx
         });
@@ -1170,6 +1429,7 @@ export function buildListeningDisplayBlocks({
           kind: 'cloze',
           trackIdx,
           clozeText: chunk.clozeText,
+          scopeQuestions: trackQuestions,
           displayNum: chunk.displayNum,
           chunkIdx
         });
