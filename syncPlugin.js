@@ -493,12 +493,43 @@ const ALLOWED_AUDIO_MIMES = new Set(['audio/webm', 'audio/ogg', 'audio/mp4', 'au
 
 const GEMINI_AUDIO_PREFERRED_MODELS = [
   'gemini-2.5-flash',
-  'gemini-2.0-flash',
   'gemini-2.5-flash-lite',
+  'gemini-2.5-pro',
   'gemini-flash-latest',
-  'gemini-2.0-flash-lite',
-  'gemini-2.5-pro'
+  'gemini-flash-lite-latest'
 ];
+
+const SERVER_RETIRED_OR_NON_TEXT_GEMINI_RE =
+  /(^gemini-(1\.0|1\.5|2\.0)\b|embedding|imagen|veo|lyria|tts|aqa|robotics|computer-use|native-audio|live|image-generation|-image\b|deep-research|text-bison|chat-bison|learnlm|^gemma)/i;
+
+const isUsableServerGeminiModelId = (id = '') => {
+  const clean = String(id || '').replace(/^models\//, '').trim();
+  if (!clean) return false;
+  if (SERVER_RETIRED_OR_NON_TEXT_GEMINI_RE.test(clean)) return false;
+  return /^gemini-/i.test(clean);
+};
+
+const supportsServerZeroThinkingBudget = (modelId = '') => {
+  const id = String(modelId || '').toLowerCase();
+  if (!id || id.includes('pro')) return false;
+  return id.includes('2.5-flash') || id.includes('flash-latest') || id.includes('flash-lite');
+};
+
+function extractServerGeminiResponseText(data) {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts) || parts.length === 0) return '';
+  const nonThought = parts
+    .filter(p => p && !p.thought && typeof p.text === 'string' && p.text.length > 0)
+    .map(p => p.text)
+    .join('\n')
+    .trim();
+  if (nonThought) return nonThought;
+  return parts
+    .filter(p => p && typeof p.text === 'string' && p.text.length > 0)
+    .map(p => p.text)
+    .join('\n')
+    .trim();
+}
 
 const SERVER_TRANSIENT_GEMINI_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 const sleepMsServer = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -8199,23 +8230,20 @@ async function discoverServerGeminiModels(cleanKey) {
       const ids = (data?.models || [])
         .filter(m => {
           const methods = m?.supportedGenerationMethods || [];
-          const name = String(m?.name || '').toLowerCase();
-          return (
-            methods.includes('generateContent') &&
-            !name.includes('embedding') &&
-            !name.includes('imagen') &&
-            !name.includes('tts') &&
-            !name.includes('aqa')
-          );
+          const cleanId = String(m?.name || '').replace(/^models\//, '');
+          return methods.includes('generateContent') && isUsableServerGeminiModelId(cleanId);
         })
         .map(m => String(m.name || '').replace(/^models\//, ''));
       GEMINI_AUDIO_PREFERRED_MODELS.forEach(p => { if (ids.includes(p)) pushUnique(p); });
-      ids.filter(id => id.includes('flash')).forEach(pushUnique);
-      ids.filter(id => id.includes('gemini')).forEach(pushUnique);
+      ids.filter(id => id.includes('flash') && !id.includes('exp')).forEach(pushUnique);
+      ids.filter(id => id.includes('pro') && !id.includes('exp')).forEach(pushUnique);
+      ids.forEach(pushUnique);
     }
   } catch (_err) {}
-  GEMINI_AUDIO_PREFERRED_MODELS.forEach(pushUnique);
-  return ordered;
+  if (ordered.length === 0) {
+    GEMINI_AUDIO_PREFERRED_MODELS.forEach(pushUnique);
+  }
+  return ordered.slice(0, 6);
 }
 
 function safeParseServerAiJson(rawText = '') {
@@ -8251,14 +8279,21 @@ async function callGeminiServerJson({ apiKey, requestParts, temperature = 0.2 })
     );
     if (multimodalModels.length > 0) models = multimodalModels;
   }
-  let lastErr = null;
+  let primaryErr = null;
+  let notFoundErr = null;
 
   for (const modelId of models) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-    const doFetch = async (useJsonMime = true, includeMaxTokens = true) => {
+    const defaultDisableThinking = supportsServerZeroThinkingBudget(modelId);
+    const doFetch = async ({
+      useJsonMime = true,
+      includeMaxTokens = true,
+      disableThinking = defaultDisableThinking
+    } = {}) => {
       const generationConfig = { temperature };
       if (useJsonMime) generationConfig.responseMimeType = 'application/json';
-      if (includeMaxTokens) generationConfig.maxOutputTokens = 32768;
+      if (includeMaxTokens) generationConfig.maxOutputTokens = 65536;
+      if (disableThinking) generationConfig.thinkingConfig = { thinkingBudget: 0 };
       return fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -8266,36 +8301,53 @@ async function callGeminiServerJson({ apiKey, requestParts, temperature = 0.2 })
           contents: [{ parts: requestParts }],
           generationConfig
         }),
-        signal: AbortSignal.timeout(90_000)
+        signal: AbortSignal.timeout(120_000)
       });
     };
 
+    let reqOpts = {
+      useJsonMime: true,
+      includeMaxTokens: true,
+      disableThinking: defaultDisableThinking
+    };
     let response = null;
     try {
-      response = await doFetch(true, true);
-      if (response.status === 400) {
+      response = await doFetch(reqOpts);
+      for (let retry400 = 0; retry400 < 2 && response.status === 400; retry400 += 1) {
         const preview = await response.clone().text();
-        if (/maxOutputTokens|token/i.test(preview)) {
-          response = await doFetch(true, false);
-        } else if (/mime|json/i.test(preview)) {
-          response = await doFetch(false, true);
+        if (reqOpts.disableThinking && /thinking/i.test(preview)) {
+          reqOpts = { ...reqOpts, disableThinking: false };
+          response = await doFetch(reqOpts);
+        } else if (reqOpts.includeMaxTokens && /maxOutputTokens|token/i.test(preview)) {
+          reqOpts = { ...reqOpts, includeMaxTokens: false };
+          response = await doFetch(reqOpts);
+        } else if (reqOpts.useJsonMime && /mime|json/i.test(preview)) {
+          reqOpts = { ...reqOpts, useJsonMime: false };
+          response = await doFetch(reqOpts);
+        } else {
+          break;
         }
       }
       if (SERVER_TRANSIENT_GEMINI_STATUSES.has(response.status)) {
-        await sleepMsServer(600);
-        response = await doFetch(true, true);
+        await sleepMsServer(1200);
+        response = await doFetch(reqOpts);
       }
     } catch (netErr) {
-      lastErr = netErr;
+      primaryErr = netErr;
       continue;
     }
 
     if (response.ok) {
       const data = await response.json();
-      const textContent = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const textContent = extractServerGeminiResponseText(data);
+      const finishReason = data?.candidates?.[0]?.finishReason || '';
       const parsed = safeParseServerAiJson(textContent);
       if (!parsed) {
-        lastErr = new Error('AI không trả về JSON hợp lệ hoặc phản hồi bị cắt cụt.');
+        primaryErr = new Error(
+          finishReason === 'MAX_TOKENS'
+            ? `Phản hồi JSON từ ${modelId} quá dài bị cắt cụt (MAX_TOKENS).`
+            : 'AI không trả về JSON hợp lệ hoặc phản hồi bị cắt cụt.'
+        );
         continue;
       }
       return { parsed, usedModel: modelId };
@@ -8304,21 +8356,21 @@ async function callGeminiServerJson({ apiKey, requestParts, temperature = 0.2 })
     const errText = await response.text();
     if (
       response.status === 404 ||
-      /not found|not supported|modality is not enabled|image input modality|unsupported.*modality|does not support.*image/i.test(
+      /not found|no longer available|not supported|modality is not enabled|image input modality|unsupported.*modality|does not support.*image/i.test(
         errText
       )
     ) {
-      lastErr = new Error(errText);
+      if (!notFoundErr) notFoundErr = new Error(`Model AI (${modelId}) không khả dụng hoặc đã ngừng hỗ trợ.`);
       continue;
     }
     if (SERVER_TRANSIENT_GEMINI_STATUSES.has(response.status)) {
-      lastErr = new Error(`Máy chủ Gemini tạm quá tải (${response.status}), đã thử model ${modelId}.`);
+      primaryErr = new Error(`Máy chủ Gemini tạm quá tải (${response.status}), đã thử model ${modelId}.`);
       continue;
     }
     throw new Error(`Gemini API lỗi (${response.status}): ${errText.slice(0, 220)}`);
   }
 
-  throw lastErr || new Error('Không tìm thấy model Gemini khả dụng hoặc máy chủ AI tạm quá tải (503).');
+  throw primaryErr || notFoundErr || new Error('Không tìm thấy model Gemini khả dụng hoặc máy chủ AI tạm quá tải (503).');
 }
 
 async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMode, recordings }) {

@@ -13,12 +13,43 @@ import { buildAnswerKeyMap, repairReadingPdfNumbering } from './readingNumberRep
 
 export const GEMINI_PREFERRED_MODELS = [
   'gemini-2.5-flash',
-  'gemini-2.0-flash',
   'gemini-2.5-flash-lite',
+  'gemini-2.5-pro',
   'gemini-flash-latest',
-  'gemini-2.0-flash-lite',
-  'gemini-2.5-pro'
+  'gemini-flash-lite-latest'
 ];
+
+const RETIRED_OR_NON_TEXT_GEMINI_RE =
+  /(^gemini-(1\.0|1\.5|2\.0)\b|embedding|imagen|veo|lyria|tts|aqa|robotics|computer-use|native-audio|live|image-generation|-image\b|deep-research|text-bison|chat-bison|learnlm|^gemma)/i;
+
+const isUsableGeminiModelId = (id = '') => {
+  const clean = String(id || '').replace(/^models\//, '').trim();
+  if (!clean) return false;
+  if (RETIRED_OR_NON_TEXT_GEMINI_RE.test(clean)) return false;
+  return /^gemini-/i.test(clean);
+};
+
+const supportsZeroThinkingBudget = (modelId = '') => {
+  const id = String(modelId || '').toLowerCase();
+  if (!id || id.includes('pro')) return false;
+  return id.includes('2.5-flash') || id.includes('flash-latest') || id.includes('flash-lite');
+};
+
+function extractGeminiResponseText(data) {
+  const parts = data?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts) || parts.length === 0) return '';
+  const nonThought = parts
+    .filter(p => p && !p.thought && typeof p.text === 'string' && p.text.length > 0)
+    .map(p => p.text)
+    .join('\n')
+    .trim();
+  if (nonThought) return nonThought;
+  return parts
+    .filter(p => p && typeof p.text === 'string' && p.text.length > 0)
+    .map(p => p.text)
+    .join('\n')
+    .trim();
+}
 
 const TRANSIENT_GEMINI_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
@@ -70,24 +101,16 @@ export async function discoverGeminiModels(cleanKey) {
       const validIds = (data?.models || [])
         .filter(m => {
           const methods = m?.supportedGenerationMethods || [];
-          const name = (m?.name || '').toLowerCase();
-          return (
-            methods.includes('generateContent') &&
-            !name.includes('embedding') &&
-            !name.includes('imagen') &&
-            !name.includes('tts') &&
-            !name.includes('aqa') &&
-            !name.includes('robotics') &&
-            !name.includes('computer-use')
-          );
+          const cleanId = String(m?.name || '').replace(/^models\//, '');
+          return methods.includes('generateContent') && isUsableGeminiModelId(cleanId);
         })
         .map(m => String(m.name || '').replace(/^models\//, ''));
 
       GEMINI_PREFERRED_MODELS.forEach(pref => {
         if (validIds.includes(pref)) pushUnique(pref);
       });
-      validIds.filter(id => id.includes('flash')).forEach(pushUnique);
-      validIds.filter(id => id.includes('gemini')).forEach(pushUnique);
+      validIds.filter(id => id.includes('flash') && !id.includes('exp')).forEach(pushUnique);
+      validIds.filter(id => id.includes('pro') && !id.includes('exp')).forEach(pushUnique);
       validIds.forEach(pushUnique);
     }
   } catch (err) {
@@ -96,8 +119,10 @@ export async function discoverGeminiModels(cleanKey) {
     }
   }
 
-  GEMINI_PREFERRED_MODELS.forEach(pushUnique);
-  return ordered;
+  if (ordered.length === 0) {
+    GEMINI_PREFERRED_MODELS.forEach(pushUnique);
+  }
+  return ordered.slice(0, 6);
 }
 
 function dataUrlToGeminiPart(input) {
@@ -496,16 +521,23 @@ export async function callGeminiGenerateJson({
     }
   }
 
-  let lastError = null;
+  let primaryError = null;
+  let notFoundError = null;
   let sawTransientOrNetwork = false;
 
   for (const modelId of candidates) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
+    const defaultDisableThinking = supportsZeroThinkingBudget(modelId);
 
-    const attemptRequest = async (useJsonMime, includeMaxTokens = true) => {
+    const attemptRequest = async ({
+      useJsonMime = true,
+      includeMaxTokens = true,
+      disableThinking = defaultDisableThinking
+    } = {}) => {
       const generationConfig = { temperature };
       if (useJsonMime) generationConfig.responseMimeType = 'application/json';
-      if (includeMaxTokens) generationConfig.maxOutputTokens = 32768;
+      if (includeMaxTokens) generationConfig.maxOutputTokens = 65536;
+      if (disableThinking) generationConfig.thinkingConfig = { thinkingBudget: 0 };
       return fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -516,38 +548,55 @@ export async function callGeminiGenerateJson({
       });
     };
 
+    let reqOpts = {
+      useJsonMime: true,
+      includeMaxTokens: true,
+      disableThinking: defaultDisableThinking
+    };
     let response = null;
     try {
-      response = await attemptRequest(true, true);
-      if (response.status === 400) {
+      response = await attemptRequest(reqOpts);
+      for (let retry400 = 0; retry400 < 2 && response.status === 400; retry400 += 1) {
         const errPreview = await response.clone().text();
-        if (/maxOutputTokens|token/i.test(errPreview)) {
-          response = await attemptRequest(true, false);
-        } else if (/mime|json/i.test(errPreview)) {
-          response = await attemptRequest(false, true);
+        if (reqOpts.disableThinking && /thinking/i.test(errPreview)) {
+          reqOpts = { ...reqOpts, disableThinking: false };
+          response = await attemptRequest(reqOpts);
+        } else if (reqOpts.includeMaxTokens && /maxOutputTokens|token/i.test(errPreview)) {
+          reqOpts = { ...reqOpts, includeMaxTokens: false };
+          response = await attemptRequest(reqOpts);
+        } else if (reqOpts.useJsonMime && /mime|json/i.test(errPreview)) {
+          reqOpts = { ...reqOpts, useJsonMime: false };
+          response = await attemptRequest(reqOpts);
+        } else {
+          break;
         }
       }
       if (TRANSIENT_GEMINI_STATUSES.has(response.status)) {
-        // Brief backoff retry on overloaded/503 before switching fallback model
-        await delayMs(600);
-        response = await attemptRequest(true, true);
+        // Brief backoff retry on overloaded/503/429 before switching fallback model
+        await delayMs(1200);
+        response = await attemptRequest(reqOpts);
       }
     } catch (netErr) {
       sawTransientOrNetwork = true;
-      lastError = netErr;
+      primaryError = netErr;
       continue;
     }
 
     if (response.ok) {
       const data = await response.json();
-      const textContent = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      const textContent = extractGeminiResponseText(data);
+      const finishReason = data?.candidates?.[0]?.finishReason || '';
       if (!textContent) {
-        lastError = new Error('AI không trả về nội dung.');
+        primaryError = new Error(`AI (${modelId}) không trả về nội dung${finishReason ? ` (${finishReason})` : ''}.`);
         continue;
       }
       const parsed = safeParseAiJsonObject(textContent);
       if (!parsed) {
-        lastError = new Error('AI không trả về đúng định dạng JSON (có thể do đề dài bị cắt cụt).');
+        primaryError = new Error(
+          finishReason === 'MAX_TOKENS'
+            ? `Phản hồi JSON từ ${modelId} quá dài bị cắt cụt (MAX_TOKENS).`
+            : 'AI không trả về đúng định dạng JSON (có thể do đề dài bị cắt cụt).'
+        );
         continue;
       }
       return {
@@ -560,16 +609,16 @@ export async function callGeminiGenerateJson({
     const formatted = formatGeminiErrorMessage(response.status, errText);
     if (
       response.status === 404 ||
-      /not found|not supported for generatecontent|modality is not enabled|image input modality|unsupported.*modality|does not support.*image/i.test(
+      /not found|no longer available|not supported for generatecontent|modality is not enabled|image input modality|unsupported.*modality|does not support.*image/i.test(
         errText
       )
     ) {
-      lastError = new Error(formatted);
+      if (!notFoundError) notFoundError = new Error(formatted);
       continue;
     }
     if (TRANSIENT_GEMINI_STATUSES.has(response.status)) {
       sawTransientOrNetwork = true;
-      lastError = new Error(formatted);
+      primaryError = new Error(formatted);
       continue;
     }
     throw new Error(formatted);
@@ -581,7 +630,7 @@ export async function callGeminiGenerateJson({
     } catch (_proxyErr) {}
   }
 
-  throw lastError || new Error('Không tìm thấy model Gemini phù hợp cho API Key này.');
+  throw primaryError || notFoundError || new Error('Không tìm thấy model Gemini phù hợp cho API Key này.');
 }
 
 export async function callGeminiGenerateText({
@@ -614,7 +663,8 @@ export async function callGeminiGenerateText({
     candidates = [...GEMINI_PREFERRED_MODELS];
   }
 
-  let lastError = null;
+  let primaryError = null;
+  let notFoundError = null;
   for (const modelId of candidates) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
 
@@ -634,19 +684,19 @@ export async function callGeminiGenerateText({
     try {
       response = await attemptRequest();
       if (TRANSIENT_GEMINI_STATUSES.has(response.status)) {
-        await delayMs(600);
+        await delayMs(1200);
         response = await attemptRequest();
       }
     } catch (netErr) {
-      lastError = netErr;
+      primaryError = netErr;
       continue;
     }
 
     if (response.ok) {
       const data = await response.json();
-      const textContent = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      const textContent = extractGeminiResponseText(data);
       if (!textContent) {
-        lastError = new Error('AI không trả về nội dung text.');
+        primaryError = new Error('AI không trả về nội dung text.');
         continue;
       }
       return {
@@ -659,21 +709,21 @@ export async function callGeminiGenerateText({
     const formatted = formatGeminiErrorMessage(response.status, errText);
     if (
       response.status === 404 ||
-      /not found|not supported for generatecontent|modality is not enabled|image input modality|unsupported.*modality|does not support.*image/i.test(
+      /not found|no longer available|not supported for generatecontent|modality is not enabled|image input modality|unsupported.*modality|does not support.*image/i.test(
         errText
       )
     ) {
-      lastError = new Error(formatted);
+      if (!notFoundError) notFoundError = new Error(formatted);
       continue;
     }
     if (TRANSIENT_GEMINI_STATUSES.has(response.status)) {
-      lastError = new Error(formatted);
+      primaryError = new Error(formatted);
       continue;
     }
     throw new Error(formatted);
   }
 
-  throw lastError || new Error('Không tìm thấy model Gemini phù hợp cho API Key này.');
+  throw primaryError || notFoundError || new Error('Không tìm thấy model Gemini phù hợp cho API Key này.');
 }
 
 export const IELTS_CAMBRIDGE_PRINT_CSS = `
