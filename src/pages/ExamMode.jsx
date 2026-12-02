@@ -42,6 +42,7 @@ import {
   buildReadingDisplayBlocks,
   getQuestionDisplayNumber,
   getQuestionRangeText,
+  isNavQuestionAnswered,
   parseReadingPassageBlocks,
   segmentTextWithHighlights
 } from '../utils/examUiHelpers';
@@ -253,8 +254,32 @@ export default function ExamMode({
     .filter(sId => !visitedSkillsList.includes(sId))
     .map(sId => skillMeta[sId]?.label || sId);
 
-  const answeredListeningCount = allListeningQs.filter(q => String(examState.answers[q.id] || '').trim().length > 0).length;
-  const answeredReadingCount = allReadingQs.filter(q => String(examState.answers[q.id] || '').trim().length > 0).length;
+  const listeningNavParts = buildScopedNavParts({
+    items: listeningTracks,
+    allQuestions: allListeningQs,
+    hasScopedQs: hasScopedListeningQs,
+    scopeField: 'trackIdx',
+    multiLabelPrefix: 'PART',
+    singleLabel: 'LISTENING'
+  });
+  const readingNavParts = buildScopedNavParts({
+    items: readingPassages,
+    allQuestions: allReadingQs,
+    hasScopedQs: hasScopedReadingQs,
+    scopeField: 'passageIdx',
+    multiLabelPrefix: 'PASSAGE',
+    singleLabel: 'READING'
+  });
+  const listeningNavQuestions = listeningNavParts.flatMap(part => part.navQuestions || []);
+  const readingNavQuestions = readingNavParts.flatMap(part => part.navQuestions || []);
+  const totalListeningCount = listeningNavQuestions.length;
+  const totalReadingCount = readingNavQuestions.length;
+  const answeredListeningCount = listeningNavQuestions.filter(nq =>
+    isNavQuestionAnswered(nq, examState.answers)
+  ).length;
+  const answeredReadingCount = readingNavQuestions.filter(nq =>
+    isNavQuestionAnswered(nq, examState.answers)
+  ).length;
   const w1Words = getWordCount(examState.answers.w1);
   const w2Words = getWordCount(examState.answers.w2);
   const task1MinWords = activeTest.writing?.task1?.minWords || 150;
@@ -298,23 +323,9 @@ export default function ExamMode({
   // Bottom navigator dataset across Parts / Passages / Writing Tasks / Speaking
   const navParts =
     examState.skill === 'listening'
-      ? buildScopedNavParts({
-          items: listeningTracks,
-          allQuestions: allListeningQs,
-          hasScopedQs: hasScopedListeningQs,
-          scopeField: 'trackIdx',
-          multiLabelPrefix: 'PART',
-          singleLabel: 'LISTENING'
-        })
+      ? listeningNavParts
       : examState.skill === 'reading'
-      ? buildScopedNavParts({
-          items: readingPassages,
-          allQuestions: allReadingQs,
-          hasScopedQs: hasScopedReadingQs,
-          scopeField: 'passageIdx',
-          multiLabelPrefix: 'PASSAGE',
-          singleLabel: 'READING'
-        })
+      ? readingNavParts
       : examState.skill === 'speaking'
       ? [
           {
@@ -1463,7 +1474,7 @@ export default function ExamMode({
                   ? paletteQuestions[0]?.answered
                     ? 1
                     : 0
-                  : paletteQuestions.filter(q => String(examState.answers[q.answerId || q.id] || '').trim().length > 0).length;
+                  : paletteQuestions.filter(nq => isNavQuestionAnswered(nq, examState.answers)).length;
 
               if (!isActive) {
                 return (
@@ -1496,7 +1507,7 @@ export default function ExamMode({
                       const isAnswered =
                         examState.skill === 'writing'
                           ? Boolean(navQuestion.answered)
-                          : String(examState.answers[navQuestion.answerId || q.id] || '').trim().length > 0;
+                          : isNavQuestionAnswered(navQuestion, examState.answers);
                       const isFlagged = Boolean(bookmarkedQuestions[q.id]);
                       const isFocused =
                         examState.skill === 'writing' ||
@@ -2003,7 +2014,7 @@ export default function ExamMode({
                   <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#222222] border border-[#E5E7EB] dark:border-[#333333]">
                     <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">Listening</p>
                     <p className="text-base font-extrabold text-[#111827] dark:text-white mt-0.5">
-                      {answeredListeningCount}/{allListeningQs.length} câu
+                      {answeredListeningCount}/{totalListeningCount} câu
                     </p>
                   </div>
                 )}
@@ -2011,7 +2022,7 @@ export default function ExamMode({
                   <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-[#222222] border border-[#E5E7EB] dark:border-[#333333]">
                     <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-neutral-400">Reading</p>
                     <p className="text-base font-extrabold text-[#111827] dark:text-white mt-0.5">
-                      {answeredReadingCount}/{allReadingQs.length} câu
+                      {answeredReadingCount}/{totalReadingCount} câu
                     </p>
                   </div>
                 )}
@@ -2043,8 +2054,8 @@ export default function ExamMode({
                 </div>
               )}
 
-              {((cfg.order.includes('listening') && answeredListeningCount < allListeningQs.length) ||
-                (cfg.order.includes('reading') && answeredReadingCount < allReadingQs.length) ||
+              {((cfg.order.includes('listening') && answeredListeningCount < totalListeningCount) ||
+                (cfg.order.includes('reading') && answeredReadingCount < totalReadingCount) ||
                 (cfg.order.includes('writing') && writingTaskScope !== 'task2' && w1Words === 0) ||
                 (cfg.order.includes('writing') && writingTaskScope !== 'task1' && w2Words === 0) ||
                 (hasSpeakingSection && speakingRecordedCount === 0)) && (
@@ -2097,9 +2108,9 @@ export default function ExamMode({
         const remSec = safeRem % 60;
         const currProgressText =
           examState.skill === 'listening'
-            ? `${answeredListeningCount}/${allListeningQs.length} câu Listening`
+            ? `${answeredListeningCount}/${totalListeningCount} câu Listening`
             : examState.skill === 'reading'
-            ? `${answeredReadingCount}/${allReadingQs.length} câu Reading`
+            ? `${answeredReadingCount}/${totalReadingCount} câu Reading`
             : `${w1Words} từ Task 1 · ${w2Words} từ Task 2`;
 
         return (

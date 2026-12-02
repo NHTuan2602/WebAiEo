@@ -4,7 +4,7 @@
  * inline highlight segmentation, and dynamic question range labels.
  */
 import { extractBlankNumbers, isInlineClozeQuestion } from './clozeHelpers.js';
-import { getQuestionCorrectAnswers } from './examHelpers.js';
+import { getObjectiveAnswerMaxScore, getQuestionCorrectAnswers } from './examHelpers.js';
 
 const STANDARD_VERDICT_OPTIONS = new Set(['TRUE', 'FALSE', 'YES', 'NO', 'NOT GIVEN']);
 
@@ -603,6 +603,21 @@ function areLinkedMultiSelectMcqCards(a, b) {
   const reqA = Math.max(1, Number(a.requiredSelections) || 1);
   const reqB = Math.max(1, Number(b.requiredSelections) || 1);
   if (reqA <= 1 || reqB <= 1) return false;
+  const startA = getQuestionDisplayNumber(a, 0);
+  const endA = Number(a.questionEndNumber);
+  const startB = getQuestionDisplayNumber(b, 0);
+  const endB = Number(b.questionEndNumber);
+  if (
+    startA > 0 &&
+    Number.isFinite(endA) &&
+    endA > startA &&
+    startB > 0 &&
+    Number.isFinite(endB) &&
+    endB > startB &&
+    startB > endA
+  ) {
+    return false;
+  }
   const stemA = stripLeadingQuestionNumber(a.question || '').trim().toLowerCase();
   const stemB = stripLeadingQuestionNumber(b.question || '').trim().toLowerCase();
   const optsA = Array.isArray(a.options) ? a.options.map(o => String(o || '').trim()).filter(Boolean).join('||') : '';
@@ -916,6 +931,7 @@ function consolidateSameScopeQuestionsForScoring(questions = [], scopeField = 'p
   };
 
   const merged = [];
+  const seenByScopeNum = new Map();
   for (let i = 0; i < safeList.length; i += 1) {
     const q = safeList[i];
     const qScope = typeof q?.[scopeField] === 'number' ? q[scopeField] : 0;
@@ -931,7 +947,9 @@ function consolidateSameScopeQuestionsForScoring(questions = [], scopeField = 'p
       const prevEnd = Number.isFinite(prevEndExplicit) && prevStart > 0 && prevEndExplicit >= prevStart ? prevEndExplicit : prevStart;
 
       // 1. Merge consecutive duplicate multi-select MCQs in the same scope (e.g. Q21 + Q22 Choose TWO both carrying 2 answers -> would otherwise double-score 4/4 instead of 2/2!)
-      if (prevScope === qScope && isMultiMcqItem(prev) && isMultiMcqItem(q)) {
+      //    Never merge two distinct non-overlapping ranges such as Q11-12 followed by Q13-14.
+      const bothDistinctRanges = prevEnd > prevStart && qEnd > qStart && qStart > prevEnd;
+      if (!bothDistinctRanges && prevScope === qScope && isMultiMcqItem(prev) && isMultiMcqItem(q)) {
         const sameStem = Boolean(getCleanStem(prev)) && getCleanStem(prev) === getCleanStem(q);
         const prevOpts = getOptionSignature(prev);
         const sameOpts = Boolean(prevOpts) && prevOpts === getOptionSignature(q);
@@ -988,24 +1006,30 @@ function consolidateSameScopeQuestionsForScoring(questions = [], scopeField = 'p
         };
         continue;
       }
+    }
 
-      // 3. Drop exact same-scope duplicate printed questionNumber (e.g. cloze placeholder ghost alongside real question)
-      if (prevScope === qScope && prevStart > 0 && qStart === prevStart && qEnd === prevEnd) {
-        if (scoreItemRichness(q) > scoreItemRichness(prev)) {
-          const prevLinked = Array.isArray(prev.linkedQuestionIds) ? prev.linkedQuestionIds : [prev.id];
-          merged[merged.length - 1] = {
+    // 3. Drop exact same-scope duplicate printed questionNumber anywhere in the same scope
+    //    (e.g. cloze placeholder ghost appended at end of questions alongside real question)
+    if (qStart > 0) {
+      const dupKey = `${qScope}:${qStart}:${qEnd}`;
+      const existingIdx = seenByScopeNum.get(dupKey);
+      if (existingIdx !== undefined && merged[existingIdx]) {
+        const existing = merged[existingIdx];
+        const existingLinked = Array.isArray(existing.linkedQuestionIds) ? existing.linkedQuestionIds : [existing.id];
+        if (scoreItemRichness(q) > scoreItemRichness(existing)) {
+          merged[existingIdx] = {
             ...q,
-            linkedQuestionIds: Array.from(new Set([q.id, ...prevLinked].filter(Boolean)))
+            linkedQuestionIds: Array.from(new Set([q.id, ...existingLinked].filter(Boolean)))
           };
         } else {
-          const prevLinked = Array.isArray(prev.linkedQuestionIds) ? prev.linkedQuestionIds : [prev.id];
-          merged[merged.length - 1] = {
-            ...prev,
-            linkedQuestionIds: Array.from(new Set([...prevLinked, q.id].filter(Boolean)))
+          merged[existingIdx] = {
+            ...existing,
+            linkedQuestionIds: Array.from(new Set([...existingLinked, q.id].filter(Boolean)))
           };
         }
         continue;
       }
+      seenByScopeNum.set(dupKey, merged.length);
     }
 
     merged.push(q);
@@ -1052,9 +1076,37 @@ export function resolveScopedItemsAndQuestions({
     ? reconcileScopedClozeAndQuestions({ items: rawItems, allQuestions: rawQuestions, scopeField })
     : { items: rawItems, questions: rawQuestions };
   const safeItems = reconciled.items;
-  const safeQuestions = reconciled.questions;
+  const safeQuestions = consolidateSameScopeQuestionsForScoring(reconciled.questions, scopeField);
   const resolvedGroups = [];
   let runningMaxEnd = 0;
+
+  const inferPromptRangeEnd = (question, startNum) => {
+    const raw = String(question?.question || '').trim();
+    const m = raw.match(/^(?:(?:câu|questions?|q)\s*)?(\d+)\s*[-–—]\s*(\d+)(?:\s*[.):\-–—]\s*|\s+|$)/i);
+    if (m) {
+      const s = Number(m[1]);
+      const e = Number(m[2]);
+      if (Number.isFinite(s) && Number.isFinite(e) && e > s && e - s <= 10 && (!startNum || s === startNum)) {
+        return e;
+      }
+    }
+    return 0;
+  };
+
+  const inferPromptMultiCount = (question) => {
+    if (question?.type !== 'mcq') return 1;
+    const text = `${question?.instruction || ''} ${question?.question || ''}`;
+    if (/\b(?:choose|select|pick|tick)\s+(?:two|2)\b/i.test(text) || /chọn\s+(?:2|hai)\s+(?:đáp\s+án|chữ\s+cái)/i.test(text)) {
+      return 2;
+    }
+    if (/\b(?:choose|select|pick|tick)\s+(?:three|3)\b/i.test(text) || /chọn\s+(?:3|ba)\s+(?:đáp\s+án|chữ\s+cái)/i.test(text)) {
+      return 3;
+    }
+    if (/\b(?:choose|select|pick|tick)\s+(?:four|4)\b/i.test(text) || /chọn\s+(?:4|bốn)\s+(?:đáp\s+án|chữ\s+cái)/i.test(text)) {
+      return 4;
+    }
+    return 1;
+  };
 
   for (let idx = 0; idx < safeItems.length; idx++) {
     const rawGroupItem = safeItems[idx] || {};
@@ -1073,12 +1125,19 @@ export function resolveScopedItemsAndQuestions({
     const prelim = scopedQuestions.map((question, questionIdx) => {
       const explicitStart = getQuestionDisplayNumber(question, 0);
       const start = explicitStart > 0 ? explicitStart : localCursor + 1;
-      const explicitEnd = Number(question?.questionEndNumber);
+      const explicitEnd = Number(question?.questionEndNumber) || inferPromptRangeEnd(question, start);
       const reqSelections =
-        question?.type === 'mcq' ? Math.max(1, Number(question?.requiredSelections) || 1) : 1;
+        question?.type === 'mcq'
+          ? Math.max(
+              1,
+              Number(question?.requiredSelections) || 1,
+              getObjectiveAnswerMaxScore(question),
+              inferPromptMultiCount(question)
+            )
+          : 1;
       const span =
         Number.isFinite(explicitEnd) && explicitEnd >= start
-          ? explicitEnd - start + 1
+          ? Math.max(explicitEnd - start + 1, reqSelections)
           : reqSelections > 1
           ? reqSelections
           : 1;
@@ -1210,6 +1269,8 @@ export function buildScopedNavParts({
           num: question.num ?? number,
           answered: question.answered,
           questionNumber: number,
+          slotOffset: offset,
+          rangeSize,
           ...(end > start ? { questionEndNumber: end } : {}),
           blankNum: question.blankNum
         };
@@ -1224,6 +1285,47 @@ export function buildScopedNavParts({
       navQuestions
     };
   });
+}
+
+/** Count how many answer slots a student has filled for a question (supports multi-select arrays & linkedQuestionIds). */
+export function countFilledAnswerSlots(navOrQuestion, answersMap = {}) {
+  const q = navOrQuestion?.question || navOrQuestion;
+  const answerIds = [];
+  const primaryId = navOrQuestion?.answerId || q?.id;
+  if (primaryId) answerIds.push(primaryId);
+  if (Array.isArray(q?.linkedQuestionIds)) {
+    q.linkedQuestionIds.forEach(id => {
+      if (id && !answerIds.includes(id)) answerIds.push(id);
+    });
+  }
+
+  let rawVal = '';
+  for (const id of answerIds) {
+    const candidate = answersMap?.[id];
+    if (Array.isArray(candidate) && candidate.some(v => String(v ?? '').trim().length > 0)) {
+      rawVal = candidate;
+      break;
+    }
+    if (!Array.isArray(candidate) && String(candidate ?? '').trim().length > 0) {
+      rawVal = candidate;
+      break;
+    }
+  }
+
+  if (Array.isArray(rawVal)) {
+    return rawVal.filter(v => String(v ?? '').trim().length > 0).length;
+  }
+  return String(rawVal ?? '').trim().length > 0 ? 1 : 0;
+}
+
+/** Determine whether a single expanded nav slot (including one slot inside a multi-select range) is answered. */
+export function isNavQuestionAnswered(navQuestion, answersMap = {}) {
+  if (!navQuestion) return false;
+  if (typeof navQuestion.answered === 'boolean') return navQuestion.answered;
+  const filled = countFilledAnswerSlots(navQuestion, answersMap);
+  const rangeSize = Number(navQuestion.rangeSize) || 1;
+  const slotOffset = Number(navQuestion.slotOffset) || 0;
+  return rangeSize > 1 ? filled > slotOffset : filled > 0;
 }
 
 /**
