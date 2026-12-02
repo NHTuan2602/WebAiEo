@@ -4,6 +4,7 @@
  * inline highlight segmentation, and dynamic question range labels.
  */
 import { extractBlankNumbers, isInlineClozeQuestion } from './clozeHelpers.js';
+import { getQuestionCorrectAnswers } from './examHelpers.js';
 
 const STANDARD_VERDICT_OPTIONS = new Set(['TRUE', 'FALSE', 'YES', 'NO', 'NOT GIVEN']);
 
@@ -883,7 +884,137 @@ export function reconcileScopedClozeAndQuestions({
   return { items: nextItems, questions: nextQuestions, changed };
 }
 
-/** Convenience helper for objective grading: drop cross-scope ghost duplicates so total stays 40. */
+function consolidateSameScopeQuestionsForScoring(questions = [], scopeField = 'passageIdx') {
+  const safeList = Array.isArray(questions) ? questions.filter(Boolean) : [];
+  if (safeList.length <= 1) return safeList;
+
+  const isMultiMcqItem = (q) => {
+    if (q?.type !== 'mcq') return false;
+    const reqSel = Math.max(1, Number(q?.requiredSelections) || 1);
+    const expected = getQuestionCorrectAnswers(q);
+    const start = getQuestionDisplayNumber(q, 0);
+    const end = Number(q?.questionEndNumber);
+    return reqSel > 1 || expected.length > 1 || (Number.isFinite(end) && start > 0 && end > start);
+  };
+
+  const getOptionSignature = (q) =>
+    (Array.isArray(q?.options) ? q.options.map(o => String(o || '').trim()).filter(Boolean) : []).join('||');
+
+  const getCleanStem = (q) =>
+    stripLeadingQuestionNumber(String(q?.question || '')).trim().toLowerCase();
+
+  const scoreItemRichness = (q) => {
+    let s = 0;
+    const optsLen = Array.isArray(q?.options) ? q.options.filter(Boolean).length : 0;
+    if (optsLen > 0) s += 30;
+    const ans = getQuestionCorrectAnswers(q);
+    if (ans.length > 0) s += 20;
+    const isPlaceholder = /^\s*\d+\s*[.):-]?\s*(?:ô trống số|điền vào chỗ trống)\b/i.test(String(q?.question || ''));
+    if (!isPlaceholder) s += 15;
+    if (q?.source !== 'cloze') s += 8;
+    return s;
+  };
+
+  const merged = [];
+  for (let i = 0; i < safeList.length; i += 1) {
+    const q = safeList[i];
+    const qScope = typeof q?.[scopeField] === 'number' ? q[scopeField] : 0;
+    const qStart = getQuestionDisplayNumber(q, 0);
+    const qEndExplicit = Number(q?.questionEndNumber);
+    const qEnd = Number.isFinite(qEndExplicit) && qStart > 0 && qEndExplicit >= qStart ? qEndExplicit : qStart;
+    const prev = merged[merged.length - 1];
+
+    if (prev) {
+      const prevScope = typeof prev?.[scopeField] === 'number' ? prev[scopeField] : 0;
+      const prevStart = getQuestionDisplayNumber(prev, 0);
+      const prevEndExplicit = Number(prev?.questionEndNumber);
+      const prevEnd = Number.isFinite(prevEndExplicit) && prevStart > 0 && prevEndExplicit >= prevStart ? prevEndExplicit : prevStart;
+
+      // 1. Merge consecutive duplicate multi-select MCQs in the same scope (e.g. Q21 + Q22 Choose TWO both carrying 2 answers -> would otherwise double-score 4/4 instead of 2/2!)
+      if (prevScope === qScope && isMultiMcqItem(prev) && isMultiMcqItem(q)) {
+        const sameStem = Boolean(getCleanStem(prev)) && getCleanStem(prev) === getCleanStem(q);
+        const prevOpts = getOptionSignature(prev);
+        const sameOpts = Boolean(prevOpts) && prevOpts === getOptionSignature(q);
+        const consecutiveOrOverlapping =
+          (prevStart > 0 && qStart > 0 && qStart >= prevStart && qStart <= prevEnd + 1) ||
+          (sameStem && sameOpts);
+        if (consecutiveOrOverlapping && (sameStem || sameOpts)) {
+          const prevAnswers = getQuestionCorrectAnswers(prev);
+          const qAnswers = getQuestionCorrectAnswers(q);
+          const combinedAnswers = Array.from(new Set([...prevAnswers, ...qAnswers].filter(Boolean)));
+          const prevLinked = Array.isArray(prev.linkedQuestionIds) ? prev.linkedQuestionIds : [prev.id];
+          const nextLinked = Array.from(new Set([...prevLinked, q.id].filter(Boolean)));
+          const combinedEnd = prevStart > 0
+            ? Math.max(prevEnd, qEnd, prevStart + Math.max(combinedAnswers.length, nextLinked.length, 2) - 1)
+            : prevEnd;
+          merged[merged.length - 1] = {
+            ...prev,
+            ...(combinedEnd > prevStart ? { questionEndNumber: combinedEnd } : {}),
+            requiredSelections: Math.max(
+              Number(prev.requiredSelections) || 1,
+              Number(q.requiredSelections) || 1,
+              combinedAnswers.length,
+              nextLinked.length
+            ),
+            ...(combinedAnswers.length > 0
+              ? { correctAnswers: combinedAnswers, correctAnswer: combinedAnswers[0] }
+              : {}),
+            linkedQuestionIds: nextLinked
+          };
+          continue;
+        }
+      }
+
+      // 2. Drop redundant trailing single item swallowed by a preceding multi-select MCQ range (e.g. Q21–22 followed by duplicate Q22)
+      if (
+        prevScope === qScope &&
+        prev.type === 'mcq' &&
+        prevStart > 0 &&
+        prevEnd > prevStart &&
+        qStart > prevStart &&
+        qStart <= prevEnd &&
+        (q.type === 'mcq' || (Boolean(getOptionSignature(prev)) && getOptionSignature(prev) === getOptionSignature(q)))
+      ) {
+        const prevLinked = Array.isArray(prev.linkedQuestionIds) ? prev.linkedQuestionIds : [prev.id];
+        const combinedAnswers = Array.from(
+          new Set([...getQuestionCorrectAnswers(prev), ...getQuestionCorrectAnswers(q)].filter(Boolean))
+        );
+        merged[merged.length - 1] = {
+          ...prev,
+          ...(combinedAnswers.length > 0
+            ? { correctAnswers: combinedAnswers, correctAnswer: combinedAnswers[0] }
+            : {}),
+          linkedQuestionIds: Array.from(new Set([...prevLinked, q.id].filter(Boolean)))
+        };
+        continue;
+      }
+
+      // 3. Drop exact same-scope duplicate printed questionNumber (e.g. cloze placeholder ghost alongside real question)
+      if (prevScope === qScope && prevStart > 0 && qStart === prevStart && qEnd === prevEnd) {
+        if (scoreItemRichness(q) > scoreItemRichness(prev)) {
+          const prevLinked = Array.isArray(prev.linkedQuestionIds) ? prev.linkedQuestionIds : [prev.id];
+          merged[merged.length - 1] = {
+            ...q,
+            linkedQuestionIds: Array.from(new Set([q.id, ...prevLinked].filter(Boolean)))
+          };
+        } else {
+          const prevLinked = Array.isArray(prev.linkedQuestionIds) ? prev.linkedQuestionIds : [prev.id];
+          merged[merged.length - 1] = {
+            ...prev,
+            linkedQuestionIds: Array.from(new Set([...prevLinked, q.id].filter(Boolean)))
+          };
+        }
+        continue;
+      }
+    }
+
+    merged.push(q);
+  }
+
+  return merged;
+}
+
+/** Convenience helper for objective grading: drop cross-scope ghost duplicates & merge duplicate multi-select MCQs so 40Q tests stay strictly 40. */
 export function dedupeCrossScopeGhostQuestions(allQuestions = [], scopeField = 'passageIdx') {
   const safeQuestions = Array.isArray(allQuestions) ? allQuestions : [];
   let maxScope = -1;
@@ -892,13 +1023,16 @@ export function dedupeCrossScopeGhostQuestions(allQuestions = [], scopeField = '
       maxScope = q[scopeField];
     }
   });
-  if (maxScope <= 0) return safeQuestions;
-  const dummyItems = Array.from({ length: maxScope + 1 }, () => ({}));
-  return reconcileScopedClozeAndQuestions({
-    items: dummyItems,
-    allQuestions: safeQuestions,
-    scopeField
-  }).questions;
+  let cleaned = safeQuestions;
+  if (maxScope > 0) {
+    const dummyItems = Array.from({ length: maxScope + 1 }, () => ({}));
+    cleaned = reconcileScopedClozeAndQuestions({
+      items: dummyItems,
+      allQuestions: safeQuestions,
+      scopeField
+    }).questions;
+  }
+  return consolidateSameScopeQuestionsForScoring(cleaned, scopeField);
 }
 
 /**
@@ -1126,7 +1260,8 @@ export function splitClozeTextIntoOrderedChunks(clozeText = '', standaloneNumsSe
     const line = lines[i];
     const lineBlanks = extractBlankNumbers(line);
 
-    if (currentBlanks.length > 0 && isSectionHeaderLine(line) && lineBlanks.length === 0) {
+    const hasPriorQuestionHeader = currentLines.some(l => /^Questions?\s+\d+/i.test(String(l || '').trim().replace(/^[#*>-]+\s*/, '')));
+    if ((currentBlanks.length > 0 || hasPriorQuestionHeader) && isSectionHeaderLine(line) && lineBlanks.length === 0) {
       // If the previous line was a standalone "Section N" / "Part N" header with no blanks after it, keep it with this new header
       const trailingLines = lastBlankLineIdx >= 0 ? currentLines.slice(lastBlankLineIdx + 1) : [];
       const bodyLines = lastBlankLineIdx >= 0 ? currentLines.slice(0, lastBlankLineIdx + 1) : currentLines;
@@ -1168,10 +1303,25 @@ export function splitClozeTextIntoOrderedChunks(clozeText = '', standaloneNumsSe
     pushCurrentChunk(currentLines);
   }
 
-  // Merge any orphan text-only chunk into its neighbor so no instruction/heading is ever lost
+  // Merge any orphan text-only chunk into its neighbor ONLY when it is NOT a duplicate standalone Matching/MCQ header block
+  const isStandaloneDuplicateChunk = (chunkText) => {
+    if (!standaloneNumsSet || standaloneNumsSet.size === 0) return false;
+    const m = String(chunkText || '').match(/Questions?\s+(\d{1,2})\s*[-–to]+\s*(\d{1,2})/i);
+    if (m) {
+      const a = Number(m[1]);
+      const b = Number(m[2]);
+      let hits = 0;
+      for (let n = a; n <= b; n += 1) if (standaloneNumsSet.has(n)) hits += 1;
+      if (hits >= Math.max(1, Math.min(2, b - a + 1))) return true;
+    }
+    return false;
+  };
   const mergedChunks = [];
   for (let i = 0; i < rawChunks.length; i++) {
     const chunk = rawChunks[i];
+    if (chunk.blanks.length === 0 && isStandaloneDuplicateChunk(chunk.text)) {
+      continue;
+    }
     if (chunk.blanks.length === 0 && mergedChunks.length > 0) {
       const prev = mergedChunks[mergedChunks.length - 1];
       prev.text = `${prev.text}\n${chunk.text}`.trim();
@@ -1429,7 +1579,7 @@ export function buildListeningDisplayBlocks({
           kind: 'cloze',
           trackIdx,
           clozeText: chunk.clozeText,
-          scopeQuestions: trackQuestions,
+          scopeQuestions: numberedQuestions.map(nq => nq.question),
           displayNum: chunk.displayNum,
           chunkIdx
         });

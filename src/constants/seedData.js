@@ -876,6 +876,7 @@ export const normalizeExamConfig = (test) => {
   ]);
 
   const dailySubCategory = String(test?.dailySubCategory || '').trim();
+  const dailyCustomFolderId = String(test?.dailyCustomFolderId || test?.examConfig?.dailyCustomFolderId || '').trim();
   let writingTaskScope;
   if (testMode === 'single_skill' && focusSkill === 'writing') {
     // Daily Zone Writing is ALWAYS single-task (Task 1 OR Task 2); full 2-task Writing only exists in Thực Chiến / Mock Test full exams.
@@ -893,6 +894,7 @@ export const normalizeExamConfig = (test) => {
     focusSkill,
     examCategory,
     dailySubCategory,
+    dailyCustomFolderId,
     writingTaskScope,
     visibility,
     maxAttempts,
@@ -1339,6 +1341,7 @@ export const createEmptySingleSkillTestForm = (skill = 'speaking', subOpts = {})
     examCategory: 'daily_zone',
     dailySubCategory: defaultSubCat,
     dailyFolderName: String(subOpts?.dailyFolderName || ''),
+    dailyCustomFolderId: String(subOpts?.dailyCustomFolderId || ''),
     writingTaskScope: taskScope,
     ...(safeSkill === 'writing' && taskScope === 'task2'
       ? {

@@ -308,7 +308,18 @@ export function getQuestionCorrectAnswers(question) {
 
 export function getObjectiveAnswerMaxScore(question) {
   const expectedAnswers = getQuestionCorrectAnswers(question);
-  return question?.type === 'mcq' && expectedAnswers.length > 1 ? expectedAnswers.length : 1;
+  if (question?.type !== 'mcq' || expectedAnswers.length <= 1) return 1;
+  const startNum = Number(question?.questionNumber);
+  const endNum = Number(question?.questionEndNumber);
+  const hasExplicitRange = Number.isFinite(startNum) && Number.isFinite(endNum) && endNum > startNum;
+  const reqSel = Number(question?.requiredSelections);
+  // If explicitly marked single-select (requiredSelections === 1) with no multi-question range and no explicit multi correctAnswers array,
+  // treat slash/pipe answers as acceptable alternatives worth 1 point, not 2 separate questions.
+  const hasExplicitMultiArray = Array.isArray(question?.correctAnswers) && question.correctAnswers.length > 1;
+  if (reqSel === 1 && !hasExplicitRange && !hasExplicitMultiArray) {
+    return 1;
+  }
+  return expectedAnswers.length;
 }
 
 function normalizeTfngAlias(val = '') {
@@ -386,17 +397,47 @@ function isSingleObjectiveAnswerCorrect(question, userRaw) {
   return false;
 }
 
-export function getObjectiveAnswerScore(question, userRaw) {
+function resolveEffectiveUserAnswer(question, userRaw, answersMap = null) {
+  const hasValue = (val) =>
+    Array.isArray(val)
+      ? val.some(item => String(item ?? '').trim().length > 0)
+      : String(val ?? '').trim().length > 0;
+  if (hasValue(userRaw)) return userRaw;
+  if (answersMap && typeof answersMap === 'object' && Array.isArray(question?.linkedQuestionIds)) {
+    for (const linkedId of question.linkedQuestionIds) {
+      if (linkedId && hasValue(answersMap[linkedId])) {
+        return answersMap[linkedId];
+      }
+    }
+  }
+  return userRaw;
+}
+
+export function getObjectiveAnswerScore(question, userRaw, answersMap = null) {
+  const effectiveRaw = resolveEffectiveUserAnswer(question, userRaw, answersMap);
   const options = Array.isArray(question?.options) ? question.options : [];
   const expectedAnswers = getQuestionCorrectAnswers(question);
-  if (question?.type === 'mcq' && expectedAnswers.length > 1) {
+  const maxScore = getObjectiveAnswerMaxScore(question);
+  if (question?.type === 'mcq' && maxScore > 1 && expectedAnswers.length > 1) {
     const expectedKeys = new Set(expectedAnswers.map(ans => getComparableChoiceKey(ans, options)));
-    const selectedAnswers = uniqueChoiceAnswers(Array.isArray(userRaw) ? userRaw : userRaw ? [userRaw] : [], options);
+    const selectedAnswers = uniqueChoiceAnswers(
+      Array.isArray(effectiveRaw) ? effectiveRaw : effectiveRaw ? [effectiveRaw] : [],
+      options
+    );
     const selectedKeys = selectedAnswers.map(ans => getComparableChoiceKey(ans, options));
     if (selectedKeys.length > expectedKeys.size) return 0;
     return selectedKeys.filter(key => expectedKeys.has(key)).length;
   }
-  return isSingleObjectiveAnswerCorrect(question, userRaw) ? 1 : 0;
+  if (question?.type === 'mcq' && expectedAnswers.length > 1) {
+    // Single-select MCQ with multiple acceptable alternatives -> 1 point if user matches any expected key
+    const expectedKeys = new Set(expectedAnswers.map(ans => getComparableChoiceKey(ans, options)));
+    const selectedAnswers = uniqueChoiceAnswers(
+      Array.isArray(effectiveRaw) ? effectiveRaw : effectiveRaw ? [effectiveRaw] : [],
+      options
+    );
+    return selectedAnswers.some(ans => expectedKeys.has(getComparableChoiceKey(ans, options))) ? 1 : 0;
+  }
+  return isSingleObjectiveAnswerCorrect(question, effectiveRaw) ? 1 : 0;
 }
 
 // Shared answer checker supporting multi-variant keys and exact multi-select answers.

@@ -1220,7 +1220,7 @@ function evaluateObjectiveScoresForAttempt(test, answers = {}) {
       Array.isArray(test.listening?.questions) ? test.listening.questions : [],
       'trackIdx'
     );
-    const raw = qs.reduce((acc, q) => acc + getObjectiveAnswerScore(q, answers?.[q.id]), 0);
+    const raw = qs.reduce((acc, q) => acc + getObjectiveAnswerScore(q, answers?.[q.id], answers), 0);
     const total = qs.reduce((acc, q) => acc + getObjectiveAnswerMaxScore(q), 0);
     scores.listening = {
       raw,
@@ -1234,7 +1234,7 @@ function evaluateObjectiveScoresForAttempt(test, answers = {}) {
       Array.isArray(test.reading?.questions) ? test.reading.questions : [],
       'passageIdx'
     );
-    const raw = qs.reduce((acc, q) => acc + getObjectiveAnswerScore(q, answers?.[q.id]), 0);
+    const raw = qs.reduce((acc, q) => acc + getObjectiveAnswerScore(q, answers?.[q.id], answers), 0);
     const total = qs.reduce((acc, q) => acc + getObjectiveAnswerMaxScore(q), 0);
     scores.reading = {
       raw,
@@ -1313,6 +1313,7 @@ function reconcileAttemptObjectiveScores(attempt, test, { onlyWhenStaleRepair = 
       const shouldRepair =
         !prev ||
         evaluated.raw > prevRaw ||
+        (hasRecordedObjectiveAnswers && evaluated.total !== prevTotal) ||
         (evaluated.raw === prevRaw && (evaluated.total !== prevTotal || evaluated.band !== prevBand));
       if (!shouldRepair) return;
     }
@@ -1594,6 +1595,7 @@ function createInitialStore(audioDir = '', mediaDir = '') {
     customVocabTopics: [],
     hiddenPresetVocabKeys: [],
     dailyFolderLabels: {},
+    dailyCustomFolders: [],
     speakingForecast: createDefaultSpeakingForecastBank(),
     customTitles: [],
     gamePracticeLeaderboard: [],
@@ -2448,6 +2450,18 @@ function applyParsedStoreSnapshot(store, parsed) {
       if (key && val) cleanLabels[key] = val;
     });
     store.dailyFolderLabels = cleanLabels;
+  }
+  if (Array.isArray(parsed.dailyCustomFolders)) {
+    store.dailyCustomFolders = parsed.dailyCustomFolders
+      .filter(f => f && typeof f === 'object' && f.id && f.name && f.tabKey)
+      .map(f => ({
+        id: String(f.id).trim().slice(0, 80),
+        tabKey: String(f.tabKey).trim().slice(0, 40),
+        parentId: String(f.parentId || '').trim().slice(0, 80),
+        name: String(f.name).trim().slice(0, 100),
+        createdAt: Number(f.createdAt) || Date.now()
+      }))
+      .slice(0, 500);
   }
   if (parsed.speakingForecast && typeof parsed.speakingForecast === 'object') {
     store.speakingForecast = normalizeSpeakingForecastBank(parsed.speakingForecast);
@@ -3929,6 +3943,7 @@ function getSnapshotForViewer(store, viewer = null) {
       customVocabTopics: [],
       hiddenPresetVocabKeys: [],
       dailyFolderLabels: {},
+      dailyCustomFolders: [],
       speakingForecast: null,
       customTitles: [],
       gamePracticeLeaderboard: [],
@@ -4019,6 +4034,7 @@ function getSnapshotForViewer(store, viewer = null) {
       customVocabTopics: store.customVocabTopics || [],
       hiddenPresetVocabKeys: Array.isArray(store.hiddenPresetVocabKeys) ? store.hiddenPresetVocabKeys : [],
       dailyFolderLabels: store.dailyFolderLabels && typeof store.dailyFolderLabels === 'object' ? store.dailyFolderLabels : {},
+      dailyCustomFolders: Array.isArray(store.dailyCustomFolders) ? store.dailyCustomFolders : [],
       speakingForecast: normalizeSpeakingForecastBank(store.speakingForecast),
       customTitles: Array.isArray(store.customTitles) ? store.customTitles : [],
       gamePracticeLeaderboard: Array.isArray(store.gamePracticeLeaderboard) ? store.gamePracticeLeaderboard : [],
@@ -4083,6 +4099,7 @@ function getSnapshotForViewer(store, viewer = null) {
       customVocabTopics: [],
       hiddenPresetVocabKeys: [],
       dailyFolderLabels: {},
+      dailyCustomFolders: [],
       speakingForecast: null,
       customTitles: [],
       gamePracticeLeaderboard: [],
@@ -4227,6 +4244,7 @@ function getSnapshotForViewer(store, viewer = null) {
     customVocabTopics: store.customVocabTopics || [],
     hiddenPresetVocabKeys: Array.isArray(store.hiddenPresetVocabKeys) ? store.hiddenPresetVocabKeys : [],
     dailyFolderLabels: store.dailyFolderLabels && typeof store.dailyFolderLabels === 'object' ? store.dailyFolderLabels : {},
+    dailyCustomFolders: Array.isArray(store.dailyCustomFolders) ? store.dailyCustomFolders : [],
     speakingForecast: filterSpeakingForecastForViewer(store.speakingForecast, Array.from(viewerClassSet), false),
     customTitles: Array.isArray(store.customTitles) ? store.customTitles : [],
     gamePracticeLeaderboard: (Array.isArray(store.gamePracticeLeaderboard) ? store.gamePracticeLeaderboard : []).filter(entry => {
@@ -4289,6 +4307,9 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
     'ASSIGN_TEST_CLASSES',
     'ASSIGN_FOLDER_CLASSES',
     'RENAME_DAILY_FOLDER',
+    'UPSERT_DAILY_FOLDER',
+    'DELETE_DAILY_FOLDER',
+    'MOVE_TESTS_TO_DAILY_FOLDER',
     'BULK_UPDATE_TEST_HASHTAGS',
     'DELETE_ATTEMPT',
     'PURGE_ORPHAN_ATTEMPTS',
@@ -7207,6 +7228,88 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       break;
     }
 
+    case 'UPSERT_DAILY_FOLDER': {
+      const tabKey = String(payload?.tabKey || '').trim().slice(0, 40);
+      const name = String(payload?.name || '').trim().slice(0, 100);
+      if (!tabKey || !name) break;
+      const incomingId = String(payload?.id || '').trim().slice(0, 80);
+      const parentId = String(payload?.parentId || '').trim().slice(0, 80);
+      if (!Array.isArray(store.dailyCustomFolders)) store.dailyCustomFolders = [];
+      const existingIdx = incomingId ? store.dailyCustomFolders.findIndex(f => f?.id === incomingId) : -1;
+      if (existingIdx >= 0) {
+        const prev = store.dailyCustomFolders[existingIdx];
+        const safeParent = parentId && parentId !== incomingId ? parentId : prev.parentId || '';
+        store.dailyCustomFolders[existingIdx] = {
+          ...prev,
+          name,
+          parentId: payload?.parentId !== undefined ? (parentId === incomingId ? prev.parentId || '' : parentId) : safeParent
+        };
+      } else {
+        const newId = incomingId || `df_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+        store.dailyCustomFolders.push({
+          id: newId,
+          tabKey,
+          parentId: parentId === newId ? '' : parentId,
+          name,
+          createdAt: Date.now()
+        });
+      }
+      changed = true;
+      break;
+    }
+
+    case 'DELETE_DAILY_FOLDER': {
+      const targetId = String(payload?.id || '').trim();
+      if (!targetId || !Array.isArray(store.dailyCustomFolders)) break;
+      const target = store.dailyCustomFolders.find(f => f?.id === targetId);
+      if (!target) break;
+      const fallbackParent = String(target.parentId || '').trim();
+      const parentIsCustom = store.dailyCustomFolders.some(f => f?.id === fallbackParent);
+      store.dailyCustomFolders = store.dailyCustomFolders
+        .filter(f => f?.id !== targetId)
+        .map(f => (f?.parentId === targetId ? { ...f, parentId: fallbackParent } : f));
+      store.tests = (store.tests || []).map(t => {
+        if (!t) return t;
+        const curCustom = String(t.dailyCustomFolderId || t.examConfig?.dailyCustomFolderId || '').trim();
+        if (curCustom !== targetId) return t;
+        const nextCustom = parentIsCustom ? fallbackParent : '';
+        return {
+          ...t,
+          dailyCustomFolderId: nextCustom,
+          ...(t.examConfig ? { examConfig: { ...t.examConfig, dailyCustomFolderId: nextCustom } } : {})
+        };
+      });
+      changed = true;
+      break;
+    }
+
+    case 'MOVE_TESTS_TO_DAILY_FOLDER': {
+      const rawIds = Array.isArray(payload?.testIds) ? payload.testIds : [];
+      const idSet = new Set(rawIds.map(id => String(id || '').trim()).filter(Boolean));
+      if (idSet.size === 0) break;
+      const nextCustomFolderId = String(payload?.customFolderId || '').trim().slice(0, 80);
+      const nextSubCategory = String(payload?.subCategory || '').trim().slice(0, 80);
+      store.tests = (store.tests || []).map(t => {
+        if (!t || !idSet.has(t.id)) return t;
+        changed = true;
+        return {
+          ...t,
+          dailyCustomFolderId: nextCustomFolderId,
+          ...(nextSubCategory ? { dailySubCategory: nextSubCategory } : {}),
+          ...(t.examConfig
+            ? {
+                examConfig: {
+                  ...t.examConfig,
+                  dailyCustomFolderId: nextCustomFolderId,
+                  ...(nextSubCategory ? { dailySubCategory: nextSubCategory } : {})
+                }
+              }
+            : {})
+        };
+      });
+      break;
+    }
+
     case 'RENAME_DAILY_FOLDER': {
       const folderId = String(payload?.folderId || '').trim().slice(0, 80);
       if (folderId) {
@@ -8284,6 +8387,9 @@ const IMMEDIATE_PERSIST_ACTIONS = new Set([
   'ASSIGN_TEST_CLASSES',
   'ASSIGN_FOLDER_CLASSES',
   'RENAME_DAILY_FOLDER',
+  'UPSERT_DAILY_FOLDER',
+  'DELETE_DAILY_FOLDER',
+  'MOVE_TESTS_TO_DAILY_FOLDER',
   'BULK_UPDATE_TEST_HASHTAGS',
   'UPSERT_CUSTOM_TITLE',
   'DELETE_CUSTOM_TITLE',

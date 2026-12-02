@@ -1889,7 +1889,13 @@ DOCUMENT HANDLING:
 - Keep original question numbers and blank numbers exactly as printed (do NOT restart numbering at 1 in Part 2/3/4).
 - Put each question's printed start number in questionNumber, and questionEndNumber only for combined range questions (e.g. "11-12 Choose TWO letters").
 - Supported Listening question types: ${questionTypes.map(t => `"${t.id}"`).join(', ')}.
-  - Note/Form/Sentence Completion: use "type": "fill" (and include full formatted note/form sheet with {{N}} gaps in clozeText).
+  - Form Completion (e.g. Section 1 two-column forms like "NEW PASSWORD", "Customer's full name | Michael 1 ...", "Date of Birth | 27 March 1988", "Sent off | New 8 ...", "Extra services requested | Cancel 9 ... / 10 ... pack"):
+    * Use "type": "fill" and ALWAYS output a clean 2-column newline-separated Markdown pipe table in clozeText:
+      "**NEW PASSWORD**\\n| EXAMPLE Call taken by | *Natasha* |\\n| Customer's full name | Michael {{1}} |\\n| Date of Birth | 27 March 1988 |\\n| Previous address | 319 {{2}} East Providence |\\n| Extra services requested | Cancel {{9}} |\\n| | {{10}} pack |"
+    * NEVER collapse form rows onto one line! Keep every form field row on its own line.
+  - Note / Sentence Completion (e.g. Section 2 Q17–20, Section 3 Q26–30, Section 4 Q31–40):
+    * Use "type": "fill" and preserve EVERY heading, EVERY "• " bullet point, and EVERY standalone note line on its OWN "\\n" line in clozeText (e.g. "Recommended place to eat:\\n• {{19}} For Chinese food\\n• Pizzeria for Italian food\\nPhone number for Takeaway pizza - {{20}}").
+    * NEVER merge two bullet points or two separate lines onto one line! NEVER drop "• " bullets or insert stray words/OCR artifacts!
   - Table Completion: use "type": "fill" or "table_completion" and output a real newline-separated Markdown pipe table in clozeText ("| Col 1 | Col 2 |\\n| --- | --- |\\n| Row | text {{5}} text |"). Use "<br>• " for multi-bullet cells. NEVER flatten table rows onto a single line!
   - Flow-chart Completion (CRITICAL — BOTH WITHOUT BOX AND WITH A–H WORD BOX):
     * Put the bold flowchart title (e.g. "**Plan for last lesson**") first, then separate sequential flowchart boxes with "\\n↓\\n" in clozeText using {{N}} placeholders (NEVER duplicate the printed number like "(class) 26 {{26}}", write "(class) {{26}}").
@@ -1897,8 +1903,8 @@ DOCUMENT HANDLING:
       - NEVER render it as a 2-column Markdown pipe table! Put ONLY the flowchart steps in "clozeText" and IGNORE any bottom scratch answer lines ("26________ 27________").
       - Put EVERY blank question (e.g. 26..30) in "questions" with "type": "flowchart_completion", "questionNumber": N, "blankNum": N, and "options": ["A ask questions", "B complete a worksheet", ..., "H spell key words"] populated on EVERY question in that flowchart group!
   - Summary Completion WITH Word Box (A-I): put the summary with {{N}} gaps in clozeText (do NOT repeat the A-I option box inside clozeText) and put each blank in questions with "type": "summary_box", "blankNum": N, "options": ["A ...", "B ..."].
-  - Multiple Choice: use "type": "mcq" with full option text (e.g. ["A ...", "B ...", "C ..."]). For Choose TWO/THREE letters, set requiredSelections and correctAnswers array.
-  - Matching: use "type": "matching" with full options list populated on every question in that group and printed instruction in "instruction".
+  - Multiple Choice (e.g. Section 3 Q21–25): use "type": "mcq" with full option text (e.g. ["A. ...", "B. ...", "C. ..."]). For Choose TWO/THREE letters, set requiredSelections and correctAnswers array. NEVER put MCQ questions into clozeText!
+  - Matching (e.g. Section 2 Q11–16 "LOCATIONS A-I" + "11. Alarm ... 16. Light bulbs"): use "type": "matching" with the FULL option box list (e.g. ["A. on washing machine", "B. in hallway cupboard", ..., "I. above front door"]) populated on EVERY question in that group, "blankNum": null, and the printed instruction in "instruction". NEVER put Matching questions, "Questions 11-16", or the LOCATIONS list into clozeText!
   - Map / Plan / Diagram Labelling: use "type": "map_diagram" with the printed letter options (e.g. ["A", "B", "C", "D", "E", "F", "G", "H", "I"]) populated in "options" and location name in "question".
 - If an Answer Key page OR attached Answer Key image/PDF/text exists, copy exact answers (including slash/parenthesis acceptable alternatives like "115|£115") into BOTH each question's "correctAnswer"/"correctAnswers" (using exact matching option text when options exist!) AND the top-level "answerKey" array. If an Audio Script / Transcript exists for a Part, include it in that part's "transcript" field (otherwise "").
 - Do not output markdown fences or explanations outside the JSON.${cleanKeyText ? `\n\nTEACHER-PROVIDED ANSWER KEY TEXT (AUTHORITATIVE — MATCH TO EACH QUESTION NUMBER):\n${cleanKeyText}` : ''}

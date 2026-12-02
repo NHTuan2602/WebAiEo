@@ -1385,6 +1385,7 @@ export default function App() {
   });
   const [speakingForecast, setSpeakingForecast] = useState(() => createDefaultSpeakingForecastBank());
   const [dailyFolderLabels, setDailyFolderLabels] = useState({});
+  const [dailyCustomFolders, setDailyCustomFolders] = useState([]);
   const [transientSpeakingTest, setTransientSpeakingTest] = useState(null);
 
   // ==========================================
@@ -1723,6 +1724,9 @@ export default function App() {
     }
     if (snap.dailyFolderLabels && typeof snap.dailyFolderLabels === 'object' && !Array.isArray(snap.dailyFolderLabels)) {
       setDailyFolderLabels(prev => (JSON.stringify(prev) === JSON.stringify(snap.dailyFolderLabels) ? prev : snap.dailyFolderLabels));
+    }
+    if (Array.isArray(snap.dailyCustomFolders)) {
+      setDailyCustomFolders(prev => (JSON.stringify(prev) === JSON.stringify(snap.dailyCustomFolders) ? prev : snap.dailyCustomFolders));
     }
     if (snap.speakingForecast && typeof snap.speakingForecast === 'object') {
       const normBank = normalizeSpeakingForecastBank(snap.speakingForecast);
@@ -4338,6 +4342,92 @@ export default function App() {
     return true;
   };
 
+  const handleUpsertDailyFolder = async ({ id = '', tabKey = '', parentId = '', name = '' } = {}) => {
+    const cleanName = String(name || '').trim().slice(0, 100);
+    const cleanTab = String(tabKey || '').trim();
+    if (!cleanName || !cleanTab) return null;
+    const folderId = String(id || '').trim() || `df_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    const cleanParent = String(parentId || '').trim();
+    setDailyCustomFolders(prev => {
+      const list = Array.isArray(prev) ? prev : [];
+      const idx = list.findIndex(f => f?.id === folderId);
+      if (idx >= 0) {
+        return list.map(f => (f?.id === folderId ? { ...f, name: cleanName } : f));
+      }
+      return [...list, { id: folderId, tabKey: cleanTab, parentId: cleanParent, name: cleanName, createdAt: Date.now() }];
+    });
+    await dispatchSyncAction('UPSERT_DAILY_FOLDER', {
+      id: folderId,
+      tabKey: cleanTab,
+      parentId: cleanParent,
+      name: cleanName
+    });
+    showToast(id ? `Đã đổi tên thư mục thành "${cleanName}"!` : `Đã tạo thư mục "${cleanName}"!`);
+    return folderId;
+  };
+
+  const handleDeleteDailyFolder = async (folderId) => {
+    const targetId = String(folderId || '').trim();
+    if (!targetId) return false;
+    const target = dailyCustomFolders.find(f => f?.id === targetId);
+    const fallbackParent = String(target?.parentId || '').trim();
+    const parentIsCustom = dailyCustomFolders.some(f => f?.id === fallbackParent);
+    setDailyCustomFolders(prev =>
+      (Array.isArray(prev) ? prev : [])
+        .filter(f => f?.id !== targetId)
+        .map(f => (f?.parentId === targetId ? { ...f, parentId: fallbackParent } : f))
+    );
+    setTests(prev =>
+      prev.map(t => {
+        const curCustom = String(t?.dailyCustomFolderId || t?.examConfig?.dailyCustomFolderId || '').trim();
+        if (curCustom !== targetId) return t;
+        const nextCustom = parentIsCustom ? fallbackParent : '';
+        return {
+          ...t,
+          dailyCustomFolderId: nextCustom,
+          ...(t.examConfig ? { examConfig: { ...t.examConfig, dailyCustomFolderId: nextCustom } } : {})
+        };
+      })
+    );
+    await dispatchSyncAction('DELETE_DAILY_FOLDER', { id: targetId });
+    showToast(`Đã xóa thư mục "${target?.name || 'thư mục'}" (các bài tập bên trong được giữ nguyên)!`);
+    return true;
+  };
+
+  const handleMoveTestsToDailyFolder = async ({ testIds = [], customFolderId = '', subCategory = '', targetLabel = '' } = {}) => {
+    const cleanIds = Array.from(new Set((Array.isArray(testIds) ? testIds : []).map(id => String(id || '').trim()).filter(Boolean)));
+    if (cleanIds.length === 0) return false;
+    const cleanCustom = String(customFolderId || '').trim();
+    const cleanSub = String(subCategory || '').trim();
+    const idSet = new Set(cleanIds);
+    setTests(prev =>
+      prev.map(t => {
+        if (!idSet.has(t.id)) return t;
+        return {
+          ...t,
+          dailyCustomFolderId: cleanCustom,
+          ...(cleanSub ? { dailySubCategory: cleanSub } : {}),
+          ...(t.examConfig
+            ? {
+                examConfig: {
+                  ...t.examConfig,
+                  dailyCustomFolderId: cleanCustom,
+                  ...(cleanSub ? { dailySubCategory: cleanSub } : {})
+                }
+              }
+            : {})
+        };
+      })
+    );
+    await dispatchSyncAction('MOVE_TESTS_TO_DAILY_FOLDER', {
+      testIds: cleanIds,
+      customFolderId: cleanCustom,
+      subCategory: cleanSub
+    });
+    showToast(`Đã chuyển ${cleanIds.length} bài tập vào "${targetLabel || 'thư mục mới'}"!`);
+    return true;
+  };
+
   const handleStartSpeakingPracticeTest = (practiceTestObj, partMode = 'full') => {
     if (!practiceTestObj) return;
     if (['TEACHER_DASHBOARD', 'SKILL_HUB', 'HOME', 'STUDENT_PROFILE'].includes(view)) {
@@ -4699,14 +4789,14 @@ export default function App() {
     let listeningRaw = 0;
     const lQuestions = dedupeCrossScopeGhostQuestions(activeTest.listening?.questions || [], 'trackIdx');
     lQuestions.forEach(q => {
-      listeningRaw += getObjectiveAnswerScore(q, examState.answers[q.id]);
+      listeningRaw += getObjectiveAnswerScore(q, examState.answers[q.id], examState.answers);
     });
     const listeningTotal = lQuestions.reduce((total, q) => total + getObjectiveAnswerMaxScore(q), 0);
 
     let readingRaw = 0;
     const rQuestions = dedupeCrossScopeGhostQuestions(activeTest.reading?.questions || [], 'passageIdx');
     rQuestions.forEach(q => {
-      readingRaw += getObjectiveAnswerScore(q, examState.answers[q.id]);
+      readingRaw += getObjectiveAnswerScore(q, examState.answers[q.id], examState.answers);
     });
     const readingTotal = rQuestions.reduce((total, q) => total + getObjectiveAnswerMaxScore(q), 0);
 
@@ -8295,7 +8385,11 @@ export default function App() {
           onBackToTeacherDashboard={() => setView('TEACHER_DASHBOARD')}
           onBulkCreateTests={handleBulkCreateTests}
           dailyFolderLabels={dailyFolderLabels}
+          dailyCustomFolders={dailyCustomFolders}
           onRenameDailyFolder={handleRenameDailyFolder}
+          onUpsertDailyFolder={handleUpsertDailyFolder}
+          onDeleteDailyFolder={handleDeleteDailyFolder}
+          onMoveTestsToDailyFolder={handleMoveTestsToDailyFolder}
           onSaveSpeakingForecast={handleSaveSpeakingForecast}
           onSpeakingRoomUnlocked={handleSpeakingRoomUnlocked}
           onStartSingleSkillExam={testId => startExam(testId)}

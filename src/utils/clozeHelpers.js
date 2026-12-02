@@ -128,13 +128,43 @@ function looksLikeStandaloneNoteLine(trimmed = '', prevRawText = '') {
   if (/^example\b/i.test(trimmed)) return true;
   if (/^[A-Za-z0-9][A-Za-z0-9 /()'-]{1,42}:\s*/.test(trimmed)) return true;
   if (/^\(\d+\)|^\d+\s*[.)]/.test(trimmed)) return true;
+  // A line starting with a blank token (e.g. "{{19}} For Chinese food" or "{{28}} applications...") is a discrete note/bullet item
+  if (/^(?:\{\{\s*\d+\s*\}\}|\[\s*\d+\s*\]|\(__+\s*\d+\s*__+\))/.test(trimmed)) return true;
   // Previous line already looks like a discrete key: value note field -> don't glue next line onto it
   if (prevRawText && /^[A-Za-z0-9][A-Za-z0-9 /()'-]{1,42}:\s*/.test(prevRawText)) return true;
+  // Previous line ended with a blank token or already contained a blank token and next line starts with a new capitalized item/label or another blank
+  const prevHasBlank = Boolean(prevRawText && prevRawText.match(BLANK_TOKEN_REGEX));
+  const nextHasBlank = Boolean(trimmed.match(BLANK_TOKEN_REGEX));
+  if (prevHasBlank && (nextHasBlank || /^[A-Z]/.test(trimmed))) return true;
+  // Short standalone note phrases (e.g. "Pizzeria for Italian food", "Prepare for the interview")
+  if (prevRawText && prevRawText.length <= 64 && /^[A-Z]/.test(trimmed) && !/[a-z,]$/.test(prevRawText.trim())) {
+    return true;
+  }
   return false;
 }
 
-export function parseClozeLines(clozeText = '') {
+/** Expand inline bullet separators (e.g. "• 19 ... • Pizzeria ...") onto separate lines. */
+function expandInlineBullets(line = '') {
+  const str = String(line || '');
+  if (!str.includes('•')) return [str];
+  const parts = str.split(/\s*(?=•\s*)/).map(p => p.trim()).filter(Boolean);
+  return parts.length > 1 ? parts : [str];
+}
+
+/** Detect a 2-column form row separated by tab or 3+ spaces (e.g. "Customer's full name    Michael {{1}}"). */
+function trySplitTwoColumnFormLine(line = '') {
+  const raw = String(line || '');
+  if (!raw.trim() || raw.includes('|')) return null;
+  if (/^[•\-*]\s+/.test(raw.trim())) return null;
+  const parts = raw.trim().split(/\t+|\s{3,}/).map(s => s.trim()).filter(Boolean);
+  if (parts.length !== 2) return null;
+  if (parts[0].length > 52) return null;
+  return parts;
+}
+
+export function parseClozeLines(clozeText = '', options = {}) {
   if (!clozeText) return [];
+  const { preserveLineBreaks = false } = options || {};
   const rawInputLines = String(clozeText).replace(/\r\n/g, '\n').split('\n');
   const rawLines = [];
   for (const rl of rawInputLines) {
@@ -142,10 +172,25 @@ export function parseClozeLines(clozeText = '') {
     if (t.includes('|') && !isMarkdownTableSeparatorLine(t)) {
       const expanded = expandFlattenedPipeLine(t);
       rawLines.push(...expanded);
+    } else if (t.includes('•') && !t.includes('|')) {
+      rawLines.push(...expandInlineBullets(rl));
     } else {
       rawLines.push(rl);
     }
   }
+
+  // Detect whether this entire block is a structured Note / Form Completion sheet (where each line is discrete)
+  const nonEmptyLines = rawLines.map(l => l.trim()).filter(Boolean);
+  const twoColFormCount = rawLines.filter(rl => Boolean(trySplitTwoColumnFormLine(rl))).length;
+  const convertTwoColToTable = twoColFormCount >= 3;
+  const isStructuredNoteOrForm =
+    preserveLineBreaks ||
+    convertTwoColToTable ||
+    nonEmptyLines.some(l => /complete the (?:notes|form)/i.test(l)) ||
+    (nonEmptyLines.length >= 4 &&
+      nonEmptyLines.filter(l => l.length <= 72 || /^[•\-*]\s+/.test(l) || Boolean(l.match(BLANK_TOKEN_REGEX))).length /
+        nonEmptyLines.length >=
+        0.7);
 
   const parsedItems = [];
 
@@ -161,6 +206,21 @@ export function parseClozeLines(clozeText = '') {
     if (/^(?:↓|⬇|▼|->|-->|=>)$/.test(trimmed)) {
       parsedItems.push({ id: lineIdx, kind: 'flowArrow', segments: [] });
       continue;
+    }
+
+    // 2-column spaced/tabbed Form Completion row (e.g. "Customer's full name   Michael {{1}}")
+    if (convertTwoColToTable) {
+      const twoCol = trySplitTwoColumnFormLine(rawLine);
+      if (twoCol) {
+        parsedItems.push({
+          id: lineIdx,
+          kind: 'tableRow',
+          rawCells: twoCol,
+          cells: twoCol.map(parseCellLines),
+          segments: splitLineIntoClozeSegments(twoCol.join(' | '))
+        });
+        continue;
+      }
     }
 
     // Markdown / Pipe table row
@@ -202,9 +262,9 @@ export function parseClozeLines(clozeText = '') {
       continue;
     }
 
-    // Italic / Example line: "*Example: ...*" or "Example: ..."
+    // Italic / Example line: "*Example: ...*" or "Example: ..." or "EXAMPLE Call taken by Natasha"
     const italicExampleMatch = trimmed.match(/^\*(Example[:\s].*)\*$/i);
-    if (italicExampleMatch || /^Example\s*:/i.test(trimmed) || /^Example$/i.test(trimmed)) {
+    if (italicExampleMatch || /^Example\s*[:\t\s]/i.test(trimmed) || /^Example$/i.test(trimmed)) {
       const cleanEx = italicExampleMatch ? italicExampleMatch[1].trim() : trimmed;
       parsedItems.push({
         id: lineIdx,
@@ -304,7 +364,8 @@ export function parseClozeLines(clozeText = '') {
         const firstRowHasBlank = normalizedRows[0].cells.some(cLines =>
           cLines.some(cl => cl.segments.some(seg => seg.type === 'blank'))
         );
-        const hasHeader = explicitHeaderSep || !firstRowHasBlank;
+        const firstRowIsExample = /^example\b/i.test(rows[0]?.rawCells?.[0] || '');
+        const hasHeader = explicitHeaderSep || (!firstRowHasBlank && !firstRowIsExample && colCount >= 3);
         const allSegments = rows.flatMap(r => r.segments);
         mergedLines.push({
           id: startId,
@@ -325,7 +386,7 @@ export function parseClozeLines(clozeText = '') {
     }
 
     if (item.kind === 'paragraph') {
-      const standalone = looksLikeStandaloneNoteLine(item.rawText, currentParagraph?.rawText || '');
+      const standalone = isStructuredNoteOrForm || looksLikeStandaloneNoteLine(item.rawText, currentParagraph?.rawText || '');
       if (!currentParagraph) {
         currentParagraph = {
           id: item.id,

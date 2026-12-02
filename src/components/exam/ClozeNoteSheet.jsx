@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Bookmark, X } from 'lucide-react';
-import { parseClozeLines, resolveQuestionForBlank } from '../../utils/clozeHelpers';
+import { extractBlankNumbers, isInlineClozeQuestion, parseClozeLines, resolveQuestionForBlank } from '../../utils/clozeHelpers';
 import {
   extractLeadingOptionCode,
   matchChoiceOption,
@@ -107,19 +107,25 @@ export default function ClozeNoteSheet({
   scopeIdx = 0
 }) {
   const [dragOverBlank, setDragOverBlank] = useState(null);
-  const parsedLines = parseClozeLines(clozeText);
+  const parsedLines = parseClozeLines(clozeText, { preserveLineBreaks: scopeField === 'trackIdx' });
   if (parsedLines.length === 0) return null;
 
+  const clozeBlankNumSet = new Set(extractBlankNumbers(clozeText));
   const nonClozeScopeQuestions = (Array.isArray(questions) ? questions : []).filter(q => {
-    if (!q || typeof q.blankNum === 'number') return false;
+    if (!q) return false;
     if (typeof q[scopeField] === 'number' && typeof scopeIdx === 'number' && q[scopeField] !== scopeIdx) {
+      return false;
+    }
+    const qBlank = typeof q.blankNum === 'number' ? q.blankNum : Number(q.questionNumber);
+    // Treat as standalone (non-cloze) whenever it is NOT rendered inside this clozeText
+    if (isInlineClozeQuestion(q) && Number.isFinite(qBlank) && clozeBlankNumSet.has(qBlank)) {
       return false;
     }
     return true;
   });
   const nonClozeNumSet = new Set(
     nonClozeScopeQuestions
-      .map(q => Number(q?.questionNumber))
+      .map(q => Number(q?.questionNumber ?? q?.blankNum))
       .filter(n => Number.isFinite(n) && n > 0)
   );
   const isRedundantNonClozeStemLine = (line) => {
@@ -162,11 +168,9 @@ export default function ClozeNoteSheet({
       });
     });
 
-    if (
-      sectionBlankLinks.length === 0 &&
-      nonClozeScopeQuestions.length > 0 &&
-      !sectionLines.some(l => l.kind === 'table' || l.kind === 'flowArrow')
-    ) {
+    // Never render a dead cloze card with ZERO blanks when standalone matching/MCQ questions already exist
+    // (fixes duplicate "Questions 11-16 NOTE COMPLETION / 11. Alarm ... 16. light bulbs" boxes below Matching dropdowns)
+    if (sectionBlankLinks.length === 0 && (nonClozeScopeQuestions.length > 0 || !readOnlyPreview)) {
       return null;
     }
 
@@ -230,11 +234,14 @@ export default function ClozeNoteSheet({
     const hasTableBlock = boxLines.some(l => l.kind === 'table');
     const hasFlowArrow = boxLines.some(l => l.kind === 'flowArrow');
     const isFlowchartSection = hasFlowArrow || /flow[\s-]?chart/i.test(preambleJoined);
+    const isFormSection = /complete the form/i.test(preambleJoined);
     const isNoteSection = !hasTableBlock && !isFlowchartSection && (
       /complete the notes|complete the form/i.test(preambleJoined) ||
       boxLines.some(l => l.kind === 'example' || l.kind === 'noteLine' || l.kind === 'heading')
     );
-    const sectionKindLabel = hasTableBlock
+    const sectionKindLabel = isFormSection
+      ? 'Form Completion'
+      : hasTableBlock
       ? 'Table Completion'
       : isFlowchartSection
       ? 'Flow-chart Completion'

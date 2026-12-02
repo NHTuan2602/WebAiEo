@@ -12,8 +12,11 @@ import {
   Edit3,
   EyeOff,
   FileAudio,
+  FileText,
   Folder,
+  FolderInput,
   FolderOpen,
+  FolderPlus,
   Globe,
   HardDrive,
   Hash,
@@ -88,6 +91,7 @@ export default function SkillPracticeHub({
   classesDb = {},
   currentUser,
   dailyFolderLabels = {},
+  dailyCustomFolders = [],
   focusedTestId = null,
   onAssignFolderClasses = null,
   onBulkUpdateTestHashtags = null,
@@ -95,7 +99,9 @@ export default function SkillPracticeHub({
   onBulkCreateTests = null,
   onChangeTab,
   onClearFocusedTest,
+  onDeleteDailyFolder = null,
   onDeleteTest = null,
+  onMoveTestsToDailyFolder = null,
   onNotifyMissingDaily,
   onOpenCheckoutModal = null,
   onOpenFullExamCatalog,
@@ -107,6 +113,7 @@ export default function SkillPracticeHub({
   onStartSingleSkillExam,
   onStartSpeakingExam,
   onStartSpeakingPracticeTest = null,
+  onUpsertDailyFolder = null,
   paymentConfig = null,
   serverClockOffsetMs = 0,
   setApiTestState = null,
@@ -158,6 +165,12 @@ export default function SkillPracticeHub({
   const [editingSubFolderLabel, setEditingSubFolderLabel] = useState('');
   const [editingChildFolderKey, setEditingChildFolderKey] = useState(null);
   const [editingChildFolderName, setEditingChildFolderName] = useState('');
+  const [customFolderNavState, setCustomFolderNavState] = useState({ tab: activeTab, folderId: '' });
+  const activeCustomFolderId = customFolderNavState.tab === activeTab ? customFolderNavState.folderId : '';
+  const setActiveCustomFolderId = nextId => setCustomFolderNavState({ tab: activeTab, folderId: nextId || '' });
+  const [creatingFolderTarget, setCreatingFolderTarget] = useState(null);
+  const [newFolderNameInput, setNewFolderNameInput] = useState('');
+  const [moveTestTarget, setMoveTestTarget] = useState(null);
   const [skillListPageState, setSkillListPageState] = useState({ scopeKey: '', page: 1 });
   const resolveSubCatLabel = (subId, fallback = '') => {
     const custom = String(dailyFolderLabels?.[subId] || '').trim();
@@ -794,11 +807,153 @@ export default function SkillPracticeHub({
     const selectedWritingTask2QuestionType = writingTask2Filter.questionType;
     const selectedDailyFolder = isSuperHomeworkTab ? activeDailyFolderFilter : 'all';
     const focusedMatch = focusedTestId ? list.find(t => t.id === focusedTestId) : null;
+
+    // Nested Custom Folders tree helpers for this Daily Zone tab (Google Drive style)
+    const tabCustomFolders = (Array.isArray(dailyCustomFolders) ? dailyCustomFolders : []).filter(
+      f => f && f.id && f.tabKey === tabKey
+    );
+    const customFolderById = new Map(tabCustomFolders.map(f => [f.id, f]));
+    const builtInIdSet = new Set(meta.subCategories.map(s => s.id));
+    const currentCustomFolder = activeCustomFolderId ? customFolderById.get(activeCustomFolderId) || null : null;
+    const currentParentId = currentCustomFolder
+      ? currentCustomFolder.id
+      : activeSubCatFilter !== 'all'
+      ? activeSubCatFilter
+      : '';
+
+    const findAncestorBuiltInSubCat = (folderId) => {
+      let cur = folderId;
+      const seen = new Set();
+      while (cur && !seen.has(cur)) {
+        seen.add(cur);
+        if (builtInIdSet.has(cur)) return cur;
+        const node = customFolderById.get(cur);
+        cur = node ? String(node.parentId || '').trim() : '';
+      }
+      return '';
+    };
+
+    const getDescendantCustomFolderIds = (rootId) => {
+      const result = new Set();
+      const queue = [rootId];
+      while (queue.length > 0) {
+        const cur = queue.shift();
+        if (!cur || result.has(cur)) continue;
+        result.add(cur);
+        tabCustomFolders.forEach(f => {
+          if (f.parentId === cur && !result.has(f.id)) queue.push(f.id);
+        });
+      }
+      return result;
+    };
+
+    const getTestsInBuiltInFolderRecursive = (subId) => {
+      const descIds = getDescendantCustomFolderIds(subId);
+      return list.filter(t => {
+        const cfg = normalizeExamConfig(t);
+        if (cfg.dailyCustomFolderId && descIds.has(cfg.dailyCustomFolderId)) return true;
+        return cfg.dailySubCategory === subId && (!cfg.dailyCustomFolderId || !customFolderById.has(cfg.dailyCustomFolderId));
+      });
+    };
+
+    const getTestsInCustomFolderRecursive = (folderId) => {
+      const descIds = getDescendantCustomFolderIds(folderId);
+      return list.filter(t => {
+        const cfg = normalizeExamConfig(t);
+        return Boolean(cfg.dailyCustomFolderId) && descIds.has(cfg.dailyCustomFolderId);
+      });
+    };
+
+    // Build Breadcrumb trail from Root -> [Built-in Folder] -> [Custom Folder] -> [Nested Subfolder...]
+    const breadcrumbTrail = [];
+    if (currentCustomFolder) {
+      const chain = [];
+      let cursor = currentCustomFolder;
+      const seen = new Set();
+      while (cursor && !seen.has(cursor.id)) {
+        seen.add(cursor.id);
+        chain.unshift(cursor);
+        const pId = String(cursor.parentId || '').trim();
+        if (pId && builtInIdSet.has(pId)) {
+          const subObj = meta.subCategories.find(s => s.id === pId);
+          breadcrumbTrail.push({
+            kind: 'builtin',
+            id: pId,
+            label: resolveSubCatLabel(pId, subObj?.label || pId)
+          });
+          break;
+        }
+        cursor = pId ? customFolderById.get(pId) || null : null;
+      }
+      chain.forEach(node => {
+        breadcrumbTrail.push({ kind: 'custom', id: node.id, label: node.name });
+      });
+    } else if (activeSubCatFilter !== 'all') {
+      const subObj = meta.subCategories.find(s => s.id === activeSubCatFilter);
+      breadcrumbTrail.push({
+        kind: 'builtin',
+        id: activeSubCatFilter,
+        label: resolveSubCatLabel(activeSubCatFilter, subObj?.label || activeSubCatFilter)
+      });
+    }
+
+    const directChildFolderRows = !currentParentId
+      ? [
+          ...meta.subCategories.map(sub => ({
+            kind: 'builtin',
+            id: sub.id,
+            defaultLabel: sub.label,
+            label: resolveSubCatLabel(sub.id, sub.label),
+            childFolderCount: tabCustomFolders.filter(f => f.parentId === sub.id).length,
+            tests: getTestsInBuiltInFolderRecursive(sub.id)
+          })),
+          ...tabCustomFolders
+            .filter(f => !f.parentId || (!builtInIdSet.has(f.parentId) && !customFolderById.has(f.parentId)))
+            .map(f => ({
+              kind: 'custom',
+              id: f.id,
+              defaultLabel: f.name,
+              label: f.name,
+              childFolderCount: tabCustomFolders.filter(ch => ch.parentId === f.id).length,
+              tests: getTestsInCustomFolderRecursive(f.id)
+            }))
+        ]
+      : tabCustomFolders
+          .filter(f => f.parentId === currentParentId)
+          .map(f => ({
+            kind: 'custom',
+            id: f.id,
+            defaultLabel: f.name,
+            label: f.name,
+            childFolderCount: tabCustomFolders.filter(ch => ch.parentId === f.id).length,
+            tests: getTestsInCustomFolderRecursive(f.id)
+          }));
+
+    const hasActiveSearchOrFilter =
+      Boolean(skillSearchQuery.trim()) || selectedSpeakingHashtag !== 'all' || onlyImportWarnings;
+
     const subFilteredList = focusedMatch
       ? [focusedMatch]
-      : activeSubCatFilter === 'all'
-      ? list
-      : list.filter(t => normalizeExamConfig(t).dailySubCategory === activeSubCatFilter);
+      : currentCustomFolder
+      ? hasActiveSearchOrFilter
+        ? getTestsInCustomFolderRecursive(currentCustomFolder.id)
+        : list.filter(t => normalizeExamConfig(t).dailyCustomFolderId === currentCustomFolder.id)
+      : activeSubCatFilter !== 'all'
+      ? hasActiveSearchOrFilter
+        ? getTestsInBuiltInFolderRecursive(activeSubCatFilter)
+        : list.filter(t => {
+            const cfg = normalizeExamConfig(t);
+            return (
+              cfg.dailySubCategory === activeSubCatFilter &&
+              (!cfg.dailyCustomFolderId || !customFolderById.has(cfg.dailyCustomFolderId))
+            );
+          })
+      : list.filter(t => {
+          if (hasActiveSearchOrFilter) return true;
+          const cfg = normalizeExamConfig(t);
+          // Tests explicitly moved into a custom folder appear when opening that folder (like Google Drive!)
+          return !cfg.dailyCustomFolderId || !customFolderById.has(cfg.dailyCustomFolderId);
+        });
     const folderGroups = new Map();
     if (isSuperHomeworkTab) {
       subFilteredList.forEach(test => {
@@ -947,13 +1102,17 @@ export default function SkillPracticeHub({
               })()}
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  const inheritedSub = currentCustomFolder
+                    ? findAncestorBuiltInSubCat(currentCustomFolder.id)
+                    : activeSubCatFilter !== 'all'
+                    ? activeSubCatFilter
+                    : '';
                   onOpenSkillBuilder?.(actualSkill, null, {
                     writingTaskScope: writingScopeFilter,
                     dailySubCategory:
-                      activeSubCatFilter !== 'all'
-                        ? activeSubCatFilter
-                        : meta.subCategories[0]?.id || (tabKey === 'writing_task2' ? 'w2_essay' : ''),
+                      inheritedSub || meta.subCategories[0]?.id || (tabKey === 'writing_task2' ? 'w2_essay' : ''),
+                    dailyCustomFolderId: currentCustomFolder ? currentCustomFolder.id : '',
                     dailyFolderName:
                       isSuperHomeworkTab && selectedDailyFolder !== 'all' && selectedDailyFolder !== '__unfiled__'
                         ? dailyFolderOptions.find(option => option.folderKey === selectedDailyFolder)?.folderName || ''
@@ -966,8 +1125,8 @@ export default function SkillPracticeHub({
                             : ''
                         }
                       : {})
-                  })
-                }
+                  });
+                }}
                 className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" /> Tạo Bài {tabKey === 'writing_task1' ? 'W1' : tabKey === 'writing_task2' ? 'W2' : actualSkill.toUpperCase()}
@@ -976,288 +1135,388 @@ export default function SkillPracticeHub({
           )}
         </div>
 
-        {/* Folder Explorer for Daily Zone Categories (SHW 1-14 / Listening / W1) */}
-        {meta.subCategories.length > 0 && !focusedMatch && (
-          <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 space-y-3">
-            {/* Breadcrumb Header */}
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#E2E8F0] dark:border-[#27272A]">
-              <div className="flex items-center flex-wrap gap-1 text-xs font-semibold">
+        {/* Google Drive-Style Folder Explorer (supports nested custom folders + built-in categories in crisp 1-row list) */}
+        {(meta.subCategories.length > 0 || tabCustomFolders.length > 0 || isTeacher) && !focusedMatch && (
+          <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg overflow-hidden">
+            {/* Drive Breadcrumb + Create Folder Toolbar */}
+            <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC]/80 dark:bg-[#121215]">
+              <div className="flex items-center flex-wrap gap-1 text-xs font-semibold min-w-0">
                 <button
                   type="button"
                   onClick={() => {
                     setActiveSubCatFilter('all');
+                    setActiveCustomFolderId('');
                     setActiveDailyFolderFilter('all');
                   }}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors ${
-                    activeSubCatFilter === 'all'
+                    !currentParentId
                       ? 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8]'
-                      : 'text-[#475569] dark:text-[#A1A1AA] hover:bg-slate-100 dark:hover:bg-[#27272A]'
+                      : 'text-[#475569] dark:text-[#A1A1AA] hover:bg-slate-200/60 dark:hover:bg-[#27272A]'
                   }`}
                 >
-                  <HardDrive className="w-3.5 h-3.5" />
+                  <HardDrive className="w-3.5 h-3.5 shrink-0" />
                   <span>{meta.name}</span>
                   <span className="text-[11px] font-medium opacity-80 tabular-nums">({list.length} bài)</span>
                 </button>
-                {activeSubCatFilter !== 'all' && (
-                  <>
-                    <ChevronRight className="w-3.5 h-3.5 text-[#94A3B8] dark:text-zinc-500" />
-                    <button
-                      type="button"
-                      onClick={() => setActiveDailyFolderFilter('all')}
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors ${
-                        selectedDailyFolder === 'all'
-                          ? 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8]'
-                          : 'text-[#475569] dark:text-[#A1A1AA] hover:bg-slate-100 dark:hover:bg-[#27272A]'
-                      }`}
-                    >
-                      <FolderOpen className="w-3.5 h-3.5" />
-                      <span>
-                        {resolveSubCatLabel(
-                          activeSubCatFilter,
-                          meta.subCategories.find(s => s.id === activeSubCatFilter)?.label || activeSubCatFilter
-                        )}
-                      </span>
-                    </button>
-                  </>
-                )}
+                {breadcrumbTrail.map((crumb, cIdx) => {
+                  const isLast = cIdx === breadcrumbTrail.length - 1;
+                  return (
+                    <span key={`${crumb.kind}-${crumb.id}`} className="inline-flex items-center gap-1">
+                      <ChevronRight className="w-3.5 h-3.5 text-[#94A3B8] dark:text-zinc-500 shrink-0" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (crumb.kind === 'builtin') {
+                            setActiveSubCatFilter(crumb.id);
+                            setActiveCustomFolderId('');
+                            setActiveDailyFolderFilter('all');
+                          } else {
+                            setActiveCustomFolderId(crumb.id);
+                            setActiveDailyFolderFilter('all');
+                          }
+                        }}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors ${
+                          isLast
+                            ? 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8]'
+                            : 'text-[#475569] dark:text-[#A1A1AA] hover:bg-slate-200/60 dark:hover:bg-[#27272A]'
+                        }`}
+                      >
+                        <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate max-w-[180px]">{crumb.label}</span>
+                      </button>
+                    </span>
+                  );
+                })}
               </div>
 
-              {activeSubCatFilter !== 'all' && (
+              <div className="flex items-center gap-2 shrink-0">
+                {currentParentId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (currentCustomFolder) {
+                        const pId = String(currentCustomFolder.parentId || '').trim();
+                        if (pId && customFolderById.has(pId)) {
+                          setActiveCustomFolderId(pId);
+                        } else if (pId && builtInIdSet.has(pId)) {
+                          setActiveCustomFolderId('');
+                          setActiveSubCatFilter(pId);
+                        } else {
+                          setActiveCustomFolderId('');
+                          setActiveSubCatFilter('all');
+                        }
+                      } else {
+                        setActiveSubCatFilter('all');
+                      }
+                      setActiveDailyFolderFilter('all');
+                    }}
+                    className="px-2.5 py-1.5 rounded-md border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] inline-flex items-center gap-1 transition-colors"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" /> Quay lại
+                  </button>
+                )}
+                {isTeacher && onUpsertDailyFolder && (
+                  <button
+                    type="button"
+                    data-testid="daily-create-folder-btn"
+                    onClick={() => {
+                      const parentLabel =
+                        breadcrumbTrail.length > 0
+                          ? breadcrumbTrail[breadcrumbTrail.length - 1].label
+                          : meta.name;
+                      setCreatingFolderTarget({
+                        tabKey,
+                        parentId: currentParentId,
+                        parentLabel
+                      });
+                      setNewFolderNameInput('');
+                    }}
+                    className="px-3 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <FolderPlus className="w-3.5 h-3.5" />
+                    <span>{currentParentId ? '+ Thư mục con' : '+ Tạo thư mục'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Inline Create Folder / Subfolder Bar */}
+            {isTeacher && creatingFolderTarget && creatingFolderTarget.tabKey === tabKey && (
+              <form
+                onSubmit={async e => {
+                  e.preventDefault();
+                  const cleanName = newFolderNameInput.trim();
+                  if (!cleanName || !onUpsertDailyFolder) return;
+                  await onUpsertDailyFolder({
+                    tabKey: creatingFolderTarget.tabKey,
+                    parentId: creatingFolderTarget.parentId,
+                    name: cleanName
+                  });
+                  setCreatingFolderTarget(null);
+                  setNewFolderNameInput('');
+                }}
+                className="px-4 py-3 bg-sky-50/70 dark:bg-sky-950/25 border-b border-[#E2E8F0] dark:border-[#27272A] flex flex-wrap items-center gap-2"
+              >
+                <FolderPlus className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
+                <span className="text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
+                  Tạo thư mục trong <strong className="text-[#0369A1] dark:text-[#38BDF8]">{creatingFolderTarget.parentLabel}</strong>:
+                </span>
+                <input
+                  type="text"
+                  autoFocus
+                  data-testid="daily-new-folder-name-input"
+                  value={newFolderNameInput}
+                  onChange={e => setNewFolderNameInput(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Escape') {
+                      setCreatingFolderTarget(null);
+                      setNewFolderNameInput('');
+                    }
+                  }}
+                  placeholder="Nhập tên thư mục (VD: DYNAMIC CHART, Tuần 1, Lớp IELTS 6.5...)"
+                  className="flex-1 min-w-[220px] px-3 py-1.5 rounded-md bg-white dark:bg-[#09090B] border border-[#0369A1] dark:border-[#38BDF8] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  data-testid="daily-confirm-create-folder-btn"
+                  disabled={!newFolderNameInput.trim()}
+                  className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1"
+                >
+                  <Check className="w-3.5 h-3.5" /> Tạo ngay
+                </button>
                 <button
                   type="button"
                   onClick={() => {
-                    setActiveSubCatFilter('all');
-                    setActiveDailyFolderFilter('all');
+                    setCreatingFolderTarget(null);
+                    setNewFolderNameInput('');
                   }}
-                  className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8] hover:underline"
+                  className="px-2.5 py-1.5 rounded-md border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]"
                 >
-                  ← Xem tất cả {meta.subCategories.length} thư mục
+                  Hủy
                 </button>
-              )}
-            </div>
+              </form>
+            )}
 
-            {/* Folder Cards Grid */}
-            <div
-              className={
-                tabKey === 'writing_task1'
-                  ? 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5'
-                  : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5'
-              }
-            >
-              {meta.subCategories.map(sub => {
-                const displayLabel = resolveSubCatLabel(sub.id, sub.label);
-                const subTests = list.filter(t => normalizeExamConfig(t).dailySubCategory === sub.id);
-                const subCount = subTests.length;
-                const isSelected = activeSubCatFilter === sub.id;
-                const isEditingSub = editingSubFolderId === sub.id;
-                const unionClassIds = Array.from(
-                  new Set(subTests.flatMap(t => normalizeExamConfig(t).assignedClassIds || []))
-                );
-                const assignedClsObjs = getAssignedClassNames(unionClassIds, classesDb);
-                const hasPublicToAll = subCount > 0 && subTests.some(t => (normalizeExamConfig(t).assignedClassIds || []).length === 0);
-                const hasW1BulkBtn = isTeacher && tabKey === 'writing_task1' && Boolean(onBulkCreateTests);
-                const hasAssignBtn = isTeacher && subCount > 0 && Boolean(onAssignFolderClasses);
+            {/* Google Drive List Rows for Folders */}
+            {directChildFolderRows.length > 0 && (
+              <div>
+                <div className="hidden sm:grid sm:grid-cols-12 gap-3 px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#71717A] border-b border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC]/50 dark:bg-[#09090B]/40">
+                  <div className="col-span-5">Thư mục ({directChildFolderRows.length})</div>
+                  <div className="col-span-3">Nội dung &amp; Quyền xem</div>
+                  <div className="col-span-4 text-right">Chức năng</div>
+                </div>
+                <div className="divide-y divide-[#E2E8F0] dark:divide-[#27272A]">
+                  {directChildFolderRows.map(folderRow => {
+                    const subTests = folderRow.tests;
+                    const subCount = subTests.length;
+                    const isEditingRow = editingSubFolderId === `${folderRow.kind}:${folderRow.id}`;
+                    const unionClassIds = Array.from(
+                      new Set(subTests.flatMap(t => normalizeExamConfig(t).assignedClassIds || []))
+                    );
+                    const assignedClsObjs = getAssignedClassNames(unionClassIds, classesDb);
+                    const hasW1BulkBtn =
+                      isTeacher && tabKey === 'writing_task1' && folderRow.kind === 'builtin' && Boolean(onBulkCreateTests);
+                    const hasAssignBtn = isTeacher && subCount > 0 && Boolean(onAssignFolderClasses);
 
-                const commitSubRename = async () => {
-                  const trimmed = String(editingSubFolderLabel || '').trim();
-                  setEditingSubFolderId(null);
-                  if (!onRenameDailyFolder) return;
-                  if (trimmed === displayLabel) return;
-                  await onRenameDailyFolder({
-                    folderId: sub.id,
-                    label: trimmed === sub.label ? '' : trimmed
-                  });
-                };
+                    const openFolderRow = () => {
+                      if (isEditingRow) return;
+                      if (folderRow.kind === 'builtin') {
+                        setActiveSubCatFilter(folderRow.id);
+                        setActiveCustomFolderId('');
+                      } else {
+                        setActiveCustomFolderId(folderRow.id);
+                      }
+                      setActiveDailyFolderFilter('all');
+                    };
 
-                return (
-                  <div
-                    key={sub.id}
-                    className={`group rounded-lg border p-3 flex flex-col justify-between gap-2 transition-colors ${
-                      isSelected
-                        ? 'bg-sky-50/80 dark:bg-sky-950/35 border-[#0369A1] dark:border-[#38BDF8]'
-                        : 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] hover:border-slate-300 dark:hover:border-zinc-600'
-                    }`}
-                  >
-                    {/* Top row: Inline folder icon + Name (or inline rename) + Rename trigger */}
-                    <div className="flex items-start gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setActiveSubCatFilter(isSelected ? 'all' : sub.id)}
-                        className={`mt-0.5 shrink-0 transition-colors ${
-                          isSelected
-                            ? 'text-[#0369A1] dark:text-[#38BDF8]'
-                            : 'text-[#475569] dark:text-[#A1A1AA] group-hover:text-[#0369A1] dark:group-hover:text-[#38BDF8]'
-                        }`}
-                        title={`Mở thư mục ${displayLabel}`}
+                    const commitRowRename = async () => {
+                      const trimmed = String(editingSubFolderLabel || '').trim();
+                      setEditingSubFolderId(null);
+                      if (!trimmed || trimmed === folderRow.label) return;
+                      if (folderRow.kind === 'custom') {
+                        await onUpsertDailyFolder?.({
+                          id: folderRow.id,
+                          tabKey,
+                          name: trimmed
+                        });
+                      } else if (onRenameDailyFolder) {
+                        await onRenameDailyFolder({
+                          folderId: folderRow.id,
+                          label: trimmed === folderRow.defaultLabel ? '' : trimmed
+                        });
+                      }
+                    };
+
+                    return (
+                      <div
+                        key={`${folderRow.kind}-${folderRow.id}`}
+                        onClick={openFolderRow}
+                        className="group px-4 py-2.5 flex flex-col sm:grid sm:grid-cols-12 sm:items-center gap-2 sm:gap-3 hover:bg-slate-50 dark:hover:bg-[#232329] cursor-pointer transition-colors"
                       >
-                        {isSelected ? <FolderOpen className="w-4 h-4" /> : <Folder className="w-4 h-4" />}
-                      </button>
-
-                      <div className="min-w-0 flex-1">
-                        {isEditingSub ? (
-                          <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
-                            <input
-                              type="text"
-                              autoFocus
-                              value={editingSubFolderLabel}
-                              onChange={e => setEditingSubFolderLabel(e.target.value)}
-                              onKeyDown={e => {
-                                if (e.key === 'Enter') commitSubRename();
-                                if (e.key === 'Escape') setEditingSubFolderId(null);
-                              }}
-                              placeholder={sub.label}
-                              className="w-full min-w-0 px-2 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#0369A1] dark:border-[#38BDF8] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none"
-                            />
-                            <button
-                              type="button"
-                              onClick={commitSubRename}
-                              className="p-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white shrink-0 transition-colors"
-                              title="Lưu tên thư mục"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setEditingSubFolderId(null)}
-                              className="p-1 rounded-md bg-slate-200 dark:bg-[#27272A] hover:bg-slate-300 dark:hover:bg-zinc-700 text-[#475569] dark:text-[#D4D4D8] shrink-0 transition-colors"
-                              title="Hủy"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="flex items-start justify-between gap-1">
-                            <button
-                              type="button"
-                              onClick={() => setActiveSubCatFilter(isSelected ? 'all' : sub.id)}
-                              className="text-left min-w-0 flex-1"
-                            >
-                              <p
-                                className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] group-hover:text-[#0369A1] dark:group-hover:text-[#38BDF8] truncate leading-snug transition-colors"
-                                title={displayLabel}
-                              >
-                                {displayLabel}
-                              </p>
-                              <p className="text-[11px] font-medium text-[#475569] dark:text-[#A1A1AA] mt-0.5 tabular-nums">
-                                {subCount > 0 ? `${subCount} bài tập` : 'Chưa có bài'}
-                              </p>
-                            </button>
-                            {isTeacher && onRenameDailyFolder && (
+                        {/* Col 1: Folder Icon + Name */}
+                        <div className="sm:col-span-5 flex items-center gap-3 min-w-0">
+                          <Folder className="w-5 h-5 text-amber-500 dark:text-amber-400 fill-amber-500/20 shrink-0" />
+                          {isEditingRow ? (
+                            <div className="flex items-center gap-1 flex-1 min-w-0" onClick={e => e.stopPropagation()}>
+                              <input
+                                type="text"
+                                autoFocus
+                                value={editingSubFolderLabel}
+                                onChange={e => setEditingSubFolderLabel(e.target.value)}
+                                onKeyDown={e => {
+                                  if (e.key === 'Enter') commitRowRename();
+                                  if (e.key === 'Escape') setEditingSubFolderId(null);
+                                }}
+                                className="w-full min-w-0 px-2.5 py-1 rounded-md bg-white dark:bg-[#09090B] border border-[#0369A1] dark:border-[#38BDF8] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none"
+                              />
                               <button
                                 type="button"
-                                data-testid={`rename-folder-btn-${sub.id}`}
-                                onClick={e => {
-                                  e.stopPropagation();
-                                  setEditingSubFolderId(sub.id);
-                                  setEditingSubFolderLabel(displayLabel);
-                                }}
-                                className="p-1 rounded-md text-[#64748B] dark:text-zinc-500 hover:text-[#0369A1] dark:hover:text-[#38BDF8] hover:bg-slate-200/70 dark:hover:bg-[#27272A] shrink-0 transition-colors"
-                                title={`Đổi tên thư mục "${displayLabel}"`}
+                                onClick={commitRowRename}
+                                className="p-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white shrink-0"
+                                title="Lưu tên"
                               >
-                                <Edit3 className="w-3.5 h-3.5" />
+                                <Check className="w-3.5 h-3.5" />
                               </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Status & Actions Footer */}
-                    <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <div className="flex flex-wrap items-center gap-1 min-w-0">
-                          {subCount === 0 ? (
-                            <span className="inline-flex items-center text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#27272A] text-[#64748B] dark:text-[#A1A1AA] whitespace-nowrap">
-                              Trống
-                            </span>
-                          ) : assignedClsObjs.length === 0 ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] whitespace-nowrap shrink-0">
-                              <Globe className="w-3 h-3 shrink-0" /> Tất cả HS
-                            </span>
+                              <button
+                                type="button"
+                                onClick={() => setEditingSubFolderId(null)}
+                                className="p-1.5 rounded-md bg-slate-200 dark:bg-[#27272A] text-[#475569] dark:text-[#D4D4D8] shrink-0"
+                                title="Hủy"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           ) : (
-                            <>
-                              {assignedClsObjs.slice(0, 2).map(cls => (
-                                <span
-                                  key={cls.id}
-                                  className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60 truncate max-w-[96px]"
-                                >
-                                  {cls.name}
-                                </span>
-                              ))}
-                              {assignedClsObjs.length > 2 && (
-                                <span className="text-[11px] font-semibold text-[#0369A1] dark:text-[#38BDF8] whitespace-nowrap">
-                                  +{assignedClsObjs.length - 2}
-                                </span>
-                              )}
-                              {hasPublicToAll && (
-                                <span className="text-[11px] text-[#64748B] dark:text-[#A1A1AA] whitespace-nowrap">+chung</span>
-                              )}
-                            </>
+                            <div className="min-w-0 flex-1 flex items-center gap-2">
+                              <span
+                                className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] group-hover:text-[#0369A1] dark:group-hover:text-[#38BDF8] truncate transition-colors"
+                                title={folderRow.label}
+                              >
+                                {folderRow.label}
+                              </span>
+                              <ChevronRight className="w-3.5 h-3.5 text-[#94A3B8] opacity-0 group-hover:opacity-100 shrink-0 transition-opacity" />
+                            </div>
                           )}
                         </div>
 
-                        {!hasW1BulkBtn && hasAssignBtn && (
-                          <button
-                            type="button"
-                            onClick={e => {
-                              e.stopPropagation();
-                              setBulkFolderAssignTarget({
-                                label: `${meta.name} / ${displayLabel}`,
-                                testIds: subTests.map(t => t.id),
-                                initialClassIds: unionClassIds
-                              });
-                            }}
-                            className="px-2 py-1 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0369A1] dark:text-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
-                            title={`Giao toàn bộ ${subCount} bài trong ${displayLabel} cho lớp`}
-                          >
-                            <Share2 className="w-3 h-3 shrink-0" /> Giao lớp
-                          </button>
-                        )}
-                      </div>
+                        {/* Col 2: Counts & Visibility */}
+                        <div className="sm:col-span-3 flex flex-wrap items-center gap-1.5 text-xs text-[#475569] dark:text-[#A1A1AA]">
+                          <span className="font-semibold tabular-nums">
+                            {subCount > 0 ? `${subCount} bài` : 'Trống'}
+                          </span>
+                          {folderRow.childFolderCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#27272A] text-[11px] font-medium tabular-nums">
+                              {folderRow.childFolderCount} thư mục con
+                            </span>
+                          )}
+                          {subCount > 0 && (
+                            assignedClsObjs.length === 0 ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA]">
+                                <Globe className="w-3 h-3" /> Tất cả
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] truncate max-w-[120px]">
+                                {assignedClsObjs.map(c => c.name).join(', ')}
+                              </span>
+                            )
+                          )}
+                        </div>
 
-                      {hasW1BulkBtn && (
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            data-testid={`w1-folder-bulk-ai-${sub.id}`}
-                            onClick={e => {
-                              e.stopPropagation();
-                              setActiveSubCatFilter(sub.id);
-                              setBulkWritingModalState({
-                                open: true,
-                                mode: 'task1',
-                                task1SubCategory: sub.id
-                              });
-                            }}
-                            className="flex-1 px-2.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors"
-                            title={`Ném nhiều hình / file Word / PDF để AI tạo hàng loạt đề vào thẳng thư mục ${displayLabel}`}
-                          >
-                            <Wand2 className="w-3 h-3 shrink-0 text-[#0369A1] dark:text-[#38BDF8]" /> Tạo AI
-                          </button>
+                        {/* Col 3: Direct Actions */}
+                        <div
+                          className="sm:col-span-4 flex flex-wrap items-center sm:justify-end gap-1.5"
+                          onClick={e => e.stopPropagation()}
+                        >
+                          {hasW1BulkBtn && (
+                            <button
+                              type="button"
+                              data-testid={`w1-folder-bulk-ai-${folderRow.id}`}
+                              onClick={() => {
+                                setActiveSubCatFilter(folderRow.id);
+                                setActiveCustomFolderId('');
+                                setBulkWritingModalState({
+                                  open: true,
+                                  mode: 'task1',
+                                  task1SubCategory: folderRow.id
+                                });
+                              }}
+                              className="px-2 py-1 rounded-md bg-white dark:bg-[#09090B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                              title={`Tạo AI hàng loạt vào ${folderRow.label}`}
+                            >
+                              <Wand2 className="w-3 h-3 text-[#0369A1] dark:text-[#38BDF8]" /> + AI
+                            </button>
+                          )}
+                          {isTeacher && onUpsertDailyFolder && (
+                            <button
+                              type="button"
+                              data-testid={`create-subfolder-btn-${folderRow.id}`}
+                              onClick={() => {
+                                setCreatingFolderTarget({
+                                  tabKey,
+                                  parentId: folderRow.id,
+                                  parentLabel: folderRow.label
+                                });
+                                setNewFolderNameInput('');
+                              }}
+                              className="px-2 py-1 rounded-md bg-white dark:bg-[#09090B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#475569] dark:text-[#D4D4D8] border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                              title={`Tạo thư mục con bên trong "${folderRow.label}"`}
+                            >
+                              <FolderPlus className="w-3 h-3" /> Thư mục con
+                            </button>
+                          )}
                           {hasAssignBtn && (
                             <button
                               type="button"
-                              onClick={e => {
-                                e.stopPropagation();
+                              onClick={() =>
                                 setBulkFolderAssignTarget({
-                                  label: `${meta.name} / ${displayLabel}`,
+                                  label: `${meta.name} / ${folderRow.label}`,
                                   testIds: subTests.map(t => t.id),
                                   initialClassIds: unionClassIds
-                                });
-                              }}
-                              className="flex-1 px-2.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0369A1] dark:text-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-semibold inline-flex items-center justify-center gap-1 whitespace-nowrap transition-colors"
-                              title={`Giao toàn bộ ${subCount} bài trong ${displayLabel} cho lớp`}
+                                })
+                              }
+                              className="px-2 py-1 rounded-md bg-white dark:bg-[#09090B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0369A1] dark:text-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors"
+                              title={`Giao toàn bộ ${subCount} bài trong "${folderRow.label}" cho lớp`}
                             >
-                              <Share2 className="w-3 h-3 shrink-0" /> Giao lớp
+                              <Share2 className="w-3 h-3" /> Giao bài
+                            </button>
+                          )}
+                          {isTeacher && (folderRow.kind === 'custom' ? onUpsertDailyFolder : onRenameDailyFolder) && (
+                            <button
+                              type="button"
+                              data-testid={`rename-folder-btn-${folderRow.id}`}
+                              onClick={() => {
+                                setEditingSubFolderId(`${folderRow.kind}:${folderRow.id}`);
+                                setEditingSubFolderLabel(folderRow.label);
+                              }}
+                              className="p-1.5 rounded-md text-[#64748B] dark:text-zinc-400 hover:text-[#0369A1] dark:hover:text-[#38BDF8] hover:bg-slate-200/70 dark:hover:bg-[#27272A] transition-colors"
+                              title={`Đổi tên thư mục "${folderRow.label}"`}
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                          {isTeacher && folderRow.kind === 'custom' && onDeleteDailyFolder && (
+                            <button
+                              type="button"
+                              data-testid={`delete-folder-btn-${folderRow.id}`}
+                              onClick={() => {
+                                if (window.confirm(`Xóa thư mục "${folderRow.label}"? (Các bài tập bên trong sẽ được giữ lại và đưa lên thư mục cha)`)) {
+                                  if (activeCustomFolderId === folderRow.id) setActiveCustomFolderId('');
+                                  onDeleteDailyFolder(folderRow.id);
+                                }
+                              }}
+                              className="p-1.5 rounded-md text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                              title={`Xóa thư mục "${folderRow.label}"`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           )}
                         </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -1848,7 +2107,14 @@ export default function SkillPracticeHub({
                 </div>
               ) : (
                 <>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Google Drive-Style Single-Row Exercise List */}
+                <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg overflow-hidden">
+                  <div className="hidden md:grid md:grid-cols-12 gap-3 px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-[#64748B] dark:text-[#71717A] border-b border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC]/80 dark:bg-[#121215]">
+                    <div className="col-span-5">Tên bài tập ({finalSkillList.length})</div>
+                    <div className="col-span-3">Phân loại &amp; Trạng thái</div>
+                    <div className="col-span-4 text-right">Chức năng</div>
+                  </div>
+                  <div className="divide-y divide-[#E2E8F0] dark:divide-[#27272A]">
                   {paginatedSkillCards.pageItems.map(test => {
                     const cfg = normalizeExamConfig(test);
                     const schedule = evaluateTestSchedule(cfg, serverNowMs);
@@ -1864,7 +2130,7 @@ export default function SkillPracticeHub({
                       ? 'Đã hết lượt'
                       : schedule.notYetOpen
                       ? `Mở lúc ${formatViDateTime(schedule.openAt)}`
-                      : 'Đã hết hạn nộp';
+                      : 'Đã hết hạn';
                     const qCount =
                       actualSkill === 'listening'
                         ? (test.listening?.questions?.length || 0)
@@ -1877,183 +2143,161 @@ export default function SkillPracticeHub({
                         : actualSkill === 'reading'
                         ? `${getReadingPassages(test.reading).length} Passage · ${qCount} câu`
                         : cfg.writingTaskScope === 'task1'
-                        ? 'Writing Task 1 (Tối thiểu 150 từ)'
+                        ? 'W1 · ≥150 từ'
                         : cfg.writingTaskScope === 'task2'
-                        ? 'Writing Task 2 (Tối thiểu 250 từ)'
-                        : 'Writing Task 1 & Task 2';
+                        ? 'W2 · ≥250 từ'
+                        : 'W1 & W2';
                     const latestScoreObj =
                       actualSkill === 'listening'
                         ? latestMyAttempt?.scores?.listening
                         : actualSkill === 'reading'
                         ? latestMyAttempt?.scores?.reading
                         : null;
+                    const importIssue = isTeacher ? detectTestImportIssue(test) : { hasIssue: false };
+                    const assignedClasses = getAssignedClassNames(cfg.assignedClassIds, classesDb);
+                    const topicLabel = isWritingTask2Tab
+                      ? DAILY_WRITING_T2_TOPICS.find(topic => topic.id === getTask2Topic(test))?.label
+                      : '';
+                    const questionTypeLabel = isWritingTask2Tab
+                      ? DAILY_WRITING_T2_QUESTION_TYPES.find(qt => qt.id === getTask2QuestionType(test))?.label
+                      : '';
 
                     return (
                       <div
                         key={test.id}
-                        className={`bg-white dark:bg-[#18181B] border rounded-lg p-5 flex flex-col justify-between gap-4 transition-colors ${
-                          focusedMatch?.id === test.id
-                            ? 'border-[#0369A1] dark:border-[#38BDF8]'
-                            : 'border-[#E2E8F0] dark:border-[#27272A] hover:border-slate-300 dark:hover:border-zinc-600'
+                        className={`px-4 py-3 flex flex-col md:grid md:grid-cols-12 md:items-center gap-2.5 md:gap-3 hover:bg-slate-50 dark:hover:bg-[#232329] transition-colors ${
+                          focusedMatch?.id === test.id ? 'bg-sky-50/50 dark:bg-sky-950/20' : ''
                         }`}
                       >
-                        <div className="space-y-2.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className={`text-xs font-medium px-2 py-0.5 rounded-md tabular-nums ${meta.bg} ${meta.color}`}>
-                                {subCatLabel || actualSkill.toUpperCase()} • {cfg.durations[actualSkill]}p
-                              </span>
-                              {isSuperHomeworkTab && getDailyFolderName(test) && (
-                                <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A]">
-                                  Thư mục: {getDailyFolderName(test)}
-                                </span>
-                              )}
-                              {hasExamPass && (
-                                <span
-                                  className={`text-xs font-medium px-2 py-0.5 rounded-md inline-flex items-center gap-1 border ${
-                                    isPassUnlocked
-                                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50'
-                                      : 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60'
-                                  }`}
-                                >
-                                  <KeyRound className="w-3 h-3" />
-                                  {isTeacher
-                                    ? `Pass Team: ${cfg.examPassword || 'Đã bật'}`
-                                    : isPassUnlocked
-                                    ? 'Đã mở Team'
-                                    : 'Có Pass Team'}
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {isWritingTask2Tab && (() => {
-                                const topicLabel = DAILY_WRITING_T2_TOPICS.find(topic => topic.id === getTask2Topic(test))?.label;
-                                const questionTypeLabel = DAILY_WRITING_T2_QUESTION_TYPES.find(
-                                  questionType => questionType.id === getTask2QuestionType(test)
-                                )?.label;
-                                return (
-                                  <>
-                                    <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A]">
-                                      {topicLabel || 'Chưa gắn chủ đề'}
-                                    </span>
-                                    <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A]">
-                                      {questionTypeLabel || 'Chưa chọn dạng bài'}
-                                    </span>
-                                  </>
-                                );
-                              })()}
-                              {getAssignedClassNames(cfg.assignedClassIds, classesDb).map(cls => (
-                                <span
-                                  key={cls.id}
-                                  className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] text-[#475569] dark:bg-[#09090B] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A]"
-                                >
-                                  Team {cls.name}
-                                </span>
-                              ))}
+                        {/* Col 1: Doc Icon + Test Title + Compact Inline Meta */}
+                        <div className="md:col-span-5 flex items-start gap-3 min-w-0">
+                          <span className="mt-0.5 w-6 h-6 rounded bg-sky-100 dark:bg-sky-950/70 text-[#0369A1] dark:text-[#38BDF8] flex items-center justify-center shrink-0">
+                            {actualSkill === 'listening' ? (
+                              <Headphones className="w-3.5 h-3.5" />
+                            ) : actualSkill === 'reading' ? (
+                              <BookOpen className="w-3.5 h-3.5" />
+                            ) : (
+                              <FileText className="w-3.5 h-3.5" />
+                            )}
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <h2
+                                className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate max-w-full"
+                                title={test.title}
+                              >
+                                {test.title}
+                              </h2>
                               {isTeacher && cfg.visibility === 'private' && (
-                                <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60 flex items-center gap-1">
+                                <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60 inline-flex items-center gap-1 shrink-0">
                                   <EyeOff className="w-3 h-3" /> Đang ẩn
                                 </span>
                               )}
-                              <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] tabular-nums">
-                                Đã làm: {usedCount} lần
-                              </span>
+                              {hasExamPass && (
+                                <span className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60 inline-flex items-center gap-1 shrink-0">
+                                  <KeyRound className="w-3 h-3" />
+                                  {isTeacher ? (cfg.examPassword || 'Pass') : isPassUnlocked ? 'Đã mở' : 'Pass Team'}
+                                </span>
+                              )}
                             </div>
-                          </div>
 
-                          <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] leading-snug">
-                            {test.title}
-                          </h2>
-                          {isTeacher && (() => {
-                            const issue = detectTestImportIssue(test);
-                            if (!issue.hasIssue) return null;
-                            return (
+                            {renderTestHashtagPills(test, {
+                              onSelectTag: nextTag =>
+                                setSelectedSpeakingHashtag(prev =>
+                                  prev.toLowerCase() === nextTag.toLowerCase() ? 'all' : nextTag
+                                )
+                            })}
+
+                            {importIssue.hasIssue && (
                               <div
                                 data-testid={`daily-card-import-warning-${test.id}`}
-                                className="p-2.5 rounded-md bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/70 text-[11px] text-amber-900 dark:text-amber-200 space-y-1"
+                                className="px-2 py-1 rounded bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/70 text-[11px] text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2"
                               >
-                                <div className="flex items-center justify-between gap-2">
-                                  <span className="font-semibold inline-flex items-center gap-1">
-                                    <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                                    Cần kiểm tra / sửa đề (Lỗi nhập tự động)
+                                <span className="font-semibold inline-flex items-center gap-1 min-w-0 truncate">
+                                  <AlertTriangle className="w-3 h-3 shrink-0 text-amber-600 dark:text-amber-400" />
+                                  <span className="truncate">
+                                    {importIssue.reason || 'Lỗi nhập tự động — cần kiểm tra'}
+                                    {importIssue.sourceFile ? ` · File gốc: ${importIssue.sourceFile}` : ''}
                                   </span>
-                                  <button
-                                    type="button"
-                                    onClick={() => onOpenSkillBuilder?.(actualSkill, test)}
-                                    className="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold shrink-0"
-                                  >
-                                    Sửa ngay
-                                  </button>
-                                </div>
-                                {issue.sourceFile && (
-                                  <p className="font-mono text-[10px] text-amber-800/90 dark:text-amber-300/90 truncate">
-                                    File gốc: {issue.sourceFile}
-                                  </p>
-                                )}
-                                {issue.reason && <p>{issue.reason}</p>}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenSkillBuilder?.(actualSkill, test)}
+                                  className="px-1.5 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-semibold shrink-0"
+                                >
+                                  Sửa ngay
+                                </button>
                               </div>
-                            );
-                          })()}
-                          {renderTestHashtagPills(test, {
-                            onSelectTag: nextTag =>
-                              setSelectedSpeakingHashtag(prev =>
-                                prev.toLowerCase() === nextTag.toLowerCase() ? 'all' : nextTag
-                              )
-                          })}
-                          {test.description && (
-                            <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA] line-clamp-2">{test.description}</p>
-                          )}
-                          <p className="text-xs font-medium text-[#475569] dark:text-[#A1A1AA]">
-                            Nội dung: <span className="text-[#0F172A] dark:text-[#FAFAFA]">{subCountLabel}</span>
-                          </p>
+                            )}
 
-                          {/* Student's latest Daily attempt stats */}
-                          {latestMyAttempt && (
-                            <div className="px-3 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-semibold text-[#0369A1] dark:text-[#38BDF8] tabular-nums">
-                                {latestScoreObj && latestScoreObj.total > 0
-                                  ? `Lần #${usedCount}: Band ${latestScoreObj.band ?? latestMyAttempt.overallBand ?? 0} (${latestScoreObj.raw}/${latestScoreObj.total} câu) · ${formatDurationVi(latestMyAttempt.durationSeconds)}`
-                                  : latestMyAttempt.teacherGraded
-                                  ? `Lần #${usedCount}: Ms. Như đã duyệt (Band ${latestMyAttempt.overallBand}) · ${formatDurationVi(latestMyAttempt.durationSeconds)}`
-                                  : `Lần #${usedCount}: Ms. Như đang check · ${formatDurationVi(latestMyAttempt.durationSeconds)}`}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => onOpenResult?.(latestMyAttempt.id)}
-                                className="font-semibold text-[#0F172A] dark:text-[#FAFAFA] hover:text-[#0369A1] dark:hover:text-[#38BDF8] underline"
-                              >
-                                Xem bài
-                              </button>
-                            </div>
-                          )}
-
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
-                            {cfg.scheduleMode === 'flexible' ? (
-                              <span className="px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] inline-flex items-center gap-1">
-                                <Clock className="w-3 h-3" /> Làm lại nhiều lần
-                              </span>
-                            ) : schedule.lockedBySchedule ? (
-                              <span className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 inline-flex items-center gap-1">
-                                <Lock className="w-3 h-3" /> {schedule.notYetOpen ? `Mở lúc ${formatViDateTime(schedule.openAt)}` : `Đã hết hạn (${formatViDateTime(schedule.dueAt)})`}
-                              </span>
-                            ) : schedule.isLateWindow ? (
-                              <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 inline-flex items-center gap-1">
-                                <Clock className="w-3 h-3" /> Quá hạn ({formatViDateTime(schedule.dueAt)}) · Vẫn mở
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 inline-flex items-center gap-1">
-                                <Clock className="w-3 h-3" /> Hạn nộp: {formatViDateTime(schedule.dueAt)}
-                              </span>
+                            {latestMyAttempt && (
+                              <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                                <span className="font-semibold text-[#0369A1] dark:text-[#38BDF8] tabular-nums">
+                                  {latestScoreObj && latestScoreObj.total > 0
+                                    ? `Lần #${usedCount}: Band ${latestScoreObj.band ?? latestMyAttempt.overallBand ?? 0} (${latestScoreObj.raw}/${latestScoreObj.total}) · ${formatDurationVi(latestMyAttempt.durationSeconds)}`
+                                    : latestMyAttempt.teacherGraded
+                                    ? `Lần #${usedCount}: Band ${latestMyAttempt.overallBand} · ${formatDurationVi(latestMyAttempt.durationSeconds)}`
+                                    : `Lần #${usedCount}: Đang chấm · ${formatDurationVi(latestMyAttempt.durationSeconds)}`}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenResult?.(latestMyAttempt.id)}
+                                  className="font-semibold text-[#0F172A] dark:text-[#FAFAFA] hover:text-[#0369A1] dark:hover:text-[#38BDF8] underline"
+                                >
+                                  Xem bài
+                                </button>
+                              </div>
                             )}
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        {/* Col 2: Category, Duration, Class & Schedule */}
+                        <div className="md:col-span-3 flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className={`font-medium px-2 py-0.5 rounded tabular-nums ${meta.bg} ${meta.color}`}>
+                            {subCatLabel || actualSkill.toUpperCase()} • {cfg.durations[actualSkill]}p
+                          </span>
+                          <span className="font-medium px-1.5 py-0.5 rounded bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A]">
+                            {subCountLabel}
+                          </span>
+                          {isWritingTask2Tab && topicLabel && (
+                            <span className="font-medium px-1.5 py-0.5 rounded bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] truncate max-w-[120px]">
+                              {topicLabel}
+                            </span>
+                          )}
+                          {isWritingTask2Tab && questionTypeLabel && (
+                            <span className="font-medium px-1.5 py-0.5 rounded bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] truncate max-w-[120px]">
+                              {questionTypeLabel}
+                            </span>
+                          )}
+                          {assignedClasses.map(cls => (
+                            <span
+                              key={cls.id}
+                              className="font-medium px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/50"
+                            >
+                              Team {cls.name}
+                            </span>
+                          ))}
+                          {cfg.scheduleMode !== 'flexible' && (
+                            <span className={`px-1.5 py-0.5 rounded inline-flex items-center gap-1 ${
+                              schedule.lockedBySchedule
+                                ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300'
+                                : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300'
+                            }`}>
+                              <Clock className="w-3 h-3" />
+                              {schedule.lockedBySchedule
+                                ? (schedule.notYetOpen ? `Mở ${formatViDateTime(schedule.openAt)}` : 'Hết hạn')
+                                : `Hạn ${formatViDateTime(schedule.dueAt)}`}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Col 3: Direct Action Buttons (Làm thử / Bắt đầu · Giao bài · Chuyển thư mục · Sửa · Xóa) */}
+                        <div className="md:col-span-4 flex flex-wrap items-center md:justify-end gap-1.5">
                           <button
                             type="button"
                             disabled={isLocked}
                             onClick={() => guardSingleSkillStart(test.id)}
-                            className={`flex-1 py-2 px-3.5 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                            className={`px-2.5 py-1.5 rounded-md text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
                               isLocked
                                 ? 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA] cursor-not-allowed'
                                 : 'bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white'
@@ -2070,12 +2314,15 @@ export default function SkillPracticeHub({
                               {isLocked
                                 ? lockText
                                 : !isPassUnlocked
-                                ? `Nhập Pass Team · Vào Làm`
+                                ? 'Nhập Pass'
+                                : isTeacher
+                                ? 'Làm thử'
                                 : usedCount > 0
-                                ? `Làm Lại (Lần #${usedCount + 1})`
-                                : `Bắt Đầu Làm Bài`}
+                                ? `Làm Lại (#${usedCount + 1})`
+                                : 'Bắt Đầu Làm Bài'}
                             </span>
                           </button>
+
                           {isTeacher && (
                             <>
                               {onAssignFolderClasses && (
@@ -2099,48 +2346,66 @@ export default function SkillPracticeHub({
                                       });
                                     }
                                   }}
-                                  className={`px-2.5 py-2 rounded-md border text-xs font-semibold inline-flex items-center gap-1 transition-colors ${
+                                  className={`px-2 py-1.5 rounded-md border text-xs font-semibold inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
                                     cfg.visibility === 'private'
                                       ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60 hover:bg-amber-100 dark:hover:bg-amber-950/70'
                                       : 'bg-white dark:bg-[#09090B] text-[#0369A1] dark:text-[#38BDF8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
                                   }`}
                                   title={
                                     cfg.visibility === 'private'
-                                      ? 'Đang ở chế độ Chỉ mình tôi — Bấm để Mở & Giao bài cho lớp'
-                                      : 'Bấm để chuyển bài tập này thành Chỉ mình tôi'
+                                      ? 'Mở & Giao bài cho lớp'
+                                      : 'Chuyển sang Chỉ mình tôi (ẩn với HS)'
                                   }
                                 >
                                   {cfg.visibility === 'private' ? (
                                     <>
                                       <Share2 className="w-3.5 h-3.5" />
-                                      <span>Mở &amp; Giao</span>
+                                      <span>Giao bài</span>
                                     </>
                                   ) : (
                                     <>
                                       <EyeOff className="w-3.5 h-3.5" />
-                                      <span>Chỉ mình tôi</span>
+                                      <span>Ẩn</span>
                                     </>
                                   )}
+                                </button>
+                              )}
+                              {onMoveTestsToDailyFolder && (
+                                <button
+                                  type="button"
+                                  data-testid={`daily-move-test-btn-${test.id}`}
+                                  onClick={() =>
+                                    setMoveTestTarget({
+                                      test,
+                                      tabKey,
+                                      subCategories: meta.subCategories,
+                                      tabName: meta.name
+                                    })
+                                  }
+                                  className="p-1.5 rounded-md bg-white dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] hover:border-[#0369A1] dark:hover:border-[#38BDF8] hover:text-[#0369A1] dark:hover:text-[#38BDF8] transition-colors"
+                                  title="Chuyển vào thư mục khác"
+                                >
+                                  <FolderInput className="w-3.5 h-3.5" />
                                 </button>
                               )}
                               <button
                                 type="button"
                                 onClick={() => onOpenSkillBuilder?.(actualSkill, test)}
-                                className="p-2 rounded-md bg-white dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] hover:border-[#0369A1] dark:hover:border-[#38BDF8] hover:text-[#0369A1] dark:hover:text-[#38BDF8] transition-colors"
+                                className="p-1.5 rounded-md bg-white dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA] hover:border-[#0369A1] dark:hover:border-[#38BDF8] hover:text-[#0369A1] dark:hover:text-[#38BDF8] transition-colors"
                                 title="Chỉnh sửa bài tập này"
                               >
-                                <Edit className="w-4 h-4" />
+                                <Edit className="w-3.5 h-3.5" />
                               </button>
                               {onDeleteTest && (
                                 <button
                                   type="button"
                                   data-testid={`daily-delete-test-btn-${test.id}`}
                                   onClick={() => onDeleteTest(test)}
-                                  className="p-2 rounded-md bg-white dark:bg-[#09090B] border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                                  className="p-1.5 rounded-md bg-white dark:bg-[#09090B] border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                                   title="Xóa bài tập này"
                                   aria-label={`Xóa ${test.title}`}
                                 >
-                                  <Trash2 className="w-4 h-4" />
+                                  <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               )}
                             </>
@@ -2149,6 +2414,7 @@ export default function SkillPracticeHub({
                       </div>
                     );
                   })}
+                  </div>
                 </div>
                 {finalSkillList.length > 24 && (
                   <ListPaginationBar
@@ -2955,7 +3221,17 @@ export default function SkillPracticeHub({
         aiConfigured={aiConfigured}
         tests={tests}
         onClose={() => setBulkWritingModalState(prev => ({ ...prev, open: false }))}
-        onBulkSaveTests={onBulkCreateTests}
+        onBulkSaveTests={async (createdTests) => {
+          if (!onBulkCreateTests) return;
+          const tagged = activeCustomFolderId && Array.isArray(createdTests)
+            ? createdTests.map(t => ({
+                ...t,
+                dailyCustomFolderId: activeCustomFolderId,
+                ...(t?.examConfig ? { examConfig: { ...t.examConfig, dailyCustomFolderId: activeCustomFolderId } } : {})
+              }))
+            : createdTests;
+          return onBulkCreateTests(tagged);
+        }}
         onOpenTestForEdit={testObj => onOpenSkillBuilder?.(testObj?.focusSkill || 'writing', testObj)}
         setApiTestState={setApiTestState}
         setShowApiKeyModal={setShowApiKeyModal}
@@ -2985,6 +3261,121 @@ export default function SkillPracticeHub({
           });
         }}
       />
+
+      {/* Move Exercise to Folder / Nested Subfolder Modal */}
+      {moveTestTarget && onMoveTestsToDailyFolder && (() => {
+        const { test: targetTest, tabKey: targetTab, subCategories: targetSubCats = [], tabName: targetTabName = 'Thư mục gốc' } = moveTestTarget;
+        const testCfg = normalizeExamConfig(targetTest);
+        const tabFolders = (Array.isArray(dailyCustomFolders) ? dailyCustomFolders : []).filter(f => f && f.tabKey === targetTab);
+        const builtInSet = new Set(targetSubCats.map(s => s.id));
+        const customMap = new Map(tabFolders.map(f => [f.id, f]));
+
+        const findBuiltInRoot = (fId) => {
+          let cur = fId;
+          const seen = new Set();
+          while (cur && !seen.has(cur)) {
+            seen.add(cur);
+            if (builtInSet.has(cur)) return cur;
+            const node = customMap.get(cur);
+            cur = node ? String(node.parentId || '').trim() : '';
+          }
+          return '';
+        };
+
+        const buildTreeRows = (parentId, depth) => {
+          const children = tabFolders.filter(f => String(f.parentId || '') === String(parentId || ''));
+          const rows = [];
+          children.forEach(ch => {
+            rows.push({
+              kind: 'custom',
+              id: ch.id,
+              label: ch.name,
+              depth,
+              subCategory: findBuiltInRoot(ch.id)
+            });
+            rows.push(...buildTreeRows(ch.id, depth + 1));
+          });
+          return rows;
+        };
+
+        const destinationRows = [
+          { kind: 'root', id: '', label: `${targetTabName} (Thư mục gốc)`, depth: 0, subCategory: '' },
+          ...targetSubCats.flatMap(sub => [
+            { kind: 'builtin', id: sub.id, label: resolveSubCatLabel(sub.id, sub.label), depth: 1, subCategory: sub.id },
+            ...buildTreeRows(sub.id, 2)
+          ]),
+          ...buildTreeRows('', 1)
+        ];
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => setMoveTestTarget(null)}
+          >
+            <div
+              onClick={e => e.stopPropagation()}
+              className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl max-w-md w-full overflow-hidden shadow-xl"
+            >
+              <div className="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#27272A] flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#0369A1] dark:text-[#38BDF8] inline-flex items-center gap-1">
+                    <FolderInput className="w-3.5 h-3.5" /> Chuyển bài tập sang thư mục
+                  </span>
+                  <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate mt-0.5" title={targetTest.title}>
+                    {targetTest.title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMoveTestTarget(null)}
+                  className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="max-h-80 overflow-y-auto divide-y divide-[#E2E8F0] dark:divide-[#27272A]">
+                {destinationRows.map(dest => {
+                  const isCurrent =
+                    (dest.kind === 'custom' && testCfg.dailyCustomFolderId === dest.id) ||
+                    (dest.kind === 'builtin' && !testCfg.dailyCustomFolderId && testCfg.dailySubCategory === dest.id) ||
+                    (dest.kind === 'root' && !testCfg.dailyCustomFolderId && targetSubCats.length === 0);
+                  return (
+                    <button
+                      key={`${dest.kind}-${dest.id || 'root'}`}
+                      type="button"
+                      onClick={async () => {
+                        await onMoveTestsToDailyFolder({
+                          testIds: [targetTest.id],
+                          customFolderId: dest.kind === 'custom' ? dest.id : '',
+                          subCategory: dest.subCategory || '',
+                          targetLabel: dest.label
+                        });
+                        setMoveTestTarget(null);
+                      }}
+                      style={{ paddingLeft: `${16 + dest.depth * 18}px` }}
+                      className={`w-full pr-4 py-2.5 text-left flex items-center justify-between gap-2 text-xs font-semibold transition-colors ${
+                        isCurrent
+                          ? 'bg-sky-50 dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8]'
+                          : 'text-[#0F172A] dark:text-[#FAFAFA] hover:bg-slate-50 dark:hover:bg-[#232329]'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        {dest.kind === 'root' ? (
+                          <HardDrive className="w-4 h-4 shrink-0 text-[#0369A1] dark:text-[#38BDF8]" />
+                        ) : (
+                          <Folder className="w-4 h-4 shrink-0 text-amber-500 fill-amber-500/20" />
+                        )}
+                        <span className="truncate">{dest.label}</span>
+                      </span>
+                      {isCurrent && <span className="text-[11px] font-bold shrink-0">Đang ở đây</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Modal Nhập Mật Khẩu Phòng Thi Thực Chiến Speaking (Team Sắp Thi) */}
       {passwordPromptTarget && (

@@ -25,7 +25,11 @@ import {
   getQuestionCorrectAnswers,
   getWordCount
 } from '../utils/examHelpers';
-import { getQuestionDisplayNumber, stripLeadingQuestionNumber } from '../utils/examUiHelpers';
+import {
+  dedupeCrossScopeGhostQuestions,
+  getQuestionDisplayNumber,
+  stripLeadingQuestionNumber
+} from '../utils/examUiHelpers';
 import { renderWritingHighlightedTokens } from '../utils/writingHighlight';
 import SpeakingQuestionLuyennoiCard from '../components/speaking/SpeakingQuestionLuyennoiCard';
 import VerticalPodiumLeaderboard from '../components/common/VerticalPodiumLeaderboard';
@@ -1267,16 +1271,27 @@ export default function ResultView({
           >
           {(activeReviewTab === 'listening' || activeReviewTab === 'reading') && (
             <div className="space-y-3">
-              {((activeReviewTab === 'listening' ? targetTest?.listening?.questions : targetTest?.reading?.questions) || []).map((q, idx) => {
-                const rawUserAns = attempt.answers?.[q.id] || '';
+              {dedupeCrossScopeGhostQuestions(
+                (activeReviewTab === 'listening' ? targetTest?.listening?.questions : targetTest?.reading?.questions) || [],
+                activeReviewTab === 'listening' ? 'trackIdx' : 'passageIdx'
+              ).map((q, idx) => {
+                const rawUserAns =
+                  attempt.answers?.[q.id] ??
+                  (Array.isArray(q.linkedQuestionIds)
+                    ? q.linkedQuestionIds.map(lid => attempt.answers?.[lid]).find(v => (Array.isArray(v) ? v.length > 0 : String(v ?? '').trim().length > 0))
+                    : '') ??
+                  '';
                 const userAns = Array.isArray(rawUserAns)
                   ? rawUserAns.join(', ')
                   : String(rawUserAns).trim();
                 const correctAns = getQuestionCorrectAnswers(q).join(', ');
-                const earnedPoints = getObjectiveAnswerScore(q, rawUserAns);
+                const earnedPoints = getObjectiveAnswerScore(q, rawUserAns, attempt.answers);
                 const maxPoints = getObjectiveAnswerMaxScore(q);
                 const isCorrect = earnedPoints === maxPoints;
                 const isPartiallyCorrect = earnedPoints > 0 && earnedPoints < maxPoints;
+                const dispStart = getQuestionDisplayNumber(q, idx + 1);
+                const dispEnd = Number(q.questionEndNumber) > dispStart ? Number(q.questionEndNumber) : dispStart;
+                const dispLabel = dispEnd > dispStart ? `Câu ${dispStart}–${dispEnd}` : `Câu ${dispStart}`;
 
                 return (
                   <div
@@ -1293,7 +1308,7 @@ export default function ResultView({
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                       <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-sm break-words min-w-0">
-                        Câu {getQuestionDisplayNumber(q, idx + 1)}: {formatInlineBlankPlaceholders(stripLeadingQuestionNumber(q.question) || q.question)}
+                        {dispLabel}: {formatInlineBlankPlaceholders(stripLeadingQuestionNumber(q.question) || q.question)}
                       </span>
                       {canShowCorrectAnswers ? (
                         <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold w-fit shrink-0 ${
