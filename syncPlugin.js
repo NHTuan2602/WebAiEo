@@ -506,30 +506,25 @@ const GEMINI_AUDIO_PREFERRED_MODELS = [
 ];
 
 const SERVER_GEMINI_GRADING_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-3.8-flash',
-  'gemini-3-flash-preview',
   'gemini-3.1-flash-lite',
   'gemini-3.1-flash-lite-preview',
-  'gemini-2.5-flash-lite'
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-3-flash-preview'
 ];
 
 const SERVER_OPENROUTER_PREFERRED_MODELS = [
   'google/gemini-3.1-flash-lite',
-  'google/gemini-3-flash-preview',
   'google/gemini-3.1-flash-lite-preview',
-  'google/gemini-3.5-flash-lite',
-  'google/gemini-3.8-flash',
-  'google/gemini-2.5-flash-lite'
+  'google/gemini-2.5-flash-lite',
+  'google/gemini-3-flash-preview'
 ];
 
 const SERVER_OPENROUTER_GRADING_MODELS = [
-  'google/gemini-3.8-flash',
-  'google/gemini-3-flash-preview',
-  'google/gemini-3.5-flash',
   'google/gemini-3.1-flash-lite',
   'google/gemini-3.1-flash-lite-preview',
-  'google/gemini-2.5-flash-lite'
+  'google/gemini-2.5-flash-lite',
+  'google/gemini-3-flash-preview'
 ];
 
 const SERVER_AI_RATE_LIMIT_PER_MIN = 10;

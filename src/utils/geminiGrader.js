@@ -7,7 +7,7 @@ import {
   roundDownIeltsHalfBand,
   roundWholeBand
 } from './examHelpers.js';
-import { sortClozeTextSectionsByBlankNumber } from './examUiHelpers.js';
+import { countExamQuestionSlots, sortClozeTextSectionsByBlankNumber } from './examUiHelpers.js';
 import { extractBlankNumbers, isInlineClozeQuestion, parseAnswerKeyText } from './clozeHelpers.js';
 import { buildAnswerKeyMap, repairReadingPdfNumbering } from './readingNumberRepair.js';
 
@@ -21,30 +21,25 @@ export const GEMINI_PREFERRED_MODELS = [
 ];
 
 export const GEMINI_GRADING_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-3.8-flash',
-  'gemini-3-flash-preview',
   'gemini-3.1-flash-lite',
   'gemini-3.1-flash-lite-preview',
-  'gemini-2.5-flash-lite'
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-flash',
+  'gemini-3-flash-preview'
 ];
 
 export const OPENROUTER_PREFERRED_MODELS = [
   'google/gemini-3.1-flash-lite',
-  'google/gemini-3-flash-preview',
   'google/gemini-3.1-flash-lite-preview',
-  'google/gemini-3.5-flash-lite',
-  'google/gemini-3.8-flash',
-  'google/gemini-2.5-flash-lite'
+  'google/gemini-2.5-flash-lite',
+  'google/gemini-3-flash-preview'
 ];
 
 export const OPENROUTER_GRADING_MODELS = [
-  'google/gemini-3.8-flash',
-  'google/gemini-3-flash-preview',
-  'google/gemini-3.5-flash',
   'google/gemini-3.1-flash-lite',
   'google/gemini-3.1-flash-lite-preview',
-  'google/gemini-2.5-flash-lite'
+  'google/gemini-2.5-flash-lite',
+  'google/gemini-3-flash-preview'
 ];
 
 export const AI_TASK_MAX_TOKENS = {
@@ -2276,7 +2271,7 @@ Return only valid JSON matching this schema:
       };
     })
   }));
-  const questionCount = finalizedPassages.reduce((sum, passage) => sum + passage.questions.length, 0);
+  const questionCount = finalizedPassages.reduce((sum, passage) => sum + countExamQuestionSlots(passage.questions), 0);
 
   return {
     title: String(parsed?.title || '').trim(),
@@ -2560,7 +2555,7 @@ Return only valid JSON matching this schema:
     ...part,
     clozeText: sortClozeTextSectionsByBlankNumber(String(part?.clozeText || '').trim())
   }));
-  const questionCount = parts.reduce((sum, part) => sum + part.questions.length, 0);
+  const questionCount = parts.reduce((sum, part) => sum + countExamQuestionSlots(part.questions), 0);
 
   return {
     title: String(parsed?.title || '').trim(),

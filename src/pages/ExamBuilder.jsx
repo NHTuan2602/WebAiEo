@@ -1468,7 +1468,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
 
     setBuilderReadingIdx(0);
     const questionCount = extractedPassages.reduce(
-      (sum, passage) => sum + (Array.isArray(passage?.questions) ? passage.questions.length : 0),
+      (sum, passage) => sum + countExamQuestionSlots(Array.isArray(passage?.questions) ? passage.questions : []),
       0
     );
     showToast?.(`Đã đưa ${importedPassages.length} passage và ${questionCount} câu Reading từ PDF vào đề. Hãy rà lại đáp án trước khi lưu.`);
@@ -1587,7 +1587,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
 
     setBuilderListeningIdx(0);
     const questionCount = extractedParts.reduce(
-      (sum, part) => sum + (Array.isArray(part?.questions) ? part.questions.length : 0),
+      (sum, part) => sum + countExamQuestionSlots(Array.isArray(part?.questions) ? part.questions : []),
       0
     );
     showToast?.(`Đã đưa ${importedTracks.length} Part và ${questionCount} câu Listening từ PDF vào đề. Hãy tải file MP3 và rà lại đáp án trước khi lưu.`);
