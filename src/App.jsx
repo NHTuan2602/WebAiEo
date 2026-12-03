@@ -78,7 +78,6 @@ import {
 } from './utils/examHelpers';
 import {
   testGeminiApiConnection,
-  callGeminiWritingGrader,
   simulateAIWritingGrading
 } from './utils/geminiGrader';
 import { requestAiSpeakingGrading, requestAiWritingGrading, uploadSpeakingRecording, verifyExamRoomPassword } from './utils/speakingApi';
@@ -463,6 +462,8 @@ export default function App() {
   const [skillHubTab, setSkillHubTab] = useState(() => initialNav.skillHubTab || 'speaking');
   const [speakingPartMode, setSpeakingPartMode] = useState(() => initialNav.speakingPartMode || 'full');
   const [aiConfigured, setAiConfigured] = useState(false);
+  const [aiConfigSummary, setAiConfigSummary] = useState({ configured: false, provider: null, maskedKey: '' });
+  const testingApiKeyRef = useRef(false);
   const [supportAdminProfile, setSupportAdminProfile] = useState(null);
   const [adminFeedbacks, setAdminFeedbacks] = useState([]);
   const [teacherNotes, setTeacherNotes] = useState(() => {
@@ -1311,11 +1312,14 @@ export default function App() {
     feedback: ''
   });
 
-  // AI Grading states
+  // AI Grading states (raw API key is NEVER stored in localStorage — server-side only)
   const [isGradingAI, setIsGradingAI] = useState(false);
   const [aiGradingStep, setAiGradingStep] = useState('');
   const [aiApiKey, setAiApiKey] = useState(() => {
-    return localStorage.getItem('ielts_ai_key') || (import.meta.env?.VITE_GEMINI_API_KEY || '');
+    try {
+      localStorage.removeItem('ielts_ai_key');
+    } catch (_e) {}
+    return '';
   });
   const [showApiKeyModal, setShowApiKeyModal] = useState(false);
 
@@ -1617,6 +1621,13 @@ export default function App() {
       if (typeof snap.aiConfigured === 'boolean') {
         setAiConfigured(snap.aiConfigured);
       }
+      if (snap.aiConfigSummary && typeof snap.aiConfigSummary === 'object') {
+        setAiConfigSummary({
+          configured: Boolean(snap.aiConfigSummary.configured),
+          provider: snap.aiConfigSummary.provider || null,
+          maskedKey: String(snap.aiConfigSummary.maskedKey || '')
+        });
+      }
       if (typeof snap.mailConfigured === 'boolean') {
         setMailConfigured(snap.mailConfigured);
       }
@@ -1661,6 +1672,13 @@ export default function App() {
     }
     if (typeof snap.aiConfigured === 'boolean') {
       setAiConfigured(snap.aiConfigured);
+    }
+    if (snap.aiConfigSummary && typeof snap.aiConfigSummary === 'object') {
+      setAiConfigSummary({
+        configured: Boolean(snap.aiConfigSummary.configured),
+        provider: snap.aiConfigSummary.provider || null,
+        maskedKey: String(snap.aiConfigSummary.maskedKey || '')
+      });
     }
     if (typeof snap.mailConfigured === 'boolean') {
       setMailConfigured(snap.mailConfigured);
@@ -2055,9 +2073,6 @@ export default function App() {
             await dispatchSyncAction('SEED_DEFAULTS', {
               customVocabTopics
             });
-            if ((aiApiKey || '').trim() && !sessionData.snapshot?.aiConfigured) {
-              await dispatchSyncAction('SET_AI_CONFIG', { geminiApiKey: aiApiKey.trim() });
-            }
           }
         } else {
           if (sessionData.snapshot) {
@@ -5077,30 +5092,34 @@ export default function App() {
   autoAdvanceFnRef.current = () => advanceToNextExamSection(true);
 
   const handleTestGeminiKey = async (keyOverride = aiApiKey) => {
+    if (testingApiKeyRef.current) return;
     const cleanKey = String(keyOverride || '').replace(/[\s\u200B-\u200D\uFEFF'"]/g, '').trim();
     if (!cleanKey && !aiConfigured) {
       setApiTestState({ testing: false, ok: false, message: 'Vui lòng nhập API Key trước khi kiểm tra.', model: '' });
       return;
     }
+    testingApiKeyRef.current = true;
     setApiTestState({
       testing: true,
       ok: null,
-      message: cleanKey ? 'Đang kết nối Google Gemini API...' : 'Đang kiểm tra Gemini API Key đang lưu trên máy chủ...',
+      message: cleanKey ? 'Đang kiểm tra API Key qua máy chủ bảo mật...' : 'Đang kiểm tra API Key đang lưu trên máy chủ...',
       model: ''
     });
     try {
       const usedModel = await testGeminiApiConnection(cleanKey);
       if (cleanKey) {
-        setAiApiKey(cleanKey);
-        localStorage.setItem('ielts_ai_key', cleanKey);
         await dispatchSyncAction('SET_AI_CONFIG', { geminiApiKey: cleanKey });
+        setAiApiKey('');
+        try {
+          localStorage.removeItem('ielts_ai_key');
+        } catch (_e) {}
       }
       setApiTestState({
         testing: false,
         ok: true,
         model: usedModel,
         message: cleanKey
-          ? `Kết nối thành công! Hệ thống đang dùng model "${usedModel}" và đã đồng bộ API Key cho máy chủ (dùng trên mọi máy).`
+          ? `Kết nối thành công qua máy chủ! Model "${usedModel}" hoạt động tốt và Key đã được khóa kín trên server (không lưu ở trình duyệt).`
           : `Kết nối thành công qua máy chủ! Server đang dùng model "${usedModel}".`
       });
     } catch (err) {
@@ -5108,35 +5127,17 @@ export default function App() {
         testing: false,
         ok: false,
         model: '',
-        message: err?.message || 'Không thể kết nối với Google Gemini API.'
+        message: err?.message || 'Không thể kết nối với AI API qua máy chủ.'
       });
+    } finally {
+      testingApiKeyRef.current = false;
     }
   };
 
-  // Shared Writing AI Grading helper (Teacher & post-submit student analysis)
+  // Shared Writing AI Grading helper (Strictly server-side proxy — raw API key never touches browser)
   const runWritingGradingEngine = async (targetAttempt) => {
     const test = tests.find(t => t.id === targetAttempt.testId);
-    const cleanKey = currentUser?.role === 'teacher' ? (aiApiKey || '').trim() : '';
-
-    if (cleanKey) {
-      setAiGradingStep('Đang kết nối Google Gemini API (Strict IELTS Senior Examiner)...');
-      try {
-        const res = await callGeminiWritingGrader({
-          apiKey: cleanKey,
-          task1Prompt: test?.writing?.task1?.prompt,
-          task1Text: targetAttempt.answers?.w1,
-          task2Prompt: test?.writing?.task2?.prompt,
-          task2Text: targetAttempt.answers?.w2
-        });
-        return { ...res, _engineLabel: `Google Gemini (${res._usedModel || 'Live API'})` };
-      } catch (apiErr) {
-        console.warn('Gemini API error:', apiErr);
-        showToast(`Gemini API lỗi: ${apiErr.message}`, 'error');
-        setAiGradingStep(`API lỗi (${apiErr.message}) - chuyển sang máy chủ / bộ phân tích tích hợp...`);
-      }
-    }
-
-    setAiGradingStep('AI Examiner đang phân tích lỗi ngữ pháp, chính tả, bảng sửa câu & nâng band...');
+    setAiGradingStep('AI Examiner đang phân tích lỗi ngữ pháp, chính tả, bảng sửa câu & nâng band qua máy chủ...');
     const testCfg = test ? normalizeExamConfig(test) : null;
     const effectiveScope = targetAttempt.writingTaskScope || testCfg?.writingTaskScope || 'both';
     const { evaluation } = await requestAiWritingGrading({
@@ -5145,14 +5146,13 @@ export default function App() {
       task1Prompt: effectiveScope === 'task2' ? '' : (test?.writing?.task1?.prompt || ''),
       task1Text: effectiveScope === 'task2' ? '' : (targetAttempt.answers?.w1 || ''),
       task2Prompt: effectiveScope === 'task1' ? '' : (test?.writing?.task2?.prompt || ''),
-      task2Text: effectiveScope === 'task1' ? '' : (targetAttempt.answers?.w2 || ''),
-      clientApiKey: cleanKey
+      task2Text: effectiveScope === 'task1' ? '' : (targetAttempt.answers?.w2 || '')
     });
     const usedModel = evaluation?._usedModel || 'built-in-writing-examiner';
-    const isGemini = usedModel.includes('gemini');
+    const isLiveAi = usedModel.includes('gemini') || usedModel.includes('google/');
     return {
       ...evaluation,
-      _engineLabel: isGemini ? `Google Gemini (${usedModel})` : 'AI Examiner Tích Hợp (Strict Mode)'
+      _engineLabel: isLiveAi ? `AI Examiner (${usedModel})` : 'AI Examiner Tích Hợp (Strict Mode)'
     };
   };
 
@@ -5250,8 +5250,7 @@ export default function App() {
       const evaluation = await requestAiSpeakingGrading({
         testTitle: targetAttempt.testTitle,
         partMode: targetAttempt.speakingPartMode || 'full',
-        recordings,
-        clientApiKey: aiApiKey
+        recordings
       });
 
       const spBand = roundSpeakingBand(evaluation?.overallBand ?? 0);
@@ -8902,7 +8901,8 @@ export default function App() {
       <GlobalModals
         addStudentMode={addStudentMode}
         aiApiKey={aiApiKey}
-        aiConfigured={Boolean(aiApiKey?.trim() || aiConfigured)}
+        aiConfigSummary={aiConfigSummary}
+        aiConfigured={Boolean(aiConfigSummary?.configured || aiConfigured)}
         aiGradingStep={aiGradingStep}
         apiTestState={apiTestState}
         bulkStudentsText={bulkStudentsText}

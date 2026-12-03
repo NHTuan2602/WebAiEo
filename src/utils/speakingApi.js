@@ -46,12 +46,18 @@ export async function uploadSpeakingRecording({
   return res.json();
 }
 
+const IN_FLIGHT_GRADING_LOCKS = new Set();
+
 export async function requestAiSpeakingGrading({
   testTitle = '',
   partMode = 'full',
-  recordings = [],
-  clientApiKey = ''
+  recordings = []
 }) {
+  const lockKey = `speaking:${testTitle}:${partMode}`;
+  if (IN_FLIGHT_GRADING_LOCKS.has(lockKey)) {
+    throw new Error('Hệ thống đang chấm bài Speaking này. Vui lòng đợi hoàn tất.');
+  }
+  IN_FLIGHT_GRADING_LOCKS.add(lockKey);
   try {
     const res = await fetch('/api/sync/grade-speaking', {
       method: 'POST',
@@ -59,8 +65,7 @@ export async function requestAiSpeakingGrading({
       body: JSON.stringify({
         testTitle,
         partMode,
-        recordings,
-        clientApiKey
+        recordings
       })
     });
     if (res.ok) {
@@ -68,9 +73,17 @@ export async function requestAiSpeakingGrading({
       if (data?.ok && data?.evaluation) {
         return data.evaluation;
       }
+    } else if (res.status === 429 || res.status === 413) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData?.error || 'Hệ thống đang bận hoặc dữ liệu quá lớn. Vui lòng thử lại sau.');
     }
-  } catch (_err) {
+  } catch (err) {
+    if (err?.message && /(giới hạn|đang chấm|vượt quá|quá lớn)/i.test(err.message)) {
+      throw err;
+    }
     // Fall through cleanly to local fallback if server is temporarily unreachable
+  } finally {
+    IN_FLIGHT_GRADING_LOCKS.delete(lockKey);
   }
 
   return simulateAISpeakingGrading({
@@ -114,23 +127,28 @@ export async function verifyExamRoomPassword({ testId, password = '' }) {
 
 export async function requestAiWritingGrading({
   attemptId = '',
+  writingTaskScope = 'both',
   task1Prompt = '',
   task1Text = '',
   task2Prompt = '',
-  task2Text = '',
-  clientApiKey = ''
+  task2Text = ''
 }) {
+  const lockKey = `writing:${attemptId || `${task1Text.length}_${task2Text.length}`}`;
+  if (IN_FLIGHT_GRADING_LOCKS.has(lockKey)) {
+    throw new Error('Hệ thống đang chấm bài Writing này. Vui lòng đợi hoàn tất.');
+  }
+  IN_FLIGHT_GRADING_LOCKS.add(lockKey);
   try {
     const res = await fetch('/api/sync/grade-writing', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         attemptId,
+        writingTaskScope,
         task1Prompt,
         task1Text,
         task2Prompt,
-        task2Text,
-        clientApiKey
+        task2Text
       })
     });
     if (res.ok) {
@@ -141,9 +159,17 @@ export async function requestAiWritingGrading({
           attempt: data.attempt || null
         };
       }
+    } else if (res.status === 429 || res.status === 413) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData?.error || 'Hệ thống đang bận. Vui lòng đợi 1 phút rồi thử lại.');
     }
-  } catch (_err) {
+  } catch (err) {
+    if (err?.message && /(giới hạn|đang chấm|vượt quá|quá lớn)/i.test(err.message)) {
+      throw err;
+    }
     // Fall back to deterministic examiner analyzer when offline
+  } finally {
+    IN_FLIGHT_GRADING_LOCKS.delete(lockKey);
   }
 
   return {

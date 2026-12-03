@@ -13,7 +13,11 @@ import {
   simulateAISpeakingGrading
 } from './src/utils/speakingAiEngine.js';
 import {
-  callGeminiWritingGrader,
+  AI_MEDIA_LIMITS,
+  AI_TASK_MAX_TOKENS,
+  buildWritingGradingPrompt,
+  normalizeWritingAnalysisPayload,
+  resolveTaskMaxOutputTokens,
   simulateAIWritingGrading
 } from './src/utils/geminiGrader.js';
 import {
@@ -23,6 +27,7 @@ import {
   getObjectiveAnswerMaxScore,
   getObjectiveAnswerScore,
   getQuestionCorrectAnswers,
+  getWordCount,
   pickBalancedTeamId,
   roundWholeBand
 } from './src/utils/examHelpers.js';
@@ -500,12 +505,39 @@ const GEMINI_AUDIO_PREFERRED_MODELS = [
   'gemini-flash-latest'
 ];
 
+const SERVER_GEMINI_GRADING_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-3.8-flash',
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-2.5-flash-lite'
+];
+
 const SERVER_OPENROUTER_PREFERRED_MODELS = [
   'google/gemini-3.1-flash-lite',
   'google/gemini-3.1-flash-lite-preview',
   'google/gemini-2.5-flash-lite',
   'google/gemini-2.5-flash'
 ];
+
+const SERVER_OPENROUTER_GRADING_MODELS = [
+  'google/gemini-2.5-flash',
+  'google/gemini-3.8-flash',
+  'google/gemini-3-flash-preview',
+  'google/gemini-3.1-flash-lite',
+  'google/gemini-3.1-flash-lite-preview',
+  'google/gemini-2.5-flash-lite'
+];
+
+const SERVER_AI_RATE_LIMIT_PER_MIN = 10;
+const SERVER_AI_RATE_WINDOW_MS = 60 * 1000;
+const SERVER_AI_INFLIGHT_STALE_MS = 130 * 1000;
+const SERVER_MAX_AI_AUDIO_TOTAL_BYTES = 15 * 1024 * 1024;
+const SERVER_AI_USAGE_LOG_LIMIT = 100;
+
+const isServerGradingTaskType = (taskType = 'parse_exam') =>
+  taskType === 'grade_writing' || taskType === 'grade_speaking';
 
 const SERVER_RETIRED_OR_NON_TEXT_GEMINI_RE =
   /(^gemini-(1\.0|1\.5|2\.0)\b|embedding|imagen|veo|lyria|tts|aqa|robotics|computer-use|native-audio|live|image-generation|-image\b|deep-research|text-bison|chat-bison|learnlm|^gemma)/i;
@@ -517,6 +549,27 @@ const sanitizeServerGeminiKey = (raw = '') =>
 
 const isServerOpenRouterKey = (raw = '') => /^sk-or-/i.test(sanitizeServerGeminiKey(raw));
 
+function maskServerApiKey(rawKey = '') {
+  const clean = sanitizeServerGeminiKey(rawKey);
+  if (!clean) return '';
+  if (clean.length <= 10) return `${clean.slice(0, 3)}...${clean.slice(-2)}`;
+  const prefix = isServerOpenRouterKey(clean) ? clean.slice(0, 9) : clean.slice(0, 6);
+  const suffix = clean.slice(-4);
+  return `${prefix}...${suffix}`;
+}
+
+function getAiConfigSummary(store) {
+  const effectiveKey = getEffectiveGeminiKey(store);
+  if (!effectiveKey) {
+    return { configured: false, provider: null, maskedKey: '' };
+  }
+  return {
+    configured: true,
+    provider: isServerOpenRouterKey(effectiveKey) ? 'openrouter' : 'gemini',
+    maskedKey: maskServerApiKey(effectiveKey)
+  };
+}
+
 const isUsableServerGeminiModelId = (id = '') => {
   const clean = String(id || '').replace(/^models\//, '').trim();
   if (!clean) return false;
@@ -524,17 +577,136 @@ const isUsableServerGeminiModelId = (id = '') => {
   return /^gemini-/i.test(clean);
 };
 
-const buildServerThinkingConfigForModel = (modelId = '') => {
+const buildServerThinkingConfigForModel = (modelId = '', taskType = 'parse_exam') => {
   const id = String(modelId || '').toLowerCase();
   if (!id || id.includes('pro')) return null;
+  const grading = isServerGradingTaskType(taskType);
   if (id.includes('gemini-3')) {
-    return { thinkingLevel: 'MINIMAL' };
+    return { thinkingLevel: grading ? 'LOW' : 'MINIMAL' };
   }
   if (id.includes('2.5-flash')) {
-    return { thinkingBudget: 0 };
+    return { thinkingBudget: grading ? 512 : 0 };
   }
   return null;
 };
+
+const buildServerOpenRouterReasoning = (modelId = '', taskType = 'parse_exam') => {
+  const id = String(modelId || '').toLowerCase();
+  if (isServerGradingTaskType(taskType)) {
+    return { effort: 'low' };
+  }
+  return id.includes('gemini-3') ? { effort: 'minimal' } : { enabled: false };
+};
+
+function validateServerAiMediaParts(requestParts = []) {
+  let pdfCount = 0;
+  let imageCount = 0;
+  let totalBytes = 0;
+  for (const part of requestParts) {
+    if (!part?.inlineData?.data) continue;
+    const mime = String(part.inlineData.mimeType || '').toLowerCase();
+    const bytes = Math.floor((String(part.inlineData.data).length * 3) / 4);
+    if (mime === 'application/pdf') {
+      pdfCount += 1;
+      if (pdfCount > AI_MEDIA_LIMITS.maxPdfs) {
+        return { ok: false, status: 400, error: `Chỉ hỗ trợ tối đa ${AI_MEDIA_LIMITS.maxPdfs} file PDF mỗi lần gọi AI.` };
+      }
+      if (bytes > AI_MEDIA_LIMITS.maxPdfBytes) {
+        return {
+          ok: false,
+          status: 413,
+          error: `File PDF quá lớn (${(bytes / (1024 * 1024)).toFixed(1)} MB, giới hạn 10 MB). Vui lòng nén PDF hoặc tách bớt trang trước khi tải lên.`
+        };
+      }
+      totalBytes += bytes;
+    } else if (mime.startsWith('image/')) {
+      imageCount += 1;
+      if (imageCount > AI_MEDIA_LIMITS.maxImages) {
+        return { ok: false, status: 400, error: `Chỉ hỗ trợ tối đa ${AI_MEDIA_LIMITS.maxImages} ảnh mỗi lần gọi AI.` };
+      }
+      if (bytes > AI_MEDIA_LIMITS.maxImageBytes) {
+        return {
+          ok: false,
+          status: 413,
+          error: `Ảnh vượt quá giới hạn 4 MB (${(bytes / (1024 * 1024)).toFixed(1)} MB). Vui lòng giảm độ phân giải ảnh trước khi gửi AI.`
+        };
+      }
+      totalBytes += bytes;
+    }
+  }
+  if (totalBytes > AI_MEDIA_LIMITS.maxTotalMediaBytes) {
+    return {
+      ok: false,
+      status: 413,
+      error: `Tổng dung lượng PDF/ảnh vượt quá 15 MB (${(totalBytes / (1024 * 1024)).toFixed(1)} MB). Vui lòng chia nhỏ tài liệu.`
+    };
+  }
+  return { ok: true };
+}
+
+function acquireServerAiInFlight(store, lockKey) {
+  if (!store._aiInFlight) store._aiInFlight = new Map();
+  const now = Date.now();
+  const existing = store._aiInFlight.get(lockKey);
+  if (existing && now - existing < SERVER_AI_INFLIGHT_STALE_MS) {
+    return false;
+  }
+  store._aiInFlight.set(lockKey, now);
+  return true;
+}
+
+function releaseServerAiInFlight(store, lockKey) {
+  if (store?._aiInFlight) {
+    store._aiInFlight.delete(lockKey);
+  }
+}
+
+function checkServerAiRateLimit(store, viewer, ip) {
+  const userKey = `ai_rpm_user:${String(viewer?.username || 'anon').toLowerCase()}`;
+  const ipKey = `ai_rpm_ip:${String(ip || 'unknown')}`;
+  if (!checkRateLimit(store._rateLimits, userKey, SERVER_AI_RATE_LIMIT_PER_MIN, SERVER_AI_RATE_WINDOW_MS)) {
+    return false;
+  }
+  if (!checkRateLimit(store._rateLimits, ipKey, SERVER_AI_RATE_LIMIT_PER_MIN, SERVER_AI_RATE_WINDOW_MS)) {
+    return false;
+  }
+  return true;
+}
+
+function recordServerAiUsage(store, {
+  taskType = 'parse_exam',
+  provider = 'gemini',
+  model = '',
+  username = '',
+  prompt_tokens = 0,
+  completion_tokens = 0,
+  total_tokens = 0
+} = {}) {
+  const promptTok = Math.max(0, Number(prompt_tokens) || 0);
+  const completionTok = Math.max(0, Number(completion_tokens) || 0);
+  const totalTok = Math.max(promptTok + completionTok, Number(total_tokens) || 0);
+  const entry = {
+    timestamp: new Date().toISOString(),
+    taskType: String(taskType || 'parse_exam'),
+    provider: String(provider || 'gemini'),
+    model: String(model || 'unknown'),
+    username: String(username || 'system'),
+    prompt_tokens: promptTok,
+    completion_tokens: completionTok,
+    total_tokens: totalTok
+  };
+  console.log(
+    `[AI Usage] ${entry.timestamp} | task=${entry.taskType} | provider=${entry.provider} | model=${entry.model} | prompt_tokens=${entry.prompt_tokens} | completion_tokens=${entry.completion_tokens} | total_tokens=${entry.total_tokens} | user=${entry.username}`
+  );
+  if (store && typeof store === 'object') {
+    if (!Array.isArray(store.aiUsageLogs)) store.aiUsageLogs = [];
+    store.aiUsageLogs.unshift(entry);
+    if (store.aiUsageLogs.length > SERVER_AI_USAGE_LOG_LIMIT) {
+      store.aiUsageLogs = store.aiUsageLogs.slice(0, SERVER_AI_USAGE_LOG_LIMIT);
+    }
+  }
+  return entry;
+}
 
 const SERVER_DISCOVERED_MODELS_CACHE = new Map();
 const SERVER_DISCOVERED_MODELS_TTL_MS = 10 * 60 * 1000;
@@ -1660,6 +1832,7 @@ function createInitialStore(audioDir = '', mediaDir = '') {
     adminFeedbacks: [],
     notifications: [],
     aiConfig: { geminiApiKey: '' },
+    aiUsageLogs: [],
     paymentConfig: normalizePaymentConfig({}),
     paymentSecrets: { sepayApiKey: '', payosClientId: '', payosApiKey: '', payosChecksumKey: '' },
     paymentOrders: [],
@@ -1682,6 +1855,7 @@ function createInitialStore(audioDir = '', mediaDir = '') {
     _bootId: crypto.randomUUID(),
     _localMutated: false,
     _rateLimits: new Map(),
+    _aiInFlight: new Map(),
     _otpChallenges: new Map(),
     _unlockedSpeakingRooms: new Map(),
     _unlockedExamRooms: new Map(),
@@ -2551,8 +2725,13 @@ function applyParsedStoreSnapshot(store, parsed) {
   }
   if (parsed.aiConfig && typeof parsed.aiConfig === 'object') {
     store.aiConfig = {
-      geminiApiKey: String(parsed.aiConfig.geminiApiKey || '').trim()
+      geminiApiKey: sanitizeServerGeminiKey(parsed.aiConfig.geminiApiKey || '')
     };
+  }
+  if (Array.isArray(parsed.aiUsageLogs)) {
+    store.aiUsageLogs = parsed.aiUsageLogs
+      .filter(e => e && e.timestamp && e.model)
+      .slice(0, SERVER_AI_USAGE_LOG_LIMIT);
   }
   if (parsed.paymentConfig && typeof parsed.paymentConfig === 'object') {
     store.paymentConfig = normalizePaymentConfig(parsed.paymentConfig);
@@ -3983,6 +4162,7 @@ function getSnapshotForViewer(store, viewer = null) {
     serverTime: nowMs,
     knightGachaConfig: normalizeKnightGachaConfig(store.knightGachaConfig, nowMs),
     aiConfigured: Boolean(getEffectiveGeminiKey(store)),
+    aiConfigSummary: { configured: Boolean(getEffectiveGeminiKey(store)), provider: null, maskedKey: '' },
     mailConfigured: getEffectiveMailConfig(store).configured
   };
 
@@ -4080,6 +4260,8 @@ function getSnapshotForViewer(store, viewer = null) {
     });
     return {
       ...basePayload,
+      aiConfigSummary: getAiConfigSummary(store),
+      aiUsageLogs: (Array.isArray(store.aiUsageLogs) ? store.aiUsageLogs : []).slice(0, 30),
       deletedUserIds: (store.deletedUserIds || []).filter(id => id !== SUPER_ADMIN_USERNAME),
       rooms: sanitizedRooms,
       classes: store.classes || {},
@@ -8243,9 +8425,12 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
   return changed;
 }
 
-async function discoverServerGeminiModels(cleanKey) {
+async function discoverServerGeminiModels(cleanKey, taskType = 'parse_exam') {
   const sanitizedKey = sanitizeServerGeminiKey(cleanKey);
-  const cached = sanitizedKey ? SERVER_DISCOVERED_MODELS_CACHE.get(sanitizedKey) : null;
+  const grading = isServerGradingTaskType(taskType);
+  const preferredOrder = grading ? SERVER_GEMINI_GRADING_MODELS : GEMINI_AUDIO_PREFERRED_MODELS;
+  const cacheKey = `${sanitizedKey}:${grading ? 'grade' : 'parse'}`;
+  const cached = sanitizedKey ? SERVER_DISCOVERED_MODELS_CACHE.get(cacheKey) : null;
   if (cached && Date.now() - cached.at < SERVER_DISCOVERED_MODELS_TTL_MS) {
     return [...cached.models];
   }
@@ -8265,9 +8450,14 @@ async function discoverServerGeminiModels(cleanKey) {
           return methods.includes('generateContent') && isUsableServerGeminiModelId(cleanId);
         })
         .map(m => String(m.name || '').replace(/^models\//, ''));
-      GEMINI_AUDIO_PREFERRED_MODELS.forEach(p => { if (ids.includes(p)) pushUnique(p); });
-      ids.filter(id => id.includes('flash-lite') && !id.includes('exp')).forEach(pushUnique);
-      ids.filter(id => id.includes('flash') && !id.includes('exp')).forEach(pushUnique);
+      preferredOrder.forEach(p => { if (ids.includes(p)) pushUnique(p); });
+      if (grading) {
+        ids.filter(id => id.includes('flash') && !id.includes('lite') && !id.includes('exp')).forEach(pushUnique);
+        ids.filter(id => id.includes('flash-lite') && !id.includes('exp')).forEach(pushUnique);
+      } else {
+        ids.filter(id => id.includes('flash-lite') && !id.includes('exp')).forEach(pushUnique);
+        ids.filter(id => id.includes('flash') && !id.includes('exp')).forEach(pushUnique);
+      }
       if (ordered.length === 0) {
         ids.filter(id => !id.includes('pro') && !id.includes('exp')).forEach(pushUnique);
         ids.forEach(pushUnique);
@@ -8275,11 +8465,11 @@ async function discoverServerGeminiModels(cleanKey) {
     }
   } catch (_err) {}
   if (ordered.length === 0) {
-    GEMINI_AUDIO_PREFERRED_MODELS.forEach(pushUnique);
+    preferredOrder.forEach(pushUnique);
   }
   const finalList = ordered.slice(0, 6);
   if (sanitizedKey && finalList.length > 0) {
-    SERVER_DISCOVERED_MODELS_CACHE.set(sanitizedKey, { at: Date.now(), models: finalList });
+    SERVER_DISCOVERED_MODELS_CACHE.set(cacheKey, { at: Date.now(), models: finalList });
   }
   return finalList;
 }
@@ -8304,14 +8494,16 @@ function safeParseServerAiJson(rawText = '') {
   }
 }
 
-const SERVER_OPENROUTER_MODELS_CACHE = { at: 0, models: [] };
+const SERVER_OPENROUTER_MODELS_CACHE = new Map();
 
-async function discoverServerOpenRouterModels(cleanKey) {
-  if (
-    SERVER_OPENROUTER_MODELS_CACHE.models.length > 0 &&
-    Date.now() - SERVER_OPENROUTER_MODELS_CACHE.at < SERVER_DISCOVERED_MODELS_TTL_MS
-  ) {
-    return [...SERVER_OPENROUTER_MODELS_CACHE.models];
+async function discoverServerOpenRouterModels(cleanKey, taskType = 'parse_exam') {
+  const modeKey = isServerGradingTaskType(taskType) ? 'grade' : 'parse';
+  const preferredOrder = isServerGradingTaskType(taskType)
+    ? SERVER_OPENROUTER_GRADING_MODELS
+    : SERVER_OPENROUTER_PREFERRED_MODELS;
+  const cached = SERVER_OPENROUTER_MODELS_CACHE.get(modeKey);
+  if (cached && cached.models.length > 0 && Date.now() - cached.at < SERVER_DISCOVERED_MODELS_TTL_MS) {
+    return [...cached.models];
   }
   try {
     const res = await fetch('https://openrouter.ai/api/v1/models', {
@@ -8321,15 +8513,14 @@ async function discoverServerOpenRouterModels(cleanKey) {
     if (res.ok) {
       const data = await res.json();
       const availableSet = new Set((data?.data || []).map(m => String(m?.id || '').trim()).filter(Boolean));
-      const matched = SERVER_OPENROUTER_PREFERRED_MODELS.filter(slug => availableSet.has(slug));
+      const matched = preferredOrder.filter(slug => availableSet.has(slug));
       if (matched.length > 0) {
-        SERVER_OPENROUTER_MODELS_CACHE.at = Date.now();
-        SERVER_OPENROUTER_MODELS_CACHE.models = matched;
+        SERVER_OPENROUTER_MODELS_CACHE.set(modeKey, { at: Date.now(), models: matched });
         return [...matched];
       }
     }
   } catch (_err) {}
-  return [...SERVER_OPENROUTER_PREFERRED_MODELS];
+  return [...preferredOrder];
 }
 
 function mapServerAudioMimeToOpenRouterFormat(mimeType = '') {
@@ -8383,19 +8574,28 @@ function buildServerOpenRouterContent(requestParts = []) {
   return { content, hasPdf };
 }
 
-async function callOpenRouterServerJson({ apiKey, requestParts, temperature = 0.2, maxOutputTokens = 65536 }) {
+async function callOpenRouterServerJson({
+  apiKey,
+  requestParts,
+  temperature = 0.2,
+  maxOutputTokens = 0,
+  taskType = 'parse_exam',
+  expectJson = true,
+  store = null,
+  actorUsername = ''
+}) {
   const cleanKey = sanitizeServerGeminiKey(apiKey);
-  const models = await discoverServerOpenRouterModels(cleanKey);
+  const effectiveMaxTokens = resolveTaskMaxOutputTokens(taskType, maxOutputTokens);
+  const models = await discoverServerOpenRouterModels(cleanKey, taskType);
   const { content, hasPdf } = buildServerOpenRouterContent(requestParts);
   let primaryErr = null;
   let notFoundErr = null;
 
   for (const modelId of models) {
-    const isGemini3 = /gemini-3/i.test(modelId);
-    const defaultReasoning = isGemini3 ? { effort: 'minimal' } : { enabled: false };
+    const defaultReasoning = buildServerOpenRouterReasoning(modelId, taskType);
 
     const doFetch = async ({
-      useJsonFormat = true,
+      useJsonFormat = expectJson,
       includeMaxTokens = true,
       reasoning = defaultReasoning,
       useNativePdfPlugin = hasPdf
@@ -8406,8 +8606,8 @@ async function callOpenRouterServerJson({ apiKey, requestParts, temperature = 0.
         temperature
       };
       if (useJsonFormat) payload.response_format = { type: 'json_object' };
-      if (includeMaxTokens && Number(maxOutputTokens) > 0) {
-        payload.max_tokens = Number(maxOutputTokens);
+      if (includeMaxTokens && effectiveMaxTokens > 0) {
+        payload.max_tokens = effectiveMaxTokens;
       }
       if (reasoning) payload.reasoning = reasoning;
       if (useNativePdfPlugin) {
@@ -8427,7 +8627,7 @@ async function callOpenRouterServerJson({ apiKey, requestParts, temperature = 0.
     };
 
     let reqOpts = {
-      useJsonFormat: true,
+      useJsonFormat: expectJson,
       includeMaxTokens: true,
       reasoning: defaultReasoning,
       useNativePdfPlugin: hasPdf
@@ -8473,12 +8673,29 @@ async function callOpenRouterServerJson({ apiKey, requestParts, temperature = 0.
         : Array.isArray(rawContent)
         ? rawContent.map(b => (typeof b === 'string' ? b : b?.text || '')).join('\n').trim()
         : '';
+      const resolvedModel = String(data?.model || modelId);
+      const usage = recordServerAiUsage(store, {
+        taskType,
+        provider: 'openrouter',
+        model: resolvedModel,
+        username: actorUsername,
+        prompt_tokens: data?.usage?.prompt_tokens || 0,
+        completion_tokens: data?.usage?.completion_tokens || 0,
+        total_tokens: data?.usage?.total_tokens || 0
+      });
+      if (!expectJson) {
+        if (!textContent) {
+          primaryErr = new Error(`OpenRouter (${resolvedModel}) không trả về nội dung text.`);
+          continue;
+        }
+        return { text: textContent, usedModel: resolvedModel, usage };
+      }
       const parsed = safeParseServerAiJson(textContent);
       if (!parsed) {
-        primaryErr = new Error(`OpenRouter (${modelId}) không trả về JSON hợp lệ hoặc bị cắt cụt.`);
+        primaryErr = new Error(`OpenRouter (${resolvedModel}) không trả về JSON hợp lệ hoặc bị cắt cụt.`);
         continue;
       }
-      return { parsed, usedModel: modelId };
+      return { parsed, text: textContent, usedModel: resolvedModel, usage };
     }
 
     const errText = await response.text();
@@ -8508,15 +8725,34 @@ async function callOpenRouterServerJson({ apiKey, requestParts, temperature = 0.
   throw primaryErr || notFoundErr || new Error('Không tìm thấy model Gemini khả dụng trên OpenRouter.');
 }
 
-async function callGeminiServerJson({ apiKey, requestParts, temperature = 0.2, maxOutputTokens = 65536 }) {
+async function callGeminiServerJson({
+  apiKey,
+  requestParts,
+  temperature = 0.2,
+  maxOutputTokens = 0,
+  taskType = 'parse_exam',
+  expectJson = true,
+  store = null,
+  actorUsername = ''
+}) {
   const cleanKey = sanitizeServerGeminiKey(apiKey);
   if (!cleanKey) {
     throw new Error('Chưa cấu hình Google Gemini / OpenRouter API Key trên máy chủ.');
   }
+  const effectiveMaxTokens = resolveTaskMaxOutputTokens(taskType, maxOutputTokens);
   if (isServerOpenRouterKey(cleanKey)) {
-    return callOpenRouterServerJson({ apiKey: cleanKey, requestParts, temperature, maxOutputTokens });
+    return callOpenRouterServerJson({
+      apiKey: cleanKey,
+      requestParts,
+      temperature,
+      maxOutputTokens: effectiveMaxTokens,
+      taskType,
+      expectJson,
+      store,
+      actorUsername
+    });
   }
-  let models = await discoverServerGeminiModels(cleanKey);
+  let models = await discoverServerGeminiModels(cleanKey, taskType);
   const hasMediaParts = Array.isArray(requestParts) && requestParts.some(p => p && p.inlineData);
   if (hasMediaParts && models.length > 1) {
     const multimodalModels = models.filter(
@@ -8529,16 +8765,16 @@ async function callGeminiServerJson({ apiKey, requestParts, temperature = 0.2, m
 
   for (const modelId of models) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelId)}:generateContent?key=${encodeURIComponent(cleanKey)}`;
-    const defaultThinkingConfig = buildServerThinkingConfigForModel(modelId);
+    const defaultThinkingConfig = buildServerThinkingConfigForModel(modelId, taskType);
     const doFetch = async ({
-      useJsonMime = true,
+      useJsonMime = expectJson,
       includeMaxTokens = true,
       thinkingConfig = defaultThinkingConfig
     } = {}) => {
       const generationConfig = { temperature };
       if (useJsonMime) generationConfig.responseMimeType = 'application/json';
-      if (includeMaxTokens && Number(maxOutputTokens) > 0) {
-        generationConfig.maxOutputTokens = Number(maxOutputTokens);
+      if (includeMaxTokens && effectiveMaxTokens > 0) {
+        generationConfig.maxOutputTokens = effectiveMaxTokens;
       }
       if (thinkingConfig) generationConfig.thinkingConfig = thinkingConfig;
       return fetch(endpoint, {
@@ -8553,7 +8789,7 @@ async function callGeminiServerJson({ apiKey, requestParts, temperature = 0.2, m
     };
 
     let reqOpts = {
-      useJsonMime: true,
+      useJsonMime: expectJson,
       includeMaxTokens: true,
       thinkingConfig: defaultThinkingConfig
     };
@@ -8592,6 +8828,26 @@ async function callGeminiServerJson({ apiKey, requestParts, temperature = 0.2, m
       const data = await response.json();
       const textContent = extractServerGeminiResponseText(data);
       const finishReason = data?.candidates?.[0]?.finishReason || '';
+      const meta = data?.usageMetadata || {};
+      const promptTokens = Number(meta.promptTokenCount) || 0;
+      const completionTokens = (Number(meta.candidatesTokenCount) || 0) + (Number(meta.thoughtsTokenCount) || 0);
+      const totalTokens = Number(meta.totalTokenCount) || (promptTokens + completionTokens);
+      const usage = recordServerAiUsage(store, {
+        taskType,
+        provider: 'gemini',
+        model: modelId,
+        username: actorUsername,
+        prompt_tokens: promptTokens,
+        completion_tokens: completionTokens,
+        total_tokens: totalTokens
+      });
+      if (!expectJson) {
+        if (!textContent) {
+          primaryErr = new Error(`AI (${modelId}) không trả về nội dung text.`);
+          continue;
+        }
+        return { text: textContent, usedModel: modelId, usage };
+      }
       const parsed = safeParseServerAiJson(textContent);
       if (!parsed) {
         primaryErr = new Error(
@@ -8601,7 +8857,7 @@ async function callGeminiServerJson({ apiKey, requestParts, temperature = 0.2, m
         );
         continue;
       }
-      return { parsed, usedModel: modelId };
+      return { parsed, text: textContent, usedModel: modelId, usage };
     }
 
     const errText = await response.text();
@@ -8624,8 +8880,9 @@ async function callGeminiServerJson({ apiKey, requestParts, temperature = 0.2, m
   throw primaryErr || notFoundErr || new Error('Không tìm thấy model Gemini khả dụng hoặc máy chủ AI tạm quá tải (503).');
 }
 
-async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMode, recordings }) {
+async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMode, recordings, actorUsername = '' }) {
   const parts = [];
+  let totalAudioBytes = 0;
   const preparedRecordings = recordings.map(rec => {
     let audioBuffer = null;
     let resolvedMime = cleanAudioMimeType(rec.mimeType);
@@ -8644,6 +8901,10 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
 
     const hasAudioBinary = Boolean(audioBuffer && audioBuffer.length > 256);
     if (hasAudioBinary) {
+      totalAudioBytes += audioBuffer.length;
+      if (totalAudioBytes > SERVER_MAX_AI_AUDIO_TOTAL_BYTES) {
+        throw new Error('Tổng dung lượng ghi âm Speaking vượt quá giới hạn 15 MB mỗi lần chấm AI.');
+      }
       parts.push({
         inlineData: {
           mimeType: resolvedMime,
@@ -8667,7 +8928,16 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
     recordings: preparedRecordings
   });
   const requestParts = [{ text: promptText }, ...parts];
-  const { parsed, usedModel } = await callGeminiServerJson({ apiKey, requestParts, temperature: 0.2 });
+  const { parsed, usedModel } = await callGeminiServerJson({
+    apiKey,
+    requestParts,
+    temperature: 0.2,
+    maxOutputTokens: AI_TASK_MAX_TOKENS.grade_speaking,
+    taskType: 'grade_speaking',
+    expectJson: true,
+    store,
+    actorUsername
+  });
   return normalizeSpeakingEvaluation({
     parsed,
     recordings: preparedRecordings,
@@ -9635,29 +9905,63 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
       return;
     }
 
+    if (req.method === 'GET' && reqUrl === '/ai/usage') {
+      if (!viewer || viewer.role !== 'teacher') {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Giáo viên hoặc Quản trị mới được xem log sử dụng AI.' });
+        return;
+      }
+      sendJsonResponse(res, 200, {
+        ok: true,
+        aiConfigSummary: getAiConfigSummary(store),
+        usageLogs: (Array.isArray(store.aiUsageLogs) ? store.aiUsageLogs : []).slice(0, 50)
+      });
+      return;
+    }
+
     if (req.method === 'POST' && reqUrl === '/ai/generate') {
       if (!viewer || viewer.role !== 'teacher') {
         sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Giáo viên hoặc Quản trị mới được dùng công cụ tạo/kiểm tra đề AI.' });
         return;
       }
-      if (!checkRateLimit(store._rateLimits, `ai_gen:${viewer.username.toLowerCase()}`, 35, 5 * 60 * 1000)) {
-        sendJsonResponse(res, 429, { ok: false, error: 'Bạn gửi quá nhiều yêu cầu tạo đề AI liên tiếp. Vui lòng đợi ít phút rồi thử lại.' });
+      const ip = getClientIp(req);
+      if (!checkServerAiRateLimit(store, viewer, ip)) {
+        sendJsonResponse(res, 429, { ok: false, error: 'Bạn đã vượt giới hạn 10 lượt gọi AI/phút. Vui lòng đợi 1 phút rồi thử lại.' });
         return;
       }
+      let lockKey = '';
       try {
-        const body = await readJsonBody(req, 40 * 1024 * 1024);
+        const body = await readJsonBody(req, 24 * 1024 * 1024);
         const promptText = String(body?.promptText || body?.prompt || '');
         if (!promptText) {
           sendJsonResponse(res, 400, { ok: false, error: 'Thiếu promptText cho AI.' });
           return;
         }
-        const effectiveKey = getEffectiveGeminiKey(store, String(body?.clientApiKey || ''));
+        const rawTaskType = String(body?.taskType || 'parse_exam').trim();
+        const taskType = Object.prototype.hasOwnProperty.call(AI_TASK_MAX_TOKENS, rawTaskType)
+          ? rawTaskType
+          : 'parse_exam';
+        const expectJson = body?.expectJson !== false;
+
+        lockKey = `${viewer.username.toLowerCase()}:${taskType}`;
+        if (!acquireServerAiInFlight(store, lockKey)) {
+          sendJsonResponse(res, 429, {
+            ok: false,
+            error: 'Hệ thống đang xử lý yêu cầu AI trước đó của bạn. Vui lòng chờ hoàn tất rồi thử lại.'
+          });
+          lockKey = '';
+          return;
+        }
+
+        // Strict server-side key isolation: only allow candidate key during verify_key;
+        // all production tasks strictly use the server-stored key.
+        const candidateKey = taskType === 'verify_key' ? sanitizeServerGeminiKey(body?.clientApiKey || '') : '';
+        const effectiveKey = candidateKey || getEffectiveGeminiKey(store);
         if (!effectiveKey) {
-          sendJsonResponse(res, 400, { ok: false, error: 'Chưa cấu hình Google Gemini API Key trên máy chủ.' });
+          sendJsonResponse(res, 400, { ok: false, error: 'Chưa cấu hình Google Gemini / OpenRouter API Key trên máy chủ.' });
           return;
         }
         const requestParts = [{ text: promptText }];
-        const images = Array.isArray(body?.images) ? body.images.slice(0, 10) : [];
+        const images = Array.isArray(body?.images) ? body.images : [];
         images.forEach(img => {
           if (typeof img === 'object' && img?.inlineData?.data) {
             requestParts.push(img);
@@ -9668,7 +9972,7 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
             }
           }
         });
-        const documents = Array.isArray(body?.documents) ? body.documents.slice(0, 2) : [];
+        const documents = Array.isArray(body?.documents) ? body.documents : [];
         documents.forEach(document => {
           if (
             typeof document === 'object' &&
@@ -9683,14 +9987,34 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
             }
           }
         });
+        const mediaCheck = validateServerAiMediaParts(requestParts);
+        if (!mediaCheck.ok) {
+          sendJsonResponse(res, mediaCheck.status || 400, { ok: false, error: mediaCheck.error });
+          return;
+        }
         const temperature = Number.isFinite(Number(body?.temperature)) ? Number(body.temperature) : 0.2;
-        const maxOutputTokens = Number.isFinite(Number(body?.maxOutputTokens)) && Number(body.maxOutputTokens) > 0
-          ? Math.min(65536, Math.max(32, Math.floor(Number(body.maxOutputTokens))))
-          : 65536;
-        const { parsed, usedModel } = await callGeminiServerJson({ apiKey: effectiveKey, requestParts, temperature, maxOutputTokens });
-        sendJsonResponse(res, 200, { ok: true, parsed, usedModel });
+        const maxOutputTokens = resolveTaskMaxOutputTokens(taskType, body?.maxOutputTokens);
+        const result = await callGeminiServerJson({
+          apiKey: effectiveKey,
+          requestParts,
+          temperature,
+          maxOutputTokens,
+          taskType,
+          expectJson,
+          store,
+          actorUsername: viewer.username
+        });
+        sendJsonResponse(res, 200, {
+          ok: true,
+          parsed: result.parsed || null,
+          text: result.text || '',
+          usedModel: result.usedModel,
+          usage: result.usage || null
+        });
       } catch (err) {
-        sendJsonResponse(res, 502, { ok: false, error: err?.message || 'Gọi Gemini AI qua máy chủ thất bại.' });
+        sendJsonResponse(res, 502, { ok: false, error: err?.message || 'Gọi AI qua máy chủ thất bại.' });
+      } finally {
+        if (lockKey) releaseServerAiInFlight(store, lockKey);
       }
       return;
     }
@@ -10680,13 +11004,22 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         res.end(JSON.stringify({ ok: false, error: 'Bài Speaking cần nộp chờ Ms. Như duyệt và chấm điểm.' }));
         return;
       }
+      const ip = getClientIp(req);
+      if (!checkServerAiRateLimit(store, viewer, ip)) {
+        sendJsonResponse(res, 429, { ok: false, error: 'Bạn đã vượt giới hạn 10 lượt gọi AI/phút. Vui lòng đợi 1 phút rồi thử lại.' });
+        return;
+      }
+      const speakLockKey = `${viewer.username.toLowerCase()}:grade_speaking`;
+      if (!acquireServerAiInFlight(store, speakLockKey)) {
+        sendJsonResponse(res, 429, { ok: false, error: 'Hệ thống đang chấm bài Speaking trước đó của bạn. Vui lòng chờ hoàn tất.' });
+        return;
+      }
       try {
         const body = await readJsonBody(req);
         const recordings = Array.isArray(body?.recordings) ? body.recordings : [];
         const testTitle = body?.testTitle || 'IELTS Speaking Test';
         const partMode = body?.partMode || 'full';
-        const clientOverrideKey = viewer.role === 'teacher' ? (body?.clientApiKey || '') : '';
-        const effectiveKey = getEffectiveGeminiKey(store, clientOverrideKey);
+        const effectiveKey = getEffectiveGeminiKey(store);
 
         let evaluation = null;
         let warning = '';
@@ -10698,10 +11031,11 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
               store,
               testTitle,
               partMode,
-              recordings
+              recordings,
+              actorUsername: viewer.username
             });
           } catch (geminiErr) {
-            warning = geminiErr?.message || 'Gemini API failed, fallback used';
+            warning = geminiErr?.message || 'AI Speaking grading failed, fallback used';
           }
         }
 
@@ -10734,6 +11068,8 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         res.statusCode = 400;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.end(JSON.stringify({ ok: false, error: err?.message || 'Speaking grading failed' }));
+      } finally {
+        releaseServerAiInFlight(store, speakLockKey);
       }
       return;
     }
@@ -10751,6 +11087,16 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         res.end(JSON.stringify({ ok: false, error: 'Bài Writing cần nộp chờ Ms. Như duyệt và chấm điểm.' }));
         return;
       }
+      const ip = getClientIp(req);
+      if (!checkServerAiRateLimit(store, viewer, ip)) {
+        sendJsonResponse(res, 429, { ok: false, error: 'Bạn đã vượt giới hạn 10 lượt gọi AI/phút. Vui lòng đợi 1 phút rồi thử lại.' });
+        return;
+      }
+      const writeLockKey = `${viewer.username.toLowerCase()}:grade_writing`;
+      if (!acquireServerAiInFlight(store, writeLockKey)) {
+        sendJsonResponse(res, 429, { ok: false, error: 'Hệ thống đang chấm bài Writing trước đó của bạn. Vui lòng chờ hoàn tất.' });
+        return;
+      }
       try {
         const body = await readJsonBody(req);
         const task1Prompt = String(body?.task1Prompt || '');
@@ -10758,23 +11104,38 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         const task2Prompt = String(body?.task2Prompt || '');
         const task2Text = String(body?.task2Text || '');
         const attemptId = String(body?.attemptId || '').trim();
-        const clientOverrideKey = viewer.role === 'teacher' ? (body?.clientApiKey || '') : '';
-        const effectiveKey = getEffectiveGeminiKey(store, clientOverrideKey);
+        const effectiveKey = getEffectiveGeminiKey(store);
 
         let evaluation = null;
         let warning = '';
 
-        if (effectiveKey) {
+        const w1Count = getWordCount(task1Text);
+        const w2Count = getWordCount(task2Text);
+        if (w1Count === 0 && w2Count === 0) {
+          evaluation = normalizeWritingAnalysisPayload(
+            {
+              feedback: 'Thí sinh bỏ trống cả Task 1 và Task 2 (0 từ), không có nội dung để chấm điểm → Band Writing 0.0.',
+              strengths: [],
+              improvements: ['Cần viết đầy đủ bài làm Task 1 (tối thiểu 150 từ) và Task 2 (tối thiểu 250 từ) trước khi nộp bài.']
+            },
+            { w1Count: 0, w2Count: 0, usedModel: 'empty-submission-guard' }
+          );
+        } else if (effectiveKey) {
           try {
-            evaluation = await callGeminiWritingGrader({
+            const promptText = buildWritingGradingPrompt({ task1Prompt, task1Text, task2Prompt, task2Text });
+            const { parsed, usedModel } = await callGeminiServerJson({
               apiKey: effectiveKey,
-              task1Prompt,
-              task1Text,
-              task2Prompt,
-              task2Text
+              requestParts: [{ text: promptText }],
+              temperature: 0.15,
+              maxOutputTokens: AI_TASK_MAX_TOKENS.grade_writing,
+              taskType: 'grade_writing',
+              expectJson: true,
+              store,
+              actorUsername: viewer.username
             });
+            evaluation = normalizeWritingAnalysisPayload(parsed, { w1Count, w2Count, usedModel });
           } catch (geminiErr) {
-            warning = geminiErr?.message || 'Gemini Writing API failed, fallback used';
+            warning = geminiErr?.message || 'AI Writing grading failed, fallback used';
           }
         }
 
@@ -10875,6 +11236,8 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         res.statusCode = 400;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.end(JSON.stringify({ ok: false, error: err?.message || 'Writing grading failed' }));
+      } finally {
+        releaseServerAiInFlight(store, writeLockKey);
       }
       return;
     }

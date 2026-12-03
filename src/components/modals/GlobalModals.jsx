@@ -42,6 +42,7 @@ import GameVocabBankModal from '../game/GameVocabBankModal';
 export default function GlobalModals({
   addStudentMode,
   aiApiKey,
+  aiConfigSummary = { configured: false, provider: null, maskedKey: '' },
   aiConfigured = false,
   aiGradingStep,
   apiTestState,
@@ -137,35 +138,56 @@ export default function GlobalModals({
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                 API Key — hỗ trợ Google AI Studio (<code className="font-mono">AIza...</code>) hoặc OpenRouter (<code className="font-mono">sk-or-v1-...</code>)
               </label>
-              {aiConfigured && (
+              {(aiConfigSummary?.configured || aiConfigured) && (
                 <div className="mb-2.5 p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35 text-xs font-bold text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>
-                      {aiApiKey?.trim()
-                        ? 'Máy chủ đã có sẵn Gemini Key — nếu key trên máy này bị lỗi, bấm nút bên phải để dùng key máy chủ.'
-                        : 'Máy chủ đã đồng bộ sẵn Gemini Key - máy này có thể bấm Kiểm Tra Key hoặc dùng AI ngay mà không cần nhập lại!'}
-                    </span>
+                  <div className="flex items-start gap-2 min-w-0">
+                    <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span>Đã khóa kín trên máy chủ</span>
+                        {aiConfigSummary?.provider && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-600/15 text-emerald-700 dark:text-emerald-300 text-[10px] uppercase tracking-wider">
+                            {aiConfigSummary.provider === 'openrouter' ? 'OpenRouter' : 'Google Gemini'}
+                          </span>
+                        )}
+                        {aiConfigSummary?.maskedKey && (
+                          <code className="px-1.5 py-0.5 rounded bg-black/5 dark:bg-white/10 font-mono text-[11px]">
+                            {aiConfigSummary.maskedKey}
+                          </code>
+                        )}
+                      </div>
+                      <p className="text-[11px] font-medium opacity-85 mt-0.5">
+                        Key không lưu trên trình duyệt. Mọi yêu cầu AI đều đi qua máy chủ bảo mật.
+                      </p>
+                    </div>
                   </div>
-                  {aiApiKey?.trim() && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAiApiKey('');
+                  <button
+                    type="button"
+                    disabled={apiTestState.testing}
+                    onClick={async () => {
+                      setAiApiKey('');
+                      try {
                         localStorage.removeItem('ielts_ai_key');
-                        handleTestGeminiKey('');
-                      }}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-extrabold shrink-0 transition"
-                    >
-                      Dùng key máy chủ
-                    </button>
-                  )}
+                      } catch (_e) {}
+                      await dispatchSyncAction?.('SET_AI_CONFIG', { geminiApiKey: '' });
+                      setApiTestState({ testing: false, ok: null, message: '', model: '' });
+                      showToast('Đã xóa API Key khỏi máy chủ.');
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-rose-600/90 hover:bg-rose-700 text-white text-[11px] font-extrabold shrink-0 transition disabled:opacity-50"
+                  >
+                    Xóa Key
+                  </button>
                 </div>
               )}
               <div className="flex gap-2">
                 <input
                   type="password"
-                  placeholder={aiConfigured ? 'Đã đồng bộ trên máy chủ (nhập key mới nếu muốn thay thế)...' : 'AIzaSy... hoặc sk-or-v1-...'}
+                  autoComplete="off"
+                  placeholder={
+                    aiConfigSummary?.configured || aiConfigured
+                      ? 'Nhập key mới nếu muốn thay thế key trên máy chủ...'
+                      : 'AIzaSy... hoặc sk-or-v1-...'
+                  }
                   value={aiApiKey}
                   onChange={e => {
                     setAiApiKey(e.target.value);
@@ -188,11 +210,11 @@ export default function GlobalModals({
               </div>
               {/^sk-or-/i.test((aiApiKey || '').replace(/[\s\u200B-\u200D\uFEFF'"]/g, '')) && (
                 <p className="text-[11px] font-bold text-indigo-600 dark:text-indigo-300 mt-1.5">
-                  Đã nhận diện OpenRouter Key — tự dùng chuỗi: google/gemini-3.1-flash-lite → 3.1-flash-lite-preview → 2.5-flash-lite → 2.5-flash (native PDF, minimal reasoning).
+                  Đã nhận diện OpenRouter Key — bóc đề dùng Flash-Lite (native PDF, minimal reasoning); chấm Writing/Speaking dùng Flash (light reasoning).
                 </p>
               )}
               <p className="text-xs text-[#475569] dark:text-slate-400 mt-2 leading-relaxed">
-                Dán key từ <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-blue-600 dark:text-blue-400 underline font-semibold">Google AI Studio</a> hoặc <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer" className="text-blue-600 dark:text-blue-400 underline font-semibold">OpenRouter</a> — hệ thống tự nhận diện, đồng bộ toàn bộ máy giáo viên và tự chuyển model dự phòng.
+                Dán key từ <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-blue-600 dark:text-blue-400 underline font-semibold">Google AI Studio</a> hoặc <a href="https://openrouter.ai/keys" target="_blank" rel="noreferrer" className="text-blue-600 dark:text-blue-400 underline font-semibold">OpenRouter</a> — key chỉ lưu trên máy chủ (tối đa 10 lượt/phút, giới hạn PDF 10MB / ảnh 4MB).
               </p>
             </div>
 
@@ -224,17 +246,27 @@ export default function GlobalModals({
               </button>
               <button
                 type="button"
+                disabled={apiTestState.testing}
                 onClick={async () => {
                   const trimmed = (aiApiKey || '').replace(/[\s\u200B-\u200D\uFEFF'"]/g, '').trim();
-                  setAiApiKey(trimmed);
-                  localStorage.setItem('ielts_ai_key', trimmed);
+                  try {
+                    localStorage.removeItem('ielts_ai_key');
+                  } catch (_e) {}
+                  if (!trimmed) {
+                    setShowApiKeyModal(false);
+                    if (aiConfigSummary?.configured || aiConfigured) {
+                      showToast('Đang giữ nguyên API Key đã khóa trên máy chủ.');
+                    }
+                    return;
+                  }
                   await dispatchSyncAction?.('SET_AI_CONFIG', { geminiApiKey: trimmed });
+                  setAiApiKey('');
                   setShowApiKeyModal(false);
-                  showToast(trimmed ? 'Đã lưu & đồng bộ Google Gemini API Key lên máy chủ!' : 'Đã xóa API Key (sẽ dùng bộ chấm tích hợp).');
+                  showToast('Đã lưu & khóa kín API Key trên máy chủ (không lưu ở trình duyệt)!');
                 }}
-                className="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm"
+                className="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl shadow-sm disabled:opacity-50"
               >
-                Lưu Cấu Hình
+                Lưu Lên Máy Chủ
               </button>
             </div>
           </div>
