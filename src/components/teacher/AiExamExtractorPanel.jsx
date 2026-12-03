@@ -26,6 +26,7 @@ import {
   extractReadingExamFromPdf,
   extractReadingExamFromScreenshots
 } from '../../utils/geminiGrader';
+import { attachAutoCroppedListeningMaps } from '../../utils/pdfImageCropper';
 
 const MAX_READING_PDF_BYTES = 14 * 1024 * 1024;
 
@@ -472,14 +473,19 @@ export default function AiExamExtractorPanel({
         if (keySig !== '%PDF-') throw new Error('File PDF bảng đáp án không hợp lệ.');
         answerKeyPdfDataUrl = await readFileAsDataUrl(pdfAnswerKeyPdfFile);
       }
-      const extracted = await extractListeningExamFromPdf({
+      const listeningPdfDataUrl = await readFileAsDataUrl(listeningPdfFile);
+      const rawExtracted = await extractListeningExamFromPdf({
         apiKey: aiApiKey,
-        pdfDataUrl: await readFileAsDataUrl(listeningPdfFile),
+        pdfDataUrl: listeningPdfDataUrl,
         fileName: listeningPdfFile.name,
         answerKeyImages: pdfAnswerKeyImages.map(i => i.dataUrl),
         answerKeyPdfDataUrl,
         answerKeyText: pdfAnswerKeyText,
         extraInstructions
+      });
+      const extracted = await attachAutoCroppedListeningMaps(rawExtracted, {
+        pdfFile: listeningPdfFile,
+        pdfDataUrl: listeningPdfDataUrl
       });
       const summary = onApplyListeningPdfExtraction?.(extracted, { replaceAll: replaceWholeListening });
       if (summary?.cancelled) return;

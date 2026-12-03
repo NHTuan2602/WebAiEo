@@ -31,15 +31,17 @@ export const GEMINI_GRADING_MODELS = [
 
 export const OPENROUTER_PREFERRED_MODELS = [
   'google/gemini-3.1-flash-lite',
+  'google/gemini-3-flash-preview',
   'google/gemini-3.1-flash-lite-preview',
-  'google/gemini-2.5-flash-lite',
-  'google/gemini-2.5-flash'
+  'google/gemini-3.5-flash-lite',
+  'google/gemini-3.8-flash',
+  'google/gemini-2.5-flash-lite'
 ];
 
 export const OPENROUTER_GRADING_MODELS = [
-  'google/gemini-2.5-flash',
   'google/gemini-3.8-flash',
   'google/gemini-3-flash-preview',
+  'google/gemini-3.5-flash',
   'google/gemini-3.1-flash-lite',
   'google/gemini-3.1-flash-lite-preview',
   'google/gemini-2.5-flash-lite'
@@ -47,7 +49,7 @@ export const OPENROUTER_GRADING_MODELS = [
 
 export const AI_TASK_MAX_TOKENS = {
   verify_key: 64,
-  parse_exam: 16384,
+  parse_exam: 32768,
   grade_writing: 2500,
   grade_speaking: 2500
 };
@@ -65,6 +67,10 @@ const isGradingTaskType = (taskType = 'parse_exam') =>
 
 export function resolveTaskMaxOutputTokens(taskType = 'parse_exam', requested = 0) {
   const cap = AI_TASK_MAX_TOKENS[taskType] || AI_TASK_MAX_TOKENS.parse_exam;
+  // Never let a stale client bundle clamp parse_exam down to 4096 tokens.
+  if (taskType === 'parse_exam') {
+    return cap;
+  }
   const reqNum = Number(requested);
   if (Number.isFinite(reqNum) && reqNum > 0) {
     return Math.min(cap, Math.max(32, Math.floor(reqNum)));
@@ -107,10 +113,15 @@ const buildThinkingConfigForModel = (modelId = '', taskType = 'parse_exam') => {
 
 const buildOpenRouterReasoningForModel = (modelId = '', taskType = 'parse_exam') => {
   const id = String(modelId || '').toLowerCase();
+  if (taskType === 'verify_key') {
+    return id.includes('gemini-3') ? { effort: 'minimal' } : { enabled: false };
+  }
   if (isGradingTaskType(taskType)) {
     return { effort: 'low' };
   }
-  return id.includes('gemini-3') ? { effort: 'minimal' } : { enabled: false };
+  // Complex 40-question PDF parsing needs light reasoning on Gemini 3* so Matching/Headings/Map
+  // stems and full MCQ options are not omitted or stubbed out.
+  return id.includes('gemini-3') ? { effort: 'low' } : { enabled: false };
 };
 
 const DISCOVERED_MODELS_CACHE = new Map();
@@ -398,7 +409,7 @@ async function callOpenRouterGenerate({
   apiKey,
   parts,
   temperature = 0.2,
-  maxOutputTokens = 4096,
+  maxOutputTokens = 0,
   taskType = 'parse_exam',
   expectJson = true
 }) {
@@ -499,11 +510,12 @@ async function callOpenRouterGenerate({
         return { text: textContent, usedModel: modelId };
       }
       const parsed = safeParseAiJsonObject(textContent);
+      const completionTokens = Number(data?.usage?.completion_tokens) || 0;
       if (!parsed || finishReason === 'length') {
         primaryError = new Error(
           finishReason === 'length'
-            ? `Phản hồi JSON từ ${modelId} quá dài bị cắt cụt (finish_reason=length, completion_tokens=${data?.usage?.completion_tokens || 0}).`
-            : `OpenRouter (${modelId}) không trả về đúng định dạng JSON.`
+            ? `OpenRouter (${modelId}) bị cắt cụt JSON (finish_reason=length, max_tokens=${effectiveMaxTokens}, completion_tokens=${completionTokens}).`
+            : `OpenRouter (${modelId}) không trả về đúng định dạng JSON (finish_reason=${finishReason || 'unknown'}, max_tokens=${effectiveMaxTokens}, completion_tokens=${completionTokens}).`
         );
         continue;
       }
@@ -554,7 +566,7 @@ async function callServerAiProxy({
   images = [],
   documents = [],
   temperature = 0.2,
-  maxOutputTokens = 4096,
+  maxOutputTokens = 0,
   taskType = 'parse_exam',
   expectJson = true,
   clientApiKey = ''
@@ -2143,7 +2155,8 @@ DOCUMENT HANDLING:
   2. For "matching_features" ("Match each statement with the correct person/feature..."):
      Extract the full list of options/people (e.g. ["A Phil Rasmussen", "B Malcolm Douglas", "C Sandra Clair", "D Isla Burgess"]) into "options" for EVERY question in that group! Put the printed instruction heading in "instruction" (e.g. "Look at the following statements and the list of people below. Match each statement with the correct person, A, B, C or D. NB You may use any letter more than once.").
   3. For "matching_headings":
-     Populate "options" with the Roman numerals (e.g. ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii"]) and provide the headings list.
+     Set "question" to the exact paragraph label (e.g. "Paragraph A", "Paragraph B", ... — NEVER leave "question" empty!), populate "options" with the Roman numerals (e.g. ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii"]), and include the complete printed headings list ("List of Headings: i ...; ii ...") inside "instruction".
+  4. CRITICAL FOR EVERY QUESTION OBJECT: NEVER leave "question" empty or write placeholder text like "Câu hỏi"! Copy the exact printed statement, question stem, or paragraph label verbatim into "question". For "mcq", copy full option text (e.g. ["A. ...", "B. ..."]), never bare letters when option text exists.
 - Copy exact correct answers from the answer key when it exists, including acceptable alternatives. Also list every answer-key entry in the top-level answerKey array by its printed question number. If no answer key is present, answer only when the passage clearly supports it; leave correctAnswer empty when uncertain.
 - Question numbers in IELTS Reading run continuously across passages (typically Passage 1 = 1-13, Passage 2 = 14-26, Passage 3 = 27-40). Never restart numbering at 1 for a later passage, and never output two questions with the same number.
 - For inline Note/Form/Table/Flow-chart/Summary completion (BOTH without a word box AND with a word box A-I):
@@ -2197,7 +2210,9 @@ Return only valid JSON matching this schema:
     promptText: extractionPrompt,
     images: cleanKeyImages,
     documents: hasKeyPdf ? [pdfDataUrl, answerKeyPdfDataUrl] : [pdfDataUrl],
-    temperature: 0.1
+    temperature: 0.1,
+    maxOutputTokens: AI_TASK_MAX_TOKENS.parse_exam,
+    taskType: 'parse_exam'
   });
 
   const rawPassages = Array.isArray(parsed?.passages)
@@ -2398,11 +2413,26 @@ export function normalizeRawExtractedListeningParts(
       questions.sort((a, b) => (a.questionNumber || 999) - (b.questionNumber || 999));
       const repairedFlow = repairInlineWordBoxAndFlowchart(partClozeText, questions);
       const repaired = unifyMapDiagramQuestionsAndCloze(repairedFlow.clozeText, repairedFlow.questions);
+      const rawMapBox = Array.isArray(part?.mapBox) && part.mapBox.length === 4
+        ? part.mapBox.map(n => Number(n))
+        : null;
+      const validMapBox =
+        rawMapBox && rawMapBox.every(Number.isFinite) && rawMapBox[2] > rawMapBox[0] + 40 && rawMapBox[3] > rawMapBox[1] + 40
+          ? rawMapBox
+          : null;
+      const hasMapQuestion = repaired.questions.some(q => q?.type === 'map_diagram' || q?.type === 'diagram_label');
+      const hasMapImage = Boolean(part?.hasMapImage || validMapBox || hasMapQuestion);
 
       return {
         title: String(part?.title || `Part ${partIdx + 1}`).trim(),
         contextText: String(part?.contextText || '').trim(),
         transcript: String(part?.transcript || '').trim(),
+        imageUrl: String(part?.imageUrl || '').trim(),
+        ...(hasMapImage ? { hasMapImage: true } : {}),
+        ...(Number.isFinite(Number(part?.mapPageNumber)) && Number(part.mapPageNumber) >= 1
+          ? { mapPageNumber: Math.round(Number(part.mapPageNumber)) }
+          : {}),
+        ...(validMapBox ? { mapBox: validMapBox } : {}),
         clozeText: repaired.clozeText,
         questions: repaired.questions
       };
@@ -2441,23 +2471,17 @@ DOCUMENT HANDLING:
 - Keep original question numbers and blank numbers exactly as printed (do NOT restart numbering at 1 in Part 2/3/4).
 - Put each question's printed start number in questionNumber, and questionEndNumber only for combined range questions (e.g. "11-12 Choose TWO letters").
 - Supported Listening question types: ${questionTypes.map(t => `"${t.id}"`).join(', ')}.
-  - Form Completion (e.g. Section 1 two-column forms like "NEW PASSWORD", "Customer's full name | Michael 1 ...", "Date of Birth | 27 March 1988", "Sent off | New 8 ...", "Extra services requested | Cancel 9 ... / 10 ... pack"):
-    * Use "type": "fill" and ALWAYS output a clean 2-column newline-separated Markdown pipe table in clozeText:
-      "**NEW PASSWORD**\\n| EXAMPLE Call taken by | *Natasha* |\\n| Customer's full name | Michael {{1}} |\\n| Date of Birth | 27 March 1988 |\\n| Previous address | 319 {{2}} East Providence |\\n| Extra services requested | Cancel {{9}} |\\n| | {{10}} pack |"
-    * NEVER collapse form rows onto one line! Keep every form field row on its own line.
-  - Note / Sentence Completion (e.g. Section 2 Q17–20, Section 3 Q26–30, Section 4 Q31–40):
-    * Use "type": "fill" and preserve EVERY heading, EVERY "• " bullet point, and EVERY standalone note line on its OWN "\\n" line in clozeText (e.g. "Recommended place to eat:\\n• {{19}} For Chinese food\\n• Pizzeria for Italian food\\nPhone number for Takeaway pizza - {{20}}").
-    * NEVER merge two bullet points or two separate lines onto one line! NEVER drop "• " bullets or insert stray words/OCR artifacts!
+  - Form / Note / Sentence Completion: use "type": "fill" (and include the full formatted note/form sheet with {{N}} gaps in clozeText, keeping each field/bullet line separated with "\\n"; for 2-column forms use clean newline-separated Markdown pipe tables in clozeText).
   - Table Completion: use "type": "fill" or "table_completion" and output a real newline-separated Markdown pipe table in clozeText ("| Col 1 | Col 2 |\\n| --- | --- |\\n| Row | text {{5}} text |"). Use "<br>• " for multi-bullet cells. NEVER flatten table rows onto a single line!
-  - Flow-chart Completion (CRITICAL — BOTH WITHOUT BOX AND WITH A–H WORD BOX):
+  - Flow-chart Completion (BOTH WITHOUT BOX AND WITH A–H WORD BOX):
     * Put the bold flowchart title (e.g. "**Plan for last lesson**") first, then separate sequential flowchart boxes with "\\n↓\\n" in clozeText using {{N}} placeholders (NEVER duplicate the printed number like "(class) 26 {{26}}", write "(class) {{26}}").
     * If the flow-chart has an A–H / A–I option box (even when printed side-by-side in a 2-column frame with A–H on the left and the flowchart on the right):
-      - NEVER render it as a 2-column Markdown pipe table! Put ONLY the flowchart steps in "clozeText" and IGNORE any bottom scratch answer lines ("26________ 27________").
-      - Put EVERY blank question (e.g. 26..30) in "questions" with "type": "flowchart_completion", "questionNumber": N, "blankNum": N, and "options": ["A ask questions", "B complete a worksheet", ..., "H spell key words"] populated on EVERY question in that flowchart group!
+      - NEVER render it as a 2-column Markdown pipe table! Put ONLY the flowchart steps in "clozeText" and IGNORE bottom scratch lines ("26________").
+      - Put EVERY blank question (e.g. 26..30) in "questions" with "type": "flowchart_completion", "questionNumber": N, "blankNum": N, and "options": ["A ask questions", "B complete a worksheet", ...] populated on EVERY question in that flowchart group!
   - Summary Completion WITH Word Box (A-I): put the summary with {{N}} gaps in clozeText (do NOT repeat the A-I option box inside clozeText) and put each blank in questions with "type": "summary_box", "blankNum": N, "options": ["A ...", "B ..."].
-  - Multiple Choice (e.g. Section 3 Q21–25): use "type": "mcq" with full option text (e.g. ["A. ...", "B. ...", "C. ..."]). For Choose TWO/THREE letters, set requiredSelections and correctAnswers array. NEVER put MCQ questions into clozeText!
-  - Matching (e.g. Section 2 Q11–16 "LOCATIONS A-I" + "11. Alarm ... 16. Light bulbs"): use "type": "matching" with the FULL option box list (e.g. ["A. on washing machine", "B. in hallway cupboard", ..., "I. above front door"]) populated on EVERY question in that group, "blankNum": null, and the printed instruction in "instruction". NEVER put Matching questions, "Questions 11-16", or the LOCATIONS list into clozeText!
-  - Map / Plan / Diagram Labelling: use "type": "map_diagram" with the printed letter options (e.g. ["A", "B", "C", "D", "E", "F", "G", "H", "I"]) populated in "options" and location name in "question".
+  - Multiple Choice ("mcq", e.g. Q11, Q21, Q27-29): NEVER drop standalone Q11 or Q21! Always copy the exact printed question prompt into "question" (NEVER leave "question" blank!) and ALWAYS include the FULL letter + text options (e.g. ["A. ...", "B. ...", "C. ..."], NEVER bare ["A","B","C"] when full option text is printed!). For Choose TWO/THREE letters, set requiredSelections and correctAnswers array. NEVER put MCQ questions into clozeText!
+  - Matching ("matching", e.g. Q12-14, Q22-26): ALWAYS copy each numbered printed item/role/aspect/statement verbatim into "question" (NEVER leave "question" empty or emit "Câu hỏi"!), populate "options" with the FULL letter + text option list (e.g. ["A ...", "B ...", ...]) on EVERY question in that group, "blankNum": null, and the printed instruction in "instruction". NEVER put Matching questions or option boxes into clozeText!
+  - Map / Plan / Diagram Labelling ("map_diagram", e.g. Q15-20): ALWAYS copy each printed location/feature name verbatim into "question" (e.g. "Crafts", "Food tent", "Pony rides" — NEVER empty!) and set "options" to the printed letters (e.g. ["A","B","C",...,"I"]). ALSO on that Part object in "parts", set "hasMapImage": true, "mapPageNumber": <1-based PDF page number showing the map/plan/diagram>, and "mapBox": [ymin, xmin, ymax, xmax] (0..1000 normalized coordinates tightly enclosing the entire map/plan/diagram picture + labels/legend while excluding surrounding numbered question text and headers/footers)!
 - If an Answer Key page OR attached Answer Key image/PDF/text exists, copy exact answers (including slash/parenthesis acceptable alternatives like "115|£115") into BOTH each question's "correctAnswer"/"correctAnswers" (using exact matching option text when options exist!) AND the top-level "answerKey" array. If an Audio Script / Transcript exists for a Part, include it in that part's "transcript" field (otherwise "").
 - Do not output markdown fences or explanations outside the JSON.${cleanKeyText ? `\n\nTEACHER-PROVIDED ANSWER KEY TEXT (AUTHORITATIVE — MATCH TO EACH QUESTION NUMBER):\n${cleanKeyText}` : ''}
 ${extraInstructions ? `\nADDITIONAL TEACHER NOTES:\n${extraInstructions}` : ''}
@@ -2474,6 +2498,9 @@ Return only valid JSON matching this schema:
       "title": "Part 1: Hiring a Public Room (Q1–10)",
       "contextText": "Optional short context or map legend printed alongside the questions",
       "transcript": "Optional audio script if included in PDF, else empty string",
+      "hasMapImage": false,
+      "mapPageNumber": null,
+      "mapBox": null,
       "clozeText": "Questions 1-10\\nComplete the notes below.\\nWrite ONE WORD AND/OR A NUMBER for each answer.\\n• the {{1}} Room",
       "questions": [
         {
@@ -2500,7 +2527,9 @@ Return only valid JSON matching this schema:
     promptText: extractionPrompt,
     images: cleanKeyImages,
     documents: hasKeyPdf ? [pdfDataUrl, answerKeyPdfDataUrl] : [pdfDataUrl],
-    temperature: 0.1
+    temperature: 0.1,
+    maxOutputTokens: AI_TASK_MAX_TOKENS.parse_exam,
+    taskType: 'parse_exam'
   });
 
   const answerKey = buildAnswerKeyMap(parsed?.answerKey);

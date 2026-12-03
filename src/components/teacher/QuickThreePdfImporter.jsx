@@ -22,7 +22,11 @@ import {
   extractSpeakingExamFromMedia,
   extractWritingExamFromMedia
 } from '../../utils/geminiGrader';
-import { attachAutoCroppedWritingChart, readFileAsDataUrl } from '../../utils/pdfImageCropper';
+import {
+  attachAutoCroppedListeningMaps,
+  attachAutoCroppedWritingChart,
+  readFileAsDataUrl
+} from '../../utils/pdfImageCropper';
 import { cleanEnglishTitleFromDocxFilename, extractDocxContent } from '../../utils/wordImportHelpers';
 import { compressVisualDataUrl } from '../../utils/dailyWritingBulkAi';
 
@@ -201,11 +205,15 @@ export default function QuickThreePdfImporter({
       try {
         const pdfDataUrl = await readFileAsDataUrl(listeningPdf);
         const keyPayload = await prepareAnswerKeyPayload(listeningKeyFile, listeningKeyText);
-        const extracted = await extractListeningExamFromPdf({
+        const rawExtracted = await extractListeningExamFromPdf({
           apiKey: aiApiKey,
           pdfDataUrl,
           fileName: listeningPdf.name,
           ...keyPayload
+        });
+        const extracted = await attachAutoCroppedListeningMaps(rawExtracted, {
+          pdfFile: listeningPdf,
+          pdfDataUrl
         });
         if (!firstDetectedTitle && extracted.title) firstDetectedTitle = extracted.title;
         const summary = onApplyListeningPdfExtraction?.(extracted, { replaceAll: true, skipConfirm: true });

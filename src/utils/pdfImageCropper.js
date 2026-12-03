@@ -232,3 +232,116 @@ export async function attachAutoCroppedWritingChart(
     warnings
   };
 }
+
+async function detectMapPageNumberInPdf(pdfSource, part = {}) {
+  if (typeof document === 'undefined') return 0;
+  try {
+    const pdfjs = await getPdfJs();
+    let bytes;
+    if (pdfSource instanceof Uint8Array) {
+      bytes = pdfSource;
+    } else if (typeof Blob !== 'undefined' && pdfSource instanceof Blob) {
+      bytes = new Uint8Array(await pdfSource.arrayBuffer());
+    } else if (typeof pdfSource === 'string') {
+      bytes = dataUrlToUint8Array(pdfSource);
+    } else {
+      return 0;
+    }
+    const mapQs = (Array.isArray(part?.questions) ? part.questions : []).filter(
+      q => q?.type === 'map_diagram' || q?.type === 'diagram_label'
+    );
+    const searchTokens = mapQs
+      .map(q => String(q?.question || '').replace(/^\d+\s*[.):\-–]?\s*/, '').trim().toLowerCase())
+      .filter(s => s.length >= 4 && s !== 'câu hỏi');
+
+    const pdfDoc = await pdfjs.getDocument({ data: bytes }).promise;
+    try {
+      const total = Math.max(1, Number(pdfDoc.numPages) || 1);
+      for (let p = 1; p <= total; p += 1) {
+        const page = await pdfDoc.getPage(p);
+        const content = await page.getTextContent();
+        const pageText = (content?.items || []).map(it => it?.str || '').join(' ').toLowerCase();
+        if (
+          /label the (?:map|plan|diagram)|plan below|map below/.test(pageText) ||
+          (searchTokens.length > 0 && searchTokens.some(tok => pageText.includes(tok)))
+        ) {
+          return p;
+        }
+      }
+    } finally {
+      await pdfDoc.destroy?.();
+    }
+  } catch {}
+  return 0;
+}
+
+/**
+ * Automatically renders and crops Map / Plan / Diagram images from a Listening PDF
+ * onto each matching part (`imageUrl`) and its `map_diagram` / `diagram_label` questions.
+ */
+export async function attachAutoCroppedListeningMaps(
+  extracted,
+  { pdfFile = null, pdfDataUrl = '' } = {}
+) {
+  if (!extracted || typeof extracted !== 'object' || !Array.isArray(extracted.parts)) {
+    return extracted;
+  }
+  const pdfSource = pdfFile || pdfDataUrl;
+  if (!pdfSource) return extracted;
+
+  const warnings = Array.isArray(extracted.warnings) ? [...extracted.warnings] : [];
+  const nextParts = await Promise.all(
+    extracted.parts.map(async (part) => {
+      const questions = Array.isArray(part?.questions) ? part.questions : [];
+      const hasMapQ = questions.some(q => q?.type === 'map_diagram' || q?.type === 'diagram_label');
+      const wantsMap = Boolean(part?.hasMapImage || part?.mapBox || hasMapQ);
+      if (!wantsMap) return part;
+      if (part?.imageUrl) {
+        return {
+          ...part,
+          questions: questions.map(q =>
+            q?.type === 'map_diagram' || q?.type === 'diagram_label'
+              ? { ...q, imageUrl: q.imageUrl || part.imageUrl }
+              : q
+          )
+        };
+      }
+
+      let pageNum = Number(part?.mapPageNumber) || 0;
+      if (!pageNum) {
+        pageNum = await detectMapPageNumberInPdf(pdfSource, part);
+      }
+      if (!pageNum) return part;
+
+      try {
+        const rendered = await renderPdfPageToDataUrl(pdfSource, pageNum, { scale: 2.0 });
+        const sourcePageUrl = rendered?.dataUrl || '';
+        if (!sourcePageUrl) return part;
+
+        const cropped = part?.mapBox
+          ? await cropNormalizedBoxFromImage(sourcePageUrl, part.mapBox, { paddingPct: 0.018 })
+          : '';
+        const finalUrl = cropped || sourcePageUrl;
+        return {
+          ...part,
+          mapPageNumber: pageNum,
+          imageUrl: finalUrl,
+          questions: questions.map(q =>
+            q?.type === 'map_diagram' || q?.type === 'diagram_label'
+              ? { ...q, imageUrl: q.imageUrl || finalUrl }
+              : q
+          )
+        };
+      } catch (err) {
+        warnings.push(`Không thể tự cắt ảnh bản đồ/sơ đồ trang ${pageNum} từ PDF Listening (${err?.message || 'lỗi trình duyệt'}).`);
+        return part;
+      }
+    })
+  );
+
+  return {
+    ...extracted,
+    parts: nextParts,
+    warnings
+  };
+}

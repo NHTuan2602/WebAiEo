@@ -1148,9 +1148,14 @@ export default function ExamMode({
         {/* ============================================================
             2. LISTENING WORKSPACE (Single Full-Width Cambridge CD Layout — Never Split-Screen)
            ============================================================ */}
-        {examState.skill === 'listening' && (
+        {examState.skill === 'listening' && (() => {
+          const activeTrackHasInlineMapImage = Boolean(activeTrack?.imageUrl) && listeningDisplayBlocks.some(
+            b => b.kind === 'questions' && Array.isArray(b.questions) && b.questions.some(q => q?.imageUrl === activeTrack.imageUrl)
+          );
+          const showTopTrackImage = Boolean(activeTrack?.imageUrl && !activeTrackHasInlineMapImage);
+          return (
           <div className="w-full px-1 sm:px-2 py-1 space-y-5 flex-1 overflow-y-auto cd-exam-scroll text-left">
-            {(activeTrack?.imageUrl || String(activeTrack?.contextText || '').trim()) && (
+            {(showTopTrackImage || String(activeTrack?.contextText || '').trim()) && (
               <div
                 onMouseUp={handlePassageTextSelect}
                 data-exam-copy-source="true"
@@ -1161,7 +1166,7 @@ export default function ExamMode({
                     {renderHighlightRuns(activeTrack.contextText)}
                   </div>
                 )}
-                {activeTrack?.imageUrl && (
+                {showTopTrackImage && (
                   <div className="rounded-lg overflow-hidden border border-[#CBD5E1] dark:border-[#3A3A3A] bg-white p-2.5 max-w-2xl">
                     <img
                       src={activeTrack.imageUrl}
@@ -1264,7 +1269,8 @@ export default function ExamMode({
                 </p>
               ) : null}
             </div>
-          )}
+          );
+        })()}
 
         {/* ============================================================
             3. WRITING WORKSPACE (Single-Task Split Pane matching Screenshots 4 & 5)

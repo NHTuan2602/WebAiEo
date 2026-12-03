@@ -516,15 +516,17 @@ const SERVER_GEMINI_GRADING_MODELS = [
 
 const SERVER_OPENROUTER_PREFERRED_MODELS = [
   'google/gemini-3.1-flash-lite',
+  'google/gemini-3-flash-preview',
   'google/gemini-3.1-flash-lite-preview',
-  'google/gemini-2.5-flash-lite',
-  'google/gemini-2.5-flash'
+  'google/gemini-3.5-flash-lite',
+  'google/gemini-3.8-flash',
+  'google/gemini-2.5-flash-lite'
 ];
 
 const SERVER_OPENROUTER_GRADING_MODELS = [
-  'google/gemini-2.5-flash',
   'google/gemini-3.8-flash',
   'google/gemini-3-flash-preview',
+  'google/gemini-3.5-flash',
   'google/gemini-3.1-flash-lite',
   'google/gemini-3.1-flash-lite-preview',
   'google/gemini-2.5-flash-lite'
@@ -592,10 +594,13 @@ const buildServerThinkingConfigForModel = (modelId = '', taskType = 'parse_exam'
 
 const buildServerOpenRouterReasoning = (modelId = '', taskType = 'parse_exam') => {
   const id = String(modelId || '').toLowerCase();
+  if (taskType === 'verify_key') {
+    return id.includes('gemini-3') ? { effort: 'minimal' } : { enabled: false };
+  }
   if (isServerGradingTaskType(taskType)) {
     return { effort: 'low' };
   }
-  return id.includes('gemini-3') ? { effort: 'minimal' } : { enabled: false };
+  return id.includes('gemini-3') ? { effort: 'low' } : { enabled: false };
 };
 
 function validateServerAiMediaParts(requestParts = []) {
@@ -8696,12 +8701,12 @@ async function callOpenRouterServerJson({
       if (!parsed || finishReason === 'length') {
         const tailPreview = String(textContent || '').slice(-200).replace(/\s+/g, ' ');
         console.warn(
-          `[AI Parse Error] provider=openrouter model=${resolvedModel} task=${taskType} finish_reason=${finishReason || 'unknown'} completion_tokens=${completionTokens} tail="${tailPreview}"`
+          `[AI Parse Error] provider=openrouter model=${resolvedModel} task=${taskType} finish_reason=${finishReason || 'unknown'} max_tokens=${effectiveMaxTokens} completion_tokens=${completionTokens} tail="${tailPreview}"`
         );
         primaryErr = new Error(
           finishReason === 'length'
-            ? `OpenRouter (${resolvedModel}) bị cắt cụt JSON (finish_reason=length, completion_tokens=${completionTokens}).`
-            : `OpenRouter (${resolvedModel}) không trả về JSON hợp lệ (finish_reason=${finishReason || 'unknown'}, completion_tokens=${completionTokens}).`
+            ? `OpenRouter (${resolvedModel}) bị cắt cụt JSON (finish_reason=length, max_tokens=${effectiveMaxTokens}, completion_tokens=${completionTokens}).`
+            : `OpenRouter (${resolvedModel}) không trả về JSON hợp lệ (finish_reason=${finishReason || 'unknown'}, max_tokens=${effectiveMaxTokens}, completion_tokens=${completionTokens}).`
         );
         continue;
       }
@@ -10007,7 +10012,9 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
           return;
         }
         const temperature = Number.isFinite(Number(body?.temperature)) ? Number(body.temperature) : 0.2;
-        const maxOutputTokens = resolveTaskMaxOutputTokens(taskType, body?.maxOutputTokens);
+        const maxOutputTokens = taskType === 'parse_exam'
+          ? AI_TASK_MAX_TOKENS.parse_exam
+          : resolveTaskMaxOutputTokens(taskType, body?.maxOutputTokens);
         const result = await callGeminiServerJson({
           apiKey: effectiveKey,
           requestParts,
