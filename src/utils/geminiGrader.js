@@ -2153,7 +2153,7 @@ DOCUMENT HANDLING:
      Set "question" to the exact paragraph label (e.g. "Paragraph A", "Paragraph B", ... — NEVER leave "question" empty!), populate "options" with the Roman numerals (e.g. ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii"]), and include the complete printed headings list ("List of Headings: i ...; ii ...") inside "instruction".
   4. CRITICAL FOR EVERY QUESTION OBJECT: NEVER leave "question" empty or write placeholder text like "Câu hỏi"! Copy the exact printed statement, question stem, or paragraph label verbatim into "question". For "mcq", copy full option text (e.g. ["A. ...", "B. ..."]), never bare letters when option text exists.
 - Copy exact correct answers from the answer key when it exists, including acceptable alternatives. Also list every answer-key entry in the top-level answerKey array by its printed question number. If no answer key is present, answer only when the passage clearly supports it; leave correctAnswer empty when uncertain.
-- Question numbers in IELTS Reading run continuously across passages (typically Passage 1 = 1-13, Passage 2 = 14-26, Passage 3 = 27-40). Never restart numbering at 1 for a later passage, and never output two questions with the same number.
+- Question numbers in IELTS Reading run continuously across passages (typically Passage 1 = 1-13, Passage 2 = 14-26, Passage 3 = 27-40, TOTAL AT MOST 40 QUESTIONS). Never restart numbering at 1 for a later passage, NEVER duplicate any question, NEVER turn passage paragraphs/headings/examples/instructions into extra questions, and NEVER output two questions with the same number.
 - For inline Note/Form/Table/Flow-chart/Summary completion (BOTH without a word box AND with a word box A-I):
   1. Preserve the COMPLETE unbroken instruction text (e.g. "Questions 18-21\\nComplete the summary below.\\nWrite ONE WORD ONLY from the passage for each answer."), bold title (e.g. "**The Discovery of Johnston's Diaries**"), and full paragraph/bullet/table/flowchart text in clozeText, replacing each answer gap with {{N}} using its original question number. NEVER cut off words after a blank — every sentence must be complete from start to finish!
      - **Table Completion**: MUST output a real newline-separated Markdown pipe table (one row per line: "| Header 1 | Header 2 |\\n| --- | --- |\\n| Row 1 | Text {{8}} text |"). For multi-bullet cells use "<br>• " inside the cell. NEVER flatten table rows onto a single line!
@@ -2205,7 +2205,7 @@ Return only valid JSON matching this schema:
     promptText: extractionPrompt,
     images: cleanKeyImages,
     documents: hasKeyPdf ? [pdfDataUrl, answerKeyPdfDataUrl] : [pdfDataUrl],
-    temperature: 0.1,
+    temperature: 0,
     maxOutputTokens: AI_TASK_MAX_TOKENS.parse_exam,
     taskType: 'parse_exam'
   });
@@ -2272,6 +2272,9 @@ Return only valid JSON matching this schema:
     })
   }));
   const questionCount = finalizedPassages.reduce((sum, passage) => sum + countExamQuestionSlots(passage.questions), 0);
+  if (questionCount > 40) {
+    warnings.push(`Cảnh báo: Tổng số câu tách được là ${questionCount} câu (vượt chuẩn 40 câu IELTS) — hãy kiểm tra xem AI có tách thừa câu nào không.`);
+  }
 
   return {
     title: String(parsed?.title || '').trim(),
@@ -2522,7 +2525,7 @@ Return only valid JSON matching this schema:
     promptText: extractionPrompt,
     images: cleanKeyImages,
     documents: hasKeyPdf ? [pdfDataUrl, answerKeyPdfDataUrl] : [pdfDataUrl],
-    temperature: 0.1,
+    temperature: 0,
     maxOutputTokens: AI_TASK_MAX_TOKENS.parse_exam,
     taskType: 'parse_exam'
   });
@@ -2556,6 +2559,9 @@ Return only valid JSON matching this schema:
     clozeText: sortClozeTextSectionsByBlankNumber(String(part?.clozeText || '').trim())
   }));
   const questionCount = parts.reduce((sum, part) => sum + countExamQuestionSlots(part.questions), 0);
+  if (questionCount > 40) {
+    warnings.push(`Cảnh báo: Tổng số câu Listening tách được là ${questionCount} câu (vượt chuẩn 40 câu IELTS) — hãy kiểm tra xem AI có tách thừa câu nào không.`);
+  }
 
   return {
     title: String(parsed?.title || '').trim(),

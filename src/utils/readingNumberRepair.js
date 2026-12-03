@@ -58,6 +58,39 @@ function normalizePrompt(text = '') {
     .trim();
 }
 
+function isPlaceholderPrompt(text = '') {
+  const norm = normalizePrompt(text);
+  return !norm || /^(?:câu hỏi|question|ô trống(?: số)?|điền vào chỗ trống|blank)(?:\s+\d+)?$/i.test(norm);
+}
+
+function promptsLooselyMatch(a = '', b = '') {
+  if (isPlaceholderPrompt(a) || isPlaceholderPrompt(b)) return true;
+  const na = normalizePrompt(a);
+  const nb = normalizePrompt(b);
+  if (!na || !nb) return true;
+  if (na === nb) return true;
+  if (na.length >= 16 && nb.length >= 16 && (na.includes(nb) || nb.includes(na))) return true;
+  const wordsA = new Set(na.split(/\s+/).filter(Boolean));
+  const wordsB = new Set(nb.split(/\s+/).filter(Boolean));
+  if (wordsA.size >= 4 && wordsB.size >= 4) {
+    let common = 0;
+    wordsA.forEach(w => { if (wordsB.has(w)) common += 1; });
+    const unionSize = wordsA.size + wordsB.size - common;
+    if (unionSize > 0 && common / unionSize >= 0.72) return true;
+  }
+  return false;
+}
+
+function questionRichnessScore(q = {}) {
+  let score = 0;
+  if (!isPlaceholderPrompt(q.question)) score += 100;
+  if (Array.isArray(q.options) && q.options.length > 0) score += 30;
+  if (hasAnswer(q)) score += 20;
+  if (!q._inferred) score += 10;
+  score += Math.min(80, String(q.question || '').trim().length) / 10;
+  return score;
+}
+
 function rewriteLeadingNumber(text, start, end) {
   const raw = String(text || '');
   const match = raw.match(LEADING_NUMBER_REGEX);
@@ -164,11 +197,11 @@ export function repairReadingPdfNumbering(rawPassages = [], { answerKey = new Ma
       .map(item => item.p);
   }
 
-  // 3. Per passage: merge exact duplicates, then bump colliding numbers into the next free slot.
+  // 3. Per passage: merge exact/near duplicates & placeholders, then bump remaining colliding numbers.
   passages = passages.map(passage => {
     const sorted = passage.questions
       .map((q, idx) => ({ q, idx }))
-      .sort((a, b) => a.q.questionNumber - b.q.questionNumber || a.idx - b.idx)
+      .sort((a, b) => a.q.questionNumber - b.q.questionNumber || questionRichnessScore(b.q) - questionRichnessScore(a.q) || a.idx - b.idx)
       .map(item => item.q);
     const result = [];
     let lastEnd = 0;
@@ -207,8 +240,7 @@ export function repairReadingPdfNumbering(rawPassages = [], { answerKey = new Ma
         return;
       }
       if (prev && q.questionNumber <= lastEnd) {
-        const samePrompt = normalizePrompt(prev.question) === normalizePrompt(q.question) ||
-          !normalizePrompt(q.question);
+        const samePrompt = promptsLooselyMatch(prev.question, q.question);
         const sameSlot = q.questionNumber >= prev.questionNumber && q.questionNumber <= getEnd(prev);
         const overlapsMultiRangeMcq =
           sameSlot &&
@@ -216,6 +248,12 @@ export function repairReadingPdfNumbering(rawPassages = [], { answerKey = new Ma
           prev.type === 'mcq' &&
           (q.type === 'mcq' || sameOptions(prev, q));
         if ((samePrompt && sameSlot) || overlapsMultiRangeMcq) {
+          if (isPlaceholderPrompt(prev.question) && !isPlaceholderPrompt(q.question)) {
+            prev.question = q.question;
+          }
+          if ((!Array.isArray(prev.options) || prev.options.length === 0) && Array.isArray(q.options) && q.options.length > 0) {
+            prev.options = [...q.options];
+          }
           if (prev.type === 'mcq' && (overlapsMultiRangeMcq || Math.max(1, Number(prev.requiredSelections) || 1) > 1)) {
             const mergedAnswers = Array.from(
               new Set([
@@ -246,13 +284,16 @@ export function repairReadingPdfNumbering(rawPassages = [], { answerKey = new Ma
     return { ...passage, questions: result };
   });
 
-  // 4. Passages that restarted numbering (e.g. Passage 2 printed as 1..13) continue from the previous one.
+  // 4. Passages that genuinely restarted numbering (e.g. Passage 2 printed as 1..13) continue from the previous one.
+  //    Never cascade-shift Passage 2 (14..26) or Passage 3 (27..40) upward if an earlier passage inflated slightly.
   let prevMaxEnd = 0;
   passages = passages.map((passage, passageIdx) => {
     if (passage.questions.length === 0) return passage;
     const minStart = Math.min(...passage.questions.map(q => q.questionNumber));
+    const maxEnd = Math.max(...passage.questions.map(getEnd));
     let next = passage;
-    if (minStart <= prevMaxEnd) {
+    const genuinelyRestarted = minStart <= 4 || (passageIdx >= 1 && prevMaxEnd >= 10 && minStart <= 5);
+    if (minStart <= prevMaxEnd && genuinelyRestarted) {
       const delta = prevMaxEnd + 1 - minStart;
       const oldNumbers = new Set(passage.questions.flatMap(q => [q.questionNumber, q.blankNum].filter(Boolean)));
       const clozeNums = listClozeNumbers(passage.clozeText);
@@ -268,7 +309,7 @@ export function repairReadingPdfNumbering(rawPassages = [], { answerKey = new Ma
         `Passage ${passageIdx + 1}: AI đánh lại số từ ${minStart}, đã tự nối tiếp thành ${minStart + delta}–${Math.max(...next.questions.map(getEnd))}.`
       );
     }
-    prevMaxEnd = Math.max(prevMaxEnd, ...next.questions.map(getEnd));
+    prevMaxEnd = Math.max(prevMaxEnd, ...(next.questions.length ? next.questions.map(getEnd) : [maxEnd]));
     return next;
   });
 
