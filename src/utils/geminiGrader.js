@@ -47,7 +47,7 @@ export const OPENROUTER_GRADING_MODELS = [
 
 export const AI_TASK_MAX_TOKENS = {
   verify_key: 64,
-  parse_exam: 4096,
+  parse_exam: 16384,
   grade_writing: 2500,
   grade_speaking: 2500
 };
@@ -499,11 +499,11 @@ async function callOpenRouterGenerate({
         return { text: textContent, usedModel: modelId };
       }
       const parsed = safeParseAiJsonObject(textContent);
-      if (!parsed) {
+      if (!parsed || finishReason === 'length') {
         primaryError = new Error(
           finishReason === 'length'
-            ? `Phản hồi JSON từ ${modelId} quá dài bị cắt cụt.`
-            : 'OpenRouter không trả về đúng định dạng JSON.'
+            ? `Phản hồi JSON từ ${modelId} quá dài bị cắt cụt (finish_reason=length, completion_tokens=${data?.usage?.completion_tokens || 0}).`
+            : `OpenRouter (${modelId}) không trả về đúng định dạng JSON.`
         );
         continue;
       }

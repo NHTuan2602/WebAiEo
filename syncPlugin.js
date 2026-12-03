@@ -8674,13 +8674,15 @@ async function callOpenRouterServerJson({
         ? rawContent.map(b => (typeof b === 'string' ? b : b?.text || '')).join('\n').trim()
         : '';
       const resolvedModel = String(data?.model || modelId);
+      const finishReason = String(data?.choices?.[0]?.finish_reason || '');
+      const completionTokens = Number(data?.usage?.completion_tokens) || 0;
       const usage = recordServerAiUsage(store, {
         taskType,
         provider: 'openrouter',
         model: resolvedModel,
         username: actorUsername,
         prompt_tokens: data?.usage?.prompt_tokens || 0,
-        completion_tokens: data?.usage?.completion_tokens || 0,
+        completion_tokens: completionTokens,
         total_tokens: data?.usage?.total_tokens || 0
       });
       if (!expectJson) {
@@ -8691,8 +8693,16 @@ async function callOpenRouterServerJson({
         return { text: textContent, usedModel: resolvedModel, usage };
       }
       const parsed = safeParseServerAiJson(textContent);
-      if (!parsed) {
-        primaryErr = new Error(`OpenRouter (${resolvedModel}) không trả về JSON hợp lệ hoặc bị cắt cụt.`);
+      if (!parsed || finishReason === 'length') {
+        const tailPreview = String(textContent || '').slice(-200).replace(/\s+/g, ' ');
+        console.warn(
+          `[AI Parse Error] provider=openrouter model=${resolvedModel} task=${taskType} finish_reason=${finishReason || 'unknown'} completion_tokens=${completionTokens} tail="${tailPreview}"`
+        );
+        primaryErr = new Error(
+          finishReason === 'length'
+            ? `OpenRouter (${resolvedModel}) bị cắt cụt JSON (finish_reason=length, completion_tokens=${completionTokens}).`
+            : `OpenRouter (${resolvedModel}) không trả về JSON hợp lệ (finish_reason=${finishReason || 'unknown'}, completion_tokens=${completionTokens}).`
+        );
         continue;
       }
       return { parsed, text: textContent, usedModel: resolvedModel, usage };
@@ -8849,11 +8859,15 @@ async function callGeminiServerJson({
         return { text: textContent, usedModel: modelId, usage };
       }
       const parsed = safeParseServerAiJson(textContent);
-      if (!parsed) {
+      if (!parsed || finishReason === 'MAX_TOKENS') {
+        const tailPreview = String(textContent || '').slice(-200).replace(/\s+/g, ' ');
+        console.warn(
+          `[AI Parse Error] provider=gemini model=${modelId} task=${taskType} finish_reason=${finishReason || 'unknown'} completion_tokens=${completionTokens} tail="${tailPreview}"`
+        );
         primaryErr = new Error(
           finishReason === 'MAX_TOKENS'
-            ? `Phản hồi JSON từ ${modelId} quá dài bị cắt cụt (MAX_TOKENS).`
-            : 'AI không trả về JSON hợp lệ hoặc phản hồi bị cắt cụt.'
+            ? `Phản hồi JSON từ ${modelId} quá dài bị cắt cụt (MAX_TOKENS, completion_tokens=${completionTokens}).`
+            : `AI (${modelId}) không trả về JSON hợp lệ (finish_reason=${finishReason || 'unknown'}, completion_tokens=${completionTokens}).`
         );
         continue;
       }
