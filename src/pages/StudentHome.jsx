@@ -9,6 +9,7 @@ import {
   Mic,
   Play,
   Plus,
+  Search,
   ShieldCheck,
   ShoppingBag,
   Ticket,
@@ -69,6 +70,8 @@ export default function StudentHome({
   usersDb = {}
 }) {
   const [storefrontTab, setStorefrontTab] = useState('real_exam');
+  const [examSearchQuery, setExamSearchQuery] = useState('');
+  const [examStatusFilter, setExamStatusFilter] = useState('all'); // 'all' | 'todo' | 'done'
   const [redeemingTestId, setRedeemingTestId] = useState('');
   const [confirmRedeemTest, setConfirmRedeemTest] = useState(null);
   const [historyPage, setHistoryPage] = useState(1);
@@ -96,15 +99,39 @@ export default function StudentHome({
   });
   const singleSkillCount = visibleTests.filter(t => normalizeExamConfig(t).testMode === 'single_skill').length;
   const matchedFocusedTest = focusedTestId ? fullExamTests.find(t => t.id === focusedTestId) : null;
-  const filteredTests = matchedFocusedTest
-    ? [matchedFocusedTest]
-    : storefrontTab === 'periodic_mock'
-    ? periodicMockTests
-    : realExamTests;
 
   const studentAttempts = attempts.filter(
     a => a.studentId === currentUser?.username || a.studentUsername === currentUser?.username
   );
+  const attemptedTestIdSet = new Set(studentAttempts.map(a => a?.testId).filter(Boolean));
+  const normalizeSearchStr = (val = '') =>
+    String(val || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'd')
+      .toLowerCase()
+      .trim();
+
+  const tabBaseTests = storefrontTab === 'periodic_mock' ? periodicMockTests : realExamTests;
+  const tabTodoCount = tabBaseTests.filter(t => !attemptedTestIdSet.has(t.id)).length;
+  const tabDoneCount = tabBaseTests.length - tabTodoCount;
+  const normalizedExamSearch = normalizeSearchStr(examSearchQuery);
+  const hasExamFilterActive = Boolean(normalizedExamSearch) || examStatusFilter !== 'all';
+
+  const filteredTests = matchedFocusedTest
+    ? [matchedFocusedTest]
+    : tabBaseTests.filter(t => {
+        const isDone = attemptedTestIdSet.has(t.id);
+        if (examStatusFilter === 'todo' && isDone) return false;
+        if (examStatusFilter === 'done' && !isDone) return false;
+        if (!normalizedExamSearch) return true;
+        const hashtags = getEffectiveTestHashtags(t).map(h => h.tag).join(' ');
+        const cfg = normalizeExamConfig(t);
+        const classNames = getAssignedClassNames(cfg.assignedClassIds, classesDb).map(c => c.name).join(' ');
+        const haystack = normalizeSearchStr(`${t.title || ''} ${t.description || ''} ${hashtags} ${classNames}`);
+        return haystack.includes(normalizedExamSearch);
+      });
   const gradedBands = studentAttempts
     .filter(a => isTeacher || a.teacherGraded)
     .map(a => a.overallBand)
@@ -405,7 +432,11 @@ export default function StudentHome({
                   ...(!currentUser?.isGuest ? [{ id: 'daily_zone', label: `Daily Zone (${singleSkillCount})` }] : [])
                 ]}
                 activeId={currentUser?.isGuest && storefrontTab === 'daily_zone' ? 'real_exam' : storefrontTab}
-                onSelect={setStorefrontTab}
+                onSelect={nextTab => {
+                  setStorefrontTab(nextTab);
+                  setExamStatusFilter('all');
+                  setExamSearchQuery('');
+                }}
                 tone="accent"
                 ariaLabel="Phân mục đề thi IELTS"
                 containerClassName="flex-nowrap overflow-x-auto max-w-full whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-1 bg-white dark:bg-[#18181B] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] text-xs sm:text-sm font-semibold self-start sm:self-auto"
@@ -477,6 +508,49 @@ export default function StudentHome({
             </div>
           )}
 
+          {/* Search & Completion Filter Bar (Tất cả / Chưa làm / Đã làm) */}
+          {!matchedFocusedTest && storefrontTab !== 'daily_zone' && tabBaseTests.length > 0 && (
+            <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="relative flex-1 md:max-w-md">
+                <Search className="w-4 h-4 text-[#64748B] dark:text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  data-testid="student-exam-search-input"
+                  value={examSearchQuery}
+                  onChange={e => setExamSearchQuery(e.target.value)}
+                  placeholder="Tìm kiếm đề thi theo tên, mô tả hoặc #hashtag..."
+                  className="w-full pl-9 pr-8 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA] placeholder:text-[#94A3B8] dark:placeholder:text-[#71717A] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8] transition-colors"
+                />
+                {examSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setExamSearchQuery('')}
+                    aria-label="Xóa từ khóa tìm kiếm"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2" data-testid="student-exam-status-filter">
+                <AppleSegmentedControl
+                  items={[
+                    { id: 'all', label: `Tất cả (${tabBaseTests.length})` },
+                    { id: 'todo', label: `Chưa làm (${tabTodoCount})` },
+                    { id: 'done', label: `Đã làm (${tabDoneCount})` }
+                  ]}
+                  activeId={examStatusFilter}
+                  onSelect={setExamStatusFilter}
+                  tone="accent"
+                  ariaLabel="Lọc trạng thái đề thi đã làm hoặc chưa làm"
+                  containerClassName="flex-nowrap overflow-x-auto max-w-full whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-1 bg-[#F8FAFC] dark:bg-[#09090B] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold"
+                  buttonClassName="px-2.5 sm:px-3 py-1.5"
+                />
+              </div>
+            </div>
+          )}
+
           {/* Tab 3: Daily Zone Gateway Cards */}
           {!matchedFocusedTest && storefrontTab === 'daily_zone' ? (
             <div
@@ -540,11 +614,28 @@ export default function StudentHome({
           ) : filteredTests.length === 0 ? (
             <div className="bg-white dark:bg-[#18181B] rounded-lg border border-dashed border-[#CBD5E1] dark:border-[#27272A] p-8 text-center space-y-3.5 text-[#475569] dark:text-[#A1A1AA] text-sm">
               <p>
-                {storefrontTab === 'periodic_mock'
+                {hasExamFilterActive
+                  ? normalizedExamSearch
+                    ? `Không tìm thấy đề thi nào khớp với "${examSearchQuery.trim()}"${examStatusFilter === 'todo' ? ' trong mục Chưa làm' : examStatusFilter === 'done' ? ' trong mục Đã làm' : ''}.`
+                    : examStatusFilter === 'todo'
+                    ? 'Tuyệt vời! Bạn đã làm hết tất cả đề thi trong mục này.'
+                    : 'Bạn chưa làm đề thi nào trong mục này.'
+                  : storefrontTab === 'periodic_mock'
                   ? 'Chưa có đề Mock Test Định Kỳ (300.000đ · 3 tháng/lần) đang mở.'
                   : 'Chưa có đề Thực Chiến Thi Thật 4 Kỹ Năng nào đang mở.'}
               </p>
-              {isTeacher && openExamBuilder && (
+              {hasExamFilterActive ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExamSearchQuery('');
+                    setExamStatusFilter('all');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs sm:text-sm font-semibold transition-colors"
+                >
+                  <span>Xem tất cả {tabBaseTests.length} đề</span>
+                </button>
+              ) : isTeacher && openExamBuilder && (
                 <button
                   type="button"
                   onClick={() => openExamBuilder(null, 'general', [], storefrontTab === 'periodic_mock' ? 'periodic_mock' : 'real_exam')}
