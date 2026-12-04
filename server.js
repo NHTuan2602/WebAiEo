@@ -58,7 +58,8 @@ const MIME_TYPES = {
   '.wav': 'audio/wav',
   '.ogg': 'audio/ogg',
   '.m4a': 'audio/mp4',
-  '.webm': 'audio/webm'
+  '.webm': 'audio/webm',
+  '.pdf': 'application/pdf'
 };
 
 /** Resolve optional persistent sync state path (Railway Volume if mounted, else local .data). */
@@ -96,7 +97,7 @@ function resolveStaticAssetPath(urlPathname) {
 const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt', '.xml', '.webmanifest']);
 const CACHEABLE_MEDIA_EXTS = new Set([
   '.png', '.jpg', '.jpeg', '.webp', '.gif', '.svg', '.ico',
-  '.woff', '.woff2', '.mp3', '.wav', '.ogg', '.m4a', '.webm', '.webmanifest'
+  '.woff', '.woff2', '.mp3', '.wav', '.ogg', '.m4a', '.webm', '.pdf', '.webmanifest'
 ]);
 const compressedAssetCache = new Map();
 const MAX_COMPRESSED_CACHE_ENTRIES = 64;
@@ -125,7 +126,7 @@ function resolveStaticCacheControl(filePath, ext, isAsset) {
   const baseName = path.basename(filePath).toLowerCase();
   if (baseName === 'sw-offline.js') return 'no-cache, max-age=0';
   if (ext === '.html') return 'no-cache';
-  if (CACHEABLE_MEDIA_EXTS.has(ext)) return 'public, max-age=86400, stale-while-revalidate=604800';
+  if (CACHEABLE_MEDIA_EXTS.has(ext)) return 'public, max-age=31536000, immutable';
   if (ext === '.js' || ext === '.mjs' || ext === '.css') return 'public, max-age=3600';
   return 'no-cache';
 }

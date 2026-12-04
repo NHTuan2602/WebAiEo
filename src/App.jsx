@@ -1462,6 +1462,8 @@ export default function App() {
   const authEpochRef = useRef(0);
   const currentUserRef = useRef(currentUser);
   currentUserRef.current = currentUser;
+  const viewRef = useRef(view);
+  viewRef.current = view;
 
   const gameRuntimeRef = useRef({
     round: 1,
@@ -1887,6 +1889,7 @@ export default function App() {
         const activeUname = currentUserRef.current?.username || '';
         if (activeUname && lastSyncVersionRef.current >= 0 && lastBootIdRef.current && lastSyncDateKeyRef.current) {
           const qs = new URLSearchParams({
+            v: String(lastSyncVersionRef.current),
             sinceVersion: String(lastSyncVersionRef.current),
             bootId: lastBootIdRef.current,
             dateKey: lastSyncDateKeyRef.current,
@@ -2116,7 +2119,19 @@ export default function App() {
     const streamEpoch = authEpochRef.current;
     let evtSource = null;
     let lastFallbackPollAt = Date.now();
+    let ssePullDebounceTimer = null;
     sseOpenRef.current = false;
+
+    const scheduleDebouncedPull = (delayMs = 300) => {
+      if (ssePullDebounceTimer) return;
+      ssePullDebounceTimer = setTimeout(() => {
+        ssePullDebounceTimer = null;
+        if (streamEpoch !== authEpochRef.current) return;
+        if (typeof document !== 'undefined' && document.hidden) return;
+        lastFallbackPollAt = Date.now();
+        pullServerSyncState(false);
+      }, delayMs);
+    };
 
     const buildStreamUrl = () => {
       const qs = new URLSearchParams();
@@ -2147,6 +2162,25 @@ export default function App() {
         } catch {}
         markServerSyncSuccess();
       });
+      evtSource.addEventListener('sync_version', (e) => {
+        if (streamEpoch !== authEpochRef.current) return;
+        sseOpenRef.current = true;
+        markServerSyncSuccess();
+        try {
+          const meta = JSON.parse(e.data);
+          if (typeof document !== 'undefined' && document.hidden) {
+            return;
+          }
+          const isAuthInvalid = Boolean(meta?.authInvalid);
+          const isNewBoot = Boolean(meta?.bootId && lastBootIdRef.current && meta.bootId !== lastBootIdRef.current);
+          const isNewDate = Boolean(meta?.dateKey && lastSyncDateKeyRef.current && meta.dateKey !== lastSyncDateKeyRef.current);
+          const isNewerVersion = typeof meta?.version === 'number' && meta.version > lastSyncVersionRef.current;
+          if (isAuthInvalid || isNewBoot || isNewDate || isNewerVersion) {
+            const delay = isAuthInvalid ? 50 : viewRef.current === 'GAME_ARENA' ? 80 : 300;
+            scheduleDebouncedPull(delay);
+          }
+        } catch {}
+      });
       evtSource.addEventListener('sync', (e) => {
         if (streamEpoch !== authEpochRef.current) return;
         sseOpenRef.current = true;
@@ -2166,18 +2200,19 @@ export default function App() {
 
     // Adaptive fallback poll:
     // - Paused completely when tab is hidden (0 background egress)
-    // - When SSE is connected: conditional 304 safety check every 30s
-    // - When SSE is disconnected: conditional 304 fallback every 5s
+    // - When SSE is connected: conditional 304 safety check every 60s
+    // - When SSE is disconnected: conditional 304 fallback every 30s (10s in active Game Arena)
     const pollTimer = setInterval(() => {
       if (streamEpoch !== authEpochRef.current) return;
       if (typeof document !== 'undefined' && document.hidden) return;
       const now = Date.now();
       const isSseHealthy = Boolean(sseOpenRef.current && evtSource && evtSource.readyState === 1);
-      const minIntervalMs = isSseHealthy ? 30_000 : 5_000;
+      const isRealtimeArena = viewRef.current === 'GAME_ARENA';
+      const minIntervalMs = isSseHealthy ? 60_000 : isRealtimeArena ? 10_000 : 30_000;
       if (now - lastFallbackPollAt < minIntervalMs) return;
       lastFallbackPollAt = now;
       pullServerSyncState(false);
-    }, 5000);
+    }, 10_000);
 
     const handleVisibilityChange = () => {
       if (streamEpoch !== authEpochRef.current) return;
@@ -2192,6 +2227,7 @@ export default function App() {
 
     return () => {
       clearInterval(pollTimer);
+      if (ssePullDebounceTimer) clearTimeout(ssePullDebounceTimer);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
       }

@@ -6,6 +6,13 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import QRCode from 'qrcode';
 import {
+  buildR2PublicUrl,
+  getR2ConfigSummary,
+  isR2Configured,
+  r2ObjectExists,
+  uploadBufferToR2
+} from './r2Storage.js';
+import {
   buildSpeakingExaminerPrompt,
   cleanAudioMimeType,
   inferAudioExtension,
@@ -527,7 +534,8 @@ const SERVER_OPENROUTER_GRADING_MODELS = [
   'google/gemini-3-flash-preview'
 ];
 
-const SERVER_AI_RATE_LIMIT_PER_MIN = 10;
+const SERVER_AI_USER_RATE_LIMIT_PER_MIN = 10;
+const SERVER_AI_IP_RATE_LIMIT_PER_MIN = 120;
 const SERVER_AI_RATE_WINDOW_MS = 60 * 1000;
 const SERVER_AI_INFLIGHT_STALE_MS = 130 * 1000;
 const SERVER_MAX_AI_AUDIO_TOTAL_BYTES = 15 * 1024 * 1024;
@@ -664,10 +672,10 @@ function releaseServerAiInFlight(store, lockKey) {
 function checkServerAiRateLimit(store, viewer, ip) {
   const userKey = `ai_rpm_user:${String(viewer?.username || 'anon').toLowerCase()}`;
   const ipKey = `ai_rpm_ip:${String(ip || 'unknown')}`;
-  if (!checkRateLimit(store._rateLimits, userKey, SERVER_AI_RATE_LIMIT_PER_MIN, SERVER_AI_RATE_WINDOW_MS)) {
+  if (!checkRateLimit(store._rateLimits, userKey, SERVER_AI_USER_RATE_LIMIT_PER_MIN, SERVER_AI_RATE_WINDOW_MS)) {
     return false;
   }
-  if (!checkRateLimit(store._rateLimits, ipKey, SERVER_AI_RATE_LIMIT_PER_MIN, SERVER_AI_RATE_WINDOW_MS)) {
+  if (!checkRateLimit(store._rateLimits, ipKey, SERVER_AI_IP_RATE_LIMIT_PER_MIN, SERVER_AI_RATE_WINDOW_MS)) {
     return false;
   }
   return true;
@@ -2226,7 +2234,8 @@ const MEDIA_MIME_TO_EXT = {
   'audio/webm': 'webm',
   'audio/mp4': 'm4a',
   'audio/x-m4a': 'm4a',
-  'audio/aac': 'm4a'
+  'audio/aac': 'm4a',
+  'application/pdf': 'pdf'
 };
 
 const MEDIA_EXT_TO_MIME = {
@@ -2240,7 +2249,8 @@ const MEDIA_EXT_TO_MIME = {
   wav: 'audio/wav',
   ogg: 'audio/ogg',
   webm: 'audio/webm',
-  m4a: 'audio/mp4'
+  m4a: 'audio/mp4',
+  pdf: 'application/pdf'
 };
 
 const MAX_MEDIA_MEMORY_CACHE_ENTRIES = 32;
@@ -2248,7 +2258,7 @@ const MAX_MEDIA_MEMORY_CACHE_ITEM_BYTES = 1_500_000;
 
 function sanitizeMediaId(raw = '') {
   const str = String(raw || '').trim();
-  const match = /^(med_[a-f0-9]{16,32}\.(?:jpg|png|webp|anim\.webp|gif|apng|mp3|wav|ogg|webm|m4a))$/.exec(str);
+  const match = /^(med_[a-f0-9]{16,32}\.(?:jpg|png|webp|anim\.webp|gif|apng|mp3|wav|ogg|webm|m4a|pdf))$/.exec(str);
   return match ? match[1] : '';
 }
 
@@ -2261,7 +2271,7 @@ function externalizeDataUrl(store, rawVal) {
     return { url: rawVal, changed: false };
   }
   const header = rawVal.slice(0, commaIdx);
-  const mimeMatch = /^data:((?:image|audio)\/[a-zA-Z0-9.+-]+)(?:;[^,;]+)*;base64$/i.exec(header);
+  const mimeMatch = /^data:((?:image|audio)\/[a-zA-Z0-9.+-]+|application\/pdf)(?:;[^,;]+)*;base64$/i.exec(header);
   if (!mimeMatch) {
     return { url: rawVal, changed: false };
   }
@@ -2316,6 +2326,12 @@ function externalizeDataUrl(store, rawVal) {
     }
   } else if (store?._mediaMem) {
     store._mediaMem.set(mediaId, { buffer, meta });
+  }
+
+  if (isR2Configured()) {
+    if (!store._pendingR2Media) store._pendingR2Media = new Map();
+    store._pendingR2Media.set(mediaId, { buffer, mimeType: canonicalMime });
+    return { url: buildR2PublicUrl(`media/${mediaId}`), changed: true };
   }
 
   return { url: `/api/sync/media/${mediaId}`, changed: true };
@@ -2620,6 +2636,206 @@ function externalizeStoreMedia(store) {
   }
 
   return anyChanged;
+}
+
+function rewriteStringsDeep(node, replacer) {
+  let changed = false;
+  const visit = cur => {
+    if (typeof cur === 'string') {
+      const next = replacer(cur);
+      if (next !== cur) changed = true;
+      return next;
+    }
+    if (Array.isArray(cur)) {
+      let arrChanged = false;
+      const out = cur.map(item => {
+        const nextItem = visit(item);
+        if (nextItem !== item) arrChanged = true;
+        return nextItem;
+      });
+      return arrChanged ? out : cur;
+    }
+    if (cur && typeof cur === 'object') {
+      let objChanged = false;
+      const out = {};
+      for (const [k, v] of Object.entries(cur)) {
+        const nextV = visit(v);
+        if (nextV !== v) objChanged = true;
+        out[k] = nextV;
+      }
+      return objChanged ? out : cur;
+    }
+    return cur;
+  };
+  const nextNode = visit(node);
+  return { value: nextNode, changed };
+}
+
+function rewriteStoreUrls(store, urlMap) {
+  if (!store || !urlMap || urlMap.size === 0) return 0;
+  let rewrittenRefs = 0;
+  const replacer = str => {
+    const direct = urlMap.get(str);
+    if (direct) {
+      rewrittenRefs += 1;
+      return direct;
+    }
+    if (str.includes('/api/sync/media/') || str.includes('/api/sync/audio/')) {
+      let updated = str;
+      for (const [oldUrl, newUrl] of urlMap.entries()) {
+        if (updated.includes(oldUrl)) {
+          updated = updated.split(oldUrl).join(newUrl);
+          rewrittenRefs += 1;
+        }
+      }
+      return updated;
+    }
+    return str;
+  };
+  for (const key of ['tests', 'users', 'attempts', 'rooms', 'paymentConfig', 'speakingForecast']) {
+    if (!store[key]) continue;
+    const res = rewriteStringsDeep(store[key], replacer);
+    if (res.changed) {
+      store[key] = res.value;
+    }
+  }
+  return rewrittenRefs;
+}
+
+async function flushPendingR2Media(store) {
+  if (!isR2Configured() || !store?._pendingR2Media || store._pendingR2Media.size === 0) {
+    return { uploaded: 0, failed: 0 };
+  }
+  const entries = Array.from(store._pendingR2Media.entries());
+  store._pendingR2Media.clear();
+  let uploaded = 0;
+  let failed = 0;
+  const fallbackMap = new Map();
+
+  for (const [mediaId, item] of entries) {
+    const key = `media/${mediaId}`;
+    try {
+      const exists = await r2ObjectExists(key);
+      if (!exists) {
+        await uploadBufferToR2({
+          key,
+          buffer: item.buffer,
+          contentType: item.mimeType,
+          cacheControl: 'public, max-age=31536000, immutable'
+        });
+      }
+      uploaded += 1;
+    } catch (err) {
+      failed += 1;
+      console.error(`[R2 Offload] Failed uploading ${key}, falling back to local URL:`, err?.message || err);
+      fallbackMap.set(buildR2PublicUrl(key), `/api/sync/media/${mediaId}`);
+    }
+  }
+  if (fallbackMap.size > 0) {
+    rewriteStoreUrls(store, fallbackMap);
+  }
+  return { uploaded, failed };
+}
+
+export async function migrateStoreMediaToR2(store) {
+  if (!isR2Configured()) {
+    return {
+      ok: false,
+      error: 'Thiếu biến môi trường Cloudflare R2 (R2_ACCOUNT_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, R2_PUBLIC_URL).',
+      config: getR2ConfigSummary()
+    };
+  }
+  const inlineChanged = externalizeStoreMedia(store);
+  const flushedInline = await flushPendingR2Media(store);
+
+  const { audioIds, mediaIds } = collectReferencedStorageIds(store);
+  const allMediaIds = new Set(mediaIds);
+  const allAudioIds = new Set(audioIds);
+
+  if (store._mediaDir && fs.existsSync(store._mediaDir)) {
+    for (const f of fs.readdirSync(store._mediaDir)) {
+      if (f.endsWith('.bin')) {
+        const clean = sanitizeMediaId(f.slice(0, -4));
+        if (clean) allMediaIds.add(clean);
+      }
+    }
+  }
+  if (store._audioDir && fs.existsSync(store._audioDir)) {
+    for (const f of fs.readdirSync(store._audioDir)) {
+      if (f.endsWith('.bin')) {
+        const clean = sanitizeAudioId(f.slice(0, -4));
+        if (clean) allAudioIds.add(clean);
+      }
+    }
+  }
+
+  const urlMap = new Map();
+  let migratedMedia = 0;
+  let migratedAudio = 0;
+  let skippedExisting = 0;
+  let failed = flushedInline.failed;
+
+  for (const mediaId of allMediaIds) {
+    const rec = loadMediaRecord(store, mediaId);
+    if (!rec?.buffer?.length) continue;
+    const key = `media/${mediaId}`;
+    try {
+      const exists = await r2ObjectExists(key);
+      if (exists) {
+        skippedExisting += 1;
+      } else {
+        await uploadBufferToR2({
+          key,
+          buffer: rec.buffer,
+          contentType: rec.meta?.mimeType || 'application/octet-stream',
+          cacheControl: 'public, max-age=31536000, immutable'
+        });
+        migratedMedia += 1;
+      }
+      urlMap.set(`/api/sync/media/${mediaId}`, buildR2PublicUrl(key));
+    } catch (err) {
+      failed += 1;
+      console.error(`[R2 Migrate] Failed media ${mediaId}:`, err?.message || err);
+    }
+  }
+
+  for (const audioId of allAudioIds) {
+    const rec = loadAudioRecord(store, audioId);
+    if (!rec?.buffer?.length) continue;
+    const cleanMime = cleanAudioMimeType(rec.meta?.mimeType || 'audio/mpeg');
+    const ext = rec.meta?.ext || inferAudioExtension(cleanMime) || 'mp3';
+    const key = `audio/${audioId}.${ext}`;
+    try {
+      const exists = await r2ObjectExists(key);
+      if (exists) {
+        skippedExisting += 1;
+      } else {
+        await uploadBufferToR2({
+          key,
+          buffer: rec.buffer,
+          contentType: cleanMime,
+          cacheControl: 'public, max-age=31536000, immutable'
+        });
+        migratedAudio += 1;
+      }
+      urlMap.set(`/api/sync/audio/${audioId}`, buildR2PublicUrl(key));
+    } catch (err) {
+      failed += 1;
+      console.error(`[R2 Migrate] Failed audio ${audioId}:`, err?.message || err);
+    }
+  }
+
+  const rewrittenRefs = rewriteStoreUrls(store, urlMap);
+  return {
+    ok: true,
+    r2: getR2ConfigSummary(),
+    externalizedInlineCount: inlineChanged ? flushedInline.uploaded : 0,
+    migratedMedia,
+    migratedAudio,
+    skippedExisting,
+    rewrittenRefs,
+    failed
+  };
 }
 
 /** Hydrate persisted JSON state into `store`, keeping malformed/missing fields safe. */
@@ -9030,8 +9246,62 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
     return `W/"s-${store.version}-${hash}"`;
   };
 
+  const stateCompressedCache = new Map();
+  const MAX_STATE_COMPRESSED_CACHE = 24;
+
+  const sendCachedCompressedState = (req, res, stateEtag, viewer) => {
+    const acceptEnc = String(req?.headers?.['accept-encoding'] || '').toLowerCase();
+    const enc = /\bbr\b/.test(acceptEnc) ? 'br' : /\bgzip\b/.test(acceptEnc) ? 'gzip' : '';
+    const cacheKey = `${stateEtag}:${enc || 'raw'}`;
+    let entry = stateCompressedCache.get(cacheKey);
+    if (!entry) {
+      const jsonStr = JSON.stringify(getSnapshotForViewer(store, viewer));
+      const rawBuf = Buffer.from(jsonStr, 'utf8');
+      let bodyBuf = rawBuf;
+      let usedEnc = '';
+      if (rawBuf.length >= 1024 && enc) {
+        const compressed =
+          enc === 'br'
+            ? zlib.brotliCompressSync(rawBuf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
+            : zlib.gzipSync(rawBuf, { level: 6 });
+        if (compressed.length < rawBuf.length) {
+          bodyBuf = compressed;
+          usedEnc = enc;
+        }
+      }
+      entry = { bodyBuf, usedEnc, rawLength: rawBuf.length };
+      if (stateCompressedCache.size >= MAX_STATE_COMPRESSED_CACHE) {
+        const oldest = stateCompressedCache.keys().next().value;
+        if (oldest) stateCompressedCache.delete(oldest);
+      }
+      stateCompressedCache.set(cacheKey, entry);
+    }
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('ETag', stateEtag);
+    res.setHeader('Cache-Control', 'private, no-cache');
+    res.setHeader('Vary', 'Accept-Encoding, Cookie');
+    if (entry.usedEnc) {
+      res.setHeader('Content-Encoding', entry.usedEnc);
+    }
+    res.setHeader('Content-Length', String(entry.bodyBuf.length));
+    res.end(entry.bodyBuf);
+  };
+
   const broadcast = () => {
     const todayKey = getVietnamDateKey(Date.now());
+    const versionFrame = `event: sync_version\ndata: ${JSON.stringify({
+      version: store.version,
+      bootId: store._bootId || '',
+      dateKey: todayKey,
+      serverTime: Date.now()
+    })}\n\n`;
+    const authInvalidFrame = `event: sync_version\ndata: ${JSON.stringify({
+      version: store.version,
+      bootId: store._bootId || '',
+      dateKey: todayKey,
+      authInvalid: true
+    })}\n\n`;
     for (const res of sseClients) {
       if (res.destroyed || res.writableEnded) {
         sseClients.delete(res);
@@ -9050,9 +9320,7 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         ) {
           continue;
         }
-        const viewer = sessionStillValid ? userRec : null;
-        const dataStr = `event: sync\ndata: ${JSON.stringify(getSnapshotForViewer(store, viewer))}\n\n`;
-        res.write(dataStr);
+        res.write(sessionStillValid ? versionFrame : authInvalidFrame);
         sessionInfo.lastSentVersion = store.version;
         sessionInfo.lastSentDateKey = todayKey;
         if (!sessionStillValid) {
@@ -10796,7 +11064,10 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
           res.end(JSON.stringify({ ok: false, error: 'Định dạng audio không hợp lệ.' }));
           return;
         }
-        let meta;
+        let buffer;
+        let audioIdInput = '';
+        let attemptIdInput = '';
+        let questionIdInput = '';
         if (isLegacyJsonUpload) {
           const rawB64 = String(body.dataBase64 || '').replace(/^data:[^;]+;base64,/, '');
           const approxBytes = Math.ceil((rawB64.length * 3) / 4);
@@ -10806,9 +11077,12 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
             res.end(JSON.stringify({ ok: false, error: 'File ghi âm vượt quá giới hạn 100MB.' }));
             return;
           }
-          meta = saveAudioRecord(store, { ...body, mimeType: cleanMime, username: viewer.username });
+          buffer = Buffer.from(rawB64, 'base64');
+          audioIdInput = body.audioId || '';
+          attemptIdInput = body.attemptId || '';
+          questionIdInput = body.questionId || '';
         } else {
-          const buffer = await readBinaryBody(req, MAX_AUDIO_UPLOAD_BYTES);
+          buffer = await readBinaryBody(req, MAX_AUDIO_UPLOAD_BYTES);
           if (!buffer.length) {
             res.statusCode = 400;
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -10822,23 +11096,74 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
               return '';
             }
           };
+          audioIdInput = decodeHeader('x-audio-id');
+          attemptIdInput = decodeHeader('x-attempt-id');
+          questionIdInput = decodeHeader('x-question-id');
+        }
+
+        let audioUrl = '';
+        let meta;
+        let storageBackend = 'local';
+        const safeAudioId = sanitizeAudioId(audioIdInput) || `spk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const audioExt = inferAudioExtension(cleanMime) || 'mp3';
+
+        if (isR2Configured()) {
+          try {
+            const r2Key = `audio/${safeAudioId}.${audioExt}`;
+            const r2Res = await uploadBufferToR2({
+              key: r2Key,
+              buffer,
+              contentType: cleanMime,
+              cacheControl: 'public, max-age=31536000, immutable'
+            });
+            if (r2Res.ok) {
+              audioUrl = r2Res.url;
+              storageBackend = 'r2';
+              meta = {
+                audioId: safeAudioId,
+                mimeType: cleanMime,
+                ext: audioExt,
+                sizeBytes: buffer.length,
+                username: viewer.username,
+                attemptId: attemptIdInput,
+                questionId: questionIdInput,
+                createdAt: Date.now()
+              };
+              // Cache recent short speaking clip in memory (max 20) so immediate AI grading avoids re-fetch
+              if (buffer.length <= 15 * 1024 * 1024 && store._audioMem) {
+                if (store._audioMem.size >= 20) {
+                  const oldestKey = store._audioMem.keys().next().value;
+                  if (oldestKey) store._audioMem.delete(oldestKey);
+                }
+                store._audioMem.set(safeAudioId, { buffer, meta });
+              }
+            }
+          } catch (r2Err) {
+            console.error('[R2 Audio Upload] Failed, falling back to local Volume:', r2Err?.message || r2Err);
+          }
+        }
+
+        if (!audioUrl) {
           meta = saveAudioRecord(store, {
-            audioId: decodeHeader('x-audio-id'),
+            audioId: safeAudioId,
             mimeType: cleanMime,
             buffer,
             username: viewer.username,
-            attemptId: decodeHeader('x-attempt-id'),
-            questionId: decodeHeader('x-question-id')
+            attemptId: attemptIdInput,
+            questionId: questionIdInput
           });
+          audioUrl = `/api/sync/audio/${meta.audioId}`;
         }
+
         res.statusCode = 200;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.end(JSON.stringify({
           ok: true,
           audioId: meta.audioId,
-          audioUrl: `/api/sync/audio/${meta.audioId}`,
+          audioUrl,
           mimeType: meta.mimeType,
-          sizeBytes: meta.sizeBytes
+          sizeBytes: meta.sizeBytes,
+          storage: storageBackend
         }));
       } catch (err) {
         const isSpaceErr = isDiskFullError(err);
@@ -10853,6 +11178,116 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
       return;
     }
 
+    if (req.method === 'POST' && reqUrl === '/media') {
+      if (!viewer) {
+        sendJsonResponse(res, 401, { ok: false, error: 'Vui lòng đăng nhập để tải file media.' }, req);
+        return;
+      }
+      try {
+        const contentType = String(req.headers?.['content-type'] || '').split(';')[0].trim().toLowerCase();
+        let buffer;
+        let cleanMime = contentType;
+        if (contentType === 'application/json') {
+          const body = await readJsonBody(req, MAX_AUDIO_UPLOAD_BYTES);
+          const rawB64 = String(body?.dataBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
+          cleanMime = String(body?.mimeType || '').split(';')[0].trim().toLowerCase();
+          if (!rawB64) {
+            sendJsonResponse(res, 400, { ok: false, error: 'Missing media data' }, req);
+            return;
+          }
+          buffer = Buffer.from(rawB64, 'base64');
+        } else {
+          buffer = await readBinaryBody(req, MAX_AUDIO_UPLOAD_BYTES);
+        }
+        let ext = MEDIA_MIME_TO_EXT[cleanMime];
+        if (!ext || !buffer?.length) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Định dạng media không được hỗ trợ.' }, req);
+          return;
+        }
+        if (cleanMime === 'image/webp' && isWebpBufferAnimated(buffer)) {
+          ext = 'anim.webp';
+        }
+        const hash = crypto.createHash('sha256').update(buffer).digest('hex').slice(0, 20);
+        const mediaId = `med_${hash}.${ext}`;
+        const canonicalMime = MEDIA_EXT_TO_MIME[ext] || cleanMime;
+        let mediaUrl = '';
+        let storageBackend = 'local';
+
+        if (isR2Configured()) {
+          try {
+            const key = `media/${mediaId}`;
+            const exists = await r2ObjectExists(key);
+            if (!exists) {
+              await uploadBufferToR2({
+                key,
+                buffer,
+                contentType: canonicalMime,
+                cacheControl: 'public, max-age=31536000, immutable'
+              });
+            }
+            mediaUrl = buildR2PublicUrl(key);
+            storageBackend = 'r2';
+          } catch (r2Err) {
+            console.error('[R2 Media Upload] Failed, falling back to local Volume:', r2Err?.message || r2Err);
+          }
+        }
+        if (!mediaUrl) {
+          const meta = { mediaId, mimeType: canonicalMime, sizeBytes: buffer.length };
+          if (store._mediaDir) {
+            fs.mkdirSync(store._mediaDir, { recursive: true });
+            const binPath = path.join(store._mediaDir, `${mediaId}.bin`);
+            if (!fs.existsSync(binPath)) {
+              writeBinaryAndMetaWithEnospcRecovery(
+                store,
+                binPath,
+                buffer,
+                path.join(store._mediaDir, `${mediaId}.meta.json`),
+                meta
+              );
+            }
+          } else if (store._mediaMem) {
+            store._mediaMem.set(mediaId, { buffer, meta });
+          }
+          mediaUrl = `/api/sync/media/${mediaId}`;
+        }
+        sendJsonResponse(res, 200, {
+          ok: true,
+          mediaId,
+          url: mediaUrl,
+          mimeType: canonicalMime,
+          sizeBytes: buffer.length,
+          storage: storageBackend
+        }, req);
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Media upload failed' }, req);
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/admin/migrate-media-to-r2') {
+      if (!viewer || (viewer.role !== 'teacher' && !viewer.isSuperAdmin)) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Giáo viên hoặc Admin mới được di cư media lên Cloudflare R2.' }, req);
+        return;
+      }
+      try {
+        const report = await migrateStoreMediaToR2(store);
+        if (!report.ok) {
+          sendJsonResponse(res, 400, report, req);
+          return;
+        }
+        if (report.rewrittenRefs > 0 || report.externalizedInlineCount > 0) {
+          store.version += 1;
+          if (onFlush) onFlush(store);
+          else onChanged?.(store);
+          scheduleBroadcast(50);
+        }
+        sendJsonResponse(res, 200, report, req);
+      } catch (err) {
+        sendJsonResponse(res, 500, { ok: false, error: err?.message || 'Migration failed' }, req);
+      }
+      return;
+    }
+
     if (req.method === 'GET' && reqUrl === '/storage/stats') {
       if (!viewer || (viewer.role !== 'teacher' && !viewer.isSuperAdmin)) {
         res.statusCode = 403;
@@ -10860,9 +11295,7 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         res.end(JSON.stringify({ ok: false, error: 'Chỉ Giáo viên hoặc Admin mới được xem dung lượng lưu trữ.' }));
         return;
       }
-      res.statusCode = 200;
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.end(JSON.stringify({ ok: true, stats: inspectStorageStats(store) }));
+      sendJsonResponse(res, 200, { ok: true, stats: inspectStorageStats(store), r2: getR2ConfigSummary() }, req);
       return;
     }
 
@@ -10969,7 +11402,12 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
       const mime = ALLOWED_AUDIO_MIMES.has(rawStoredMime) ? rawStoredMime : 'audio/webm';
       const audioEtag = `"aud_${record.meta?.audioId || sanitizeAudioId(rawId)}-${totalLen}"`;
       res.setHeader('ETag', audioEtag);
-      res.setHeader('Cache-Control', 'private, max-age=86400, immutable');
+      res.setHeader(
+        'Cache-Control',
+        isQuestionPromptAudio
+          ? 'public, max-age=31536000, immutable'
+          : 'private, max-age=31536000, immutable'
+      );
       res.setHeader('X-Content-Type-Options', 'nosniff');
 
       const rangeHeader = req.headers?.range;
@@ -11278,6 +11716,8 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         const parsedQuery = new URL(req.url || '/state', 'http://localhost').searchParams;
         if (parsedQuery.has('sinceVersion')) {
           qSinceVersion = Number(parsedQuery.get('sinceVersion'));
+        } else if (parsedQuery.has('v')) {
+          qSinceVersion = Number(parsedQuery.get('v'));
         }
         qBootId = String(parsedQuery.get('bootId') || '').trim();
         qDateKey = String(parsedQuery.get('dateKey') || '').trim();
@@ -11288,10 +11728,9 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         viewer &&
         Number.isFinite(qSinceVersion) &&
         qSinceVersion === store.version &&
-        qBootId &&
-        qBootId === (store._bootId || '') &&
-        qDateKey === todayKey &&
-        qUser === viewer.username
+        (!qBootId || qBootId === (store._bootId || '')) &&
+        (!qDateKey || qDateKey === todayKey) &&
+        (!qUser || qUser === viewer.username)
       );
 
       if (matchesIfNoneMatch(req.headers?.['if-none-match'], stateEtag) || versionQueryUnchanged) {
@@ -11303,11 +11742,7 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         return;
       }
 
-      sendJsonResponse(res, 200, getSnapshotForViewer(store, viewer), req, {
-        ETag: stateEtag,
-        'Cache-Control': 'private, no-cache',
-        Vary: 'Accept-Encoding, Cookie'
-      });
+      sendCachedCompressedState(req, res, stateEtag, viewer);
       return;
     }
 
@@ -11373,7 +11808,14 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
           })}\n\n`
         );
       } else {
-        res.write(`event: sync\ndata: ${JSON.stringify(getSnapshotForViewer(store, viewer))}\n\n`);
+        res.write(
+          `event: sync_version\ndata: ${JSON.stringify({
+            version: store.version,
+            bootId: store._bootId || '',
+            dateKey: todayKey,
+            serverTime: Date.now()
+          })}\n\n`
+        );
       }
 
       const keepAlive = setInterval(() => {
@@ -11405,6 +11847,9 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         const changed = applySyncAction(store, body.type, body.payload, viewer);
         let activeViewer = viewer;
         if (changed) {
+          if (isR2Configured() && store._pendingR2Media?.size > 0) {
+            await flushPendingR2Media(store);
+          }
           if (body.type === 'RESET_USER_PASSWORD' && viewer) {
             const targetKey = findUserKeyInStore(store, body.payload?.username);
             if (targetKey) clearLoginLimitsForUsername(targetKey);

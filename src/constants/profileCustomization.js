@@ -3834,14 +3834,17 @@ export function isWebpBufferAnimated(bytes) {
 }
 
 export function isSyncMediaUrl(rawUrl) {
-  return /^\/api\/sync\/media\/[a-zA-Z0-9._-]{6,120}$/.test(String(rawUrl || '').trim());
+  const str = String(rawUrl || '').trim();
+  if (/^\/api\/sync\/media\/[a-zA-Z0-9._-]{6,120}$/.test(str)) return true;
+  if (/^https:\/\/[^\s/]+\/media\/med_[a-f0-9]{16,32}\.[a-z0-9.]{2,12}([?#].*)?$/i.test(str)) return true;
+  return false;
 }
 
 export function isAnimatedDataUrl(rawUrl) {
   const str = String(rawUrl || '').trim();
   if (!str) return false;
   if (/^data:image\/(gif|apng);/i.test(str)) return true;
-  if (/^https:\/\/.+\.(gif|apng)([?#].*)?$/i.test(str)) return true;
+  if (/^https:\/\/.+\.(gif|apng|anim\.webp)([?#].*)?$/i.test(str)) return true;
   if (/^\/api\/sync\/media\/.+\.(gif|apng|anim\.webp)([?#].*)?$/i.test(str)) return true;
   if (/^data:image\/webp;base64,/i.test(str)) {
     const b64 = str.slice(str.indexOf(',') + 1, str.indexOf(',') + 64);

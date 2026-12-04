@@ -1086,10 +1086,21 @@ export default function SkillPracticeHub({
           }));
 
     const hasActiveSearchOrFilter =
+      isSearchPanelOpen ||
       Boolean(skillSearchQuery.trim()) ||
       selectedSpeakingHashtag !== 'all' ||
       activeCompletionFilter !== 'all' ||
-      onlyImportWarnings;
+      onlyImportWarnings ||
+      (isWritingTask2Tab && (selectedWritingTask2Topic !== 'all' || selectedWritingTask2QuestionType !== 'all'));
+
+    const isStudentFolderFirstRoot =
+      !isTeacher &&
+      !focusedMatch &&
+      !currentCustomFolder &&
+      activeSubCatFilter === 'all' &&
+      (!isSuperHomeworkTab || selectedDailyFolder === 'all') &&
+      !hasActiveSearchOrFilter &&
+      directChildFolderRows.some(f => f.tests.length > 0);
 
     const subFilteredList = focusedMatch
       ? [focusedMatch]
@@ -1110,6 +1121,9 @@ export default function SkillPracticeHub({
       : list.filter(t => {
           if (hasActiveSearchOrFilter) return true;
           const cfg = normalizeExamConfig(t);
+          if (isStudentFolderFirstRoot && builtInIdSet.has(cfg.dailySubCategory)) {
+            return false;
+          }
           // Tests explicitly moved into a custom folder appear when opening that folder (like Google Drive!)
           return !cfg.dailyCustomFolderId || !customFolderById.has(cfg.dailyCustomFolderId);
         });
@@ -2303,6 +2317,19 @@ export default function SkillPracticeHub({
               )}
 
               {finalSkillList.length === 0 ? (
+                isStudentFolderFirstRoot ? (
+                  <div
+                    data-testid="daily-student-folder-prompt"
+                    className="bg-white dark:bg-[#18181B] border border-dashed border-[#CBD5E1] dark:border-[#27272A] rounded-lg px-5 py-6 text-center space-y-2.5"
+                  >
+                    <p className="text-xs sm:text-sm font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
+                      Chọn một thư mục phía trên để mở bài tập tương ứng
+                    </p>
+                    <p className="text-xs text-[#475569] dark:text-[#A1A1AA] max-w-md mx-auto">
+                      Hoặc bấm nút <strong>Tìm kiếm</strong> ở góc trên để xem và lọc toàn bộ {list.length} bài tập.
+                    </p>
+                  </div>
+                ) : (
                 <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-8 text-center space-y-2">
                   <IconComp className="w-8 h-8 mx-auto text-[#475569] dark:text-[#A1A1AA]" />
                   <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
@@ -2345,6 +2372,7 @@ export default function SkillPracticeHub({
                     </button>
                   )}
                 </div>
+                )
               ) : (
                 <>
                 {/* Google Drive-Style Single-Row Exercise List */}
