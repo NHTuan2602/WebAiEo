@@ -159,31 +159,34 @@ export default function SkillPracticeHub({
   const [skillSearchQuery, setSkillSearchQuery] = useState('');
   const [showSkillSearch, setShowSkillSearch] = useState(false);
   const skillSearchInputRef = useRef(null);
-  const handleToggleSkillSearch = ({ scrollIntoView = false } = {}) => {
-    if (showSkillSearch || skillSearchQuery.trim()) {
-      setSkillSearchQuery('');
-      setShowSkillSearch(false);
-    } else {
-      setShowSkillSearch(true);
-      if (typeof window !== 'undefined') {
-        window.requestAnimationFrame(() => {
-          const el = skillSearchInputRef.current;
-          if (el) {
-            if (scrollIntoView) {
-              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }
-            el.focus();
-          }
-        });
-      }
-    }
-  };
   const [completionFilterState, setCompletionFilterState] = useState({ tab: activeTab, status: 'all' });
   const activeCompletionFilter = completionFilterState.tab === activeTab ? completionFilterState.status : 'all';
   const setActiveCompletionFilter = (nextStatus) =>
     setCompletionFilterState({ tab: activeTab, status: nextStatus || 'all' });
   const [onlyImportWarnings, setOnlyImportWarnings] = useState(false);
   const [showBulkHashtagBar, setShowBulkHashtagBar] = useState(false);
+  const isSearchPanelOpen =
+    showSkillSearch ||
+    Boolean(skillSearchQuery.trim()) ||
+    activeCompletionFilter !== 'all' ||
+    selectedSpeakingHashtag !== 'all' ||
+    showBulkHashtagBar;
+  const handleToggleSkillSearch = () => {
+    if (isSearchPanelOpen) {
+      setSkillSearchQuery('');
+      setActiveCompletionFilter('all');
+      setSelectedSpeakingHashtag('all');
+      setShowBulkHashtagBar(false);
+      setShowSkillSearch(false);
+    } else {
+      setShowSkillSearch(true);
+      if (typeof window !== 'undefined') {
+        window.requestAnimationFrame(() => {
+          skillSearchInputRef.current?.focus();
+        });
+      }
+    }
+  };
   const [bulkHashtagInput, setBulkHashtagInput] = useState('');
   const [bulkHashtagBusy, setBulkHashtagBusy] = useState(false);
   const [editingSubFolderId, setEditingSubFolderId] = useState(null);
@@ -504,13 +507,13 @@ export default function SkillPracticeHub({
               <button
                 type="button"
                 data-testid="daily-single-toggle-search-btn"
-                onClick={() => handleToggleSkillSearch({ scrollIntoView: true })}
+                onClick={handleToggleSkillSearch}
                 className={`px-3 py-2 rounded-md text-xs font-semibold flex items-center gap-1.5 border transition-colors ${
-                  showSkillSearch || skillSearchQuery.trim()
+                  isSearchPanelOpen
                     ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
                     : 'bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] border-[#E2E8F0] dark:border-[#27272A]'
                 }`}
-                title="Bật/ẩn thanh tìm kiếm bài tập"
+                title="Bật/ẩn tìm kiếm và bộ lọc bài tập"
               >
                 <Search className="w-3.5 h-3.5" />
                 <span>Tìm kiếm</span>
@@ -578,85 +581,69 @@ export default function SkillPracticeHub({
 
           return (
             <>
-              {filteredList.length > 0 && (
-                <div className="space-y-2.5 p-2.5 rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A]">
-                  <div className="flex flex-wrap items-center justify-between gap-2.5">
-                    <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] px-1">
-                      Trạng thái bài làm:
-                    </span>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <AppleSegmentedControl
-                        items={[
-                          { id: 'all', label: `Tất cả (${hashtagSingleList.length})` },
-                          { id: 'todo', label: `Chưa làm (${singleTodoCount})` },
-                          { id: 'done', label: `Đã làm (${singleDoneCount})` }
-                        ]}
-                        activeId={activeCompletionFilter}
-                        onSelect={setActiveCompletionFilter}
-                        tone="accent"
-                        ariaLabel="Lọc bài tập đã làm hoặc chưa làm"
-                        containerClassName="flex-nowrap overflow-x-auto max-w-full whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-1 bg-[#F8FAFC] dark:bg-[#09090B] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold"
-                        buttonClassName="px-2.5 py-1"
-                      />
-                      <button
-                        type="button"
-                        data-testid="daily-single-inline-toggle-search-btn"
-                        onClick={() => handleToggleSkillSearch()}
-                        className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors shrink-0 ${
-                          showSkillSearch || skillSearchQuery.trim()
-                            ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
-                            : 'bg-[#F8FAFC] dark:bg-[#09090B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] border-[#E2E8F0] dark:border-[#27272A]'
-                        }`}
-                        title="Tìm kiếm nhanh bài tập"
-                      >
-                        <Search className="w-3.5 h-3.5" />
-                        <span>Tìm kiếm</span>
-                      </button>
-                    </div>
-                  </div>
-                  {(showSkillSearch || skillSearchQuery.trim()) && (
-                    <div className="flex items-center gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
-                      <div className="relative flex-1">
-                        <Search className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          ref={skillSearchInputRef}
-                          type="text"
-                          autoFocus
-                          data-testid="daily-single-search-input"
-                          value={skillSearchQuery}
-                          onChange={e => setSkillSearchQuery(e.target.value)}
-                          onKeyDown={e => {
-                            if (e.key === 'Escape') {
-                              setSkillSearchQuery('');
-                              setShowSkillSearch(false);
-                            }
-                          }}
-                          placeholder="Gõ tên bài, #hashtag hoặc từ khóa để tìm..."
-                          className="w-full pl-9 pr-8 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#0369A1]/40 dark:border-[#38BDF8]/40 text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA] placeholder:text-[#94A3B8] dark:placeholder:text-[#71717A] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
-                        />
-                        {skillSearchQuery && (
-                          <button
-                            type="button"
-                            onClick={() => setSkillSearchQuery('')}
-                            aria-label="Xóa từ khóa tìm kiếm"
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSkillSearchQuery('');
-                          setShowSkillSearch(false);
+              {filteredList.length > 0 && isSearchPanelOpen && (
+                <div className="space-y-2.5 p-2.5 rounded-lg bg-white dark:bg-[#18181B] border border-[#0369A1]/40 dark:border-[#38BDF8]/40">
+                  <div className="flex items-center gap-2">
+                    <div className="relative flex-1">
+                      <Search className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        ref={skillSearchInputRef}
+                        type="text"
+                        autoFocus
+                        data-testid="daily-single-search-input"
+                        value={skillSearchQuery}
+                        onChange={e => setSkillSearchQuery(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Escape') {
+                            setSkillSearchQuery('');
+                            setShowSkillSearch(false);
+                          }
                         }}
-                        className="px-2.5 py-2 rounded-md text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors shrink-0"
-                      >
-                        Đóng
-                      </button>
+                        placeholder="Gõ tên bài, #hashtag hoặc từ khóa để tìm..."
+                        className="w-full pl-9 pr-8 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#0369A1]/40 dark:border-[#38BDF8]/40 text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA] placeholder:text-[#94A3B8] dark:placeholder:text-[#71717A] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+                      />
+                      {skillSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSkillSearchQuery('')}
+                          aria-label="Xóa từ khóa tìm kiếm"
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
-                  )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSkillSearchQuery('');
+                        setActiveCompletionFilter('all');
+                        setSelectedSpeakingHashtag('all');
+                        setShowSkillSearch(false);
+                      }}
+                      className="px-2.5 py-2 rounded-md text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors shrink-0"
+                    >
+                      Đóng
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
+                    <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] px-1">
+                      Lọc bài làm:
+                    </span>
+                    <AppleSegmentedControl
+                      items={[
+                        { id: 'all', label: `Tất cả (${hashtagSingleList.length})` },
+                        { id: 'todo', label: `Chưa làm (${singleTodoCount})` },
+                        { id: 'done', label: `Đã làm (${singleDoneCount})` }
+                      ]}
+                      activeId={activeCompletionFilter}
+                      onSelect={setActiveCompletionFilter}
+                      tone="accent"
+                      ariaLabel="Lọc bài tập đã làm hoặc chưa làm"
+                      containerClassName="flex-nowrap overflow-x-auto max-w-full whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-1 bg-[#F8FAFC] dark:bg-[#09090B] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold"
+                      buttonClassName="px-2.5 py-1"
+                    />
+                  </div>
                   {availableHashtagFilters.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
                       <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] inline-flex items-center gap-1 px-1">
@@ -1166,6 +1153,53 @@ export default function SkillPracticeHub({
         ? !isKnownTask2QuestionType(getTask2QuestionType(test))
         : getTask2QuestionType(test) === selectedWritingTask2QuestionType);
 
+    const tagCountsMap = new Map();
+    list.forEach(t => {
+      getEffectiveTestHashtags(t).forEach(h => {
+        const prev = tagCountsMap.get(h.tag.toLowerCase());
+        tagCountsMap.set(h.tag.toLowerCase(), {
+          tag: prev?.tag || h.tag,
+          kind: prev?.kind || h.kind,
+          count: (prev?.count || 0) + 1
+        });
+      });
+    });
+    const availableHashtagFilters = Array.from(tagCountsMap.values());
+    const importWarningCount = isTeacher
+      ? list.filter(t => detectTestImportIssue(t).hasIssue).length
+      : 0;
+    const activeOnlyImportWarnings = Boolean(isTeacher && onlyImportWarnings && importWarningCount > 0);
+    const warningFilteredList = activeOnlyImportWarnings
+      ? list.filter(t => detectTestImportIssue(t).hasIssue)
+      : displayedList;
+    const hashtagFilteredList =
+      selectedSpeakingHashtag === 'all' || Boolean(focusedMatch) || activeOnlyImportWarnings
+        ? warningFilteredList
+        : warningFilteredList.filter(t =>
+            getEffectiveTestHashtags(t).some(
+              h => h.tag.toLowerCase() === selectedSpeakingHashtag.toLowerCase()
+            )
+          );
+    const trimmedSkillSearch = normalizeSearchStr(skillSearchQuery);
+    const searchFilteredList =
+      !trimmedSkillSearch || Boolean(focusedMatch)
+        ? hashtagFilteredList
+        : hashtagFilteredList.filter(t => matchesDailyTestSearch(t, trimmedSkillSearch));
+    const skillTodoCount = searchFilteredList.filter(t => !myAttemptedTestIdSet.has(t.id)).length;
+    const skillDoneCount = searchFilteredList.length - skillTodoCount;
+    const finalSkillList =
+      activeCompletionFilter === 'all' || Boolean(focusedMatch)
+        ? searchFilteredList
+        : searchFilteredList.filter(t => {
+            const isDone = myAttemptedTestIdSet.has(t.id);
+            return activeCompletionFilter === 'done' ? isDone : !isDone;
+          });
+    const pageScopeKey = `${hashtagScopeKey}:${selectedSpeakingHashtag}:${trimmedSkillSearch}:${activeCompletionFilter}:${activeOnlyImportWarnings ? 'warn' : 'all'}`;
+    const activeSkillPage = skillListPageState.scopeKey === pageScopeKey ? skillListPageState.page : 1;
+    const setActiveSkillPage = nextPage =>
+      setSkillListPageState({ scopeKey: pageScopeKey, page: nextPage });
+    const paginatedSkillCards = paginateItems(finalSkillList, activeSkillPage, 24);
+
     return (
       <div className="space-y-5 min-w-0">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1182,13 +1216,13 @@ export default function SkillPracticeHub({
               <button
                 type="button"
                 data-testid="daily-toggle-search-btn"
-                onClick={() => handleToggleSkillSearch({ scrollIntoView: true })}
+                onClick={handleToggleSkillSearch}
                 className={`px-3 py-2 rounded-md text-xs font-semibold flex items-center gap-1.5 border transition-colors ${
-                  showSkillSearch || skillSearchQuery.trim()
+                  isSearchPanelOpen
                     ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
                     : 'bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] border-[#E2E8F0] dark:border-[#27272A]'
                 }`}
-                title="Bật/ẩn thanh tìm kiếm bài tập"
+                title="Bật/ẩn tìm kiếm, lọc bài đã làm và hashtag"
               >
                 <Search className="w-3.5 h-3.5" />
                 <span>Tìm kiếm</span>
@@ -1324,6 +1358,347 @@ export default function SkillPracticeHub({
             )}
           </div>
         </div>
+
+        {/* Collapsible Search & Filter Panel (hidden until top "Tìm kiếm" is clicked) */}
+        {list.length > 0 && !focusedMatch && isSearchPanelOpen && (
+          <div className="space-y-2.5 p-3 rounded-lg bg-white dark:bg-[#18181B] border border-[#0369A1]/40 dark:border-[#38BDF8]/40">
+            <div className="flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  ref={skillSearchInputRef}
+                  type="text"
+                  autoFocus
+                  data-testid="daily-skill-search-input"
+                  value={skillSearchQuery}
+                  onChange={e => setSkillSearchQuery(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Escape') {
+                      setSkillSearchQuery('');
+                      setShowSkillSearch(false);
+                    }
+                  }}
+                  placeholder="Gõ tên bài tập, thư mục, #hashtag hoặc từ khóa để tìm..."
+                  className="w-full pl-9 pr-8 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#0369A1]/40 dark:border-[#38BDF8]/40 text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA] placeholder:text-[#94A3B8] dark:placeholder:text-[#71717A] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+                />
+                {skillSearchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSkillSearchQuery('')}
+                    aria-label="Xóa từ khóa tìm kiếm"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSkillSearchQuery('');
+                  setActiveCompletionFilter('all');
+                  setSelectedSpeakingHashtag('all');
+                  setShowBulkHashtagBar(false);
+                  setShowSkillSearch(false);
+                }}
+                className="px-2.5 py-2 rounded-md text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors shrink-0"
+              >
+                Đóng
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
+              <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] px-1">
+                Lọc bài làm:
+              </span>
+              <div className="flex flex-wrap items-center gap-2" data-testid="daily-completion-filter">
+                <AppleSegmentedControl
+                  items={[
+                    { id: 'all', label: `Tất cả (${searchFilteredList.length})` },
+                    { id: 'todo', label: `Chưa làm (${skillTodoCount})` },
+                    { id: 'done', label: `Đã làm (${skillDoneCount})` }
+                  ]}
+                  activeId={activeCompletionFilter}
+                  onSelect={setActiveCompletionFilter}
+                  tone="accent"
+                  ariaLabel="Lọc bài tập đã làm hoặc chưa làm"
+                  containerClassName="flex-nowrap overflow-x-auto max-w-full whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-1 bg-[#F8FAFC] dark:bg-[#09090B] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold"
+                  buttonClassName="px-2.5 py-1"
+                />
+              </div>
+            </div>
+
+            {(availableHashtagFilters.length > 0 || (isTeacher && onBulkUpdateTestHashtags && list.length > 0)) && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
+                {availableHashtagFilters.length > 0 ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] inline-flex items-center gap-1 px-1">
+                      <Hash className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
+                      Hashtag:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSpeakingHashtag('all')}
+                      className={`text-xs font-medium px-2.5 py-1 rounded-md border transition-colors ${
+                        selectedSpeakingHashtag === 'all'
+                          ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                          : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
+                      }`}
+                    >
+                      Tất cả ({list.length})
+                    </button>
+                    {availableHashtagFilters.map(item => {
+                      const isSelected = selectedSpeakingHashtag.toLowerCase() === item.tag.toLowerCase();
+                      const removableTests = list.filter(t =>
+                        (normalizeExamConfig(t).hashtags || []).some(
+                          h => h.tag.toLowerCase() === item.tag.toLowerCase()
+                        )
+                      );
+                      const canBulkRemoveTag = Boolean(isTeacher && onBulkUpdateTestHashtags && removableTests.length > 0);
+                      return (
+                        <span
+                          key={item.tag}
+                          className={`inline-flex items-center rounded-md border transition-colors overflow-hidden ${
+                            isSelected
+                              ? 'bg-[#0F172A] dark:bg-[#FAFAFA] text-white dark:text-[#09090B] border-[#0F172A] dark:border-[#FAFAFA]'
+                              : item.kind === 'real_exam'
+                              ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:border-rose-400'
+                              : item.kind === 'password'
+                              ? 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60 hover:border-[#0369A1]'
+                              : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedSpeakingHashtag(prev =>
+                                prev.toLowerCase() === item.tag.toLowerCase() ? 'all' : item.tag
+                              )
+                            }
+                            className="text-xs font-medium px-2.5 py-1"
+                          >
+                            {item.tag} ({item.count})
+                          </button>
+                          {canBulkRemoveTag && (
+                            <button
+                              type="button"
+                              data-testid={`bulk-remove-hashtag-${item.tag.replace(/^#/, '')}`}
+                              disabled={bulkHashtagBusy}
+                              onClick={async e => {
+                                e.stopPropagation();
+                                if (
+                                  !window.confirm(
+                                    `Tắt / xóa nhanh hashtag "${item.tag}" khỏi tất cả ${removableTests.length} bài trong mục ${meta.name}?`
+                                  )
+                                ) {
+                                  return;
+                                }
+                                setBulkHashtagBusy(true);
+                                try {
+                                  await onBulkUpdateTestHashtags(
+                                    removableTests.map(t => t.id),
+                                    { removeTags: [item.tag], scopeLabel: meta.name }
+                                  );
+                                  if (selectedSpeakingHashtag.toLowerCase() === item.tag.toLowerCase()) {
+                                    setSelectedSpeakingHashtag('all');
+                                  }
+                                } finally {
+                                  setBulkHashtagBusy(false);
+                                }
+                              }}
+                              className="pr-2 pl-0.5 py-1 opacity-75 hover:opacity-100 hover:text-rose-600 dark:hover:text-rose-400"
+                              title={`Xóa nhanh ${item.tag} khỏi ${removableTests.length} bài`}
+                              aria-label={`Xóa hàng loạt hashtag ${item.tag}`}
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </span>
+                      );
+                    })}
+                    {isTeacher && onBulkUpdateTestHashtags && list.length > 0 && (
+                      <button
+                        type="button"
+                        data-testid="toggle-bulk-hashtag-bar-btn"
+                        onClick={() => setShowBulkHashtagBar(prev => !prev)}
+                        className={`text-xs font-semibold px-2.5 py-1 rounded-md border inline-flex items-center gap-1 transition-colors ${
+                          showBulkHashtagBar
+                            ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                            : 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60 hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
+                        }`}
+                        title="Bật hoặc tắt nhanh hashtag cho toàn bộ các bài đang hiển thị"
+                      >
+                        <Hash className="w-3 h-3" />
+                        <span>Bật/Tắt Hashtag hàng loạt</span>
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    {isTeacher && onBulkUpdateTestHashtags && list.length > 0 && (
+                      <button
+                        type="button"
+                        data-testid="toggle-bulk-hashtag-bar-btn"
+                        onClick={() => setShowBulkHashtagBar(prev => !prev)}
+                        className="text-xs font-semibold px-2.5 py-1 rounded-md border bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60 inline-flex items-center gap-1"
+                      >
+                        <Hash className="w-3 h-3" />
+                        <span>Bật/Tắt Hashtag hàng loạt</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {isTeacher && showBulkHashtagBar && onBulkUpdateTestHashtags && finalSkillList.length > 0 && (() => {
+              const targetScopeLabel =
+                activeSubCatFilter !== 'all'
+                  ? resolveSubCatLabel(activeSubCatFilter)
+                  : meta.name;
+              const targetIds = finalSkillList.map(t => t.id);
+              const presetTags = ['#ThiThật', '#DailyZone', '#TeamSắpThi', '#Forecast'];
+              const customExisting = availableHashtagFilters
+                .map(f => f.tag)
+                .filter(tag => {
+                  const low = tag.toLowerCase();
+                  return low !== '#luyệntậptựdo' && low !== '#cópass' && !presetTags.some(p => p.toLowerCase() === low);
+                });
+              const allToggleTags = [...presetTags, ...customExisting];
+              return (
+                <div
+                  data-testid="daily-bulk-hashtag-panel"
+                  className="p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-2.5"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                      <Hash className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
+                      Bật / Tắt Hashtag cho {finalSkillList.length} bài đang hiển thị ({targetScopeLabel})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowBulkHashtagBar(false)}
+                      className="text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
+                      aria-label="Đóng thanh bật tắt hashtag"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {allToggleTags.map(tag => {
+                      const hasTagCount = finalSkillList.filter(t =>
+                        (normalizeExamConfig(t).hashtags || []).some(h => h.toLowerCase() === tag.toLowerCase())
+                      ).length;
+                      const isMostlyOn = hasTagCount > 0;
+                      return (
+                        <div
+                          key={tag}
+                          className="inline-flex items-center rounded-md border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] overflow-hidden text-xs"
+                        >
+                          <span className="px-2.5 py-1 font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
+                            {tag} <span className="text-[11px] font-medium text-[#64748B] dark:text-[#A1A1AA] tabular-nums">({hasTagCount}/{finalSkillList.length})</span>
+                          </span>
+                          {hasTagCount < finalSkillList.length && (
+                            <button
+                              type="button"
+                              disabled={bulkHashtagBusy}
+                              data-testid={`bulk-tag-on-${tag.replace(/^#/, '')}`}
+                              onClick={async () => {
+                                setBulkHashtagBusy(true);
+                                try {
+                                  await onBulkUpdateTestHashtags(targetIds, {
+                                    addTags: [tag],
+                                    scopeLabel: targetScopeLabel
+                                  });
+                                } finally {
+                                  setBulkHashtagBusy(false);
+                                }
+                              }}
+                              className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold border-l border-[#E2E8F0] dark:border-[#27272A]"
+                            >
+                              Bật hết
+                            </button>
+                          )}
+                          {isMostlyOn && (
+                            <button
+                              type="button"
+                              disabled={bulkHashtagBusy}
+                              data-testid={`bulk-tag-off-${tag.replace(/^#/, '')}`}
+                              onClick={async () => {
+                                setBulkHashtagBusy(true);
+                                try {
+                                  await onBulkUpdateTestHashtags(targetIds, {
+                                    removeTags: [tag],
+                                    scopeLabel: targetScopeLabel
+                                  });
+                                  if (selectedSpeakingHashtag.toLowerCase() === tag.toLowerCase()) {
+                                    setSelectedSpeakingHashtag('all');
+                                  }
+                                } finally {
+                                  setBulkHashtagBusy(false);
+                                }
+                              }}
+                              className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white font-semibold border-l border-[#E2E8F0] dark:border-[#27272A]"
+                            >
+                              Tắt hết
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
+                    <input
+                      type="text"
+                      value={bulkHashtagInput}
+                      onChange={e => setBulkHashtagInput(e.target.value)}
+                      placeholder="Nhập hashtag tùy ý (VD: #IELTS2026, #LopA1)..."
+                      className="flex-1 min-w-[200px] px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+                    />
+                    <button
+                      type="button"
+                      disabled={bulkHashtagBusy || !bulkHashtagInput.trim()}
+                      onClick={async () => {
+                        setBulkHashtagBusy(true);
+                        try {
+                          await onBulkUpdateTestHashtags(targetIds, {
+                            addTags: bulkHashtagInput,
+                            scopeLabel: targetScopeLabel
+                          });
+                          setBulkHashtagInput('');
+                        } finally {
+                          setBulkHashtagBusy(false);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs font-semibold"
+                    >
+                      + Bật cho {finalSkillList.length} bài
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkHashtagBusy || !bulkHashtagInput.trim()}
+                      onClick={async () => {
+                        setBulkHashtagBusy(true);
+                        try {
+                          await onBulkUpdateTestHashtags(targetIds, {
+                            removeTags: bulkHashtagInput,
+                            scopeLabel: targetScopeLabel
+                          });
+                          setBulkHashtagInput('');
+                        } finally {
+                          setBulkHashtagBusy(false);
+                        }
+                      }}
+                      className="px-3 py-1.5 rounded-md bg-rose-600 hover:bg-rose-700 disabled:opacity-45 text-white text-xs font-semibold"
+                    >
+                      - Tắt ở {finalSkillList.length} bài
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        )}
 
         {/* Google Drive-Style Folder Explorer (supports nested custom folders + built-in categories in crisp 1-row list) */}
         {(meta.subCategories.length > 0 || tabCustomFolders.length > 0 || isTeacher) && !focusedMatch && (
@@ -1890,56 +2265,6 @@ export default function SkillPracticeHub({
           </div>
         )}
 
-        {(() => {
-          const tagCountsMap = new Map();
-          list.forEach(t => {
-            getEffectiveTestHashtags(t).forEach(h => {
-              const prev = tagCountsMap.get(h.tag.toLowerCase());
-              tagCountsMap.set(h.tag.toLowerCase(), {
-                tag: prev?.tag || h.tag,
-                kind: prev?.kind || h.kind,
-                count: (prev?.count || 0) + 1
-              });
-            });
-          });
-          const availableHashtagFilters = Array.from(tagCountsMap.values());
-          const importWarningCount = isTeacher
-            ? list.filter(t => detectTestImportIssue(t).hasIssue).length
-            : 0;
-          const activeOnlyImportWarnings = Boolean(isTeacher && onlyImportWarnings && importWarningCount > 0);
-          const warningFilteredList = activeOnlyImportWarnings
-            ? list.filter(t => detectTestImportIssue(t).hasIssue)
-            : displayedList;
-          const hashtagFilteredList =
-            selectedSpeakingHashtag === 'all' || Boolean(focusedMatch) || activeOnlyImportWarnings
-              ? warningFilteredList
-              : warningFilteredList.filter(t =>
-                  getEffectiveTestHashtags(t).some(
-                    h => h.tag.toLowerCase() === selectedSpeakingHashtag.toLowerCase()
-                  )
-                );
-          const trimmedSkillSearch = normalizeSearchStr(skillSearchQuery);
-          const searchFilteredList =
-            !trimmedSkillSearch || Boolean(focusedMatch)
-              ? hashtagFilteredList
-              : hashtagFilteredList.filter(t => matchesDailyTestSearch(t, trimmedSkillSearch));
-          const skillTodoCount = searchFilteredList.filter(t => !myAttemptedTestIdSet.has(t.id)).length;
-          const skillDoneCount = searchFilteredList.length - skillTodoCount;
-          const finalSkillList =
-            activeCompletionFilter === 'all' || Boolean(focusedMatch)
-              ? searchFilteredList
-              : searchFilteredList.filter(t => {
-                  const isDone = myAttemptedTestIdSet.has(t.id);
-                  return activeCompletionFilter === 'done' ? isDone : !isDone;
-                });
-          const pageScopeKey = `${hashtagScopeKey}:${selectedSpeakingHashtag}:${trimmedSkillSearch}:${activeCompletionFilter}:${activeOnlyImportWarnings ? 'warn' : 'all'}`;
-          const activeSkillPage = skillListPageState.scopeKey === pageScopeKey ? skillListPageState.page : 1;
-          const setActiveSkillPage = nextPage =>
-            setSkillListPageState({ scopeKey: pageScopeKey, page: nextPage });
-          const paginatedSkillCards = paginateItems(finalSkillList, activeSkillPage, 24);
-
-          return (
-            <>
               {isTeacher && importWarningCount > 0 && !focusedMatch && (
                 <div
                   data-testid="daily-import-warnings-banner"
@@ -1965,365 +2290,6 @@ export default function SkillPracticeHub({
                   </button>
                 </div>
               )}
-              {list.length > 0 && !focusedMatch && (
-                <div className="space-y-2.5 p-2.5 rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A]">
-                  {/* Completion Status Filter (Tất cả / Chưa làm / Đã làm) + Search Toggle */}
-                  <div className="flex flex-wrap items-center justify-between gap-2.5">
-                    <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] px-1">
-                      Lọc bài làm:
-                    </span>
-                    <div className="flex flex-wrap items-center gap-2" data-testid="daily-completion-filter">
-                      <AppleSegmentedControl
-                        items={[
-                          { id: 'all', label: `Tất cả (${searchFilteredList.length})` },
-                          { id: 'todo', label: `Chưa làm (${skillTodoCount})` },
-                          { id: 'done', label: `Đã làm (${skillDoneCount})` }
-                        ]}
-                        activeId={activeCompletionFilter}
-                        onSelect={setActiveCompletionFilter}
-                        tone="accent"
-                        ariaLabel="Lọc bài tập đã làm hoặc chưa làm"
-                        containerClassName="flex-nowrap overflow-x-auto max-w-full whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-1 bg-[#F8FAFC] dark:bg-[#09090B] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold"
-                        buttonClassName="px-2.5 py-1"
-                      />
-                      <button
-                        type="button"
-                        data-testid="daily-inline-toggle-search-btn"
-                        onClick={() => handleToggleSkillSearch()}
-                        className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors shrink-0 ${
-                          showSkillSearch || skillSearchQuery.trim()
-                            ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
-                            : 'bg-[#F8FAFC] dark:bg-[#09090B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] border-[#E2E8F0] dark:border-[#27272A]'
-                        }`}
-                        title="Bật/ẩn thanh tìm kiếm bài tập"
-                      >
-                        <Search className="w-3.5 h-3.5" />
-                        <span>Tìm kiếm</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Collapsible Search Input (only expands on click; keeps list intact until user types) */}
-                  {(showSkillSearch || skillSearchQuery.trim()) && (
-                    <div className="flex items-center gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
-                      <div className="relative flex-1">
-                        <Search className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                        <input
-                          ref={skillSearchInputRef}
-                          type="text"
-                          autoFocus
-                          data-testid="daily-skill-search-input"
-                          value={skillSearchQuery}
-                          onChange={e => setSkillSearchQuery(e.target.value)}
-                          onKeyDown={e => {
-                            if (e.key === 'Escape') {
-                              setSkillSearchQuery('');
-                              setShowSkillSearch(false);
-                            }
-                          }}
-                          placeholder="Gõ tên bài tập, thư mục, #hashtag hoặc từ khóa để tìm..."
-                          className="w-full pl-9 pr-8 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#0369A1]/40 dark:border-[#38BDF8]/40 text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA] placeholder:text-[#94A3B8] dark:placeholder:text-[#71717A] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
-                        />
-                        {skillSearchQuery && (
-                          <button
-                            type="button"
-                            onClick={() => setSkillSearchQuery('')}
-                            aria-label="Xóa từ khóa tìm kiếm"
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSkillSearchQuery('');
-                          setShowSkillSearch(false);
-                        }}
-                        className="px-2.5 py-2 rounded-md text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors shrink-0"
-                      >
-                        Đóng
-                      </button>
-                    </div>
-                  )}
-
-                  {(availableHashtagFilters.length > 0 || (isTeacher && onBulkUpdateTestHashtags && list.length > 0)) && (
-                  <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
-                    {availableHashtagFilters.length > 0 ? (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] inline-flex items-center gap-1 px-1">
-                          <Hash className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
-                          Hashtag:
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setSelectedSpeakingHashtag('all')}
-                          className={`text-xs font-medium px-2.5 py-1 rounded-md border transition-colors ${
-                            selectedSpeakingHashtag === 'all'
-                              ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
-                              : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
-                          }`}
-                        >
-                          Tất cả ({list.length})
-                        </button>
-                        {availableHashtagFilters.map(item => {
-                          const isSelected = selectedSpeakingHashtag.toLowerCase() === item.tag.toLowerCase();
-                          const removableTests = list.filter(t =>
-                            (normalizeExamConfig(t).hashtags || []).some(
-                              h => h.toLowerCase() === item.tag.toLowerCase()
-                            )
-                          );
-                          const canBulkRemoveTag = Boolean(isTeacher && onBulkUpdateTestHashtags && removableTests.length > 0);
-                          return (
-                            <span
-                              key={item.tag}
-                              className={`inline-flex items-center rounded-md border transition-colors overflow-hidden ${
-                                isSelected
-                                  ? 'bg-[#0F172A] dark:bg-[#FAFAFA] text-white dark:text-[#09090B] border-[#0F172A] dark:border-[#FAFAFA]'
-                                  : item.kind === 'real_exam'
-                                  ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:border-rose-400'
-                                  : item.kind === 'password'
-                                  ? 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60 hover:border-[#0369A1]'
-                                  : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setSelectedSpeakingHashtag(prev =>
-                                    prev.toLowerCase() === item.tag.toLowerCase() ? 'all' : item.tag
-                                  )
-                                }
-                                className="text-xs font-medium px-2.5 py-1"
-                              >
-                                {item.tag} ({item.count})
-                              </button>
-                              {canBulkRemoveTag && (
-                                <button
-                                  type="button"
-                                  data-testid={`bulk-remove-hashtag-${item.tag.replace(/^#/, '')}`}
-                                  disabled={bulkHashtagBusy}
-                                  onClick={async e => {
-                                    e.stopPropagation();
-                                    if (
-                                      !window.confirm(
-                                        `Tắt / xóa nhanh hashtag "${item.tag}" khỏi tất cả ${removableTests.length} bài trong mục ${meta.name}?`
-                                      )
-                                    ) {
-                                      return;
-                                    }
-                                    setBulkHashtagBusy(true);
-                                    try {
-                                      await onBulkUpdateTestHashtags(
-                                        removableTests.map(t => t.id),
-                                        { removeTags: [item.tag], scopeLabel: meta.name }
-                                      );
-                                      if (selectedSpeakingHashtag.toLowerCase() === item.tag.toLowerCase()) {
-                                        setSelectedSpeakingHashtag('all');
-                                      }
-                                    } finally {
-                                      setBulkHashtagBusy(false);
-                                    }
-                                  }}
-                                  className="pr-2 pl-0.5 py-1 opacity-75 hover:opacity-100 hover:text-rose-600 dark:hover:text-rose-400"
-                                  title={`Xóa nhanh ${item.tag} khỏi ${removableTests.length} bài`}
-                                  aria-label={`Xóa hàng loạt hashtag ${item.tag}`}
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
-                              )}
-                            </span>
-                          );
-                        })}
-                        {isTeacher && onBulkUpdateTestHashtags && list.length > 0 && (
-                          <button
-                            type="button"
-                            data-testid="toggle-bulk-hashtag-bar-btn"
-                            onClick={() => setShowBulkHashtagBar(prev => !prev)}
-                            className={`text-xs font-semibold px-2.5 py-1 rounded-md border inline-flex items-center gap-1 transition-colors ${
-                              showBulkHashtagBar
-                                ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
-                                : 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60 hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
-                            }`}
-                            title="Bật hoặc tắt nhanh hashtag cho toàn bộ các bài đang hiển thị"
-                          >
-                            <Hash className="w-3 h-3" />
-                            <span>Bật/Tắt Hashtag hàng loạt</span>
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-2">
-                        {isTeacher && onBulkUpdateTestHashtags && list.length > 0 && (
-                          <button
-                            type="button"
-                            data-testid="toggle-bulk-hashtag-bar-btn"
-                            onClick={() => setShowBulkHashtagBar(prev => !prev)}
-                            className="text-xs font-semibold px-2.5 py-1 rounded-md border bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60 inline-flex items-center gap-1"
-                          >
-                            <Hash className="w-3 h-3" />
-                            <span>Bật/Tắt Hashtag hàng loạt</span>
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                  )}
-
-                  {/* Teacher Bulk Hashtag Toggle Bar */}
-                  {isTeacher && showBulkHashtagBar && onBulkUpdateTestHashtags && finalSkillList.length > 0 && (() => {
-                    const targetScopeLabel =
-                      activeSubCatFilter !== 'all'
-                        ? resolveSubCatLabel(activeSubCatFilter)
-                        : meta.name;
-                    const targetIds = finalSkillList.map(t => t.id);
-                    const presetTags = ['#ThiThật', '#DailyZone', '#TeamSắpThi', '#Forecast'];
-                    const customExisting = availableHashtagFilters
-                      .map(f => f.tag)
-                      .filter(tag => {
-                        const low = tag.toLowerCase();
-                        return low !== '#luyệntậptựdo' && low !== '#cópass' && !presetTags.some(p => p.toLowerCase() === low);
-                      });
-                    const allToggleTags = [...presetTags, ...customExisting];
-
-                    return (
-                      <div
-                        data-testid="daily-bulk-hashtag-panel"
-                        className="p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-2.5"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="font-semibold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
-                            <Hash className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
-                            Bật / Tắt Hashtag cho {finalSkillList.length} bài đang hiển thị ({targetScopeLabel})
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setShowBulkHashtagBar(false)}
-                            className="text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
-                            aria-label="Đóng thanh bật tắt hashtag"
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          {allToggleTags.map(tag => {
-                            const hasTagCount = finalSkillList.filter(t =>
-                              (normalizeExamConfig(t).hashtags || []).some(h => h.toLowerCase() === tag.toLowerCase())
-                            ).length;
-                            const isMostlyOn = hasTagCount > 0;
-                            return (
-                              <div
-                                key={tag}
-                                className="inline-flex items-center rounded-md border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] overflow-hidden text-xs"
-                              >
-                                <span className="px-2.5 py-1 font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
-                                  {tag} <span className="text-[11px] font-medium text-[#64748B] dark:text-[#A1A1AA] tabular-nums">({hasTagCount}/{finalSkillList.length})</span>
-                                </span>
-                                {hasTagCount < finalSkillList.length && (
-                                  <button
-                                    type="button"
-                                    disabled={bulkHashtagBusy}
-                                    data-testid={`bulk-tag-on-${tag.replace(/^#/, '')}`}
-                                    onClick={async () => {
-                                      setBulkHashtagBusy(true);
-                                      try {
-                                        await onBulkUpdateTestHashtags(targetIds, {
-                                          addTags: [tag],
-                                          scopeLabel: targetScopeLabel
-                                        });
-                                      } finally {
-                                        setBulkHashtagBusy(false);
-                                      }
-                                    }}
-                                    className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold border-l border-[#E2E8F0] dark:border-[#27272A]"
-                                  >
-                                    Bật hết
-                                  </button>
-                                )}
-                                {isMostlyOn && (
-                                  <button
-                                    type="button"
-                                    disabled={bulkHashtagBusy}
-                                    data-testid={`bulk-tag-off-${tag.replace(/^#/, '')}`}
-                                    onClick={async () => {
-                                      setBulkHashtagBusy(true);
-                                      try {
-                                        await onBulkUpdateTestHashtags(targetIds, {
-                                          removeTags: [tag],
-                                          scopeLabel: targetScopeLabel
-                                        });
-                                        if (selectedSpeakingHashtag.toLowerCase() === tag.toLowerCase()) {
-                                          setSelectedSpeakingHashtag('all');
-                                        }
-                                      } finally {
-                                        setBulkHashtagBusy(false);
-                                      }
-                                    }}
-                                    className="px-2 py-1 bg-rose-600 hover:bg-rose-700 text-white font-semibold border-l border-[#E2E8F0] dark:border-[#27272A]"
-                                  >
-                                    Tắt hết
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
-                          <input
-                            type="text"
-                            value={bulkHashtagInput}
-                            onChange={e => setBulkHashtagInput(e.target.value)}
-                            placeholder="Nhập hashtag tùy ý (VD: #IELTS2026, #LopA1)..."
-                            className="flex-1 min-w-[200px] px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
-                          />
-                          <button
-                            type="button"
-                            disabled={bulkHashtagBusy || !bulkHashtagInput.trim()}
-                            onClick={async () => {
-                              setBulkHashtagBusy(true);
-                              try {
-                                await onBulkUpdateTestHashtags(targetIds, {
-                                  addTags: bulkHashtagInput,
-                                  scopeLabel: targetScopeLabel
-                                });
-                                setBulkHashtagInput('');
-                              } finally {
-                                setBulkHashtagBusy(false);
-                              }
-                            }}
-                            className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs font-semibold"
-                          >
-                            + Bật cho {finalSkillList.length} bài
-                          </button>
-                          <button
-                            type="button"
-                            disabled={bulkHashtagBusy || !bulkHashtagInput.trim()}
-                            onClick={async () => {
-                              setBulkHashtagBusy(true);
-                              try {
-                                await onBulkUpdateTestHashtags(targetIds, {
-                                  removeTags: bulkHashtagInput,
-                                  scopeLabel: targetScopeLabel
-                                });
-                                setBulkHashtagInput('');
-                              } finally {
-                                setBulkHashtagBusy(false);
-                              }
-                            }}
-                            className="px-3 py-1.5 rounded-md bg-rose-600 hover:bg-rose-700 disabled:opacity-45 text-white text-xs font-semibold"
-                          >
-                            - Tắt ở {finalSkillList.length} bài
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
-              )}
-
               {finalSkillList.length > 24 && (
                 <ListPaginationBar
                   currentPage={paginatedSkillCards.safePage}
@@ -2699,9 +2665,6 @@ export default function SkillPracticeHub({
                 )}
                 </>
               )}
-            </>
-          );
-        })()}
         {renderSingleSkillLeaderboard(actualSkill)}
       </div>
     );
