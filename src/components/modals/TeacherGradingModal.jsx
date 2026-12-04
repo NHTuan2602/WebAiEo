@@ -4,12 +4,17 @@ import {
   BookOpen,
   Bot,
   Headphones,
+  Highlighter,
   Loader2,
+  MessageSquarePlus,
   Mic,
   PenTool,
+  Plus,
   RefreshCw,
   Save,
   ShieldAlert,
+  Sparkles,
+  Trash2,
   X
 } from 'lucide-react';
 import {
@@ -22,6 +27,15 @@ import {
   roundWholeBand
 } from '../../utils/examHelpers';
 import { createEditableAiDetailsSnapshot } from '../../utils/writingHighlight';
+import {
+  DEFAULT_TEACHER_SNIPPETS,
+  TEACHER_SNIPPET_CATEGORIES,
+  appendSnippetFeedback,
+  buildEssayInlineDiffSegments,
+  getAnnotationCategoryBadgeClass,
+  loadCustomTeacherSnippets,
+  saveCustomTeacherSnippets
+} from '../../utils/teacherGradingSnippets';
 import TeacherWritingAiEditor from '../teacher/TeacherWritingAiEditor';
 
 function sanitizeBandInput(val) {
@@ -61,12 +75,238 @@ export default function TeacherGradingModal({
   useEffect(() => {
     if (!gradingAttempt) {
       setDraftAiDetails(null);
+      setDraftInlineAnnotations([]);
+      setInlineSelectionDraft(null);
       return;
     }
     setDraftAiDetails(
       gradingAttempt.aiDetails ? createEditableAiDetailsSnapshot(gradingAttempt.aiDetails) : null
     );
+    setDraftInlineAnnotations(
+      Array.isArray(gradingAttempt.inlineAnnotations) ? gradingAttempt.inlineAnnotations : []
+    );
+    setInlineSelectionDraft(null);
   }, [gradingAttempt?.id, gradingAttempt?.aiDetails]);
+
+  const [draftInlineAnnotations, setDraftInlineAnnotations] = useState([]);
+  const [inlineSelectionDraft, setInlineSelectionDraft] = useState(null);
+  const [snippetCategoryFilter, setSnippetCategoryFilter] = useState('all');
+  const [customSnippets, setCustomSnippets] = useState(() => loadCustomTeacherSnippets());
+  const [showAddSnippetForm, setShowAddSnippetForm] = useState(false);
+  const [newSnippetTitle, setNewSnippetTitle] = useState('');
+  const [newSnippetCategory, setNewSnippetCategory] = useState('GR');
+  const [newSnippetText, setNewSnippetText] = useState('');
+
+  const allTeacherSnippets = [...customSnippets, ...DEFAULT_TEACHER_SNIPPETS];
+  const visibleTeacherSnippets =
+    snippetCategoryFilter === 'all'
+      ? allTeacherSnippets
+      : allTeacherSnippets.filter(s => s.category === snippetCategoryFilter);
+
+  const handleCaptureEssaySelection = taskKey => {
+    if (typeof window === 'undefined' || !window.getSelection) return;
+    const rawSelected = String(window.getSelection()?.toString() || '').replace(/\s+/g, ' ').trim();
+    if (!rawSelected || rawSelected.length < 2) return;
+    const sourceText = String(gradingAttempt?.answers?.[taskKey] || '');
+    const exactOffset = sourceText.indexOf(rawSelected);
+    setInlineSelectionDraft({
+      task: taskKey,
+      quote: rawSelected.slice(0, 220),
+      startOffset: exactOffset,
+      category: 'GR',
+      correction: '',
+      note: ''
+    });
+  };
+
+  const handleSaveInlineAnnotation = () => {
+    if (!inlineSelectionDraft?.quote?.trim()) return;
+    const nextAnn = {
+      id: `ann_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      task: inlineSelectionDraft.task,
+      quote: inlineSelectionDraft.quote.trim(),
+      startOffset: Number.isInteger(inlineSelectionDraft.startOffset) ? inlineSelectionDraft.startOffset : -1,
+      category: inlineSelectionDraft.category || 'GR',
+      correction: String(inlineSelectionDraft.correction || '').trim(),
+      note: String(inlineSelectionDraft.note || '').trim()
+    };
+    setDraftInlineAnnotations(prev => [...prev, nextAnn]);
+    setInlineSelectionDraft(null);
+  };
+
+  const handleAddCustomSnippet = () => {
+    const cleanTitle = newSnippetTitle.trim();
+    const cleanText = newSnippetText.trim();
+    if (!cleanTitle || !cleanText) return;
+    const nextList = [
+      {
+        id: `custom_${Date.now().toString(36)}`,
+        category: newSnippetCategory || 'GR',
+        title: cleanTitle,
+        text: cleanText,
+        isCustom: true
+      },
+      ...customSnippets
+    ];
+    setCustomSnippets(nextList);
+    saveCustomTeacherSnippets(nextList);
+    setNewSnippetTitle('');
+    setNewSnippetText('');
+    setShowAddSnippetForm(false);
+  };
+
+  const handleDeleteCustomSnippet = snippetId => {
+    const nextList = customSnippets.filter(s => s.id !== snippetId);
+    setCustomSnippets(nextList);
+    saveCustomTeacherSnippets(nextList);
+  };
+
+  const renderAnnotatedEssay = (taskKey, essayText, labelText) => {
+    const raw = String(essayText || '');
+    const taskAnnotations = draftInlineAnnotations.filter(a => a.task === taskKey);
+    const segments = buildEssayInlineDiffSegments(raw, draftInlineAnnotations, taskKey);
+    return (
+      <div className="bg-[#F8FAFC] dark:bg-[#09090B] p-4 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-semibold text-xs text-[#475569] dark:text-[#A1A1AA] tabular-nums">
+            {labelText} ({getWordCount(raw)} từ)
+          </p>
+          {raw && (
+            <span className="text-[11px] font-medium text-[#0369A1] dark:text-[#38BDF8] inline-flex items-center gap-1">
+              <Highlighter className="w-3 h-3" /> Bôi đen đoạn chữ trong bài để gạch sửa Inline Diff
+            </span>
+          )}
+        </div>
+        <div
+          onMouseUp={() => raw && handleCaptureEssaySelection(taskKey)}
+          className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed bg-white dark:bg-[#18181B] p-3.5 rounded-md border border-[#E2E8F0] dark:border-[#27272A] break-words select-text"
+        >
+          {!raw ? (
+            'Không có bài làm'
+          ) : (
+            segments.map((seg, idx) =>
+              seg.type === 'text' ? (
+                <span key={idx}>{seg.text}</span>
+              ) : (
+                <span
+                  key={seg.annotation.id || idx}
+                  className="inline items-center mx-0.5 px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70"
+                  title={seg.annotation.note || ''}
+                >
+                  <span className={`text-[10px] font-bold px-1 py-0.2 rounded mr-1 border ${getAnnotationCategoryBadgeClass(seg.annotation.category)}`}>
+                    {seg.annotation.category}
+                  </span>
+                  <span className={seg.annotation.correction ? 'line-through text-rose-700 dark:text-rose-300' : 'underline decoration-rose-500 font-medium'}>
+                    {seg.text}
+                  </span>
+                  {seg.annotation.correction && (
+                    <span className="ml-1 font-semibold text-emerald-700 dark:text-emerald-300">
+                      → {seg.annotation.correction}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDraftInlineAnnotations(prev => prev.filter(a => a.id !== seg.annotation.id))
+                    }
+                    className="ml-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 font-bold"
+                    title="Xóa ghi chú inline này"
+                  >
+                    ×
+                  </button>
+                </span>
+              )
+            )
+          )}
+        </div>
+
+        {inlineSelectionDraft?.task === taskKey && (
+          <div className="p-3 rounded-md bg-sky-50 dark:bg-sky-950/30 border border-[#0369A1]/40 dark:border-[#38BDF8]/40 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[#0369A1] dark:text-[#38BDF8]">
+                Gạch sửa &amp; Nhận xét tại chỗ: &ldquo;{inlineSelectionDraft.quote}&rdquo;
+              </span>
+              <button
+                type="button"
+                onClick={() => setInlineSelectionDraft(null)}
+                className="text-xs text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+              <select
+                value={inlineSelectionDraft.category}
+                onChange={e => setInlineSelectionDraft(prev => ({ ...prev, category: e.target.value }))}
+                className="px-2.5 py-1.5 rounded bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
+              >
+                <option value="GR">[GR] Ngữ pháp</option>
+                <option value="LR">[LR] Từ vựng</option>
+                <option value="TA_TR">[TA/TR] Ý / Số liệu</option>
+                <option value="CC">[CC] Mạch lạc</option>
+              </select>
+              <input
+                type="text"
+                placeholder="Sửa thành (tùy chọn, VD: have increased)..."
+                value={inlineSelectionDraft.correction}
+                onChange={e => setInlineSelectionDraft(prev => ({ ...prev, correction: e.target.value }))}
+                className="sm:col-span-3 px-2.5 py-1.5 rounded bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#0F172A] dark:text-[#FAFAFA]"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                placeholder="Giải thích ngắn cho học sinh (VD: Chủ ngữ số nhiều dùng have)..."
+                value={inlineSelectionDraft.note}
+                onChange={e => setInlineSelectionDraft(prev => ({ ...prev, note: e.target.value }))}
+                className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#0F172A] dark:text-[#FAFAFA]"
+              />
+              <button
+                type="button"
+                onClick={handleSaveInlineAnnotation}
+                className="px-3 py-1.5 rounded bg-[#0369A1] hover:bg-[#075985] text-white text-xs font-semibold"
+              >
+                Gắn Inline Diff
+              </button>
+            </div>
+          </div>
+        )}
+
+        {taskAnnotations.length > 0 && (
+          <div className="space-y-1 pt-1">
+            {taskAnnotations.map((ann, idx) => (
+              <div
+                key={ann.id || idx}
+                className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[11px]"
+              >
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <span className={`px-1.5 py-0.5 rounded font-bold border ${getAnnotationCategoryBadgeClass(ann.category)}`}>
+                    {ann.category}
+                  </span>
+                  <span className="line-through text-rose-600 dark:text-rose-400 break-all">{ann.quote}</span>
+                  {ann.correction && (
+                    <span className="font-semibold text-emerald-700 dark:text-emerald-300 break-all">
+                      → {ann.correction}
+                    </span>
+                  )}
+                  {ann.note && (
+                    <span className="text-[#475569] dark:text-[#A1A1AA]">— {ann.note}</span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDraftInlineAnnotations(prev => prev.filter(a => a.id !== ann.id))}
+                  className="text-rose-600 dark:text-rose-400 hover:underline font-semibold shrink-0"
+                >
+                  Xóa
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   if (!gradingAttempt) return null;
 
@@ -451,27 +691,11 @@ export default function TeacherGradingModal({
         <div className="space-y-3.5">
           <h4 className="font-bold text-sm text-[#0F172A] dark:text-[#FAFAFA]">Bài Viết Của Học Sinh</h4>
 
-          {writingTaskScope !== 'task2' && (
-          <div className="bg-[#F8FAFC] dark:bg-[#09090B] p-4 rounded-lg border border-[#E2E8F0] dark:border-[#27272A]">
-            <p className="font-semibold text-xs text-[#475569] dark:text-[#A1A1AA] mb-2 tabular-nums">
-              Writing Task 1 ({getWordCount(gradingAttempt.answers?.w1)} từ)
-            </p>
-            <div className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed bg-white dark:bg-[#18181B] p-3 rounded-md border border-[#E2E8F0] dark:border-[#27272A] break-words">
-              {gradingAttempt.answers?.w1 || 'Không có bài làm'}
-            </div>
-          </div>
-          )}
+          {writingTaskScope !== 'task2' &&
+            renderAnnotatedEssay('w1', gradingAttempt.answers?.w1, 'Writing Task 1')}
 
-          {writingTaskScope !== 'task1' && (
-          <div className="bg-[#F8FAFC] dark:bg-[#09090B] p-4 rounded-lg border border-[#E2E8F0] dark:border-[#27272A]">
-            <p className="font-semibold text-xs text-[#475569] dark:text-[#A1A1AA] mb-2 tabular-nums">
-              Writing Task 2 ({getWordCount(gradingAttempt.answers?.w2)} từ)
-            </p>
-            <div className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed bg-white dark:bg-[#18181B] p-3 rounded-md border border-[#E2E8F0] dark:border-[#27272A] break-words">
-              {gradingAttempt.answers?.w2 || 'Không có bài làm'}
-            </div>
-          </div>
-          )}
+          {writingTaskScope !== 'task1' &&
+            renderAnnotatedEssay('w2', gradingAttempt.answers?.w2, 'Writing Task 2')}
         </div>
         )}
 
@@ -552,7 +776,113 @@ export default function TeacherGradingModal({
           </>
           )}
 
-          <div>
+          <div className="space-y-2.5">
+            {/* Thư viện nhận xét nhanh (Comment Snippets) */}
+            <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-md p-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
+                  Thư Viện Nhận Xét Nhanh (Bấm để chèn)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAddSnippetForm(prev => !prev)}
+                  className="px-2 py-1 rounded text-[11px] font-semibold bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[#0369A1] dark:text-[#38BDF8] hover:border-[#0369A1] inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3 h-3" /> {showAddSnippetForm ? 'Đóng' : 'Tạo mẫu mới'}
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {TEACHER_SNIPPET_CATEGORIES.map(cat => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSnippetCategoryFilter(cat.id)}
+                    className={`px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors ${
+                      snippetCategoryFilter === cat.id
+                        ? 'bg-[#0369A1] text-white border-[#0369A1]'
+                        : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A]'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+              {showAddSnippetForm && (
+                <div className="p-2.5 rounded bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <select
+                      value={newSnippetCategory}
+                      onChange={e => setNewSnippetCategory(e.target.value)}
+                      className="px-2 py-1.5 rounded bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
+                    >
+                      <option value="GR">[GR] Ngữ pháp</option>
+                      <option value="LR">[LR] Từ vựng</option>
+                      <option value="TA_TR">[TA/TR] Trả lời đề</option>
+                      <option value="CC">[CC] Mạch lạc</option>
+                      <option value="SP">[SP] Speaking</option>
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="Tên nút ngắn (VD: Thiếu dẫn chứng)..."
+                      value={newSnippetTitle}
+                      onChange={e => setNewSnippetTitle(e.target.value)}
+                      className="sm:col-span-2 px-2.5 py-1.5 rounded bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#0F172A] dark:text-[#FAFAFA]"
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <input
+                      type="text"
+                      placeholder="Nội dung nhận xét đầy đủ sẽ chèn..."
+                      value={newSnippetText}
+                      onChange={e => setNewSnippetText(e.target.value)}
+                      className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#0F172A] dark:text-[#FAFAFA]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomSnippet}
+                      className="px-3 py-1.5 rounded bg-[#0369A1] text-white text-xs font-semibold"
+                    >
+                      Lưu Mẫu
+                    </button>
+                  </div>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                {visibleTeacherSnippets.map(snippet => (
+                  <div
+                    key={snippet.id}
+                    className="inline-flex items-center rounded border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setGradingScores(prev => ({
+                          ...prev,
+                          feedback: appendSnippetFeedback(prev.feedback, snippet.text)
+                        }))
+                      }
+                      title={snippet.text}
+                      className="px-2 py-1 text-[11px] font-medium text-[#0F172A] dark:text-[#FAFAFA] hover:bg-sky-50 dark:hover:bg-sky-950/40 inline-flex items-center gap-1"
+                    >
+                      <MessageSquarePlus className="w-3 h-3 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
+                      <span>{snippet.title}</span>
+                    </button>
+                    {snippet.isCustom && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteCustomSnippet(snippet.id)}
+                        className="px-1.5 py-1 text-slate-400 hover:text-rose-600 border-l border-[#E2E8F0] dark:border-[#27272A]"
+                        title="Xóa mẫu tự tạo"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
             <label className="block text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] mb-1">Nhận Xét &amp; Ghi Chú Chung Của Giáo Viên</label>
             <textarea
               rows={4}
@@ -631,7 +961,8 @@ export default function TeacherGradingModal({
                 saveTeacherGrading({
                   includeWriting: showWritingBlock,
                   publishToStudent: false,
-                  editedAiDetails: draftAiDetails
+                  editedAiDetails: draftAiDetails,
+                  inlineAnnotations: draftInlineAnnotations
                 })
               }
               className="px-3.5 py-2 text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60 rounded-md transition-colors flex items-center gap-1.5"
@@ -656,7 +987,8 @@ export default function TeacherGradingModal({
               saveTeacherGrading({
                 includeWriting: showWritingBlock,
                 publishToStudent: true,
-                editedAiDetails: draftAiDetails
+                editedAiDetails: draftAiDetails,
+                inlineAnnotations: draftInlineAnnotations
               })
             }
             className="px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-md transition-colors flex items-center gap-1.5"

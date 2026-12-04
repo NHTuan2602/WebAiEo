@@ -5,6 +5,7 @@ import {
   BarChart2,
   Bell,
   BookOpen,
+  CalendarClock,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -42,6 +43,7 @@ import {
   Share2,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Target,
   Trash2,
   Trophy,
@@ -95,6 +97,9 @@ import UserAvatarBadge from '../components/common/UserAvatarBadge';
 import VipMemberName from '../components/common/VipMemberName';
 import ClassManagerTab from '../components/teacher/ClassManagerTab';
 import DailyFolderProgressPanel from '../components/teacher/DailyFolderProgressPanel';
+import ClassDeadlineMatrixPanel from '../components/teacher/ClassDeadlineMatrixPanel';
+import ClassItemAnalysisPanel from '../components/teacher/ClassItemAnalysisPanel';
+import { DEFAULT_TEACHER_SNIPPETS, appendSnippetFeedback } from '../utils/teacherGradingSnippets';
 import { getDailyFolderName, getDailyFolderGroups } from '../utils/dailyFolderProgress';
 
 export default function TeacherDashboard({
@@ -109,6 +114,7 @@ export default function TeacherDashboard({
   expandedTeacherTestId,
   gamePracticeLeaderboard = [],
   gradingFilters,
+  handleBatchTeacherGrade,
   handleBulkDeleteAccounts,
   handleCopyInviteLink,
   handleCreateNotification,
@@ -190,6 +196,10 @@ export default function TeacherDashboard({
   const [renamingTestId, setRenamingTestId] = useState(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [selectedUsernames, setSelectedUsernames] = useState([]);
+  const [selectedAttemptIds, setSelectedAttemptIds] = useState([]);
+  const [batchFeedbackText, setBatchFeedbackText] = useState('');
+  const [batchApprovePending, setBatchApprovePending] = useState(true);
+  const [batchNotifyStudents, setBatchNotifyStudents] = useState(true);
   const [testsPage, setTestsPage] = useState(1);
   const [exercisesPage, setExercisesPage] = useState(1);
   const [gradingPage, setGradingPage] = useState(1);
@@ -1069,6 +1079,18 @@ export default function TeacherDashboard({
           count: pendingGradingCount > 0 ? `${pendingGradingCount} chờ` : attempts.length,
           highlightCount: pendingGradingCount > 0,
           icon: PenTool
+        },
+        {
+          id: 'deadline_matrix',
+          label: 'Ma Trận Hạn Nộp',
+          count: officialStudentAccounts.length,
+          icon: CalendarClock
+        },
+        {
+          id: 'item_analysis',
+          label: 'Câu Hay Sai Theo Lớp',
+          count: fullExamTests.length + skillExercises.length,
+          icon: BarChart2
         }
       ]
     },
@@ -1426,6 +1448,28 @@ export default function TeacherDashboard({
           showToast={showToast}
           studentAccounts={studentAccounts}
           tests={skillExercises}
+        />
+      )}
+
+      {teacherHubTab === 'deadline_matrix' && (
+        <ClassDeadlineMatrixPanel
+          tests={tests}
+          attempts={attempts}
+          classesDb={classesDb}
+          studentAccounts={officialStudentAccounts}
+          handleCreateNotification={handleCreateNotification}
+          openTeacherGradingModal={openTeacherGradingModal}
+          showToast={showToast}
+        />
+      )}
+
+      {teacherHubTab === 'item_analysis' && (
+        <ClassItemAnalysisPanel
+          tests={tests}
+          attempts={attempts}
+          classesDb={classesDb}
+          studentAccounts={officialStudentAccounts}
+          showToast={showToast}
         />
       )}
 
@@ -1863,9 +1907,109 @@ export default function TeacherDashboard({
             </div>
 
             {(() => {
+              const filteredAttemptIdSet = new Set(filteredAttempts.map(a => a.id));
+              const validSelectedAttemptIds = selectedAttemptIds.filter(id => filteredAttemptIdSet.has(id));
+              const selectedAttemptIdSet = new Set(validSelectedAttemptIds);
+              const pendingFilteredIds = filteredAttempts.filter(a => !a.teacherGraded).map(a => a.id);
               const gradingSlice = paginateItems(filteredAttempts, gradingPage, 5);
+              const pageIds = gradingSlice.pageItems.map(a => a.id);
+              const allPageSelected = pageIds.length > 0 && pageIds.every(id => selectedAttemptIdSet.has(id));
               return (
                 <>
+                  {filteredAttempts.length > 0 && (
+                    <div className="p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
+                          <Sparkles className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
+                          <span>Chấm &amp; Gửi Nhận Xét Hàng Loạt:</span>
+                          <span className="px-2 py-0.5 rounded bg-sky-100 dark:bg-sky-950/60 text-[#0369A1] dark:text-[#38BDF8] tabular-nums">
+                            Đã chọn {validSelectedAttemptIds.length} bài
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {pendingFilteredIds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedAttemptIds(pendingFilteredIds)}
+                              className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] text-[11px] font-semibold text-[#0369A1] dark:text-[#38BDF8] hover:border-[#0369A1]"
+                            >
+                              Chọn {pendingFilteredIds.length} bài chờ chấm
+                            </button>
+                          )}
+                          {validSelectedAttemptIds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedAttemptIds([])}
+                              className="px-2.5 py-1 rounded border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] text-[11px] font-semibold text-[#475569] dark:text-[#A1A1AA]"
+                            >
+                              Bỏ chọn
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {validSelectedAttemptIds.length > 0 && (
+                        <div className="space-y-2 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
+                          <div className="flex flex-wrap gap-1.5">
+                            {DEFAULT_TEACHER_SNIPPETS.slice(0, 6).map(snip => (
+                              <button
+                                key={snip.id}
+                                type="button"
+                                onClick={() => setBatchFeedbackText(prev => appendSnippetFeedback(prev, snip.text))}
+                                className="px-2 py-1 rounded bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] text-[11px] font-medium text-[#0F172A] dark:text-[#FAFAFA]"
+                                title={snip.text}
+                              >
+                                + {snip.title}
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="text"
+                              placeholder="Nhập hoặc bấm mẫu nhận xét phía trên để gửi đồng loạt cho các bài đã chọn..."
+                              value={batchFeedbackText}
+                              onChange={e => setBatchFeedbackText(e.target.value)}
+                              className="flex-1 min-w-[220px] px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#0F172A] dark:text-[#FAFAFA]"
+                            />
+                            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA] cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={batchApprovePending}
+                                onChange={e => setBatchApprovePending(e.target.checked)}
+                                className="rounded border-slate-300"
+                              />
+                              Duyệt trả điểm
+                            </label>
+                            <label className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA] cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={batchNotifyStudents}
+                                onChange={e => setBatchNotifyStudents(e.target.checked)}
+                                className="rounded border-slate-300"
+                              />
+                              Gửi thông báo HV
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                handleBatchTeacherGrade?.(validSelectedAttemptIds, {
+                                  feedbackText: batchFeedbackText.trim(),
+                                  approvePending: batchApprovePending,
+                                  notifyStudents: batchNotifyStudents
+                                });
+                                setSelectedAttemptIds([]);
+                                setBatchFeedbackText('');
+                              }}
+                              className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                            >
+                              <Send className="w-3.5 h-3.5" />
+                              Áp Dụng ({validSelectedAttemptIds.length} bài)
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   <ListPaginationBar
                     currentPage={gradingSlice.safePage}
                     totalItems={gradingSlice.totalItems}
@@ -1878,6 +2022,22 @@ export default function TeacherDashboard({
                     <table className="w-full text-left text-sm text-[#475569] dark:text-[#A1A1AA]">
                       <thead className="bg-[#F8FAFC] dark:bg-[#09090B] border-b border-[#E2E8F0] dark:border-[#27272A] text-xs font-bold tracking-wider text-[#475569] dark:text-[#A1A1AA] uppercase whitespace-nowrap">
                         <tr>
+                          <th className="pl-3.5 pr-1 py-3 w-8">
+                            <input
+                              type="checkbox"
+                              aria-label="Chọn tất cả bài trang hiện tại"
+                              checked={allPageSelected}
+                              onChange={e => {
+                                if (e.target.checked) {
+                                  setSelectedAttemptIds(prev => Array.from(new Set([...prev, ...pageIds])));
+                                } else {
+                                  const pSet = new Set(pageIds);
+                                  setSelectedAttemptIds(prev => prev.filter(id => !pSet.has(id)));
+                                }
+                              }}
+                              className="rounded border-slate-300"
+                            />
+                          </th>
                           <th className="px-3.5 py-3">Học Sinh &amp; Thời Gian</th>
                           <th className="px-3.5 py-3">Đề Thi / Bài Tập</th>
                           <th className="px-3 py-3 text-center">Trạng Thái &amp; Giám Sát</th>
@@ -1888,7 +2048,7 @@ export default function TeacherDashboard({
                       <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#27272A]">
                         {filteredAttempts.length === 0 ? (
                           <tr>
-                            <td colSpan={5} className="px-6 py-10 text-center text-sm text-[#475569] dark:text-[#A1A1AA]">
+                            <td colSpan={6} className="px-6 py-10 text-center text-sm text-[#475569] dark:text-[#A1A1AA]">
                               Không có bài nộp nào khớp bộ lọc hiện tại.{' '}
                               <button
                                 type="button"
@@ -1903,9 +2063,25 @@ export default function TeacherDashboard({
                           const risk = getRiskAssessment(att.tabSwitchCount, att.antiCheatLogs);
                           const extSignals = countExtensionCheatSignals(att.antiCheatLogs);
                           const RiskIcon = risk.icon;
+                          const isSelectedRow = selectedAttemptIdSet.has(att.id);
 
                           return (
-                            <tr key={att.id} className="group hover:bg-[#F8FAFC] dark:hover:bg-[#09090B]/60 transition-colors">
+                            <tr key={att.id} className={`group transition-colors ${isSelectedRow ? 'bg-sky-50/60 dark:bg-sky-950/20' : 'hover:bg-[#F8FAFC] dark:hover:bg-[#09090B]/60'}`}>
+                              <td className="pl-3.5 pr-1 py-3 align-middle">
+                                <input
+                                  type="checkbox"
+                                  aria-label={`Chọn bài của ${att.studentName}`}
+                                  checked={isSelectedRow}
+                                  onChange={e => {
+                                    if (e.target.checked) {
+                                      setSelectedAttemptIds(prev => Array.from(new Set([...prev, att.id])));
+                                    } else {
+                                      setSelectedAttemptIds(prev => prev.filter(id => id !== att.id));
+                                    }
+                                  }}
+                                  className="rounded border-slate-300"
+                                />
+                              </td>
                               <td className="px-3.5 py-3 font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                                 <div className="flex items-start gap-2.5">
                                   <UserAvatarBadge

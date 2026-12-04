@@ -51,6 +51,7 @@ import {
   normalizeSpeakingForecastBank
 } from './constants/speakingForecast';
 import { drawAnimalSpaceshipCanvas } from './utils/animalRenderer';
+import { appendSnippetFeedback } from './utils/teacherGradingSnippets';
 import {
   calculateAutoBand,
   calculateOverallIeltsBand,
@@ -5507,7 +5508,12 @@ export default function App() {
     }
   };
 
-  const saveTeacherGrading = ({ includeWriting = true, publishToStudent = true, editedAiDetails = undefined } = {}) => {
+  const saveTeacherGrading = ({
+    includeWriting = true,
+    publishToStudent = true,
+    editedAiDetails = undefined,
+    inlineAnnotations = undefined
+  } = {}) => {
     if (!gradingAttempt || currentUser?.role !== 'teacher') return;
 
     const lTotal = Number(gradingAttempt.scores?.listening?.total) || 0;
@@ -5667,6 +5673,9 @@ export default function App() {
     if (objectiveManuallyEdited) {
       updatedAttemptObj = { ...updatedAttemptObj, manualObjectiveOverride: true };
     }
+    if (inlineAnnotations !== undefined) {
+      updatedAttemptObj = { ...updatedAttemptObj, inlineAnnotations };
+    }
     const updatedAttempts = attempts.map(att => (att.id === gradingAttempt.id ? updatedAttemptObj : att));
 
     setAttempts(updatedAttempts);
@@ -5711,6 +5720,108 @@ export default function App() {
           : `Đã cập nhật điểm Listening ${lBand} & Reading ${rBand}!`
       );
     }
+  };
+
+  const handleBatchTeacherGrade = (
+    attemptIds = [],
+    { feedbackText = '', approvePending = true, notifyStudents = true } = {}
+  ) => {
+    if (currentUser?.role !== 'teacher') return;
+    const idSet = new Set(Array.isArray(attemptIds) ? attemptIds : []);
+    if (idSet.size === 0) return;
+
+    let updatedCount = 0;
+    const updatedMap = new Map();
+    const notificationsByTest = new Map();
+
+    const nextAttempts = attempts.map(att => {
+      if (!idSet.has(att.id)) return att;
+      const wasApproved = Boolean(att.teacherGraded);
+      const nextTeacherGraded = approvePending ? true : wasApproved;
+      const mergedFeedback = feedbackText
+        ? appendSnippetFeedback(att.teacherFeedback, feedbackText)
+        : att.teacherFeedback;
+
+      let nextScores = att.scores || {};
+      let nextOverall = att.overallBand;
+      if (att.testMode === 'single_skill' && att.focusSkill === 'writing') {
+        const aiOverall = Number(att.aiDetails?.overallBand);
+        if (nextScores?.writing?.overallBand == null && Number.isFinite(aiOverall) && aiOverall > 0) {
+          nextScores = {
+            ...nextScores,
+            writing: {
+              ...(nextScores.writing || {}),
+              task1Band: att.writingTaskScope === 'task2' ? null : (Number(att.aiDetails?.task1Band) || aiOverall),
+              task2Band: att.writingTaskScope === 'task1' ? null : (Number(att.aiDetails?.task2Band) || aiOverall),
+              overallBand: aiOverall
+            }
+          };
+          nextOverall = aiOverall;
+        }
+      } else if (att.testMode === 'single_skill' && att.focusSkill === 'speaking') {
+        const aiSpBand = Number(att.speakingAiDetails?.overallBand || att.scores?.speaking?.band);
+        if ((nextOverall == null || nextOverall === '') && Number.isFinite(aiSpBand) && aiSpBand > 0) {
+          nextScores = {
+            ...nextScores,
+            speaking: {
+              ...(nextScores.speaking || {}),
+              band: roundWholeBand(aiSpBand)
+            }
+          };
+          nextOverall = roundWholeBand(aiSpBand);
+        }
+      } else if (nextOverall == null && nextScores?.writing?.overallBand != null) {
+        nextOverall = computeAttemptFinalOverall(nextScores, nextScores.writing.overallBand, att);
+      }
+
+      const nextAtt = {
+        ...att,
+        teacherGraded: nextTeacherGraded,
+        ...(mergedFeedback !== undefined ? { teacherFeedback: mergedFeedback } : {}),
+        scores: nextScores,
+        overallBand: nextOverall
+      };
+      updatedCount += 1;
+      updatedMap.set(att.id, nextAtt);
+
+      if (
+        notifyStudents &&
+        nextAtt.teacherGraded &&
+        att.studentId &&
+        att.studentId !== currentUser?.username
+      ) {
+        const key = `${nextAtt.testId || ''}|${nextAtt.testTitle || ''}`;
+        if (!notificationsByTest.has(key)) {
+          notificationsByTest.set(key, {
+            testId: nextAtt.testId || '',
+            testTitle: nextAtt.testTitle || 'Bài luyện tập',
+            usernames: new Set()
+          });
+        }
+        notificationsByTest.get(key).usernames.add(att.studentId);
+      }
+      return nextAtt;
+    });
+
+    if (updatedCount === 0) return;
+    setAttempts(nextAttempts);
+    updatedMap.forEach(nextAtt => {
+      dispatchSyncAction('UPSERT_ATTEMPT', { attempt: nextAtt });
+    });
+    notificationsByTest.forEach(group => {
+      const targetUsernames = Array.from(group.usernames);
+      if (targetUsernames.length === 0) return;
+      dispatchSyncAction('CREATE_NOTIFICATION', {
+        title: `Ms. Như đã chấm & nhận xét: ${group.testTitle}`,
+        message: feedbackText
+          ? `Giáo viên đã duyệt bài và gửi nhận xét: "${feedbackText.slice(0, 140)}". Vào Kết quả để xem chi tiết!`
+          : `Bài làm "${group.testTitle}" của bạn đã được Ms. Như duyệt xong. Vào xem kết quả ngay!`,
+        type: 'announcement',
+        testId: group.testId,
+        targetUsernames
+      });
+    });
+    showToast(`Đã chấm/duyệt hàng loạt ${updatedCount} bài làm thành công!`);
   };
 
   // Highlighter and Notes
@@ -8784,6 +8895,7 @@ export default function App() {
           expandedTeacherTestId={expandedTeacherTestId}
           gradingFilters={gradingFilters}
           handleBulkDeleteAccounts={handleBulkDeleteAccounts}
+          handleBatchTeacherGrade={handleBatchTeacherGrade}
           handleCopyInviteLink={handleCopyInviteLink}
           handleCreateNotification={handleCreateNotification}
           handleDeleteAccount={handleDeleteAccount}

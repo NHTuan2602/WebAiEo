@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -158,6 +158,26 @@ export default function SkillPracticeHub({
   });
   const [skillSearchQuery, setSkillSearchQuery] = useState('');
   const [showSkillSearch, setShowSkillSearch] = useState(false);
+  const skillSearchInputRef = useRef(null);
+  const handleToggleSkillSearch = ({ scrollIntoView = false } = {}) => {
+    if (showSkillSearch || skillSearchQuery.trim()) {
+      setSkillSearchQuery('');
+      setShowSkillSearch(false);
+    } else {
+      setShowSkillSearch(true);
+      if (typeof window !== 'undefined') {
+        window.requestAnimationFrame(() => {
+          const el = skillSearchInputRef.current;
+          if (el) {
+            if (scrollIntoView) {
+              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            el.focus();
+          }
+        });
+      }
+    }
+  };
   const [completionFilterState, setCompletionFilterState] = useState({ tab: activeTab, status: 'all' });
   const activeCompletionFilter = completionFilterState.tab === activeTab ? completionFilterState.status : 'all';
   const setActiveCompletionFilter = (nextStatus) =>
@@ -484,14 +504,7 @@ export default function SkillPracticeHub({
               <button
                 type="button"
                 data-testid="daily-single-toggle-search-btn"
-                onClick={() => {
-                  if (showSkillSearch || skillSearchQuery.trim()) {
-                    setSkillSearchQuery('');
-                    setShowSkillSearch(false);
-                  } else {
-                    setShowSkillSearch(true);
-                  }
-                }}
+                onClick={() => handleToggleSkillSearch({ scrollIntoView: true })}
                 className={`px-3 py-2 rounded-md text-xs font-semibold flex items-center gap-1.5 border transition-colors ${
                   showSkillSearch || skillSearchQuery.trim()
                     ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
@@ -515,48 +528,6 @@ export default function SkillPracticeHub({
             ))}
           </div>
         </div>
-
-        {(showSkillSearch || skillSearchQuery.trim()) && combinedList.length > 0 && (
-          <div className="bg-white dark:bg-[#18181B] border border-[#0369A1]/40 dark:border-[#38BDF8]/40 rounded-lg p-2.5 flex items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                autoFocus
-                value={skillSearchQuery}
-                onChange={e => setSkillSearchQuery(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Escape') {
-                    setSkillSearchQuery('');
-                    setShowSkillSearch(false);
-                  }
-                }}
-                placeholder="Tìm kiếm bài tập theo tên đề, #hashtag, từ khóa..."
-                className="w-full pl-9 pr-8 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
-              />
-              {skillSearchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSkillSearchQuery('')}
-                  aria-label="Xóa từ khóa tìm kiếm"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSkillSearchQuery('');
-                setShowSkillSearch(false);
-              }}
-              className="px-2.5 py-2 rounded-md text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors shrink-0"
-            >
-              Đóng
-            </button>
-          </div>
-        )}
 
         {/* Sub-Tabs Split: Reading / Listening / Writing */}
         <AppleSegmentedControl
@@ -613,20 +584,79 @@ export default function SkillPracticeHub({
                     <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] px-1">
                       Trạng thái bài làm:
                     </span>
-                    <AppleSegmentedControl
-                      items={[
-                        { id: 'all', label: `Tất cả (${hashtagSingleList.length})` },
-                        { id: 'todo', label: `Chưa làm (${singleTodoCount})` },
-                        { id: 'done', label: `Đã làm (${singleDoneCount})` }
-                      ]}
-                      activeId={activeCompletionFilter}
-                      onSelect={setActiveCompletionFilter}
-                      tone="accent"
-                      ariaLabel="Lọc bài tập đã làm hoặc chưa làm"
-                      containerClassName="flex-nowrap overflow-x-auto max-w-full whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-1 bg-[#F8FAFC] dark:bg-[#09090B] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold"
-                      buttonClassName="px-2.5 py-1"
-                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <AppleSegmentedControl
+                        items={[
+                          { id: 'all', label: `Tất cả (${hashtagSingleList.length})` },
+                          { id: 'todo', label: `Chưa làm (${singleTodoCount})` },
+                          { id: 'done', label: `Đã làm (${singleDoneCount})` }
+                        ]}
+                        activeId={activeCompletionFilter}
+                        onSelect={setActiveCompletionFilter}
+                        tone="accent"
+                        ariaLabel="Lọc bài tập đã làm hoặc chưa làm"
+                        containerClassName="flex-nowrap overflow-x-auto max-w-full whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-1 bg-[#F8FAFC] dark:bg-[#09090B] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold"
+                        buttonClassName="px-2.5 py-1"
+                      />
+                      <button
+                        type="button"
+                        data-testid="daily-single-inline-toggle-search-btn"
+                        onClick={() => handleToggleSkillSearch()}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors shrink-0 ${
+                          showSkillSearch || skillSearchQuery.trim()
+                            ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                            : 'bg-[#F8FAFC] dark:bg-[#09090B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] border-[#E2E8F0] dark:border-[#27272A]'
+                        }`}
+                        title="Tìm kiếm nhanh bài tập"
+                      >
+                        <Search className="w-3.5 h-3.5" />
+                        <span>Tìm kiếm</span>
+                      </button>
+                    </div>
                   </div>
+                  {(showSkillSearch || skillSearchQuery.trim()) && (
+                    <div className="flex items-center gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
+                      <div className="relative flex-1">
+                        <Search className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          ref={skillSearchInputRef}
+                          type="text"
+                          autoFocus
+                          data-testid="daily-single-search-input"
+                          value={skillSearchQuery}
+                          onChange={e => setSkillSearchQuery(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Escape') {
+                              setSkillSearchQuery('');
+                              setShowSkillSearch(false);
+                            }
+                          }}
+                          placeholder="Gõ tên bài, #hashtag hoặc từ khóa để tìm..."
+                          className="w-full pl-9 pr-8 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#0369A1]/40 dark:border-[#38BDF8]/40 text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA] placeholder:text-[#94A3B8] dark:placeholder:text-[#71717A] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+                        />
+                        {skillSearchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setSkillSearchQuery('')}
+                            aria-label="Xóa từ khóa tìm kiếm"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSkillSearchQuery('');
+                          setShowSkillSearch(false);
+                        }}
+                        className="px-2.5 py-2 rounded-md text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors shrink-0"
+                      >
+                        Đóng
+                      </button>
+                    </div>
+                  )}
                   {availableHashtagFilters.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
                       <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] inline-flex items-center gap-1 px-1">
@@ -1152,14 +1182,7 @@ export default function SkillPracticeHub({
               <button
                 type="button"
                 data-testid="daily-toggle-search-btn"
-                onClick={() => {
-                  if (showSkillSearch || skillSearchQuery.trim()) {
-                    setSkillSearchQuery('');
-                    setShowSkillSearch(false);
-                  } else {
-                    setShowSkillSearch(true);
-                  }
-                }}
+                onClick={() => handleToggleSkillSearch({ scrollIntoView: true })}
                 className={`px-3 py-2 rounded-md text-xs font-semibold flex items-center gap-1.5 border transition-colors ${
                   showSkillSearch || skillSearchQuery.trim()
                     ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
@@ -1301,50 +1324,6 @@ export default function SkillPracticeHub({
             )}
           </div>
         </div>
-
-        {/* Collapsible Top Search Bar (opens on click of "Tìm kiếm" button) */}
-        {(showSkillSearch || skillSearchQuery.trim()) && list.length > 0 && !focusedMatch && (
-          <div className="bg-white dark:bg-[#18181B] border border-[#0369A1]/40 dark:border-[#38BDF8]/40 rounded-lg p-2.5 flex items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                autoFocus
-                data-testid="daily-skill-search-input"
-                value={skillSearchQuery}
-                onChange={e => setSkillSearchQuery(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Escape') {
-                    setSkillSearchQuery('');
-                    setShowSkillSearch(false);
-                  }
-                }}
-                placeholder="Tìm kiếm bài tập theo tên đề, thư mục, #hashtag, từ khóa..."
-                className="w-full pl-9 pr-8 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA] placeholder:text-[#94A3B8] dark:placeholder:text-[#71717A] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
-              />
-              {skillSearchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSkillSearchQuery('')}
-                  aria-label="Xóa từ khóa tìm kiếm"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setSkillSearchQuery('');
-                setShowSkillSearch(false);
-              }}
-              className="px-2.5 py-2 rounded-md text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors shrink-0"
-            >
-              Đóng
-            </button>
-          </div>
-        )}
 
         {/* Google Drive-Style Folder Explorer (supports nested custom folders + built-in categories in crisp 1-row list) */}
         {(meta.subCategories.length > 0 || tabCustomFolders.length > 0 || isTeacher) && !focusedMatch && (
@@ -1988,7 +1967,7 @@ export default function SkillPracticeHub({
               )}
               {list.length > 0 && !focusedMatch && (
                 <div className="space-y-2.5 p-2.5 rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A]">
-                  {/* Completion Status Filter (Tất cả / Chưa làm / Đã làm) */}
+                  {/* Completion Status Filter (Tất cả / Chưa làm / Đã làm) + Search Toggle */}
                   <div className="flex flex-wrap items-center justify-between gap-2.5">
                     <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] px-1">
                       Lọc bài làm:
@@ -2007,8 +1986,67 @@ export default function SkillPracticeHub({
                         containerClassName="flex-nowrap overflow-x-auto max-w-full whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden gap-1 bg-[#F8FAFC] dark:bg-[#09090B] p-1 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold"
                         buttonClassName="px-2.5 py-1"
                       />
+                      <button
+                        type="button"
+                        data-testid="daily-inline-toggle-search-btn"
+                        onClick={() => handleToggleSkillSearch()}
+                        className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 border transition-colors shrink-0 ${
+                          showSkillSearch || skillSearchQuery.trim()
+                            ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                            : 'bg-[#F8FAFC] dark:bg-[#09090B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0F172A] dark:text-[#FAFAFA] border-[#E2E8F0] dark:border-[#27272A]'
+                        }`}
+                        title="Bật/ẩn thanh tìm kiếm bài tập"
+                      >
+                        <Search className="w-3.5 h-3.5" />
+                        <span>Tìm kiếm</span>
+                      </button>
                     </div>
                   </div>
+
+                  {/* Collapsible Search Input (only expands on click; keeps list intact until user types) */}
+                  {(showSkillSearch || skillSearchQuery.trim()) && (
+                    <div className="flex items-center gap-2 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
+                      <div className="relative flex-1">
+                        <Search className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          ref={skillSearchInputRef}
+                          type="text"
+                          autoFocus
+                          data-testid="daily-skill-search-input"
+                          value={skillSearchQuery}
+                          onChange={e => setSkillSearchQuery(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Escape') {
+                              setSkillSearchQuery('');
+                              setShowSkillSearch(false);
+                            }
+                          }}
+                          placeholder="Gõ tên bài tập, thư mục, #hashtag hoặc từ khóa để tìm..."
+                          className="w-full pl-9 pr-8 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#0369A1]/40 dark:border-[#38BDF8]/40 text-xs sm:text-sm font-medium text-[#0F172A] dark:text-[#FAFAFA] placeholder:text-[#94A3B8] dark:placeholder:text-[#71717A] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+                        />
+                        {skillSearchQuery && (
+                          <button
+                            type="button"
+                            onClick={() => setSkillSearchQuery('')}
+                            aria-label="Xóa từ khóa tìm kiếm"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSkillSearchQuery('');
+                          setShowSkillSearch(false);
+                        }}
+                        className="px-2.5 py-2 rounded-md text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors shrink-0"
+                      >
+                        Đóng
+                      </button>
+                    </div>
+                  )}
 
                   {(availableHashtagFilters.length > 0 || (isTeacher && onBulkUpdateTestHashtags && list.length > 0)) && (
                   <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">

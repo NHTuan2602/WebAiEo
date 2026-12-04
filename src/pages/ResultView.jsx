@@ -18,6 +18,10 @@ import {
   XCircle
 } from 'lucide-react';
 import { formatDurationVi, normalizeExamConfig } from '../constants/seedData';
+import {
+  buildEssayInlineDiffSegments,
+  getAnnotationCategoryBadgeClass
+} from '../utils/teacherGradingSnippets';
 import { formatInlineBlankPlaceholders } from '../utils/clozeHelpers';
 import {
   getObjectiveAnswerMaxScore,
@@ -1401,13 +1405,64 @@ export default function ResultView({
                   )}
                 </div>
 
-                <div className="bg-white dark:bg-[#18181B] p-4 rounded-md border border-[#E2E8F0] dark:border-[#27272A]">
-                  <p className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] uppercase mb-1.5">
+                <div className="bg-white dark:bg-[#18181B] p-4 rounded-md border border-[#E2E8F0] dark:border-[#27272A] space-y-2.5">
+                  <p className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] uppercase">
                     Bài làm của thí sinh ({getWordCount(attempt.answers?.w1)} từ):
                   </p>
-                  <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed break-words">
-                    {attempt.answers?.w1 || '(Chưa nộp bài viết Task 1)'}
-                  </p>
+                  {(() => {
+                    const essay = attempt.answers?.w1;
+                    if (!essay) {
+                      return <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA]">(Chưa nộp bài viết Task 1)</p>;
+                    }
+                    const anns = canShowApprovedScores && Array.isArray(attempt.inlineAnnotations)
+                      ? attempt.inlineAnnotations.filter(a => a.task === 'w1')
+                      : [];
+                    if (anns.length === 0) {
+                      return <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed break-words">{essay}</p>;
+                    }
+                    const segments = buildEssayInlineDiffSegments(essay, anns, 'w1');
+                    return (
+                      <>
+                        <div className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed break-words">
+                          {segments.map((seg, idx) =>
+                            seg.type === 'text' ? (
+                              <span key={idx}>{seg.text}</span>
+                            ) : (
+                              <span
+                                key={seg.annotation.id || idx}
+                                className="inline mx-0.5 px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70"
+                                title={seg.annotation.note || ''}
+                              >
+                                <span className={`text-[10px] font-bold px-1 rounded mr-1 border ${getAnnotationCategoryBadgeClass(seg.annotation.category)}`}>
+                                  {seg.annotation.category}
+                                </span>
+                                <span className={seg.annotation.correction ? 'line-through text-rose-700 dark:text-rose-300' : 'underline decoration-rose-500 font-medium'}>
+                                  {seg.text}
+                                </span>
+                                {seg.annotation.correction && (
+                                  <span className="ml-1 font-semibold text-emerald-700 dark:text-emerald-300">
+                                    → {seg.annotation.correction}
+                                  </span>
+                                )}
+                              </span>
+                            )
+                          )}
+                        </div>
+                        <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-1">
+                          {anns.map((ann, idx) => (
+                            <div key={ann.id || idx} className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                              <span className={`px-1.5 py-0.5 rounded font-bold border ${getAnnotationCategoryBadgeClass(ann.category)}`}>
+                                {ann.category}
+                              </span>
+                              <span className="line-through text-rose-600 dark:text-rose-400">{ann.quote}</span>
+                              {ann.correction && <span className="font-semibold text-emerald-700 dark:text-emerald-300">→ {ann.correction}</span>}
+                              {ann.note && <span className="text-[#475569] dark:text-[#A1A1AA]">— {ann.note}</span>}
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {canShowApprovedScores && canShowCorrectAnswers ? (
@@ -1442,13 +1497,64 @@ export default function ResultView({
                   <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] font-semibold mt-1 leading-relaxed break-words">{targetTest?.writing?.task2?.prompt}</p>
                 </div>
 
-                <div className="bg-white dark:bg-[#18181B] p-4 rounded-md border border-[#E2E8F0] dark:border-[#27272A]">
-                  <p className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] uppercase mb-1.5">
+                <div className="bg-white dark:bg-[#18181B] p-4 rounded-md border border-[#E2E8F0] dark:border-[#27272A] space-y-2.5">
+                  <p className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] uppercase">
                     Bài làm của thí sinh ({getWordCount(attempt.answers?.w2)} từ):
                   </p>
-                  <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed break-words">
-                    {attempt.answers?.w2 || '(Chưa nộp bài viết Task 2)'}
-                  </p>
+                  {(() => {
+                    const essay = attempt.answers?.w2;
+                    if (!essay) {
+                      return <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA]">(Chưa nộp bài viết Task 2)</p>;
+                    }
+                    const anns = canShowApprovedScores && Array.isArray(attempt.inlineAnnotations)
+                      ? attempt.inlineAnnotations.filter(a => a.task === 'w2')
+                      : [];
+                    if (anns.length === 0) {
+                      return <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed break-words">{essay}</p>;
+                    }
+                    const segments = buildEssayInlineDiffSegments(essay, anns, 'w2');
+                    return (
+                      <>
+                        <div className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed break-words">
+                          {segments.map((seg, idx) =>
+                            seg.type === 'text' ? (
+                              <span key={idx}>{seg.text}</span>
+                            ) : (
+                              <span
+                                key={seg.annotation.id || idx}
+                                className="inline mx-0.5 px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70"
+                                title={seg.annotation.note || ''}
+                              >
+                                <span className={`text-[10px] font-bold px-1 rounded mr-1 border ${getAnnotationCategoryBadgeClass(seg.annotation.category)}`}>
+                                  {seg.annotation.category}
+                                </span>
+                                <span className={seg.annotation.correction ? 'line-through text-rose-700 dark:text-rose-300' : 'underline decoration-rose-500 font-medium'}>
+                                  {seg.text}
+                                </span>
+                                {seg.annotation.correction && (
+                                  <span className="ml-1 font-semibold text-emerald-700 dark:text-emerald-300">
+                                    → {seg.annotation.correction}
+                                  </span>
+                                )}
+                              </span>
+                            )
+                          )}
+                        </div>
+                        <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-1">
+                          {anns.map((ann, idx) => (
+                            <div key={ann.id || idx} className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                              <span className={`px-1.5 py-0.5 rounded font-bold border ${getAnnotationCategoryBadgeClass(ann.category)}`}>
+                                {ann.category}
+                              </span>
+                              <span className="line-through text-rose-600 dark:text-rose-400">{ann.quote}</span>
+                              {ann.correction && <span className="font-semibold text-emerald-700 dark:text-emerald-300">→ {ann.correction}</span>}
+                              {ann.note && <span className="text-[#475569] dark:text-[#A1A1AA]">— {ann.note}</span>}
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {canShowApprovedScores && canShowCorrectAnswers ? (
