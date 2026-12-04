@@ -1451,7 +1451,7 @@ export default function SkillPracticeHub({
                       const isSelected = selectedSpeakingHashtag.toLowerCase() === item.tag.toLowerCase();
                       const removableTests = list.filter(t =>
                         (normalizeExamConfig(t).hashtags || []).some(
-                          h => h.tag.toLowerCase() === item.tag.toLowerCase()
+                          h => String(typeof h === 'string' ? h : (h?.tag || '')).toLowerCase() === String(item.tag || '').toLowerCase()
                         )
                       );
                       const canBulkRemoveTag = Boolean(isTeacher && onBulkUpdateTestHashtags && removableTests.length > 0);
@@ -1587,7 +1587,9 @@ export default function SkillPracticeHub({
                   <div className="flex flex-wrap items-center gap-2">
                     {allToggleTags.map(tag => {
                       const hasTagCount = finalSkillList.filter(t =>
-                        (normalizeExamConfig(t).hashtags || []).some(h => h.toLowerCase() === tag.toLowerCase())
+                        (normalizeExamConfig(t).hashtags || []).some(
+                          h => String(typeof h === 'string' ? h : (h?.tag || '')).toLowerCase() === String(tag || '').toLowerCase()
+                        )
                       ).length;
                       const isMostlyOn = hasTagCount > 0;
                       return (
