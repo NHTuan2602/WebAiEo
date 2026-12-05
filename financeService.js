@@ -209,8 +209,10 @@ export function buildFinanceSummary(store, { monthKey = '' } = {}) {
       orderCode: tx.orderCode || tx.txId || '',
       username: tx.username || '',
       userName: tx.userName || tx.username || '',
+      itemType: tx.itemType || 'payment',
       itemLabel: tx.itemLabel || tx.itemType || 'Thanh toán',
       gateway: gatewayLabelVi(tx.gateway),
+      confirmedBy: tx.confirmedBy || (tx.gateway === 'sepay' || tx.gateway === 'payos' ? 'Tự động' : ''),
       amountVnd,
       monthKey: txMonth,
       dateKey: txDate,
@@ -229,8 +231,10 @@ export function buildFinanceSummary(store, { monthKey = '' } = {}) {
       orderCode: 'MANUAL',
       username: '',
       userName: entry.category || 'Thu ngoài hệ thống',
+      itemType: 'manual_income',
       itemLabel: entry.name,
       gateway: 'Thu thủ công',
+      confirmedBy: 'Admin',
       amountVnd: convertToVnd(entry.amount, entry.currency, usdToVndRate),
       monthKey: mKey,
       dateKey: entry.dateKey,
@@ -256,6 +260,51 @@ export function buildFinanceSummary(store, { monthKey = '' } = {}) {
   // 2. Filter revenue rows for target scope
   const revenueRows =
     cleanMonth === 'all' ? allRevenueRows : allRevenueRows.filter(r => r.monthKey === cleanMonth);
+
+  // 2b. Transparent per-account deposit/payment breakdown for the selected period
+  const byAccountMap = new Map();
+  for (const r of revenueRows) {
+    const accKey = r.username ? `u:${r.username.toLowerCase()}` : `m:${String(r.userName || 'manual').toLowerCase()}`;
+    let entry = byAccountMap.get(accKey);
+    if (!entry) {
+      entry = {
+        accountKey: accKey,
+        username: r.username || '',
+        userName: r.userName || r.username || 'Thu ngoài hệ thống',
+        txCount: 0,
+        totalAmountVnd: 0,
+        gatewaysSet: new Set(),
+        itemCounts: new Map(),
+        lastPaidAt: 0,
+        lastPaidAtVn: ''
+      };
+      byAccountMap.set(accKey, entry);
+    }
+    entry.txCount += 1;
+    entry.totalAmountVnd += r.amountVnd;
+    if (r.gateway) entry.gatewaysSet.add(r.gateway);
+    const label = r.itemLabel || 'Thanh toán';
+    entry.itemCounts.set(label, (entry.itemCounts.get(label) || 0) + 1);
+    if ((r.timestamp || 0) >= entry.lastPaidAt) {
+      entry.lastPaidAt = r.timestamp || 0;
+      entry.lastPaidAtVn = r.timeLabel || '';
+    }
+  }
+  const revenueByAccount = Array.from(byAccountMap.values())
+    .map(e => ({
+      accountKey: e.accountKey,
+      username: e.username,
+      userName: e.userName,
+      txCount: e.txCount,
+      totalAmountVnd: e.totalAmountVnd,
+      gateways: Array.from(e.gatewaysSet).join(', '),
+      itemsSummary: Array.from(e.itemCounts.entries())
+        .map(([lbl, cnt]) => (cnt > 1 ? `${cnt}× ${lbl}` : lbl))
+        .join(' · '),
+      lastPaidAt: e.lastPaidAt,
+      lastPaidAtVn: e.lastPaidAtVn
+    }))
+    .sort((a, b) => (b.totalAmountVnd !== a.totalAmountVnd ? b.totalAmountVnd - a.totalAmountVnd : b.lastPaidAt - a.lastPaidAt));
 
   // 3. Build expense rows for target scope
   const monthsForRecurring = cleanMonth === 'all' ? availableMonths : [cleanMonth];
@@ -351,6 +400,7 @@ export function buildFinanceSummary(store, { monthKey = '' } = {}) {
       expenseCount: expenseRows.length
     },
     revenueRows,
+    revenueByAccount,
     expenseRows,
     expensesCatalog: allExpensesRaw,
     byMonth,
@@ -423,7 +473,7 @@ export async function generateFinanceExcelBuffer(store, { monthKey = '' } = {}) 
   const rowTotalRev = wsOverview.addRow([
     'Tổng Thu (Doanh thu)',
     summary.revenueRows.length > 0
-      ? { formula: `SUM('Chi Tiết Thu'!F2:F${revLastRow})`, result: summary.totals.totalRevenueVnd }
+      ? { formula: `SUM('Chi Tiết Thu'!G2:G${revLastRow})`, result: summary.totals.totalRevenueVnd }
       : 0,
     summary.totals.revenueCount,
     'Tự động từ giao dịch đã thanh toán + thu thủ công'
@@ -478,18 +528,20 @@ export async function generateFinanceExcelBuffer(store, { monthKey = '' } = {}) 
   }
 
   // =========================================================================
-  // SHEET 2: CHI TIẾT THU
+  // SHEET 2: CHI TIẾT THU (rõ từng tài khoản @username, họ tên, kênh & người duyệt)
   // =========================================================================
   const wsRev = wb.addWorksheet('Chi Tiết Thu', { views: [{ state: 'frozen', ySplit: 1 }] });
   wsRev.columns = [
     { header: 'STT', key: 'stt', width: 7 },
     { header: 'Thời gian (VN)', key: 'timeLabel', width: 24 },
     { header: 'Mã đơn / GD', key: 'orderCode', width: 18 },
-    { header: 'Học viên / Nguồn', key: 'userName', width: 24 },
+    { header: 'Tài khoản nạp', key: 'username', width: 20 },
+    { header: 'Họ tên học viên', key: 'userName', width: 24 },
     { header: 'Nội dung / Gói', key: 'itemLabel', width: 32 },
     { header: 'Số tiền (VNĐ)', key: 'amountVnd', width: 18 },
     { header: 'Kênh thanh toán', key: 'gateway', width: 18 },
-    { header: 'Ghi chú', key: 'note', width: 28 }
+    { header: 'Xác nhận', key: 'confirmedBy', width: 16 },
+    { header: 'Ghi chú', key: 'note', width: 26 }
   ];
   styleHeaderRow(wsRev.getRow(1));
 
@@ -498,23 +550,66 @@ export async function generateFinanceExcelBuffer(store, { monthKey = '' } = {}) 
       stt: idx + 1,
       timeLabel: r.timeLabel,
       orderCode: r.orderCode || r.id,
-      userName: r.username ? `${r.userName} (@${r.username})` : r.userName,
+      username: r.username ? `@${r.username}` : 'Thu thủ công',
+      userName: r.userName,
       itemLabel: r.itemLabel,
       amountVnd: r.amountVnd,
       gateway: r.gateway,
+      confirmedBy: r.confirmedBy || '—',
       note: r.note
     });
-    row.getCell(6).numFmt = vndFmt;
-    row.getCell(6).font = { color: { argb: 'FF047857' }, bold: true };
+    row.getCell(7).numFmt = vndFmt;
+    row.getCell(7).font = { color: { argb: 'FF047857' }, bold: true };
   });
 
   if (summary.revenueRows.length > 0) {
     const totalRow = wsRev.addRow({
       itemLabel: 'TỔNG CỘNG THU',
-      amountVnd: { formula: `SUM(F2:F${summary.revenueRows.length + 1})`, result: summary.totals.totalRevenueVnd }
+      amountVnd: { formula: `SUM(G2:G${summary.revenueRows.length + 1})`, result: summary.totals.totalRevenueVnd }
     });
     totalRow.font = { bold: true };
-    totalRow.getCell(6).numFmt = vndFmt;
+    totalRow.getCell(7).numFmt = vndFmt;
+  }
+
+  // =========================================================================
+  // SHEET 3: TỔNG HỢP THEO TÀI KHOẢN NẠP (Minh bạch theo từng user)
+  // =========================================================================
+  const wsAcc = wb.addWorksheet('Theo Tài Khoản Nạp', { views: [{ state: 'frozen', ySplit: 1 }] });
+  wsAcc.columns = [
+    { header: 'STT', key: 'stt', width: 7 },
+    { header: 'Tài khoản nạp', key: 'username', width: 22 },
+    { header: 'Họ tên', key: 'userName', width: 24 },
+    { header: 'Số lần nạp', key: 'txCount', width: 12 },
+    { header: 'Tổng đã nạp (VNĐ)', key: 'totalAmountVnd', width: 20 },
+    { header: 'Kênh thanh toán', key: 'gateways', width: 20 },
+    { header: 'Các gói / nội dung đã nạp', key: 'itemsSummary', width: 38 },
+    { header: 'Lần nạp gần nhất (VN)', key: 'lastPaidAtVn', width: 24 }
+  ];
+  styleHeaderRow(wsAcc.getRow(1));
+
+  summary.revenueByAccount.forEach((acc, idx) => {
+    const row = wsAcc.addRow({
+      stt: idx + 1,
+      username: acc.username ? `@${acc.username}` : 'Thu thủ công',
+      userName: acc.userName,
+      txCount: acc.txCount,
+      totalAmountVnd: acc.totalAmountVnd,
+      gateways: acc.gateways,
+      itemsSummary: acc.itemsSummary,
+      lastPaidAtVn: acc.lastPaidAtVn
+    });
+    row.getCell(5).numFmt = vndFmt;
+    row.getCell(5).font = { color: { argb: 'FF047857' }, bold: true };
+  });
+
+  if (summary.revenueByAccount.length > 0) {
+    const totalAccRow = wsAcc.addRow({
+      userName: 'TỔNG CỘNG',
+      txCount: { formula: `SUM(D2:D${summary.revenueByAccount.length + 1})`, result: summary.totals.revenueCount },
+      totalAmountVnd: { formula: `SUM(E2:E${summary.revenueByAccount.length + 1})`, result: summary.totals.totalRevenueVnd }
+    });
+    totalAccRow.font = { bold: true };
+    totalAccRow.getCell(5).numFmt = vndFmt;
   }
 
   // =========================================================================

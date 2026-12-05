@@ -84,11 +84,19 @@ test('1. Finance ledger & ExcelJS .xlsx generation: seeds Gemini Pro 132k + API 
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buffer);
   const sheetNames = wb.worksheets.map(w => w.name);
-  assert.deepEqual(sheetNames, ['Tổng Quan', 'Chi Tiết Thu', 'Chi Tiết Chi']);
+  assert.deepEqual(sheetNames, ['Tổng Quan', 'Chi Tiết Thu', 'Theo Tài Khoản Nạp', 'Chi Tiết Chi']);
 
   const wsRev = wb.getWorksheet('Chi Tiết Thu');
-  assert.equal(wsRev.getCell('F2').value, 200_000); // newest first
-  assert.equal(wsRev.getCell('F3').value, 350_000);
+  assert.equal(wsRev.getCell('D2').value, '@hs02');
+  assert.equal(wsRev.getCell('G2').value, 200_000); // newest first
+  assert.equal(wsRev.getCell('D3').value, '@hs01');
+  assert.equal(wsRev.getCell('G3').value, 350_000);
+
+  const wsAcc = wb.getWorksheet('Theo Tài Khoản Nạp');
+  assert.equal(wsAcc.getCell('B2').value, '@hs01'); // sorted by highest totalAmountVnd
+  assert.equal(wsAcc.getCell('E2').value, 350_000);
+  assert.equal(wsAcc.getCell('B3').value, '@hs02');
+  assert.equal(wsAcc.getCell('E3').value, 200_000);
 
   // Mock Google Apps Script webhook upload
   let capturedBody = null;

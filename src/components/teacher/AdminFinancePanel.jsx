@@ -12,7 +12,9 @@ import {
   Plus,
   RefreshCw,
   Save,
+  Search,
   Trash2,
+  Users,
   Wallet
 } from 'lucide-react';
 
@@ -51,6 +53,8 @@ export default function AdminFinancePanel({ showToast }) {
   const [savingExpense, setSavingExpense] = useState(false);
   const [savingRate, setSavingRate] = useState(false);
   const [usdRateDraft, setUsdRateDraft] = useState('25500');
+  const [accountQuery, setAccountQuery] = useState('');
+  const [filterAccountKey, setFilterAccountKey] = useState('');
   const [form, setForm] = useState(EMPTY_FORM);
 
   const fetchFinance = useCallback(async (monthOverride = null, { silent = false } = {}) => {
@@ -239,8 +243,33 @@ export default function AdminFinancePanel({ showToast }) {
   const availableMonths = Array.isArray(data?.availableMonths) ? data.availableMonths : [];
   const expensesCatalog = Array.isArray(data?.expensesCatalog) ? data.expensesCatalog : [];
   const revenueRows = Array.isArray(data?.revenueRows) ? data.revenueRows : [];
+  const revenueByAccount = Array.isArray(data?.revenueByAccount) ? data.revenueByAccount : [];
   const byMonth = Array.isArray(data?.byMonth) ? data.byMonth : [];
   const usdRate = Number(data?.usdToVndRate) || 25500;
+
+  const cleanAccQuery = accountQuery.trim().toLowerCase();
+  const filteredAccounts = revenueByAccount.filter(acc => {
+    if (!cleanAccQuery) return true;
+    return (
+      String(acc.username || '').toLowerCase().includes(cleanAccQuery) ||
+      String(acc.userName || '').toLowerCase().includes(cleanAccQuery) ||
+      String(acc.itemsSummary || '').toLowerCase().includes(cleanAccQuery)
+    );
+  });
+
+  const filteredRevenueRows = revenueRows.filter(r => {
+    if (filterAccountKey) {
+      const rKey = r.username ? `u:${r.username.toLowerCase()}` : `m:${String(r.userName || 'manual').toLowerCase()}`;
+      if (rKey !== filterAccountKey) return false;
+    }
+    if (!cleanAccQuery) return true;
+    return (
+      String(r.username || '').toLowerCase().includes(cleanAccQuery) ||
+      String(r.userName || '').toLowerCase().includes(cleanAccQuery) ||
+      String(r.orderCode || '').toLowerCase().includes(cleanAccQuery) ||
+      String(r.itemLabel || '').toLowerCase().includes(cleanAccQuery)
+    );
+  });
 
   return (
     <div className="space-y-5" data-testid="admin-finance-panel">
@@ -666,9 +695,99 @@ export default function AdminFinancePanel({ showToast }) {
             </div>
           </div>
 
-          {/* Monthly Overview + Recent Revenue */}
+          {/* Transparent Per-Account Deposit Breakdown */}
+          <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#27272A] flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+                  <Users className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                  Minh bạch theo từng tài khoản nạp ({filteredAccounts.length} tài khoản · {formatVnd(totals.totalRevenueVnd)})
+                </h3>
+                <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
+                  Bấm vào bất kỳ tài khoản nào để lọc chi tiết từng giao dịch của tài khoản đó bên dưới (cũng được xuất thành sheet riêng trong file Excel).
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[#475569] dark:text-[#A1A1AA] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={accountQuery}
+                    onChange={e => setAccountQuery(e.target.value)}
+                    placeholder="Tìm @username, tên, gói..."
+                    className="pl-8 pr-3 py-1.5 text-xs bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] rounded-md w-52"
+                  />
+                </div>
+                {filterAccountKey && (
+                  <button
+                    type="button"
+                    onClick={() => setFilterAccountKey('')}
+                    className="px-2.5 py-1.5 rounded-md bg-sky-50 dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60 text-xs font-semibold"
+                  >
+                    Bỏ lọc TK
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {filteredAccounts.length === 0 ? (
+              <div className="px-4 py-6 text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
+                Chưa có tài khoản nào nạp tiền trong kỳ này.
+              </div>
+            ) : (
+              <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="bg-[#F8FAFC] dark:bg-[#09090B] border-b border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA]">
+                      <th className="px-3.5 py-2 font-semibold">#</th>
+                      <th className="px-3.5 py-2 font-semibold">Tài khoản nạp</th>
+                      <th className="px-3.5 py-2 font-semibold">Họ tên</th>
+                      <th className="px-3.5 py-2 font-semibold text-center">Số lần</th>
+                      <th className="px-3.5 py-2 font-semibold">Gói / Nội dung đã nạp</th>
+                      <th className="px-3.5 py-2 font-semibold">Kênh</th>
+                      <th className="px-3.5 py-2 font-semibold">Gần nhất</th>
+                      <th className="px-3.5 py-2 font-semibold text-right">Tổng đã nạp</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#27272A]">
+                    {filteredAccounts.map((acc, idx) => {
+                      const isSelected = filterAccountKey === acc.accountKey;
+                      return (
+                        <tr
+                          key={acc.accountKey}
+                          onClick={() => setFilterAccountKey(prev => (prev === acc.accountKey ? '' : acc.accountKey))}
+                          className={`cursor-pointer transition-colors ${
+                            isSelected
+                              ? 'bg-sky-50 dark:bg-sky-950/40'
+                              : 'hover:bg-[#F8FAFC] dark:hover:bg-[#27272A]/40'
+                          }`}
+                        >
+                          <td className="px-3.5 py-2 tabular-nums text-[#475569] dark:text-[#A1A1AA]">{idx + 1}</td>
+                          <td className="px-3.5 py-2 font-mono font-semibold text-[#0369A1] dark:text-[#38BDF8]">
+                            {acc.username ? `@${acc.username}` : 'Thu thủ công'}
+                          </td>
+                          <td className="px-3.5 py-2 font-semibold text-[#0F172A] dark:text-[#FAFAFA]">{acc.userName}</td>
+                          <td className="px-3.5 py-2 text-center tabular-nums font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
+                            {acc.txCount}
+                          </td>
+                          <td className="px-3.5 py-2 text-[#475569] dark:text-[#A1A1AA]">{acc.itemsSummary}</td>
+                          <td className="px-3.5 py-2 text-[#475569] dark:text-[#A1A1AA]">{acc.gateways}</td>
+                          <td className="px-3.5 py-2 tabular-nums text-[#475569] dark:text-[#A1A1AA] whitespace-nowrap">{acc.lastPaidAtVn}</td>
+                          <td className="px-3.5 py-2 text-right font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                            +{formatVnd(acc.totalAmountVnd)}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Monthly Overview + Detailed Per-Transaction Revenue */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-            <div className="xl:col-span-5 bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl overflow-hidden">
+            <div className="xl:col-span-4 bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl overflow-hidden">
               <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#27272A]">
                 <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">Tổng hợp theo tháng</h3>
               </div>
@@ -703,39 +822,49 @@ export default function AdminFinancePanel({ showToast }) {
               </div>
             </div>
 
-            <div className="xl:col-span-7 bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl overflow-hidden">
-              <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#27272A] flex items-center justify-between">
+            <div className="xl:col-span-8 bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl overflow-hidden">
+              <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#27272A] flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
-                  Chi tiết Thu trong kỳ ({revenueRows.length})
+                  Chi tiết từng giao dịch nạp ({filteredRevenueRows.length}
+                  {filterAccountKey ? ` / ${revenueRows.length}` : ''})
                 </h3>
-                <span className="text-xs text-[#475569] dark:text-[#A1A1AA]">Tự động từ SePay / PayOS / VIP / Donate</span>
+                <span className="text-xs text-[#475569] dark:text-[#A1A1AA]">Mã đơn · @tài khoản · Kênh · Người xác nhận</span>
               </div>
-              {revenueRows.length === 0 ? (
+              {filteredRevenueRows.length === 0 ? (
                 <div className="px-4 py-8 text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
-                  Chưa có giao dịch thu nào trong kỳ này.
+                  Chưa có giao dịch thu nào khớp bộ lọc.
                 </div>
               ) : (
-                <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                <div className="overflow-x-auto max-h-80 overflow-y-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="bg-[#F8FAFC] dark:bg-[#09090B] border-b border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA]">
                         <th className="px-3.5 py-2 font-semibold">Thời gian</th>
-                        <th className="px-3.5 py-2 font-semibold">Học viên</th>
-                        <th className="px-3.5 py-2 font-semibold">Nội dung</th>
-                        <th className="px-3.5 py-2 font-semibold">Kênh</th>
+                        <th className="px-3.5 py-2 font-semibold">Mã GD</th>
+                        <th className="px-3.5 py-2 font-semibold">Tài khoản nạp</th>
+                        <th className="px-3.5 py-2 font-semibold">Nội dung / Gói</th>
+                        <th className="px-3.5 py-2 font-semibold">Kênh / Duyệt</th>
                         <th className="px-3.5 py-2 font-semibold text-right">Số tiền</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#27272A]">
-                      {revenueRows.map(r => (
+                      {filteredRevenueRows.map(r => (
                         <tr key={r.id} className="hover:bg-[#F8FAFC] dark:hover:bg-[#27272A]/40">
                           <td className="px-3.5 py-2 text-[#475569] dark:text-[#A1A1AA] tabular-nums whitespace-nowrap">{r.timeLabel}</td>
-                          <td className="px-3.5 py-2 font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
-                            {r.userName} {r.username ? <span className="font-mono text-[11px] font-normal text-[#475569] dark:text-[#A1A1AA]">@{r.username}</span> : null}
+                          <td className="px-3.5 py-2 font-mono text-[11px] text-[#475569] dark:text-[#A1A1AA]">{r.orderCode || r.id}</td>
+                          <td className="px-3.5 py-2">
+                            <p className="font-semibold text-[#0F172A] dark:text-[#FAFAFA]">{r.userName}</p>
+                            {r.username && <p className="font-mono text-[11px] text-[#0369A1] dark:text-[#38BDF8]">@{r.username}</p>}
                           </td>
-                          <td className="px-3.5 py-2 text-[#0F172A] dark:text-[#FAFAFA]">{r.itemLabel}</td>
-                          <td className="px-3.5 py-2 text-[#475569] dark:text-[#A1A1AA]">{r.gateway}</td>
-                          <td className="px-3.5 py-2 text-right font-bold tabular-nums text-emerald-700 dark:text-emerald-400">
+                          <td className="px-3.5 py-2 text-[#0F172A] dark:text-[#FAFAFA]">
+                            <p>{r.itemLabel}</p>
+                            {r.note && <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">{r.note}</p>}
+                          </td>
+                          <td className="px-3.5 py-2 text-[#475569] dark:text-[#A1A1AA]">
+                            <p>{r.gateway}</p>
+                            {r.confirmedBy && <p className="text-[11px]">Duyệt: {r.confirmedBy}</p>}
+                          </td>
+                          <td className="px-3.5 py-2 text-right font-bold tabular-nums text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                             +{formatVnd(r.amountVnd)}
                           </td>
                         </tr>
