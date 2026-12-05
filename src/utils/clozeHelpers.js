@@ -584,10 +584,82 @@ export function syncClozeBlanksWithQuestions({
 }
 
 const ANSWER_KEY_TYPE_NOTE_REGEX =
-  /^(?:dạng\s+fill\s+the\s+blank|fill\s+in\s+the\s+blank|multiple\s+choice|mcq|map(?:\s*\/\s*diagram)?|flow[\s-]?chart(?:\s+completion)?|matching(?:\s+\w+)?|table\s+completion|note\s+completion|form\s+completion|summary(?:\s+completion)?|short\s+answer|true\s*\/\s*false\s*\/\s*not\s+given|yes\s*\/\s*no\s*\/\s*not\s+given|tfng|ynng)$/i;
+  /^(?:dạng\s+(?:fill\s+the\s+blank|mcq|matching|map)|fill\s+in\s+the\s+blank|multiple\s+choice|flow[\s-]?chart\s+completion|table\s+completion|note\s+completion|form\s+completion|summary\s+completion|true\s*\/\s*false\s*\/\s*not\s+given|yes\s*\/\s*no\s*\/\s*not\s+given)$/i;
 
 const ANSWER_KEY_HEADER_REGEX =
-  /^(?:stt|no\.?|#|q(?:uestion)?s?|câu|answer(?:\s*key)?|đáp\s*án|rockies\b)/i;
+  /^(?:stt|no\.|#|q\.|question(?:\s*(?:no\.?|number))?s?|câu(?:\s*hỏi)?|answer(?:\s*key|s)?|đáp\s*án)$/i;
+
+const TIME_OR_DECIMAL_VALUE_REGEX =
+  /^(?:\d{1,2}:\d{2}(?::\d{2})?(?:\s*(?:am|pm|a\.m\.?|p\.m\.?))?|\d+[.,]\d+(?:\s*(?:%|kg|g|m|cm|km|mm|lb|lbs|gb|mb|pm|am|min|mins|minutes?|hrs?|hours?|million|billion|pounds?|dollars?|euros?))?|\d+\s*[-–—]\s*\d+)$/i;
+
+const UNIT_AFTER_NUMBER_REGEX =
+  /^(?:am|pm|a\.m\.?|p\.m\.?|minutes?|mins?|hours?|hrs?|seconds?|secs?|days?|weeks?|months?|years?|yr|yrs|centur(?:y|ies)|decades?|people|persons?|students?|visitors?|percent|%|metres?|meters?|km|cm|mm|m|kg|g|mg|lb|lbs|tonnes?|tons?|litres?|liters?|ml|gb|mb|pounds?|dollars?|euros?|cents?|miles?|rooms?|nights?|tickets?|times?|items?|books?|floors?|steps?|pages?|words?|letters?)\b/i;
+
+function normalizeAnswerKeyNewlines(rawText = '') {
+  return String(rawText || '').replace(/\r\n|\r|\u000b|\f/g, '\n');
+}
+
+function isHeaderCellOrLine(text = '') {
+  const clean = String(text || '').trim();
+  if (!clean) return false;
+  if (ANSWER_KEY_HEADER_REGEX.test(clean)) return true;
+  if (/^no$/i.test(clean) && !clean.includes(' ')) return false;
+  return false;
+}
+
+function isTabTableHeaderRow(cells = []) {
+  const nonEmpty = cells.map(c => String(c || '').trim()).filter(Boolean);
+  if (nonEmpty.length === 0) return true;
+  if (nonEmpty.length >= 2) {
+    const headerLikeCount = nonEmpty.filter(c => ANSWER_KEY_HEADER_REGEX.test(c) || /^(?:no\.?|question|stt|câu|answer|đáp án|type|dạng)$/i.test(c)).length;
+    if (headerLikeCount >= 2) return true;
+  }
+  return ANSWER_KEY_HEADER_REGEX.test(nonEmpty[0]) && nonEmpty.length === 1;
+}
+
+function parseExplicitNumberedToken(token = '') {
+  const clean = String(token || '').trim();
+  if (!clean || TIME_OR_DECIMAL_VALUE_REGEX.test(clean)) return null;
+
+  // Range: "11-12: B, D" or "11-12 B, D" or "Questions 11-12: B & D"
+  const rangeMatch = clean.match(/^(?:(?:questions?|q|câu)\s*)?(\d+)\s*[-–—]\s*(\d+)(?:\s*[.):\-–]\s*|\s+)(.+)$/i);
+  if (rangeMatch) {
+    const startNum = Number(rangeMatch[1]);
+    const endNum = Number(rangeMatch[2]);
+    const ans = cleanParsedAnswerValue(rangeMatch[3]);
+    if (startNum > 0 && endNum >= startNum && endNum <= startNum + 6 && ans) {
+      return { kind: 'range', startNum, endNum, ans };
+    }
+  }
+
+  // Explicit Q / Câu prefix: "Q1: park", "Câu 1 - morning", "Q12 B"
+  const prefixedMatch = clean.match(/^(?:q(?:uestion)?|câu)\s*(\d+)\s*(?:[.):\-–]\s*|\s+)(.+)$/i);
+  if (prefixedMatch) {
+    const num = Number(prefixedMatch[1]);
+    const ans = cleanParsedAnswerValue(prefixedMatch[2]);
+    if (num > 0 && ans) {
+      return { kind: 'single', num, ans };
+    }
+  }
+
+  // Explicit punctuation delimiter after number: "1. Hills", "1) 250", "1: park", "1 - morning"
+  // Require whitespace after '.' / ':' / '-' when RHS starts with digits so "04:45", "6.30", "11-18" are NEVER misread!
+  const punctMatch = clean.match(/^(\d+)\s*([.):\-–—])\s*(.+)$/);
+  if (punctMatch) {
+    const num = Number(punctMatch[1]);
+    const sep = punctMatch[2];
+    const rhsRaw = String(punctMatch[3] || '');
+    const hadSpaceAfterSep = new RegExp(`^\\d+\\s*\\${sep}\\s+`).test(clean);
+    const rhsIsDigitLed = /^\d/.test(rhsRaw.trim());
+    const allowNoSpace = sep === ')' || !rhsIsDigitLed;
+    if (num > 0 && num <= 200 && (hadSpaceAfterSep || allowNoSpace)) {
+      const ans = cleanParsedAnswerValue(rhsRaw);
+      if (ans) return { kind: 'single', num, ans };
+    }
+  }
+
+  return null;
+}
 
 function cleanParsedAnswerValue(rawVal = '') {
   let clean = String(rawVal || '').trim();
@@ -597,7 +669,7 @@ function cleanParsedAnswerValue(rawVal = '') {
     const cols = clean.split('\t').map(c => c.trim()).filter(Boolean);
     if (cols.length > 0) clean = cols[0];
   }
-  // Strip trailing question-type annotations separated by 2+ spaces or pipe
+  // Strip trailing question-type annotations separated by 2+ spaces
   const multiSpaceParts = clean.split(/\s{2,}/).map(p => p.trim()).filter(Boolean);
   if (multiSpaceParts.length >= 2 && ANSWER_KEY_TYPE_NOTE_REGEX.test(multiSpaceParts[multiSpaceParts.length - 1])) {
     clean = multiSpaceParts.slice(0, -1).join(' ');
@@ -606,45 +678,189 @@ function cleanParsedAnswerValue(rawVal = '') {
 }
 
 export function parseAnswerKeyText(rawText = '') {
-  const lines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
+  const normalized = normalizeAnswerKeyNewlines(rawText);
+  let lines = normalized.split('\n');
   const map = new Map();
+
+  // Support single-line multi-numbered string: "1. MISSING 2. WS178GP 3. CLASSIC ..."
+  const nonEmptyLines = lines.map(l => l.trim()).filter(Boolean);
+  if (nonEmptyLines.length === 1 && !nonEmptyLines[0].includes('\t')) {
+    const singleLine = nonEmptyLines[0];
+    const inlineMarkers = singleLine.match(/(?:^|\s)\d{1,2}[.)]\s+\S/g) || [];
+    if (inlineMarkers.length >= 2) {
+      lines = singleLine.split(/(?=(?:^|\s)\d{1,2}[.)]\s+\S)/).map(s => s.trim()).filter(Boolean);
+    }
+  }
+
+  // Support single horizontal Excel/Word table row: "MISSING\tWS178GP\tCLASSIC..."
+  if (nonEmptyLines.length === 1 && nonEmptyLines[0].includes('\t')) {
+    const cells = lines[0].split('\t').map(c => c.trim()).filter(Boolean);
+    const hasNumberedCells = cells.some(
+      (c, idx) =>
+        Boolean(parseExplicitNumberedToken(c)) ||
+        (!TIME_OR_DECIMAL_VALUE_REGEX.test(c) &&
+          /^(?:(?:q|câu)\s*)?\d{1,2}[.):]?$/i.test(c) &&
+          idx % 2 === 0 &&
+          idx + 1 < cells.length)
+    );
+    if (!hasNumberedCells && cells.length >= 2) {
+      cells.forEach((cell, idx) => {
+        const cleanCell = cleanParsedAnswerValue(cell);
+        if (cleanCell) map.set(idx + 1, cleanCell);
+      });
+      return map;
+    }
+  }
+
+  // Detect whether input is an explicitly numbered key vs a bare sequential answer list
+  const explicitNumberedCount = nonEmptyLines.filter(line => {
+    if (line.includes('\t')) {
+      const first = line.split('\t').map(c => c.trim()).find(Boolean) || '';
+      if (/^(?:(?:q(?:uestion)?|câu)\s*)?\d+(?:\s*[-–—&]\s*\d+)?[.):]?$/i.test(first)) return true;
+    }
+    return Boolean(parseExplicitNumberedToken(line));
+  }).length;
+  const sequentialSpaceCount = nonEmptyLines.filter(line => {
+    if (TIME_OR_DECIMAL_VALUE_REGEX.test(line)) return false;
+    const m = line.match(/^(\d+)\s+(.+)$/);
+    if (!m) return false;
+    const n = Number(m[1]);
+    return n >= 1 && n <= 100 && !UNIT_AFTER_NUMBER_REGEX.test(m[2].trim());
+  }).length;
+  const isBareSequentialMode = explicitNumberedCount === 0 && sequentialSpaceCount < 2;
+
   let sequentialCursor = 1;
 
   for (const raw of lines) {
     const trimmed = raw.trim();
     if (!trimmed) continue;
 
-    // 1. Tab-separated rows (copied directly from Excel / Google Sheets: "1\tTHREE HOURS\tDẠNG FILL THE BLANK")
+    // 1. Tab-separated rows (Excel / Google Sheets / Word table, 2-col or multi-col like "1\tMISSING\t21\tA")
     if (raw.includes('\t')) {
       const cells = raw.split('\t').map(c => c.trim());
       while (cells.length > 0 && !cells[0]) cells.shift();
+      if (cells.length > 0 && isTabTableHeaderRow(cells)) {
+        continue;
+      }
+
+      // Check multi-pair or multi-numbered cells across the row (e.g. ["1", "MISSING", "21", "A"] or ["1. MISSING", "21. A"])
+      let handledTabRow = false;
       if (cells.length >= 2) {
-        const firstCell = cells[0];
-        const secondCell = cleanParsedAnswerValue(cells[1]);
-        if (ANSWER_KEY_HEADER_REGEX.test(firstCell) && !/^\d+$/.test(firstCell)) {
-          continue;
-        }
-        const rangeCell = firstCell.match(/^(?:q(?:uestion)?\s*|câu\s*)?(\d+)\s*[-–—&]\s*(\d+)$/i);
-        if (rangeCell && secondCell) {
-          const startNum = Number(rangeCell[1]);
-          const endNum = Number(rangeCell[2]);
-          if (startNum > 0 && endNum >= startNum) {
-            map.set(startNum, secondCell);
-            const parts = secondCell.split(/\s*(?:,|;|\/|&|\band\b|\s+)\s*/i).filter(Boolean);
-            if (parts.length === endNum - startNum + 1) {
-              for (let n = startNum; n <= endNum; n += 1) {
-                map.set(n, parts[n - startNum]);
-              }
-            }
-            sequentialCursor = endNum + 1;
+        let colIdx = 0;
+        let pairHits = 0;
+        while (colIdx < cells.length) {
+          const cell = cells[colIdx];
+          if (!cell) {
+            colIdx += 1;
             continue;
           }
+          const inlineParsed = parseExplicitNumberedToken(cell);
+          if (inlineParsed) {
+            if (inlineParsed.kind === 'range') {
+              map.set(inlineParsed.startNum, inlineParsed.ans);
+              const parts = inlineParsed.ans.split(/\s*(?:,|;|\/|&|\band\b)\s*/i).filter(Boolean);
+              if (parts.length === inlineParsed.endNum - inlineParsed.startNum + 1) {
+                for (let n = inlineParsed.startNum; n <= inlineParsed.endNum; n += 1) {
+                  map.set(n, parts[n - inlineParsed.startNum]);
+                }
+              }
+              sequentialCursor = inlineParsed.endNum + 1;
+            } else {
+              map.set(inlineParsed.num, inlineParsed.ans);
+              sequentialCursor = inlineParsed.num + 1;
+            }
+            pairHits += 1;
+            colIdx += 1;
+            continue;
+          }
+
+          const rangeCell = cell.match(/^(?:q(?:uestion)?\s*|câu\s*)?(\d+)\s*[-–—&]\s*(\d+)$/i);
+          if (rangeCell && colIdx + 1 < cells.length) {
+            const nextVal = cleanParsedAnswerValue(cells[colIdx + 1]);
+            const startNum = Number(rangeCell[1]);
+            const endNum = Number(rangeCell[2]);
+            if (startNum > 0 && endNum >= startNum && nextVal) {
+              map.set(startNum, nextVal);
+              const parts = nextVal.split(/\s*(?:,|;|\/|&|\band\b|\s+)\s*/i).filter(Boolean);
+              if (parts.length === endNum - startNum + 1) {
+                for (let n = startNum; n <= endNum; n += 1) {
+                  map.set(n, parts[n - startNum]);
+                }
+              }
+              sequentialCursor = endNum + 1;
+              pairHits += 1;
+              colIdx += 2;
+              continue;
+            }
+          }
+
+          const singleCell = cell.match(/^(?:q(?:uestion)?\s*|câu\s*)?(\d+)[.):]?$/i);
+          if (singleCell && colIdx + 1 < cells.length) {
+            const nextVal = cleanParsedAnswerValue(cells[colIdx + 1]);
+            const num = Number(singleCell[1]);
+            if (num > 0 && nextVal) {
+              map.set(num, nextVal);
+              sequentialCursor = num + 1;
+              pairHits += 1;
+              colIdx += 2;
+              // Skip trailing type-note column in 3-col single-question tables ("1\tTHREE HOURS\tDẠNG FILL")
+              if (colIdx < cells.length && ANSWER_KEY_TYPE_NOTE_REGEX.test(cells[colIdx])) {
+                colIdx += 1;
+              }
+              continue;
+            }
+          }
+          colIdx += 1;
         }
-        const singleCell = firstCell.match(/^(?:q(?:uestion)?\s*|câu\s*)?(\d+)[.):]?$/i);
-        if (singleCell && secondCell) {
-          const num = Number(singleCell[1]);
-          if (num > 0) {
-            map.set(num, secondCell);
+        if (pairHits > 0) handledTabRow = true;
+      }
+      if (handledTabRow) continue;
+    }
+
+    if (isHeaderCellOrLine(trimmed)) {
+      continue;
+    }
+
+    // In bare sequential mode (e.g. 40 plain lines like "MISSING ... 04:45 ... 30 ... PEAKED"),
+    // NEVER treat "04:45" or "15 minutes" as question numbers — assign 1..N in strict line order!
+    if (isBareSequentialMode) {
+      const bareAns = cleanParsedAnswerValue(trimmed);
+      if (bareAns && !ANSWER_KEY_TYPE_NOTE_REGEX.test(bareAns)) {
+        map.set(sequentialCursor, bareAns);
+        sequentialCursor += 1;
+      }
+      continue;
+    }
+
+    // 2 & 3. Explicit numbered or range lines ("1. Hills", "11-12: B, D", "Q1: park")
+    const explicitParsed = parseExplicitNumberedToken(trimmed);
+    if (explicitParsed) {
+      if (explicitParsed.kind === 'range') {
+        map.set(explicitParsed.startNum, explicitParsed.ans);
+        const parts = explicitParsed.ans.split(/\s*(?:,|;|\/|&|\band\b)\s*/i).filter(Boolean);
+        if (parts.length === explicitParsed.endNum - explicitParsed.startNum + 1) {
+          for (let n = explicitParsed.startNum; n <= explicitParsed.endNum; n += 1) {
+            map.set(n, parts[n - explicitParsed.startNum]);
+          }
+        }
+        sequentialCursor = explicitParsed.endNum + 1;
+      } else {
+        map.set(explicitParsed.num, explicitParsed.ans);
+        sequentialCursor = explicitParsed.num + 1;
+      }
+      continue;
+    }
+
+    // 4. Space-separated numbered line: "1 THREE HOURS" or "11 B" (skip times/decimals & number+unit phrases like "15 minutes")
+    if (!TIME_OR_DECIMAL_VALUE_REGEX.test(trimmed)) {
+      const spaceMatch = trimmed.match(/^(\d+)\s+(.+)$/);
+      if (spaceMatch) {
+        const num = Number(spaceMatch[1]);
+        const rhs = spaceMatch[2].trim();
+        if (num > 0 && num <= 100 && !UNIT_AFTER_NUMBER_REGEX.test(rhs)) {
+          const ans = cleanParsedAnswerValue(rhs);
+          if (ans) {
+            map.set(num, ans);
             sequentialCursor = num + 1;
             continue;
           }
@@ -652,58 +868,11 @@ export function parseAnswerKeyText(rawText = '') {
       }
     }
 
-    if (ANSWER_KEY_HEADER_REGEX.test(trimmed) && !/^(?:q(?:uestion)?\s*|câu\s*)?\d+/i.test(trimmed)) {
-      continue;
-    }
-
-    // 2. Range lines: "11-12. B, D" or "11-12: B & D"
-    const rangeMatch = trimmed.match(/^(?:q(?:uestion)?\s*|câu\s*)?(\d+)\s*[-–—]\s*(\d+)\s*[.):\-–]\s*(.+)$/i);
-    if (rangeMatch) {
-      const startNum = Number(rangeMatch[1]);
-      const endNum = Number(rangeMatch[2]);
-      const ans = cleanParsedAnswerValue(rangeMatch[3]);
-      if (startNum > 0 && endNum >= startNum && ans) {
-        map.set(startNum, ans);
-        const parts = ans.split(/\s*(?:,|;|\/|&|\band\b)\s*/i).filter(Boolean);
-        if (parts.length === endNum - startNum + 1) {
-          for (let n = startNum; n <= endNum; n += 1) {
-            map.set(n, parts[n - startNum]);
-          }
-        }
-        sequentialCursor = endNum + 1;
-        continue;
-      }
-    }
-
-    // 3. Supports: "1. Hills", "1) 250", "Q1: park", "Câu 1 - morning"
-    const numberedMatch = trimmed.match(/^(?:q(?:uestion)?\s*|câu\s*)?(\d+)\s*[.):\-–]\s*(.+)$/i);
-    if (numberedMatch) {
-      const num = Number(numberedMatch[1]);
-      const ans = cleanParsedAnswerValue(numberedMatch[2]);
-      if (num > 0 && ans) {
-        map.set(num, ans);
-        sequentialCursor = num + 1;
-      }
-      continue;
-    }
-
-    // 4. Space-separated: "1 THREE HOURS" or "11 B"
-    const spaceMatch = trimmed.match(/^(\d+)\s+(.+)$/);
-    if (spaceMatch) {
-      const num = Number(spaceMatch[1]);
-      const ans = cleanParsedAnswerValue(spaceMatch[2]);
-      if (num > 0 && ans) {
-        map.set(num, ans);
-        sequentialCursor = num + 1;
-      }
-      continue;
-    }
-
-    // 5. Bare line fallback -> assign sequentially 1, 2, 3...
+    // 5. Bare line fallback -> assign sequentially
     const bareAns = cleanParsedAnswerValue(trimmed);
     if (bareAns && !ANSWER_KEY_TYPE_NOTE_REGEX.test(bareAns)) {
       map.set(sequentialCursor, bareAns);
-      sequentialCursor++;
+      sequentialCursor += 1;
     }
   }
 
@@ -746,6 +915,42 @@ function resolveOptionAnswerForQuestion(part, q) {
   );
 }
 
+function getQuestionStartAndEndForKeyMatch(q, fallbackNum, nextQuestion) {
+  const explicitNum = Number(q?.questionNumber);
+  const numMatch = String(q?.question || '').trim().match(/^(?:câu\s*)?(\d+)(?:\s*[-–—]\s*(\d+))?(?:[.):\s]|$)/i);
+  const numKey = Number.isFinite(explicitNum) && explicitNum > 0
+    ? explicitNum
+    : typeof q?.blankNum === 'number' && q.blankNum > 0
+    ? q.blankNum
+    : numMatch
+    ? Number(numMatch[1])
+    : fallbackNum;
+
+  if (q?.type !== 'mcq') {
+    return { numKey, endKey: numKey };
+  }
+
+  const nextStart = Number(nextQuestion?.questionNumber || nextQuestion?.blankNum) || 0;
+  const explicitEnd = Number(q?.questionEndNumber);
+  const reqSel = Math.max(1, Number(q?.requiredSelections) || 1);
+
+  if (Number.isFinite(explicitEnd) && explicitEnd > numKey && explicitEnd - numKey <= 4) {
+    if (!(nextStart > numKey && explicitEnd >= nextStart)) {
+      return { numKey, endKey: explicitEnd };
+    }
+  }
+  if (numMatch?.[2] && Number(numMatch[2]) > numKey && Number(numMatch[2]) - numKey <= 4) {
+    const promptEnd = Number(numMatch[2]);
+    if (!(nextStart > numKey && promptEnd >= nextStart)) {
+      return { numKey, endKey: promptEnd };
+    }
+  }
+  if (reqSel > 1 && reqSel <= 5 && !(nextStart === numKey + 1)) {
+    return { numKey, endKey: numKey + reqSel - 1 };
+  }
+  return { numKey, endKey: numKey };
+}
+
 export function applyAnswerKeyTextToQuestions(
   rawKeyText = '',
   existingQuestions = [],
@@ -754,31 +959,66 @@ export function applyAnswerKeyTextToQuestions(
   { allScopes = false } = {}
 ) {
   const keyMap = parseAnswerKeyText(rawKeyText);
-  if (keyMap.size === 0) return { updated: existingQuestions, matchedCount: 0 };
+  if (keyMap.size === 0) {
+    return { updated: existingQuestions, matchedCount: 0, matchedSlots: 0, totalSlots: 0 };
+  }
 
-  let matchedCount = 0;
-  let scopedCounter = 0;
   const hasScoped = existingQuestions.some(q => typeof q?.[scopeField] === 'number');
 
-  // Auto-expand across all Parts/Passages when teacher pastes keys whose numbers span outside the active Part (e.g. 1–40)
-  const activeScopeNums = new Set();
-  if (!allScopes && hasScoped) {
-    existingQuestions.forEach((q, idx) => {
-      if (typeof q?.[scopeField] === 'number' && q[scopeField] !== scopeIdx) return;
-      const explicitNum = Number(q?.questionNumber);
-      const numMatch = String(q?.question || '').trim().match(/^(?:câu\s*)?(\d+)(?:[.):\s-]|$)/i);
-      const n = Number.isFinite(explicitNum) && explicitNum > 0
-        ? explicitNum
-        : typeof q?.blankNum === 'number'
-        ? q.blankNum
-        : numMatch
-        ? Number(numMatch[1])
-        : idx + 1;
-      activeScopeNums.add(n);
-    });
+  // Inspect active scope numbers & slot count
+  const activeScopeNums = [];
+  let totalAllSlots = 0;
+  let allSlotCursor = 1;
+  existingQuestions.forEach((q, idx) => {
+    const nextQ = existingQuestions[idx + 1];
+    const { numKey, endKey } = getQuestionStartAndEndForKeyMatch(q, allSlotCursor, nextQ);
+    const span = Math.max(1, endKey - numKey + 1);
+    totalAllSlots += span;
+    allSlotCursor = Math.max(allSlotCursor + span, endKey + 1);
+
+    if (!hasScoped || typeof q?.[scopeField] !== 'number' || q[scopeField] === scopeIdx) {
+      for (let n = numKey; n <= endKey; n += 1) {
+        activeScopeNums.push(n);
+      }
+    }
+  });
+
+  const activeScopeSet = new Set(activeScopeNums);
+  const activeMinNum = activeScopeNums.length > 0 ? Math.min(...activeScopeNums) : 1;
+
+  // Detect if pasted text is unnumbered bare lines (sequential 1..K) while viewing a later Part (e.g. Part 2 starting at 11)
+  const rawLines = normalizeAnswerKeyNewlines(rawKeyText)
+    .split('\n')
+    .map(l => l.trim())
+    .filter(l => Boolean(l) && !isHeaderCellOrLine(l));
+  const looksExplicitlyNumbered = rawLines.some(line => Boolean(parseExplicitNumberedToken(line)));
+
+  let effectiveKeyMap = keyMap;
+  let applyAcrossAllScopes = Boolean(allScopes);
+
+  if (!allScopes && hasScoped && activeScopeNums.length > 0) {
+    if (!looksExplicitlyNumbered && keyMap.size <= activeScopeNums.length && activeMinNum > 1) {
+      // Bare sequential paste for the active Part/Passage (e.g. 10 answers while on Part 2 Q11-20)
+      const remapped = new Map();
+      const orderedVals = Array.from(keyMap.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([, v]) => v);
+      orderedVals.forEach((val, idx) => {
+        if (idx < activeScopeNums.length) {
+          remapped.set(activeScopeNums[idx], val);
+        }
+      });
+      effectiveKeyMap = remapped;
+      applyAcrossAllScopes = false;
+    } else {
+      const keyNumsOutsideActiveScope = Array.from(keyMap.keys()).some(k => !activeScopeSet.has(k));
+      applyAcrossAllScopes = keyNumsOutsideActiveScope;
+    }
   }
-  const keyNumsOutsideActiveScope = !allScopes && hasScoped && Array.from(keyMap.keys()).some(k => !activeScopeNums.has(k));
-  const applyAcrossAllScopes = Boolean(allScopes || keyNumsOutsideActiveScope);
+
+  let matchedCount = 0;
+  let matchedSlots = 0;
+  let slotCursor = 1;
 
   const updated = existingQuestions.map((q, globalIdx) => {
     const inScope =
@@ -787,43 +1027,33 @@ export function applyAnswerKeyTextToQuestions(
       typeof q?.[scopeField] !== 'number' ||
       q[scopeField] === scopeIdx;
     if (!inScope) return q;
-    scopedCounter++;
 
-    const explicitNum = Number(q?.questionNumber);
-    const numMatch = String(q?.question || '').trim().match(/^(?:câu\s*)?(\d+)(?:\s*[-–—]\s*(\d+))?(?:[.):\s]|$)/i);
-    const numKey = Number.isFinite(explicitNum) && explicitNum > 0
-      ? explicitNum
-      : typeof q?.blankNum === 'number' && q.blankNum > 0
-      ? q.blankNum
-      : numMatch
-      ? Number(numMatch[1])
-      : applyAcrossAllScopes
-      ? globalIdx + 1
-      : scopedCounter;
-
-    const explicitEnd = Number(q?.questionEndNumber);
-    const endKey =
-      Number.isFinite(explicitEnd) && explicitEnd > numKey
-        ? explicitEnd
-        : numMatch?.[2] && Number(numMatch[2]) > numKey
-        ? Number(numMatch[2])
-        : numKey;
+    const nextQ = existingQuestions[globalIdx + 1];
+    const { numKey, endKey } = getQuestionStartAndEndForKeyMatch(q, slotCursor, nextQ);
+    const span = Math.max(1, endKey - numKey + 1);
+    slotCursor = Math.max(slotCursor + span, endKey + 1);
 
     let rawAns = '';
+    let slotsHit = 0;
     if (endKey > numKey) {
       const rangeValues = [];
       for (let n = numKey; n <= endKey; n += 1) {
-        if (keyMap.has(n)) rangeValues.push(keyMap.get(n));
+        if (effectiveKeyMap.has(n)) {
+          rangeValues.push(effectiveKeyMap.get(n));
+          slotsHit += 1;
+        }
       }
       if (rangeValues.length > 0) {
         rawAns = rangeValues.join(', ');
       }
-    } else if (keyMap.has(numKey)) {
-      rawAns = keyMap.get(numKey);
+    } else if (effectiveKeyMap.has(numKey)) {
+      rawAns = effectiveKeyMap.get(numKey);
+      slotsHit = 1;
     }
 
     if (!rawAns) return q;
-    matchedCount++;
+    matchedCount += 1;
+    matchedSlots += slotsHit;
 
     const options = Array.isArray(q?.options) ? q.options : [];
     if (options.length > 0) {
@@ -856,5 +1086,5 @@ export function applyAnswerKeyTextToQuestions(
     return { ...q, correctAnswer: rawAns };
   });
 
-  return { updated, matchedCount };
+  return { updated, matchedCount, matchedSlots, totalSlots: totalAllSlots };
 }

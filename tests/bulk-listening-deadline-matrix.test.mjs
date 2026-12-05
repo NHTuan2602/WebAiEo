@@ -12,6 +12,10 @@ import {
   buildDailyListeningTestObjects
 } from '../src/utils/dailyBulkListeningHelpers.js';
 import {
+  applyAnswerKeyTextToQuestions,
+  parseAnswerKeyText
+} from '../src/utils/clozeHelpers.js';
+import {
   buildScopedNavParts,
   countExamQuestionSlots,
   resolveScopedItemsAndQuestions,
@@ -223,6 +227,89 @@ test('Regression: 40Q Listening test with hallucinated questionEndNumber stays s
   const totalNavSlotsHen = navHen.reduce((sum, p) => sum + p.navQuestions.length, 0);
   assert.equal(totalNavSlotsHen, 40, 'Henbridge bottom nav total slots must be strictly 40');
   assert.deepEqual(navHen.map(p => p.navQuestions.length), [10, 10, 10, 10]);
+});
+
+test('Regression: Quick Answer Key parser handles 40 bare lines including 04:45, 30, NO, QUIET, MAP, Choose TWO & fills 40/40 slots', () => {
+  const user40Keys = [
+    'MISSING', 'WS178GP', 'CLASSIC', 'PT9475', 'TOP', '04:45', 'GCOOPER45', 'HELPFUL', 'WEIGHT', 'SMALL',
+    'A', 'E', 'D', 'B', 'B', 'D', 'C', 'E', 'A', 'C',
+    'A', 'B', 'B', 'C', '30', 'DROP OUT', 'ENGINEERING', 'TEACHERS', 'SIGNIFICANT', 'EXAMS',
+    'UNIVERSITY', 'LOBBY', 'WALL', 'ANGLES', 'SHARP', 'THINNER', 'SPORT', 'SHOWROOMS', 'ENERGY', 'PEAKED'
+  ].join('\n');
+
+  const parsed = parseAnswerKeyText(user40Keys);
+  assert.equal(parsed.size, 40, 'Must parse all 40 lines cleanly without dropping or shifting at 04:45');
+  assert.equal(parsed.get(4), 'PT9475', 'Q4 must NOT be overwritten by 04:45');
+  assert.equal(parsed.get(6), '04:45', 'Q6 must stay exact time "04:45"');
+  assert.equal(parsed.get(25), '30');
+  assert.equal(parsed.get(40), 'PEAKED');
+
+  // Tricky bare answers: NO, NORTH, QUIET, QUARTER, MAP, SUMMARY, 15 minutes, 6.30, 14-16
+  const trickyBare = ['NO', 'NORTH', 'QUIET', '15 minutes', 'MAP', '6.30', '14-16', 'SUMMARY'].join('\n');
+  const parsedTricky = parseAnswerKeyText(trickyBare);
+  assert.equal(parsedTricky.size, 8);
+  assert.deepEqual(
+    Array.from(parsedTricky.values()),
+    ['NO', 'NORTH', 'QUIET', '15 minutes', 'MAP', '6.30', '14-16', 'SUMMARY']
+  );
+
+  // Horizontal tab row & CRLF/CR newlines & 4-col Word table
+  const crOnly = 'MISSING\rWS178GP\r04:45\rPEAKED';
+  assert.equal(parseAnswerKeyText(crOnly).size, 4);
+  const horizontalRow = 'MISSING\tWS178GP\t04:45\t30\tPEAKED';
+  assert.equal(parseAnswerKeyText(horizontalRow).size, 5);
+  const fourColTable = '1\tMISSING\t21\tA\n2\tWS178GP\t22\tB';
+  const parsedTable = parseAnswerKeyText(fourColTable);
+  assert.equal(parsedTable.get(1), 'MISSING');
+  assert.equal(parsedTable.get(21), 'A');
+  assert.equal(parsedTable.get(22), 'B');
+
+  // Apply user40Keys to a 37-card / 40-slot test (with 15-16, 17-18, 19-20 Choose TWO MCQs)
+  const testQuestions = [];
+  for (let n = 1; n <= 10; n += 1) {
+    testQuestions.push({ id: `q_${n}`, trackIdx: 0, type: 'fill', blankNum: n, questionNumber: n, options: [], correctAnswer: '' });
+  }
+  for (let n = 11; n <= 14; n += 1) {
+    testQuestions.push({ id: `q_${n}`, trackIdx: 1, type: 'map_diagram', questionNumber: n, options: ['A', 'B', 'C', 'D', 'E', 'F'], correctAnswer: '' });
+  }
+  for (const [s, e] of [[15, 16], [17, 18], [19, 20]]) {
+    testQuestions.push({
+      id: `q_${s}_${e}`,
+      trackIdx: 1,
+      type: 'mcq',
+      questionNumber: s,
+      questionEndNumber: e,
+      requiredSelections: 2,
+      options: ['A opt', 'B opt', 'C opt', 'D opt', 'E opt'],
+      correctAnswer: '',
+      correctAnswers: []
+    });
+  }
+  for (let n = 21; n <= 24; n += 1) {
+    testQuestions.push({ id: `q_${n}`, trackIdx: 2, type: 'mcq', questionNumber: n, requiredSelections: 1, options: ['A x', 'B y', 'C z'], correctAnswer: '', correctAnswers: [] });
+  }
+  for (let n = 25; n <= 40; n += 1) {
+    testQuestions.push({ id: `q_${n}`, trackIdx: n <= 30 ? 2 : 3, type: 'fill', blankNum: n, questionNumber: n, options: [], correctAnswer: '' });
+  }
+
+  const applied = applyAnswerKeyTextToQuestions(user40Keys, testQuestions, 'trackIdx', 0, { allScopes: true });
+  assert.equal(applied.matchedCount, 37, 'All 37 question cards updated');
+  assert.equal(applied.matchedSlots, 40, 'All 40 IELTS question slots filled');
+  assert.equal(applied.totalSlots, 40);
+  assert.equal(applied.updated.find(q => q.id === 'q_6').correctAnswer, '04:45');
+  assert.deepEqual(applied.updated.find(q => q.id === 'q_15_16').correctAnswers, ['B opt', 'D opt']);
+  assert.deepEqual(applied.updated.find(q => q.id === 'q_17_18').correctAnswers, ['C opt', 'E opt']);
+  assert.deepEqual(applied.updated.find(q => q.id === 'q_19_20').correctAnswers, ['A opt', 'C opt']);
+  assert.equal(applied.updated.find(q => q.id === 'q_25').correctAnswer, '30');
+  assert.equal(applied.updated.find(q => q.id === 'q_40').correctAnswer, 'PEAKED');
+
+  // Verify ExamBuilder single-skill tab header uses countExamQuestionSlots (40 câu) instead of .length (37 câu)
+  const builderSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/pages/ExamBuilder.jsx'), 'utf8');
+  assert.equal(
+    /2\. Nội Dung & Câu Hỏi (?:Listening|Reading) \(\$\{testForm\.(?:listening|reading)\?\.questions\?\.length/.test(builderSrc),
+    false,
+    'ExamBuilder single-skill tab must use countExamQuestionSlots, never raw .questions.length'
+  );
 });
 
 test('VIỆC 3: Ma Trận Hạn Nộp counts studentUsernames accurately & avoids duplicate "Lớp Lớp"', () => {

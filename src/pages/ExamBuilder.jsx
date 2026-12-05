@@ -698,30 +698,42 @@ Write ONE WORD AND/OR A NUMBER for each answer.
   };
 
   const handleQuickAnswerKeyText = (skill, scopeField, scopeIdx, rawText, opts = {}) => {
-    let matchedCount = 0;
-    setTestForm(prev => {
-      const result = applyAnswerKeyTextToQuestions(
-        rawText,
-        prev[skill]?.questions || [],
-        scopeField,
-        scopeIdx,
-        { allScopes: Boolean(opts?.allScopes) }
+    const currentQuestions = testForm[skill]?.questions || [];
+    const result = applyAnswerKeyTextToQuestions(
+      rawText,
+      currentQuestions,
+      scopeField,
+      scopeIdx,
+      { allScopes: Boolean(opts?.allScopes) }
+    );
+    const matchedSlots = Number(result.matchedSlots || result.matchedCount || 0);
+    const totalSlots = Number(result.totalSlots || countExamQuestionSlots(currentQuestions));
+    if (matchedSlots > 0) {
+      setTestForm(prev => {
+        const freshResult = applyAnswerKeyTextToQuestions(
+          rawText,
+          prev[skill]?.questions || [],
+          scopeField,
+          scopeIdx,
+          { allScopes: Boolean(opts?.allScopes) }
+        );
+        return {
+          ...prev,
+          [skill]: {
+            ...prev[skill],
+            questions: freshResult.updated
+          }
+        };
+      });
+      showToast?.(
+        totalSlots > 0
+          ? `Đã tự động điền ${matchedSlots}/${totalSlots} đáp án vào danh sách câu hỏi!`
+          : `Đã tự động điền ${matchedSlots} đáp án vào danh sách câu hỏi!`
       );
-      matchedCount = result.matchedCount;
-      return {
-        ...prev,
-        [skill]: {
-          ...prev[skill],
-          questions: result.updated
-        }
-      };
-    });
-    if (matchedCount > 0) {
-      showToast?.(`Đã tự động điền ${matchedCount} đáp án vào danh sách câu hỏi!`);
     } else {
-      showToast?.('Chưa khớp được số câu nào. Hãy đảm bảo đã có danh sách câu hỏi hoặc viết dạng "1. đáp án" / copy từ Excel.', 'info');
+      showToast?.('Chưa khớp được số câu nào. Hãy đảm bảo đã có danh sách câu hỏi hoặc dán mỗi đáp án 1 dòng (hỗ trợ cả không đánh số).', 'info');
     }
-    return matchedCount;
+    return matchedSlots;
   };
 
   const handleSyncOptionsToGroup = (skill, scopeField, scopeIdx, sourceQuestionId, overrideOptions = null) => {
@@ -1801,8 +1813,8 @@ Write ONE WORD AND/OR A NUMBER for each answer.
         const inactiveTabCls =
           'bg-transparent text-[#475569] dark:text-[#A1A1AA] border-transparent hover:bg-[#F8FAFC] dark:hover:bg-[#27272A] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]';
         const singleMetaMap = {
-          listening: { label: `2. Nội Dung & Câu Hỏi Listening (${testForm.listening?.questions?.length || 0} câu)`, icon: Headphones },
-          reading: { label: `2. Nội Dung & Câu Hỏi Reading (${testForm.reading?.questions?.length || 0} câu)`, icon: BookOpen },
+          listening: { label: `2. Nội Dung & Câu Hỏi Listening (${countExamQuestionSlots(testForm.listening?.questions)} câu)`, icon: Headphones },
+          reading: { label: `2. Nội Dung & Câu Hỏi Reading (${countExamQuestionSlots(testForm.reading?.questions)} câu)`, icon: BookOpen },
           writing: { label: '2. Nội Dung Đề Writing & Bài Mẫu', icon: PenTool },
           speaking: { label: `2. Câu Hỏi Speaking AI (${getSpeakingQuestionItems(testForm.speaking, 'all').length} câu)`, icon: Mic }
         };

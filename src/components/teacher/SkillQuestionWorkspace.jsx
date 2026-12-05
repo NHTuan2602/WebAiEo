@@ -26,7 +26,7 @@ import {
   optionsUseSpaceSeparatedCodes,
   readImageFileAsDataUrl
 } from '../../utils/examHelpers';
-import { getQuestionDisplayNumber } from '../../utils/examUiHelpers';
+import { countExamQuestionSlots, getQuestionDisplayNumber } from '../../utils/examUiHelpers';
 import { generateAiIllustrationDataUrl } from '../../utils/geminiGrader';
 import ClozeNoteSheet from '../exam/ClozeNoteSheet';
 import ExamQuestionList from '../exam/ExamQuestionList';
@@ -1185,11 +1185,14 @@ export default function SkillQuestionWorkspace({
       ? manualEntries
       : scopedEntries;
 
+  const scopedSlotCount = countExamQuestionSlots(scopedEntries.map(({ q }) => q));
+  const totalSkillSlotCount = countExamQuestionSlots(questions);
+
   const workspaceTabs = [
     {
       id: 'all',
       label: 'Tất Cả Câu Hỏi',
-      count: scopedEntries.length,
+      count: scopedSlotCount,
       Icon: FileText
     },
     {
@@ -1438,7 +1441,7 @@ export default function SkillQuestionWorkspace({
                 Lọc nguồn câu hỏi:
               </span>
               {[
-                { id: 'all', label: `Tất cả (${scopedEntries.length})` },
+                { id: 'all', label: `Tất cả (${scopedSlotCount})` },
                 { id: 'auto', label: `⚡ Tự động tạo (${autoEntries.length})` },
                 { id: 'manual', label: `✍️ Tạo bằng tay (${manualEntries.length})` }
               ].map(pill => (
@@ -1501,8 +1504,8 @@ export default function SkillQuestionWorkspace({
             onQuickAllocatePassages={onQuickAllocatePassages}
             onSetFilter={onSetFilterByGroup}
             skill={skill}
-            totalCount={questions.length}
-            visibleCount={scopedEntries.length}
+            totalCount={totalSkillSlotCount}
+            visibleCount={scopedSlotCount}
           />
 
           {allTabFilteredEntries.length === 0 ? (
@@ -1781,8 +1784,8 @@ export default function SkillQuestionWorkspace({
             onQuickAllocatePassages={onQuickAllocatePassages}
             onSetFilter={onSetFilterByGroup}
             skill={skill}
-            totalCount={questions.length}
-            visibleCount={scopedEntries.length}
+            totalCount={totalSkillSlotCount}
+            visibleCount={scopedSlotCount}
           />
 
           {manualEntries.length === 0 ? (
