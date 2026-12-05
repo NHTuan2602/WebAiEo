@@ -55,6 +55,45 @@ function formatBytes(bytes = 0) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+const BULK_LISTENING_DRAFTS_CACHE_KEY = 'ielts_bulk_listening_drafts_v1';
+
+function loadCachedListeningDrafts() {
+  if (typeof window === 'undefined' || !window.localStorage) return [];
+  try {
+    const raw = window.localStorage.getItem(BULK_LISTENING_DRAFTS_CACHE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(d => d && Array.isArray(d.parts) && d.parts.length > 0) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCachedListeningDrafts(drafts) {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    if (!Array.isArray(drafts) || drafts.length === 0) {
+      window.localStorage.removeItem(BULK_LISTENING_DRAFTS_CACHE_KEY);
+      return;
+    }
+    window.localStorage.setItem(BULK_LISTENING_DRAFTS_CACHE_KEY, JSON.stringify(drafts));
+  } catch {
+    // Fallback when embedded map images exceed localStorage quota: keep all text/questions/transcripts
+    try {
+      const compact = (Array.isArray(drafts) ? drafts : []).map(d => ({
+        ...d,
+        parts: (Array.isArray(d.parts) ? d.parts : []).map(p => ({
+          ...p,
+          imageUrl: String(p?.imageUrl || '').startsWith('data:') ? '' : p?.imageUrl || ''
+        }))
+      }));
+      window.localStorage.setItem(BULK_LISTENING_DRAFTS_CACHE_KEY, JSON.stringify(compact));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+}
+
 function normalizeBulkMode(raw) {
   if (raw === 'listening') return 'listening';
   if (raw === 'task1') return 'task1';
@@ -120,10 +159,14 @@ export default function DailyWritingBulkModal({
   const [importHistory, setImportHistory] = useState(() => loadBulkWritingImportHistory());
   const [t1OnlyWarnings, setT1OnlyWarnings] = useState(false);
 
-  // Listening inputs & drafts
+  // Listening inputs & drafts (auto-restored from localStorage so reload never loses AI progress)
   const [lPdfFiles, setLPdfFiles] = useState([]);
-  const [lDrafts, setLDrafts] = useState([]);
+  const [lDrafts, setLDrafts] = useState(() => loadCachedListeningDrafts());
   const [lPage, setLPage] = useState(1);
+
+  useEffect(() => {
+    saveCachedListeningDrafts(lDrafts);
+  }, [lDrafts]);
 
   // Task 1 inputs & drafts
   const [t1DocxItems, setT1DocxItems] = useState([]); // extracted .docx objects (from direct .docx, .zip or folder)
@@ -286,14 +329,21 @@ export default function DailyWritingBulkModal({
         pdfFiles: lPdfFiles,
         apiKey: aiApiKey,
         signal: controller.signal,
-        onProgress: p => setProgress(p)
+        onProgress: p => setProgress(p),
+        onDraftReady: (draftItem, _allSoFar, modelName) => {
+          setLDrafts(prev => {
+            const next = [...prev, draftItem];
+            saveCachedListeningDrafts(next);
+            return next;
+          });
+          if (modelName) setUsedModelLabel(modelName);
+        }
       });
-      setLDrafts(res.drafts || []);
       setLPage(1);
       setWarnings(res.warnings || []);
-      setUsedModelLabel(res.model || '');
+      if (res.model) setUsedModelLabel(res.model);
       showToast?.(
-        `AI đã trích xuất xong ${(res.drafts || []).length} đề Listening (audio thêm sau trên từng bài)!`
+        `AI đã trích xuất xong ${(res.drafts || []).length} đề Listening (đã tự lưu nháp, audio thêm sau trên từng bài)!`
       );
     } catch (err) {
       setErrorMsg(err?.message || 'Không thể xử lý hàng loạt đề Listening.');
@@ -344,6 +394,7 @@ export default function DailyWritingBulkModal({
         `Đã đăng ${builtTests.length} đề Listening vào "${folderLabel}" (bấm Sửa từng bài để gắn file Audio sau)!`
       );
       setLDrafts([]);
+      saveCachedListeningDrafts([]);
       setLPdfFiles([]);
       setWarnings([]);
       onClose?.();
@@ -1236,11 +1287,22 @@ export default function DailyWritingBulkModal({
                       >
                         {selectedLCount < lDrafts.length ? 'Chọn tất cả' : 'Bỏ chọn tất cả'}
                       </button>
+                      <button
+                        type="button"
+                        disabled={running || saving}
+                        onClick={() => {
+                          setLDrafts([]);
+                          saveCachedListeningDrafts([]);
+                        }}
+                        className="px-2.5 py-1 rounded-md border border-rose-200 dark:border-rose-800/60 bg-white dark:bg-[#18181B] text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                      >
+                        Xóa bản nháp
+                      </button>
                     </div>
                   </div>
 
                   <div className="space-y-2.5">
-                    {paginatedL.items.map(draft => (
+                    {paginatedL.pageItems.map(draft => (
                       <div
                         key={draft.id}
                         className={`rounded-lg border p-3.5 space-y-2.5 transition-colors ${

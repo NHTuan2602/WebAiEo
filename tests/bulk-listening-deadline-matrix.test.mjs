@@ -94,6 +94,18 @@ test('VIỆC 1: Bulk Listening Folder Picker & Test Builder (no audio required)'
   assert.match(t.listening.tracks[0].transcript, /transport/);
   assert.ok(t.listening.questions.length >= 1);
   assert.equal(t.listening.questions[0].correctAnswer, 'bicycle');
+
+  // Regression guard: DailyWritingBulkModal must use paginateItems().pageItems (never .items)
+  const modalSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/teacher/DailyWritingBulkModal.jsx'),
+    'utf8'
+  );
+  assert.equal(
+    /paginated[A-Za-z0-9_]*\.items\b/.test(modalSource),
+    false,
+    'DailyWritingBulkModal must access .pageItems from paginateItems(), never .items'
+  );
+  assert.match(modalSource, /paginatedL\.pageItems\.map\(/);
 });
 
 test('VIỆC 3: Ma Trận Hạn Nộp counts studentUsernames accurately & avoids duplicate "Lớp Lớp"', () => {

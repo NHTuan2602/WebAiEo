@@ -1432,6 +1432,7 @@ export async function runBulkListeningAiPipeline({
   pdfFiles = [],
   apiKey = '',
   onProgress,
+  onDraftReady,
   signal
 } = {}) {
   const files = Array.from(pdfFiles || []).filter(Boolean);
@@ -1486,7 +1487,7 @@ export async function runBulkListeningAiPipeline({
       const fallbackTitle = cleanEnglishTitleFromDocxFilename(fileLabel) || fileLabel.replace(/\.pdf$/i, '').trim() || `Listening Practice ${i + 1}`;
       const title = String(extracted?.title || fallbackTitle).trim().slice(0, 140);
 
-      drafts.push({
+      const draftItem = {
         id: `bulk_l_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
         selected: true,
         title,
@@ -1500,7 +1501,9 @@ export async function runBulkListeningAiPipeline({
         hasAudio: false,
         durationMinutes: parts.length >= 4 ? 30 : Math.max(10, parts.length * 8),
         importWarning: questionCount === 0 ? 'Chưa nhận diện được câu hỏi tự động — cần kiểm tra lại đề.' : ''
-      });
+      };
+      drafts.push(draftItem);
+      onDraftReady?.(draftItem, [...drafts], usedModel);
     } catch (err) {
       warnings.push(`${fileLabel}: ${err?.message || 'Không thể phân tích PDF Listening.'}`);
     }
