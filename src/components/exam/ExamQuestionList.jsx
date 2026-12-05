@@ -150,9 +150,9 @@ export default function ExamQuestionList({
     const multiSelect = questionNeedsMultipleSelections(q);
     const expectedSelectionCount = getRequiredSelectionCount(q);
     const wordLimitHint = String(q.wordLimit || '').trim();
-    const explicitEndNum = Number(q.questionEndNumber);
+    const explicitEndNum = q.type === 'mcq' && multiSelect ? Number(q.questionEndNumber) : NaN;
     const effectiveEndNum =
-      Number.isFinite(explicitEndNum) && explicitEndNum > displayNum
+      Number.isFinite(explicitEndNum) && explicitEndNum > displayNum && explicitEndNum - displayNum <= 4
         ? explicitEndNum
         : multiSelect && expectedSelectionCount > 1
         ? displayNum + expectedSelectionCount - 1

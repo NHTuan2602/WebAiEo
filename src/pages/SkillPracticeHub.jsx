@@ -65,6 +65,7 @@ import {
   normalizeSpeakingSection
 } from '../constants/seedData';
 import { getQuestionTypeMeta } from '../utils/examHelpers';
+import { countExamQuestionSlots } from '../utils/examUiHelpers';
 import { getDailyFolderName } from '../utils/dailyFolderProgress';
 import { verifySpeakingRoomPassword } from '../utils/speakingApi';
 import {
@@ -2437,9 +2438,9 @@ export default function SkillPracticeHub({
                       : 'Đã hết hạn';
                     const qCount =
                       actualSkill === 'listening'
-                        ? (test.listening?.questions?.length || 0)
+                        ? countExamQuestionSlots(test.listening?.questions)
                         : actualSkill === 'reading'
-                        ? (test.reading?.questions?.length || 0)
+                        ? countExamQuestionSlots(test.reading?.questions)
                         : 1;
                     const subCountLabel =
                       actualSkill === 'listening'

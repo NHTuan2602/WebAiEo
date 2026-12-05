@@ -7,7 +7,11 @@ import {
   roundDownIeltsHalfBand,
   roundWholeBand
 } from './examHelpers.js';
-import { countExamQuestionSlots, sortClozeTextSectionsByBlankNumber } from './examUiHelpers.js';
+import {
+  countExamQuestionSlots,
+  sanitizeExamQuestionRanges,
+  sortClozeTextSectionsByBlankNumber
+} from './examUiHelpers.js';
 import { extractBlankNumbers, isInlineClozeQuestion, parseAnswerKeyText } from './clozeHelpers.js';
 import { buildAnswerKeyMap, repairReadingPdfNumbering } from './readingNumberRepair.js';
 
@@ -2045,12 +2049,18 @@ export function normalizeRawExtractedPassages(rawPassages, questionTypes = getQu
       const questionNumber = printedNumber?.start;
       const questionTextRange = parsePrintedReadingQuestionNumber(q?.question);
       const explicitQuestionEnd = parsePrintedReadingQuestionNumber(q?.questionEndNumber)?.start;
-      const questionEnd = Math.max(
+      const rawQuestionEnd = Math.max(
         printedNumber?.end || 0,
         questionTextRange?.start === questionNumber ? questionTextRange.end : 0,
         explicitQuestionEnd || 0
       );
-      const questionEndNumber = questionEnd > questionNumber ? questionEnd : undefined;
+      const questionEndNumber =
+        type === 'mcq' &&
+        typeof questionNumber === 'number' &&
+        rawQuestionEnd > questionNumber &&
+        rawQuestionEnd - questionNumber <= 4
+          ? rawQuestionEnd
+          : undefined;
       const blankNum =
         type === 'fill' || (isInlineClozeQuestion({ type }) && passageClozeBlankSet.has(questionNumber))
           ? questionNumber
@@ -2102,7 +2112,8 @@ export function normalizeRawExtractedPassages(rawPassages, questionTypes = getQu
       };
     });
 
-    const repaired = repairInlineWordBoxAndFlowchart(passageClozeText, questions);
+    const sanitizedReadingQuestions = sanitizeExamQuestionRanges(questions);
+    const repaired = repairInlineWordBoxAndFlowchart(passageClozeText, sanitizedReadingQuestions);
     return {
       title: String(passage?.title || `Passage ${passageIdx + 1}`).trim(),
       passageText: String(passage?.passageText || '').trim(),
@@ -2141,7 +2152,7 @@ DOCUMENT HANDLING:
 - Extract only the Reading section. Do not turn Listening, Writing, Speaking, or answer-key text into passages or questions.
 - Return one passage object for each actual reading passage. Never merge separate passages. Join text that continues across page breaks.
 - Keep original question numbers and blank numbers exactly as printed so inline blanks remain matched to the answer key. Do not invent missing questions or renumber them.
-- Put each question's printed start number in questionNumber, and its end number in questionEndNumber only when one prompt covers a printed range such as 11-12. Set blankNum to the printed number for every question whose blank appears as {{N}} in clozeText (including both "fill" and "summary_box" / "summary_nobox"). Sort each passage's questions by questionNumber ascending; never use the array position as a substitute for a printed number.
+- Put each question's printed start number in questionNumber. Set questionEndNumber ONLY on combined multi-select MCQ cards (e.g. "Questions 11-12 Choose TWO letters" -> questionNumber: 11, questionEndNumber: 12); for ALL single-slot questions (fill, matching, summary, TFNG, single MCQ) set questionEndNumber to null — NEVER put a section's ending number (like 13, 26, or 40) into questionEndNumber! Set blankNum to the printed number for every question whose blank appears as {{N}} in clozeText (including both "fill" and "summary_box" / "summary_nobox"). Sort each passage's questions by questionNumber ascending; never use the array position as a substitute for a printed number.
 - Include every Reading question exactly once, including questions that continue on another page. Preserve all statements, headings, options, instructions, and word limits.
 - Use the supported question types: ${questionTypes.map(t => `"${t.id}"`).join(', ')}. For multiple choice, include the full option text. For select-two/select-more questions, include every correct option in correctAnswers and set requiredSelections to that count.
 - SPECIAL RULES FOR MATCHING QUESTION TYPES:
@@ -2183,7 +2194,7 @@ Return only valid JSON matching this schema:
       "questions": [
         {
           "questionNumber": 1,
-          "questionEndNumber": 1,
+          "questionEndNumber": null,
           "blankNum": 1,
           "type": "fill",
           "instruction": "Which paragraph contains the following information? (or section instruction)",
@@ -2326,12 +2337,18 @@ export function normalizeRawExtractedListeningParts(
         const questionNumber = printedNumber?.start;
         const questionTextRange = parsePrintedReadingQuestionNumber(q?.question);
         const explicitQuestionEnd = parsePrintedReadingQuestionNumber(q?.questionEndNumber)?.start;
-        const questionEnd = Math.max(
+        const rawQuestionEnd = Math.max(
           printedNumber?.end || 0,
           questionTextRange?.start === questionNumber ? questionTextRange.end : 0,
           explicitQuestionEnd || 0
         );
-        const questionEndNumber = questionEnd > questionNumber ? questionEnd : undefined;
+        const questionEndNumber =
+          type === 'mcq' &&
+          typeof questionNumber === 'number' &&
+          rawQuestionEnd > questionNumber &&
+          rawQuestionEnd - questionNumber <= 4
+            ? rawQuestionEnd
+            : undefined;
         const blankNum =
           type === 'fill' ||
           type === 'table_completion' ||
@@ -2409,7 +2426,8 @@ export function normalizeRawExtractedListeningParts(
       });
 
       questions.sort((a, b) => (a.questionNumber || 999) - (b.questionNumber || 999));
-      const repairedFlow = repairInlineWordBoxAndFlowchart(partClozeText, questions);
+      const sanitizedListeningQuestions = sanitizeExamQuestionRanges(questions);
+      const repairedFlow = repairInlineWordBoxAndFlowchart(partClozeText, sanitizedListeningQuestions);
       const repaired = unifyMapDiagramQuestionsAndCloze(repairedFlow.clozeText, repairedFlow.questions);
       const rawMapBox = Array.isArray(part?.mapBox) && part.mapBox.length === 4
         ? part.mapBox.map(n => Number(n))
@@ -2467,7 +2485,7 @@ DOCUMENT HANDLING:
 - Extract ONLY the Listening section. Ignore Reading, Writing, and Speaking pages if this is a full mock-test booklet.
 - Return one object inside "parts" for each Listening Part / Section found (for a full 40-question IELTS Listening test, ALWAYS return 4 parts: Part 1 Q1–10, Part 2 Q11–20, Part 3 Q21–30, Part 4 Q31–40 — NEVER drop any question group such as Q21–25 or Flow-chart Q26–30!).
 - Keep original question numbers and blank numbers exactly as printed (do NOT restart numbering at 1 in Part 2/3/4).
-- Put each question's printed start number in questionNumber, and questionEndNumber only for combined range questions (e.g. "11-12 Choose TWO letters").
+- Put each question's printed start number in questionNumber. Set questionEndNumber ONLY for combined multi-select MCQ cards (e.g. "11-12 Choose TWO letters" -> questionNumber: 11, questionEndNumber: 12); for ALL single questions (fill, table, note, matching, map, single MCQ), set questionEndNumber to null — NEVER copy a section header's ending number (like 10, 26, or 40) into questionEndNumber!
 - Supported Listening question types: ${questionTypes.map(t => `"${t.id}"`).join(', ')}.
   - Form / Note / Sentence Completion: use "type": "fill" (and include the full formatted note/form sheet with {{N}} gaps in clozeText, keeping each field/bullet line separated with "\\n"; for 2-column forms use clean newline-separated Markdown pipe tables in clozeText).
   - Table Completion: use "type": "fill" or "table_completion" and output a real newline-separated Markdown pipe table in clozeText ("| Col 1 | Col 2 |\\n| --- | --- |\\n| Row | text {{5}} text |"). Use "<br>• " for multi-bullet cells. NEVER flatten table rows onto a single line!
@@ -2503,7 +2521,7 @@ Return only valid JSON matching this schema:
       "questions": [
         {
           "questionNumber": 1,
-          "questionEndNumber": 1,
+          "questionEndNumber": null,
           "blankNum": 1,
           "type": "fill",
           "instruction": "Questions 1-10 Complete the notes below.",

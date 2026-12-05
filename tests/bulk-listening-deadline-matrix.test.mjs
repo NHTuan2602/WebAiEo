@@ -12,6 +12,12 @@ import {
   buildDailyListeningTestObjects
 } from '../src/utils/dailyBulkListeningHelpers.js';
 import {
+  buildScopedNavParts,
+  countExamQuestionSlots,
+  resolveScopedItemsAndQuestions,
+  sanitizeExamQuestionRanges
+} from '../src/utils/examUiHelpers.js';
+import {
   computeClassDeadlineMatrix,
   computeClassItemAnalysis,
   countClassOfficialStudents,
@@ -106,6 +112,117 @@ test('VIỆC 1: Bulk Listening Folder Picker & Test Builder (no audio required)'
     'DailyWritingBulkModal must access .pageItems from paginateItems(), never .items'
   );
   assert.match(modalSource, /paginatedL\.pageItems\.map\(/);
+});
+
+test('Regression: 40Q Listening test with hallucinated questionEndNumber stays strictly 40 (never 95/101) while keeping Choose TWO MCQs', () => {
+  // Simulate THE SUNRISE HOTEL: 40 single-slot questions where AI copied group end numbers (10, 26, 30, 40) into questionEndNumber
+  const sunriseTracks = [
+    { id: 'p1', title: 'Part 1' },
+    { id: 'p2', title: 'Part 2' },
+    { id: 'p3', title: 'Part 3' },
+    { id: 'p4', title: 'Part 4' }
+  ];
+  const sunriseQuestions = [];
+  for (let n = 1; n <= 40; n += 1) {
+    const trackIdx = Math.floor((n - 1) / 10);
+    const isSingleMcq = (n >= 1 && n <= 6) || (n >= 16 && n <= 20);
+    const isMatching = n >= 27 && n <= 30;
+    const type = isSingleMcq ? 'mcq' : isMatching ? 'matching' : 'fill';
+    // Inject exact AI hallucinations that caused 40 -> 95/101 explosion:
+    let bogusEnd;
+    if (n >= 7 && n <= 10) bogusEnd = 10;
+    else if (n >= 21 && n <= 26) bogusEnd = 26;
+    else if (n >= 27 && n <= 30) bogusEnd = 30;
+    else if (n >= 34 && n <= 40) bogusEnd = 40;
+    else if (n >= 1 && n <= 6) bogusEnd = 6; // even on single MCQ overlapping next question!
+
+    sunriseQuestions.push({
+      id: `q_${n}`,
+      trackIdx,
+      type,
+      questionNumber: n,
+      ...(bogusEnd ? { questionEndNumber: bogusEnd } : {}),
+      question: `${n}. Prompt ${n}`,
+      options: isSingleMcq ? ['A', 'B', 'C'] : isMatching ? ['A First', 'B Third', 'C Fourth'] : [],
+      correctAnswer: isSingleMcq ? 'A' : 'test'
+    });
+  }
+
+  assert.equal(countExamQuestionSlots(sunriseQuestions), 40, 'Slot count must be strictly 40, not 95/101');
+  const resolvedSunrise = resolveScopedItemsAndQuestions({
+    items: sunriseTracks,
+    allQuestions: sunriseQuestions,
+    hasScopedQs: true,
+    scopeField: 'trackIdx'
+  });
+  const allDisplayNums = resolvedSunrise.flatMap(g => g.entries.map(e => e.displayNum));
+  assert.deepEqual(
+    allDisplayNums,
+    Array.from({ length: 40 }, (_, i) => i + 1),
+    'Display numbers must run strictly 1..40 without jumps (no 68, 75, 81, 95)'
+  );
+  const allEndNums = resolvedSunrise.flatMap(g => g.entries.map(e => e.endNum));
+  assert.deepEqual(allEndNums, allDisplayNums, 'No single-slot question should carry questionEndNumber > displayNum');
+
+  const navSunrise = buildScopedNavParts({
+    items: sunriseTracks,
+    allQuestions: sunriseQuestions,
+    hasScopedQs: true,
+    scopeField: 'trackIdx',
+    multiLabelPrefix: 'PART',
+    singleLabel: 'LISTENING'
+  });
+  const totalNavSlotsSunrise = navSunrise.reduce((sum, p) => sum + p.navQuestions.length, 0);
+  assert.equal(totalNavSlotsSunrise, 40, 'Bottom nav bar total slots must be 40, not 95');
+  assert.deepEqual(navSunrise.map(p => p.navQuestions.length), [10, 10, 10, 10]);
+
+  // Simulate Courses at Henbridge College: 37 cards where 11-12, 13-14, 15-16 are legitimate Choose TWO MCQs -> MUST count 40 slots!
+  const henbridgeQuestions = [];
+  for (let n = 1; n <= 10; n += 1) {
+    henbridgeQuestions.push({ id: `h_${n}`, trackIdx: 0, type: 'fill', questionNumber: n, question: `Q${n}` });
+  }
+  for (const [s, e] of [[11, 12], [13, 14], [15, 16]]) {
+    henbridgeQuestions.push({
+      id: `h_${s}_${e}`,
+      trackIdx: 1,
+      type: 'mcq',
+      questionNumber: s,
+      questionEndNumber: e,
+      requiredSelections: 2,
+      instruction: 'Choose TWO correct options.',
+      question: `${s}-${e} Which TWO things?`,
+      options: ['A', 'B', 'C', 'D', 'E'],
+      correctAnswers: ['A', 'C']
+    });
+  }
+  for (let n = 17; n <= 20; n += 1) {
+    henbridgeQuestions.push({ id: `h_${n}`, trackIdx: 1, type: 'map_diagram', questionNumber: n, questionEndNumber: 20, question: `Map ${n}` });
+  }
+  for (let n = 21; n <= 30; n += 1) {
+    henbridgeQuestions.push({ id: `h_${n}`, trackIdx: 2, type: n <= 25 ? 'mcq' : 'matching', questionNumber: n, questionEndNumber: n <= 25 ? 25 : 30, question: `P3 ${n}` });
+  }
+  for (let n = 31; n <= 40; n += 1) {
+    henbridgeQuestions.push({ id: `h_${n}`, trackIdx: 3, type: 'fill', questionNumber: n, questionEndNumber: 40, question: `P4 ${n}` });
+  }
+
+  assert.equal(countExamQuestionSlots(henbridgeQuestions), 40, '37 cards with three Choose TWO MCQs must equal 40 IELTS slots');
+  const sanitizedHen = sanitizeExamQuestionRanges(henbridgeQuestions, 'trackIdx');
+  const q11 = sanitizedHen.find(q => q.id === 'h_11_12');
+  const q17 = sanitizedHen.find(q => q.id === 'h_17');
+  assert.equal(q11.questionEndNumber, 12, 'Valid Choose TWO 11-12 must be preserved');
+  assert.equal(q17.questionEndNumber, undefined, 'Non-MCQ map_diagram must have bogus questionEndNumber removed');
+
+  const navHen = buildScopedNavParts({
+    items: sunriseTracks,
+    allQuestions: henbridgeQuestions,
+    hasScopedQs: true,
+    scopeField: 'trackIdx',
+    multiLabelPrefix: 'PART',
+    singleLabel: 'LISTENING'
+  });
+  const totalNavSlotsHen = navHen.reduce((sum, p) => sum + p.navQuestions.length, 0);
+  assert.equal(totalNavSlotsHen, 40, 'Henbridge bottom nav total slots must be strictly 40');
+  assert.deepEqual(navHen.map(p => p.navQuestions.length), [10, 10, 10, 10]);
 });
 
 test('VIỆC 3: Ma Trận Hạn Nộp counts studentUsernames accurately & avoids duplicate "Lớp Lớp"', () => {

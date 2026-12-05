@@ -4,7 +4,7 @@ import {
   createEmptySingleSkillTestForm,
   normalizeTestHashtags
 } from '../constants/seedData.js';
-import { reconcileScopedClozeAndQuestions } from './examUiHelpers.js';
+import { reconcileScopedClozeAndQuestions, sanitizeExamQuestionRanges } from './examUiHelpers.js';
 import { syncClozeBlanksWithQuestions } from './clozeHelpers.js';
 
 const VALID_LISTENING_SUBCAT_IDS = new Set(DAILY_LISTENING_SUBCATEGORIES.map(s => s.id));
@@ -152,7 +152,13 @@ export function buildDailyListeningTestObjects(
           source: 'ai',
           ...(typeof question.blankNum === 'number' ? { blankNum: question.blankNum } : {}),
           ...(typeof question.questionNumber === 'number' ? { questionNumber: question.questionNumber } : {}),
-          ...(typeof question.questionEndNumber === 'number' ? { questionEndNumber: question.questionEndNumber } : {}),
+          ...(question.type === 'mcq' &&
+          typeof question.questionEndNumber === 'number' &&
+          typeof question.questionNumber === 'number' &&
+          question.questionEndNumber > question.questionNumber &&
+          question.questionEndNumber - question.questionNumber <= 4
+            ? { questionEndNumber: question.questionEndNumber }
+            : {}),
           ...(question.instruction ? { instruction: question.instruction } : {}),
           ...(question.hasNB ? { hasNB: true } : {}),
           trackIdx: partIdx,
@@ -193,14 +199,17 @@ export function buildDailyListeningTestObjects(
         scopeField: 'trackIdx'
       });
       const finalTracks = postReconciled.items;
-      listeningQuestions = [...postReconciled.questions].sort((a, b) => {
-        const sa = Number(a?.trackIdx) || 0;
-        const sb = Number(b?.trackIdx) || 0;
-        if (sa !== sb) return sa - sb;
-        const na = Number(a?.questionNumber ?? a?.blankNum) || 9999;
-        const nb = Number(b?.questionNumber ?? b?.blankNum) || 9999;
-        return na - nb;
-      });
+      listeningQuestions = sanitizeExamQuestionRanges(
+        [...postReconciled.questions].sort((a, b) => {
+          const sa = Number(a?.trackIdx) || 0;
+          const sb = Number(b?.trackIdx) || 0;
+          if (sa !== sb) return sa - sb;
+          const na = Number(a?.questionNumber ?? a?.blankNum) || 9999;
+          const nb = Number(b?.questionNumber ?? b?.blankNum) || 9999;
+          return na - nb;
+        }),
+        'trackIdx'
+      );
       const firstTrack = finalTracks[0] || {};
       const durationMin = Math.max(5, Math.min(90, Number(it.durationMinutes) || 30));
       const base = createEmptySingleSkillTestForm('listening', {

@@ -129,9 +129,10 @@ export function stripLeadingQuestionNumber(questionText = '') {
 /** Compute dynamic question range label (e.g. "1–13" or "14–26") for a part/passage. */
 export function getQuestionRangeText(questions = [], globalOffset = 0) {
   if (!Array.isArray(questions) || questions.length === 0) return '';
-  const nums = questions.map((q, idx) => {
+  const cleaned = sanitizeExamQuestionRanges(questions);
+  const nums = cleaned.map((q, idx) => {
     const start = getQuestionDisplayNumber(q, globalOffset + idx + 1);
-    const explicitEnd = Number(q?.questionEndNumber);
+    const explicitEnd = q?.type === 'mcq' ? Number(q?.questionEndNumber) : NaN;
     return {
       start,
       end: Number.isFinite(explicitEnd) && explicitEnd >= start ? explicitEnd : start
@@ -642,18 +643,131 @@ function areLinkedMultiSelectMcqCards(a, b) {
   return Boolean(stemA && stemA === stemB && optsA && optsA === optsB);
 }
 
+function inferMcqPromptRangeEnd(question, startNum) {
+  if (question?.type !== 'mcq') return 0;
+  const raw = String(question?.question || '').trim();
+  const m = raw.match(/^(?:(?:câu|questions?|q)\s*)?(\d+)\s*[-–—]\s*(\d+)(?:\s*[.):\-–—]\s*|\s+|$)/i);
+  if (m) {
+    const s = Number(m[1]);
+    const e = Number(m[2]);
+    if (Number.isFinite(s) && Number.isFinite(e) && e > s && e - s <= 4 && (!startNum || s === startNum)) {
+      return e;
+    }
+  }
+  return 0;
+}
+
+function inferMcqPromptMultiCount(question) {
+  if (question?.type !== 'mcq') return 1;
+  const text = `${question?.instruction || ''} ${question?.question || ''}`;
+  if (/\b(?:choose|select|pick|tick)\s+(?:two|2)\b/i.test(text) || /chọn\s+(?:2|hai)\s+(?:đáp\s+án|chữ\s+cái)/i.test(text)) {
+    return 2;
+  }
+  if (/\b(?:choose|select|pick|tick)\s+(?:three|3)\b/i.test(text) || /chọn\s+(?:3|ba)\s+(?:đáp\s+án|chữ\s+cái)/i.test(text)) {
+    return 3;
+  }
+  if (/\b(?:choose|select|pick|tick)\s+(?:four|4)\b/i.test(text) || /chọn\s+(?:4|bốn)\s+(?:đáp\s+án|chữ\s+cái)/i.test(text)) {
+    return 4;
+  }
+  return 1;
+}
+
+/**
+ * Strip hallucinated `questionEndNumber` values from single-slot questions.
+ * In IELTS, ONLY combined multi-select MCQ cards (e.g. "Questions 11-12 Choose TWO letters")
+ * can span multiple question numbers; non-MCQ items (fill, matching, map, table, tfng...)
+ * ALWAYS occupy exactly 1 slot, and an MCQ's questionEndNumber must never overlap the next
+ * distinct question in the same scope (e.g. Q34 claiming 34..40 when Q35 exists).
+ */
+export function sanitizeExamQuestionRanges(questions = [], scopeField = null) {
+  const safeList = Array.isArray(questions) ? questions : [];
+  if (safeList.length === 0) return safeList;
+
+  const nextStartByIdx = new Map();
+  const byScope = new Map();
+  safeList.forEach((q, idx) => {
+    const scopeKey = scopeField && typeof q?.[scopeField] === 'number' ? q[scopeField] : 0;
+    if (!byScope.has(scopeKey)) byScope.set(scopeKey, []);
+    byScope.get(scopeKey).push({ idx, q, start: getQuestionDisplayNumber(q, 0) });
+  });
+
+  byScope.forEach(entries => {
+    const sorted = entries.slice().sort((a, b) => a.start - b.start || a.idx - b.idx);
+    for (let i = 0; i < sorted.length; i += 1) {
+      const cur = sorted[i];
+      if (cur.start <= 0) continue;
+      for (let j = i + 1; j < sorted.length; j += 1) {
+        const nxt = sorted[j];
+        if (nxt.start > cur.start && !areLinkedMultiSelectMcqCards(cur.q, nxt.q)) {
+          nextStartByIdx.set(cur.idx, nxt.start);
+          break;
+        }
+      }
+    }
+  });
+
+  return safeList.map((q, idx) => {
+    if (!q || typeof q !== 'object') return q;
+    const explicitEnd = Number(q.questionEndNumber);
+    const hasExplicitEnd = Number.isFinite(explicitEnd) && explicitEnd > 0;
+
+    // 1. Non-MCQ questions NEVER span multiple question numbers
+    if (q.type !== 'mcq') {
+      if (!hasExplicitEnd && !('questionEndNumber' in q)) return q;
+      const cloned = { ...q };
+      delete cloned.questionEndNumber;
+      return cloned;
+    }
+
+    // 2. For MCQ, validate multi-select range and reject group-end hallucinations overlapping the next question
+    const start = getQuestionDisplayNumber(q, 0);
+    if (!hasExplicitEnd || start <= 0 || explicitEnd <= start) {
+      if ('questionEndNumber' in q && (!hasExplicitEnd || explicitEnd <= start)) {
+        const cloned = { ...q };
+        delete cloned.questionEndNumber;
+        return cloned;
+      }
+      return q;
+    }
+
+    const span = explicitEnd - start + 1;
+    const nextStart = nextStartByIdx.get(idx) || 0;
+    const overlapsNext = nextStart > start && explicitEnd >= nextStart;
+    const promptRangeEnd = inferMcqPromptRangeEnd(q, start);
+    const promptMulti = inferMcqPromptMultiCount(q);
+    const ansCount = getQuestionCorrectAnswers(q).length;
+    const explicitReq = Math.max(1, Number(q.requiredSelections) || 1);
+    const hasMultiEvidence = promptRangeEnd > start || promptMulti > 1 || ansCount > 1 || explicitReq > 1;
+
+    if (span > 5 || overlapsNext || !hasMultiEvidence) {
+      const cloned = { ...q };
+      delete cloned.questionEndNumber;
+      const safeReq = Math.max(1, promptMulti, ansCount);
+      if (safeReq === 1 && explicitReq > 1) {
+        cloned.requiredSelections = 1;
+      } else if (safeReq > 1 && nextStart > start && start + safeReq - 1 < nextStart) {
+        cloned.questionEndNumber = start + safeReq - 1;
+        cloned.requiredSelections = safeReq;
+      }
+      return cloned;
+    }
+
+    return q;
+  });
+}
+
 /**
  * Count logical IELTS question slots (e.g. 40 total) across a skill's questions list.
- * Respects explicit questionEndNumber ranges and avoids double-counting linked multi-select MCQ cards.
+ * Respects valid multi-select MCQ ranges and ignores hallucinated ranges on single-slot questions.
  */
 export function countExamQuestionSlots(questions = []) {
-  const list = Array.isArray(questions) ? questions : [];
+  const list = sanitizeExamQuestionRanges(Array.isArray(questions) ? questions : []);
   let total = 0;
   let i = 0;
   while (i < list.length) {
     const q = list[i];
     const start = getQuestionDisplayNumber(q, i + 1);
-    const explicitEnd = Number(q?.questionEndNumber);
+    const explicitEnd = q?.type === 'mcq' ? Number(q?.questionEndNumber) : NaN;
     const hasExplicitEnd = Number.isFinite(explicitEnd) && explicitEnd >= start;
 
     let j = i + 1;
@@ -664,7 +778,7 @@ export function countExamQuestionSlots(questions = []) {
     if (runLen > 1) {
       const req = Math.max(1, Number(q?.requiredSelections) || 1);
       const lastStart = getQuestionDisplayNumber(list[j - 1], j);
-      const lastEnd = Number(list[j - 1]?.questionEndNumber);
+      const lastEnd = list[j - 1]?.type === 'mcq' ? Number(list[j - 1]?.questionEndNumber) : NaN;
       const effectiveEnd = Number.isFinite(lastEnd) && lastEnd >= lastStart ? lastEnd : lastStart;
       total += Math.max(runLen, req, effectiveEnd >= start ? Math.min(runLen, effectiveEnd - start + 1) : runLen);
       i = j;
@@ -828,8 +942,8 @@ export function reconcileScopedClozeAndQuestions({
     if (restartedScopes.has(sIdx)) return;
     const start = getQuestionDisplayNumber(q, 0);
     if (start <= 0) return;
-    const explicitEnd = Number(q?.questionEndNumber);
-    const end = Number.isFinite(explicitEnd) && explicitEnd >= start ? explicitEnd : start;
+    const explicitEnd = q?.type === 'mcq' ? Number(q?.questionEndNumber) : NaN;
+    const end = Number.isFinite(explicitEnd) && explicitEnd >= start && explicitEnd - start <= 4 ? explicitEnd : start;
     for (let n = start; n <= end; n += 1) {
       if (!ownerScopeByNum.has(n)) ownerScopeByNum.set(n, sIdx);
     }
@@ -1081,42 +1195,23 @@ export function resolveScopedItemsAndQuestions({
   scopeField = 'passageIdx'
 }) {
   const rawItems = Array.isArray(items) && items.length > 0 ? items : [{}];
-  const rawQuestions = Array.isArray(allQuestions) ? allQuestions : [];
+  const rawQuestions = sanitizeExamQuestionRanges(
+    Array.isArray(allQuestions) ? allQuestions : [],
+    hasScopedQs ? scopeField : null
+  );
   const reconciled = hasScopedQs && rawItems.length > 1
     ? reconcileScopedClozeAndQuestions({ items: rawItems, allQuestions: rawQuestions, scopeField })
     : { items: rawItems, questions: rawQuestions };
   const safeItems = reconciled.items;
-  const safeQuestions = consolidateSameScopeQuestionsForScoring(reconciled.questions, scopeField);
+  const safeQuestions = sanitizeExamQuestionRanges(
+    consolidateSameScopeQuestionsForScoring(reconciled.questions, scopeField),
+    hasScopedQs ? scopeField : null
+  );
   const resolvedGroups = [];
   let runningMaxEnd = 0;
 
-  const inferPromptRangeEnd = (question, startNum) => {
-    const raw = String(question?.question || '').trim();
-    const m = raw.match(/^(?:(?:câu|questions?|q)\s*)?(\d+)\s*[-–—]\s*(\d+)(?:\s*[.):\-–—]\s*|\s+|$)/i);
-    if (m) {
-      const s = Number(m[1]);
-      const e = Number(m[2]);
-      if (Number.isFinite(s) && Number.isFinite(e) && e > s && e - s <= 10 && (!startNum || s === startNum)) {
-        return e;
-      }
-    }
-    return 0;
-  };
-
-  const inferPromptMultiCount = (question) => {
-    if (question?.type !== 'mcq') return 1;
-    const text = `${question?.instruction || ''} ${question?.question || ''}`;
-    if (/\b(?:choose|select|pick|tick)\s+(?:two|2)\b/i.test(text) || /chọn\s+(?:2|hai)\s+(?:đáp\s+án|chữ\s+cái)/i.test(text)) {
-      return 2;
-    }
-    if (/\b(?:choose|select|pick|tick)\s+(?:three|3)\b/i.test(text) || /chọn\s+(?:3|ba)\s+(?:đáp\s+án|chữ\s+cái)/i.test(text)) {
-      return 3;
-    }
-    if (/\b(?:choose|select|pick|tick)\s+(?:four|4)\b/i.test(text) || /chọn\s+(?:4|bốn)\s+(?:đáp\s+án|chữ\s+cái)/i.test(text)) {
-      return 4;
-    }
-    return 1;
-  };
+  const inferPromptRangeEnd = inferMcqPromptRangeEnd;
+  const inferPromptMultiCount = inferMcqPromptMultiCount;
 
   for (let idx = 0; idx < safeItems.length; idx++) {
     const rawGroupItem = safeItems[idx] || {};
@@ -1135,18 +1230,20 @@ export function resolveScopedItemsAndQuestions({
     const prelim = scopedQuestions.map((question, questionIdx) => {
       const explicitStart = getQuestionDisplayNumber(question, 0);
       const start = explicitStart > 0 ? explicitStart : localCursor + 1;
-      const explicitEnd = Number(question?.questionEndNumber) || inferPromptRangeEnd(question, start);
-      const reqSelections =
-        question?.type === 'mcq'
-          ? Math.max(
-              1,
-              Number(question?.requiredSelections) || 1,
-              getObjectiveAnswerMaxScore(question),
-              inferPromptMultiCount(question)
-            )
-          : 1;
+      const isMcq = question?.type === 'mcq';
+      const explicitEnd = isMcq
+        ? Number(question?.questionEndNumber) || inferPromptRangeEnd(question, start)
+        : 0;
+      const reqSelections = isMcq
+        ? Math.max(
+            1,
+            Number(question?.requiredSelections) || 1,
+            getObjectiveAnswerMaxScore(question),
+            inferPromptMultiCount(question)
+          )
+        : 1;
       const span =
-        Number.isFinite(explicitEnd) && explicitEnd >= start
+        isMcq && Number.isFinite(explicitEnd) && explicitEnd >= start && explicitEnd - start <= 4
           ? Math.max(explicitEnd - start + 1, reqSelections)
           : reqSelections > 1
           ? reqSelections
