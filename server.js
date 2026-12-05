@@ -3,7 +3,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
-import { attachSyncMiddleware, createPersistentSyncStore } from './syncPlugin.js';
+import { attachSyncMiddleware, createPersistentSyncStore, migrateStoreMediaToR2 } from './syncPlugin.js';
+import { isR2Configured } from './r2Storage.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -329,6 +330,24 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
   server.listen(port, host, () => {
     console.log(`[Luyện Thi IELTS Nha Trang] Production server listening at http://${host}:${port}`);
     console.log(`[Luyện Thi IELTS Nha Trang] Persistent storage: ${persistFile || 'in-memory'}`);
+
+    const autoMigrateFlag = String(process.env.R2_AUTO_MIGRATE_ON_BOOT || '').trim().toLowerCase();
+    if ((autoMigrateFlag === '1' || autoMigrateFlag === 'true') && isR2Configured()) {
+      const migrateTimer = setTimeout(async () => {
+        try {
+          console.log('[R2 Auto-Migrate] Starting background Volume -> Cloudflare R2 migration...');
+          const report = await migrateStoreMediaToR2(store);
+          if (report?.rewrittenRefs > 0 || report?.externalizedInlineCount > 0) {
+            store.version = (store.version || 0) + 1;
+            flushPersist?.();
+          }
+          console.log('[R2 Auto-Migrate] Completed:', JSON.stringify(report));
+        } catch (err) {
+          console.error('[R2 Auto-Migrate] Failed:', err?.message || err);
+        }
+      }, 1500);
+      migrateTimer.unref?.();
+    }
   });
 
   let shuttingDown = false;
