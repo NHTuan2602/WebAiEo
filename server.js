@@ -8,6 +8,7 @@ import { isR2Configured } from './r2Storage.js';
 import { getBackupConfigStatus, scheduleDailyBackup } from './backupService.js';
 import { telegramNotifier } from './telegramNotifier.js';
 import { createSystemTelemetry } from './systemTelemetry.js';
+import { isDriveSyncConfigured, scheduleDailyFinanceDriveSync } from './financeService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -259,6 +260,17 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
     }
   });
 
+  const financeScheduler = scheduleDailyFinanceDriveSync({
+    store,
+    onError: (err) => {
+      notifier?.notifyCriticalError?.({
+        source: 'Lỗi đồng bộ Excel Thu-Chi lên Google Drive',
+        message: err?.message || String(err),
+        dedupKey: 'finance_drive_sync_error'
+      });
+    }
+  });
+
   attachSyncMiddleware(
     { use: (route, fn) => middlewares.push({ route, fn }) },
     store,
@@ -269,7 +281,8 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
       onFlush: flushPersist,
       telemetry,
       notifier,
-      backupScheduler
+      backupScheduler,
+      financeScheduler
     }
   );
 
@@ -387,6 +400,13 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
       );
     }
 
+    const nextDrive = financeScheduler.getNextRun();
+    if (isDriveSyncConfigured()) {
+      console.log(`[Finance Drive Sync] Scheduled daily Excel upload at 23:55 VN (next: ${nextDrive.nextRunVn})`);
+    } else {
+      console.warn('[Finance Drive Sync] Inactive (missing GDRIVE_SYNC_WEBHOOK_URL or GDRIVE_SYNC_SECRET)');
+    }
+
     telemetry.startSchedulers({ notifier });
 
     if (process.env.DISABLE_BOOT_TELEGRAM !== '1') {
@@ -422,6 +442,7 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
 
   server.on('close', () => {
     backupScheduler.stop();
+    financeScheduler.stop();
     telemetry.stopSchedulers();
   });
 
@@ -431,6 +452,7 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
     shuttingDown = true;
     console.log(`[Luyện Thi IELTS Nha Trang] Graceful shutdown requested (${signal})...`);
     backupScheduler.stop();
+    financeScheduler.stop();
     telemetry.stopSchedulers();
     try {
       flushPersist?.();

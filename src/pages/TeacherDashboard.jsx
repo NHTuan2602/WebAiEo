@@ -54,6 +54,7 @@ import {
   UserPlus,
   Users,
   Volume2,
+  Wallet,
   Wifi,
   X,
   Zap
@@ -101,6 +102,7 @@ import DailyFolderProgressPanel from '../components/teacher/DailyFolderProgressP
 import ClassDeadlineMatrixPanel from '../components/teacher/ClassDeadlineMatrixPanel';
 import ClassItemAnalysisPanel from '../components/teacher/ClassItemAnalysisPanel';
 import AdminSystemMonitorPanel from '../components/teacher/AdminSystemMonitorPanel';
+import AdminFinancePanel from '../components/teacher/AdminFinancePanel';
 import { DEFAULT_TEACHER_SNIPPETS, appendSnippetFeedback } from '../utils/teacherGradingSnippets';
 import { getDailyFolderName, getDailyFolderGroups } from '../utils/dailyFolderProgress';
 
@@ -1109,7 +1111,8 @@ export default function TeacherDashboard({
           {
             title: 'Quản Trị Hệ Thống',
             items: [
-              { id: 'system_monitor', label: 'Giám Sát & Sao Lưu', count: 'R2', icon: Activity }
+              { id: 'system_monitor', label: 'Giám Sát & Sao Lưu', count: 'R2', icon: Activity },
+              { id: 'finance_ledger', label: 'Quản Lý Thu Chi', count: 'XLSX', icon: Wallet }
             ]
           }
         ]
@@ -1487,6 +1490,10 @@ export default function TeacherDashboard({
 
       {teacherHubTab === 'system_monitor' && isViewerSuperAdmin && (
         <AdminSystemMonitorPanel showToast={showToast} />
+      )}
+
+      {teacherHubTab === 'finance_ledger' && isViewerSuperAdmin && (
+        <AdminFinancePanel showToast={showToast} />
       )}
 
       {/* Tab 2: Kho Bài Tập Daily Zone (Miễn Phí - Từng Kỹ Năng Riêng) */}

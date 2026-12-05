@@ -20,6 +20,14 @@ import {
 import { telegramNotifier } from './telegramNotifier.js';
 import { createSystemTelemetry } from './systemTelemetry.js';
 import {
+  buildFinanceSummary,
+  ensureFinanceStateOnStore,
+  generateFinanceExcelBuffer,
+  getDriveSyncStatus,
+  normalizeFinanceExpense,
+  pushFinanceExcelToDrive
+} from './financeService.js';
+import {
   buildSpeakingExaminerPrompt,
   cleanAudioMimeType,
   inferAudioExtension,
@@ -2073,6 +2081,12 @@ function createInitialStore(audioDir = '', mediaDir = '') {
     paymentSecrets: { sepayApiKey: '', payosClientId: '', payosApiKey: '', payosChecksumKey: '' },
     paymentOrders: [],
     paymentTransactions: [],
+    financeExpenses: [],
+    financeConfig: {
+      usdToVndRate: 25_500,
+      autoSyncEnabled: true,
+      seededDefaults: false
+    },
     processedWebhookTxIds: [],
     mailConfig: {
       provider: 'none',
@@ -3233,6 +3247,18 @@ function applyParsedStoreSnapshot(store, parsed) {
         createdAt: Number(o.createdAt) || Number(o.paidAt) || Date.now()
       }));
   }
+  if (Array.isArray(parsed.financeExpenses)) {
+    store.financeExpenses = parsed.financeExpenses.map(normalizeFinanceExpense).filter(Boolean).slice(0, 500);
+  }
+  if (parsed.financeConfig && typeof parsed.financeConfig === 'object') {
+    store.financeConfig = {
+      ...(store.financeConfig || {}),
+      usdToVndRate: Number(parsed.financeConfig.usdToVndRate) || 25_500,
+      autoSyncEnabled: parsed.financeConfig.autoSyncEnabled !== false,
+      seededDefaults: Boolean(parsed.financeConfig.seededDefaults)
+    };
+  }
+  ensureFinanceStateOnStore(store);
   if (Array.isArray(parsed.processedWebhookTxIds)) {
     store.processedWebhookTxIds = parsed.processedWebhookTxIds.map(String).filter(Boolean).slice(0, 500);
   }
@@ -9876,7 +9902,8 @@ export function attachSyncMiddleware(
     sendMailFn = sendTransactionalEmail,
     telemetry = null,
     notifier = telegramNotifier,
-    backupScheduler = null
+    backupScheduler = null,
+    financeScheduler = null
   } = {}
 ) {
   const sseClientUsers = new WeakMap();
@@ -12188,6 +12215,170 @@ export function attachSyncMiddleware(
         }
       });
       sendJsonResponse(res, 200, { ok: true, ...snapshot }, req);
+      return;
+    }
+
+    if (req.method === 'GET' && reqUrl === '/admin/finance') {
+      if (!viewer || !viewer.isSuperAdmin) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ tài khoản Admin mới được xem quản lý thu chi.' }, req);
+        return;
+      }
+      let monthKey = '';
+      try {
+        monthKey = String(new URL(req.url || '/admin/finance', 'http://localhost').searchParams.get('month') || '').trim();
+      } catch {}
+      const summary = buildFinanceSummary(store, { monthKey });
+      const nextDrive = financeScheduler?.getNextRun?.() || { nextRunAt: null, nextRunVn: null };
+      sendJsonResponse(
+        res,
+        200,
+        {
+          ok: true,
+          ...summary,
+          drive: {
+            ...getDriveSyncStatus(),
+            nextScheduledAt: nextDrive.nextRunAt,
+            nextScheduledVn: nextDrive.nextRunVn
+          }
+        },
+        req
+      );
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/admin/finance/expense') {
+      if (!viewer || !viewer.isSuperAdmin) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ tài khoản Admin mới được chỉnh sửa khoản thu chi.' }, req);
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        ensureFinanceStateOnStore(store);
+        const normalized = normalizeFinanceExpense(body?.expense || body);
+        if (!normalized) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Vui lòng nhập tên khoản chi/thu hợp lệ.' }, req);
+          return;
+        }
+        const idx = store.financeExpenses.findIndex(e => e?.id === normalized.id);
+        if (idx >= 0) {
+          normalized.createdAt = store.financeExpenses[idx].createdAt || normalized.createdAt;
+          normalized.updatedAt = Date.now();
+          store.financeExpenses[idx] = normalized;
+        } else {
+          store.financeExpenses = [normalized, ...store.financeExpenses].slice(0, 500);
+        }
+        store.version += 1;
+        store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+        if (onFlush) onFlush(store);
+        else onChanged?.(store);
+        const monthKey = String(body?.monthKey || '').trim();
+        sendJsonResponse(res, 200, { ok: true, expense: normalized, summary: buildFinanceSummary(store, { monthKey }) }, req);
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Không thể lưu khoản chi.' }, req);
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/admin/finance/expense/delete') {
+      if (!viewer || !viewer.isSuperAdmin) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ tài khoản Admin mới được xóa khoản chi.' }, req);
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        ensureFinanceStateOnStore(store);
+        const targetId = String(body?.id || '').trim();
+        if (!targetId) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Thiếu ID khoản chi cần xóa.' }, req);
+          return;
+        }
+        const prevLen = store.financeExpenses.length;
+        store.financeExpenses = store.financeExpenses.filter(e => e?.id !== targetId);
+        if (store.financeExpenses.length !== prevLen) {
+          store.version += 1;
+          store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+          if (onFlush) onFlush(store);
+          else onChanged?.(store);
+        }
+        const monthKey = String(body?.monthKey || '').trim();
+        sendJsonResponse(res, 200, { ok: true, deletedId: targetId, summary: buildFinanceSummary(store, { monthKey }) }, req);
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Không thể xóa khoản chi.' }, req);
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/admin/finance/config') {
+      if (!viewer || !viewer.isSuperAdmin) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ tài khoản Admin mới được đổi cấu hình tài chính.' }, req);
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        ensureFinanceStateOnStore(store);
+        if (body?.usdToVndRate !== undefined) {
+          const parsedRate = Math.round(Number(body.usdToVndRate));
+          if (!Number.isFinite(parsedRate) || parsedRate < 1000 || parsedRate > 200_000) {
+            sendJsonResponse(res, 400, { ok: false, error: 'Tỉ giá USD -> VND không hợp lệ (1.000 - 200.000).' }, req);
+            return;
+          }
+          store.financeConfig.usdToVndRate = parsedRate;
+        }
+        if (body?.autoSyncEnabled !== undefined) {
+          store.financeConfig.autoSyncEnabled = Boolean(body.autoSyncEnabled);
+        }
+        store.version += 1;
+        store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+        if (onFlush) onFlush(store);
+        else onChanged?.(store);
+        const monthKey = String(body?.monthKey || '').trim();
+        sendJsonResponse(res, 200, { ok: true, config: store.financeConfig, summary: buildFinanceSummary(store, { monthKey }) }, req);
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Không thể lưu cấu hình.' }, req);
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && reqUrl === '/admin/finance/export-xlsx') {
+      if (!viewer || !viewer.isSuperAdmin) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ tài khoản Admin mới được xuất file Excel thu chi.' }, req);
+        return;
+      }
+      try {
+        let monthKey = '';
+        try {
+          monthKey = String(new URL(req.url || '/admin/finance/export-xlsx', 'http://localhost').searchParams.get('month') || '').trim();
+        } catch {}
+        const { buffer, fileName } = await generateFinanceExcelBuffer(store, { monthKey });
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Content-Length', String(buffer.length));
+        res.end(buffer);
+      } catch (err) {
+        sendJsonResponse(res, 500, { ok: false, error: err?.message || 'Không thể tạo file Excel.' }, req);
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/admin/finance/sync-drive') {
+      if (!viewer || !viewer.isSuperAdmin) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ tài khoản Admin mới được đẩy báo cáo lên Google Drive.' }, req);
+        return;
+      }
+      try {
+        const body = await readJsonBody(req).catch(() => ({}));
+        const monthKey = String(body?.monthKey || '').trim();
+        const result = await pushFinanceExcelToDrive(store, { monthKey, reason: 'manual_admin' });
+        if (!result.ok) {
+          sendJsonResponse(res, result.skipped ? 400 : 502, result, req);
+          return;
+        }
+        sendJsonResponse(res, 200, result, req);
+      } catch (err) {
+        sendJsonResponse(res, 500, { ok: false, error: err?.message || 'Đẩy file lên Google Drive thất bại.' }, req);
+      }
       return;
     }
 
