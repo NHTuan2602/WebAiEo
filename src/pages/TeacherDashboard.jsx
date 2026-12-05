@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Activity,
   AlertCircle,
   ArrowRight,
   BarChart2,
@@ -99,6 +100,7 @@ import ClassManagerTab from '../components/teacher/ClassManagerTab';
 import DailyFolderProgressPanel from '../components/teacher/DailyFolderProgressPanel';
 import ClassDeadlineMatrixPanel from '../components/teacher/ClassDeadlineMatrixPanel';
 import ClassItemAnalysisPanel from '../components/teacher/ClassItemAnalysisPanel';
+import AdminSystemMonitorPanel from '../components/teacher/AdminSystemMonitorPanel';
 import { DEFAULT_TEACHER_SNIPPETS, appendSnippetFeedback } from '../utils/teacherGradingSnippets';
 import { getDailyFolderName, getDailyFolderGroups } from '../utils/dailyFolderProgress';
 
@@ -1101,7 +1103,17 @@ export default function TeacherDashboard({
         { id: 'accounts', label: 'Tài Khoản Lớp', count: allAccounts.length, icon: Users },
         { id: 'game_room', label: 'Phòng Game PIN', count: `#${currentRoomPin}`, icon: Trophy }
       ]
-    }
+    },
+    ...(isViewerSuperAdmin
+      ? [
+          {
+            title: 'Quản Trị Hệ Thống',
+            items: [
+              { id: 'system_monitor', label: 'Giám Sát & Sao Lưu', count: 'R2', icon: Activity }
+            ]
+          }
+        ]
+      : [])
   ];
 
   const allNavItems = navSections.flatMap(sec => sec.items);
@@ -1471,6 +1483,10 @@ export default function TeacherDashboard({
           studentAccounts={officialStudentAccounts}
           showToast={showToast}
         />
+      )}
+
+      {teacherHubTab === 'system_monitor' && isViewerSuperAdmin && (
+        <AdminSystemMonitorPanel showToast={showToast} />
       )}
 
       {/* Tab 2: Kho Bài Tập Daily Zone (Miễn Phí - Từng Kỹ Năng Riêng) */}

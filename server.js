@@ -5,6 +5,9 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { attachSyncMiddleware, createPersistentSyncStore, migrateStoreMediaToR2 } from './syncPlugin.js';
 import { isR2Configured } from './r2Storage.js';
+import { getBackupConfigStatus, scheduleDailyBackup } from './backupService.js';
+import { telegramNotifier } from './telegramNotifier.js';
+import { createSystemTelemetry } from './systemTelemetry.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -229,17 +232,45 @@ function sendStaticFile(req, res, filePath, isAsset) {
 }
 
 /** Start the standalone production HTTP + SSE sync server. */
-export function createProductionServer({ port = Number(process.env.PORT) || 4173, host = process.env.HOST || '0.0.0.0', persistFile = resolvePersistPath() } = {}) {
-  const { store, schedulePersist, flushPersist, syncFromDiskIfNewer } = createPersistentSyncStore(persistFile);
+export function createProductionServer({ port = Number(process.env.PORT) || 4173, host = process.env.HOST || '0.0.0.0', persistFile = resolvePersistPath(), notifier = telegramNotifier } = {}) {
+  const telemetry = createSystemTelemetry();
+  const { store, schedulePersist, flushPersist, syncFromDiskIfNewer } = createPersistentSyncStore(persistFile, {
+    onPersistError: (err, targetFile) => {
+      notifier?.notifyCriticalError?.({
+        source: 'Lỗi ghi file dữ liệu (Persist)',
+        message: err?.message || String(err),
+        details: targetFile || persistFile || '',
+        dedupKey: 'persist_write_error'
+      });
+    }
+  });
   const sseClients = new Set();
   const middlewares = [];
+
+  const backupScheduler = scheduleDailyBackup({
+    persistFile,
+    flushPersist,
+    onError: (err) => {
+      notifier?.notifyCriticalError?.({
+        source: 'Lỗi Backup tự động lên R2',
+        message: err?.message || String(err),
+        dedupKey: 'backup_r2_scheduled_error'
+      });
+    }
+  });
 
   attachSyncMiddleware(
     { use: (route, fn) => middlewares.push({ route, fn }) },
     store,
     sseClients,
     schedulePersist,
-    { syncFromDiskIfNewer, onFlush: flushPersist }
+    {
+      syncFromDiskIfNewer,
+      onFlush: flushPersist,
+      telemetry,
+      notifier,
+      backupScheduler
+    }
   );
 
   const server = http.createServer((req, res) => {
@@ -252,6 +283,15 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
 
     const rawUrl = req.url || '/';
     const pathname = rawUrl.split('?')[0];
+
+    if (pathname !== '/health') {
+      telemetry.recordRequest();
+      res.on('finish', () => {
+        if (res.statusCode >= 500) {
+          telemetry.recordError5xx({ statusCode: res.statusCode, pathname });
+        }
+      });
+    }
 
     if (pathname === '/health') {
       const inMaintenance = isMaintenanceModeEnabled();
@@ -302,6 +342,12 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
           res.end(JSON.stringify({ ok: false, error: 'Not found' }));
         });
       } catch (_err) {
+        notifier?.notifyCriticalError?.({
+          source: 'HTTP 500 Sync Middleware',
+          message: _err?.message || String(_err),
+          details: pathname,
+          dedupKey: `http500:${pathname}`
+        });
         if (!res.headersSent) {
           res.statusCode = 500;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -331,6 +377,30 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
     console.log(`[Luyện Thi IELTS Nha Trang] Production server listening at http://${host}:${port}`);
     console.log(`[Luyện Thi IELTS Nha Trang] Persistent storage: ${persistFile || 'in-memory'}`);
 
+    const backupStatus = getBackupConfigStatus();
+    const nextBackup = backupScheduler.getNextRun();
+    if (backupStatus.configured) {
+      console.log(`[Backup] Scheduled encrypted daily R2 backup at 03:00 VN (next: ${nextBackup.nextRunVn})`);
+    } else {
+      console.warn(
+        `[Backup] Encrypted R2 daily backup inactive (r2Configured=${backupStatus.r2Configured}, secretConfigured=${backupStatus.secretConfigured})`
+      );
+    }
+
+    telemetry.startSchedulers({ notifier });
+
+    if (process.env.DISABLE_BOOT_TELEGRAM !== '1') {
+      notifier
+        ?.notifyServerBoot?.({
+          r2Configured: isR2Configured(),
+          backupConfigured: backupStatus.configured,
+          nextBackupVn: nextBackup.nextRunVn,
+          version: store.version,
+          hostLabel: process.env.RAILWAY_PUBLIC_DOMAIN || 'luyenthiieltsnhatrang.up.railway.app'
+        })
+        ?.catch?.(() => {});
+    }
+
     const autoMigrateFlag = String(process.env.R2_AUTO_MIGRATE_ON_BOOT || '').trim().toLowerCase();
     if ((autoMigrateFlag === '1' || autoMigrateFlag === 'true') && isR2Configured()) {
       const migrateTimer = setTimeout(async () => {
@@ -350,11 +420,18 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
     }
   });
 
+  server.on('close', () => {
+    backupScheduler.stop();
+    telemetry.stopSchedulers();
+  });
+
   let shuttingDown = false;
   server.gracefulShutdown = (signal = 'SIGTERM') => {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`[Luyện Thi IELTS Nha Trang] Graceful shutdown requested (${signal})...`);
+    backupScheduler.stop();
+    telemetry.stopSchedulers();
     try {
       flushPersist?.();
     } catch {}
@@ -382,8 +459,24 @@ if (isMainModule) {
   process.on('SIGINT', () => activeServer.gracefulShutdown('SIGINT'));
   process.on('unhandledRejection', err => {
     console.error('[Luyện Thi IELTS Nha Trang] Unhandled rejection:', err);
+    telegramNotifier
+      .notifyCriticalError({
+        source: 'unhandledRejection',
+        message: err?.message || String(err),
+        details: String(err?.stack || '').slice(0, 400),
+        dedupKey: `unhandledRejection:${String(err?.message || err).slice(0, 80)}`
+      })
+      .catch(() => {});
   });
   process.on('uncaughtException', err => {
     console.error('[Luyện Thi IELTS Nha Trang] Uncaught exception:', err);
+    telegramNotifier
+      .notifyCriticalError({
+        source: 'uncaughtException',
+        message: err?.message || String(err),
+        details: String(err?.stack || '').slice(0, 400),
+        dedupKey: `uncaughtException:${String(err?.message || err).slice(0, 80)}`
+      })
+      .catch(() => {});
   });
 }

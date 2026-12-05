@@ -13,6 +13,13 @@ import {
   uploadBufferToR2
 } from './r2Storage.js';
 import {
+  getBackupConfigStatus,
+  listR2Backups,
+  runEncryptedBackupToR2
+} from './backupService.js';
+import { telegramNotifier } from './telegramNotifier.js';
+import { createSystemTelemetry } from './systemTelemetry.js';
+import {
   buildSpeakingExaminerPrompt,
   cleanAudioMimeType,
   inferAudioExtension,
@@ -3078,7 +3085,7 @@ function reconcileAllTestsScopedClozeInStore(store) {
  * Create a sync store optionally backed by a JSON file on disk (debounced writes).
  * Keeps existing in-memory behavior when `persistFile` is empty.
  */
-export function createPersistentSyncStore(persistFile = '') {
+export function createPersistentSyncStore(persistFile = '', { onPersistError = null } = {}) {
   const audioDir = persistFile ? path.join(path.dirname(persistFile), 'audio') : '';
   const mediaDir = persistFile ? path.join(path.dirname(persistFile), 'media') : '';
   const store = createInitialStore(audioDir, mediaDir);
@@ -3202,10 +3209,16 @@ export function createPersistentSyncStore(persistFile = '') {
           return;
         } catch (retryErr) {
           console.error(`[LexiPrep Sync] Failed persisting store to ${persistFile} after GC:`, retryErr?.message || retryErr);
+          try {
+            onPersistError?.(retryErr, persistFile);
+          } catch {}
           return;
         }
       }
       console.error(`[LexiPrep Sync] Failed persisting store to ${persistFile}:`, err?.message || err);
+      try {
+        onPersistError?.(err, persistFile);
+      } catch {}
     }
   };
 
@@ -9216,9 +9229,41 @@ const IMMEDIATE_PERSIST_ACTIONS = new Set([
   'SEED_DEFAULTS'
 ]);
 
-export function attachSyncMiddleware(middlewares, store, sseClients, onChanged = null, { syncFromDiskIfNewer = null, onFlush = null, sendMailFn = sendTransactionalEmail } = {}) {
+export function attachSyncMiddleware(
+  middlewares,
+  store,
+  sseClients,
+  onChanged = null,
+  {
+    syncFromDiskIfNewer = null,
+    onFlush = null,
+    sendMailFn = sendTransactionalEmail,
+    telemetry = null,
+    notifier = telegramNotifier,
+    backupScheduler = null
+  } = {}
+) {
   const sseClientUsers = new WeakMap();
   let broadcastTimer = null;
+  const activeTelemetry = telemetry || createSystemTelemetry();
+  const trackRequestsInternally = !telemetry;
+
+  activeTelemetry.setSsePresenceProvider(() => {
+    const sseUsers = [];
+    for (const sseRes of sseClients) {
+      const info = sseClientUsers.get(sseRes);
+      if (info?.username) {
+        const u = store.users?.[info.username];
+        sseUsers.push({
+          username: info.username,
+          name: u?.name || info.username,
+          role: u?.role || 'student',
+          isSuperAdmin: Boolean(u?.isSuperAdmin)
+        });
+      }
+    }
+    return { sseConnections: sseClients.size, sseUsers };
+  });
 
   const matchesIfNoneMatch = (ifNoneMatchHeader, etag) => {
     if (!ifNoneMatchHeader || !etag) return false;
@@ -9438,6 +9483,12 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
     syncFromDiskIfNewer?.();
     const viewerPayload = resolveSessionPayload(req, store);
     const viewer = resolveSessionUser(req, store);
+    if (trackRequestsInternally) {
+      activeTelemetry.recordRequest();
+    }
+    if (viewer?.username) {
+      activeTelemetry.recordActiveUser(viewer);
+    }
 
     if (req.method === 'POST' && reqUrl === '/auth/login') {
       try {
@@ -10205,6 +10256,7 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Giáo viên hoặc Quản trị mới được dùng công cụ tạo/kiểm tra đề AI.' });
         return;
       }
+      activeTelemetry.recordAiCall();
       const ip = getClientIp(req);
       if (!checkServerAiRateLimit(store, viewer, ip)) {
         sendJsonResponse(res, 429, { ok: false, error: 'Bạn đã vượt giới hạn 10 lượt gọi AI/phút. Vui lòng đợi 1 phút rồi thử lại.' });
@@ -11288,6 +11340,131 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
       return;
     }
 
+    if (req.method === 'POST' && reqUrl === '/admin/backup-now') {
+      if (!viewer || !viewer.isSuperAdmin) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ tài khoản Admin mới được phép sao lưu dữ liệu.' }, req);
+        return;
+      }
+      try {
+        const report = await runEncryptedBackupToR2({
+          persistFile: store._persistFile,
+          flushPersist: onFlush ? () => onFlush(store) : null,
+          reason: 'manual_admin'
+        });
+        if (!report.ok) {
+          sendJsonResponse(res, report.skipped ? 400 : 500, report, req);
+          return;
+        }
+        sendJsonResponse(res, 200, report, req);
+      } catch (err) {
+        notifier?.notifyCriticalError?.({
+          source: 'Lỗi Backup thủ công lên R2',
+          message: err?.message || 'Backup failed',
+          dedupKey: 'backup_r2_manual_error'
+        });
+        sendJsonResponse(res, 500, { ok: false, error: err?.message || 'Backup failed' }, req);
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && reqUrl === '/admin/backups') {
+      if (!viewer || !viewer.isSuperAdmin) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ tài khoản Admin mới được xem danh sách bản sao lưu.' }, req);
+        return;
+      }
+      try {
+        const listed = await listR2Backups();
+        const nextRun = backupScheduler?.getNextRun?.() || { nextRunAt: null, nextRunVn: null };
+        sendJsonResponse(
+          res,
+          200,
+          {
+            ok: true,
+            ...getBackupConfigStatus(),
+            nextScheduledAt: nextRun.nextRunAt,
+            nextScheduledVn: nextRun.nextRunVn,
+            backups: listed.backups || [],
+            listError: listed.ok ? null : listed.reason || null
+          },
+          req
+        );
+      } catch (err) {
+        sendJsonResponse(res, 500, { ok: false, error: err?.message || 'Failed to list backups' }, req);
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/admin/telegram-test') {
+      if (!viewer || !viewer.isSuperAdmin) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ tài khoản Admin mới được gửi tin nhắn test Telegram.' }, req);
+        return;
+      }
+      try {
+        const result = await notifier.sendTestMessage({
+          actorName: viewer.name || viewer.username
+        });
+        if (!result.ok) {
+          sendJsonResponse(
+            res,
+            result.skipped ? 400 : 502,
+            {
+              ok: false,
+              configured: notifier.isConfigured(),
+              error: result.error || result.reason || 'Không thể gửi tin nhắn Telegram.'
+            },
+            req
+          );
+          return;
+        }
+        sendJsonResponse(
+          res,
+          200,
+          {
+            ok: true,
+            configured: true,
+            messageId: result.messageId || null,
+            message: 'Đã gửi tin nhắn kiểm tra tới Telegram thành công!'
+          },
+          req
+        );
+      } catch (err) {
+        sendJsonResponse(res, 500, { ok: false, error: err?.message || 'Telegram test failed' }, req);
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && reqUrl === '/admin/system-stats') {
+      if (!viewer || !viewer.isSuperAdmin) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ tài khoản Admin mới được xem giám sát hệ thống.' }, req);
+        return;
+      }
+      let recentBackups = [];
+      let listError = null;
+      try {
+        const listed = await listR2Backups();
+        if (listed.ok) {
+          recentBackups = listed.backups || [];
+        } else {
+          listError = listed.reason || null;
+        }
+      } catch (err) {
+        listError = err?.message || 'Failed to list R2 backups';
+      }
+      const nextRun = backupScheduler?.getNextRun?.() || { nextRunAt: null, nextRunVn: null };
+      const snapshot = activeTelemetry.getSnapshot({
+        telegram: notifier.getStatus(),
+        backup: {
+          ...getBackupConfigStatus(),
+          nextScheduledAt: nextRun.nextRunAt,
+          nextScheduledVn: nextRun.nextRunVn,
+          recentBackups,
+          listError
+        }
+      });
+      sendJsonResponse(res, 200, { ok: true, ...snapshot }, req);
+      return;
+    }
+
     if (req.method === 'GET' && reqUrl === '/storage/stats') {
       if (!viewer || (viewer.role !== 'teacher' && !viewer.isSuperAdmin)) {
         res.statusCode = 403;
@@ -11458,6 +11635,7 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         res.end(JSON.stringify({ ok: false, error: 'Bài Speaking cần nộp chờ Ms. Như duyệt và chấm điểm.' }));
         return;
       }
+      activeTelemetry.recordAiCall();
       const ip = getClientIp(req);
       if (!checkServerAiRateLimit(store, viewer, ip)) {
         sendJsonResponse(res, 429, { ok: false, error: 'Bạn đã vượt giới hạn 10 lượt gọi AI/phút. Vui lòng đợi 1 phút rồi thử lại.' });
@@ -11541,6 +11719,7 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         res.end(JSON.stringify({ ok: false, error: 'Bài Writing cần nộp chờ Ms. Như duyệt và chấm điểm.' }));
         return;
       }
+      activeTelemetry.recordAiCall();
       const ip = getClientIp(req);
       if (!checkServerAiRateLimit(store, viewer, ip)) {
         sendJsonResponse(res, 429, { ok: false, error: 'Bạn đã vượt giới hạn 10 lượt gọi AI/phút. Vui lòng đợi 1 phút rồi thử lại.' });
@@ -11797,6 +11976,7 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
             }
           : null
       );
+      activeTelemetry.recordSseConnected(viewer);
 
       if (clientAlreadyCurrent) {
         res.write(
@@ -11847,6 +12027,9 @@ export function attachSyncMiddleware(middlewares, store, sseClients, onChanged =
         const changed = applySyncAction(store, body.type, body.payload, viewer);
         let activeViewer = viewer;
         if (changed) {
+          if (body.type === 'UPSERT_ATTEMPT') {
+            activeTelemetry.recordSubmission();
+          }
           if (isR2Configured() && store._pendingR2Media?.size > 0) {
             await flushPendingR2Media(store);
           }
