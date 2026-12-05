@@ -13,6 +13,144 @@ import { extractPassageParagraphLetters, splitClozeTextIntoOrderedChunks } from 
 
 const CLOZE_TOKEN_REGEX = /\{\{\s*(\d+)\s*\}\}|\[\s*(\d+)\s*\]|\(__+\s*(\d+)\s*__+\)/g;
 const LEADING_NUMBER_REGEX = /^(\s*(?:(?:câu|questions?|q)\s*)?)(\d{1,3})(\s*[-–—]\s*\d{1,3})?(?=\s*[.):\-–—]|\s|$)/i;
+const TFNG_YES_NO_PATTERN = /\bYES\b[\s/,;-]{1,8}\bNO\b[\s/,;-]{1,10}\bNOT\s*GIVEN\b|\bviews\s+of\s+the\s+writer\b|\bclaims\s+of\s+the\s+writer\b|\bwriter(?:'s|’s)?\s+(?:views|claims|opinions)\b/i;
+const TFNG_TRUE_FALSE_PATTERN = /\bTRUE\b[\s/,;-]{1,8}\bFALSE\b[\s/,;-]{1,10}\bNOT\s*GIVEN\b|\bagree\s+with\s+the\s+information\s+given\b/i;
+
+/**
+ * Determines whether a Reading `tfng` question uses YES/NO/NOT GIVEN or TRUE/FALSE/NOT GIVEN
+ * from its printed instruction, options, question text, or authoritative answer key hint.
+ */
+export function resolveTfngOptionsForQuestion(question = {}, rawAnswerHints = []) {
+  const opts = Array.isArray(question?.options)
+    ? question.options.map(o => String(o || '').trim()).filter(Boolean)
+    : [];
+  const upperOpts = opts.map(o => o.toUpperCase());
+  const combinedText = `${question?.instruction || ''} ${question?.question || ''}`;
+  const hintsUpper = (Array.isArray(rawAnswerHints) ? rawAnswerHints : [rawAnswerHints])
+    .map(v => String(v || '').trim().toUpperCase())
+    .filter(Boolean);
+
+  const instructionSaysYesNo = TFNG_YES_NO_PATTERN.test(combinedText);
+  const instructionSaysTrueFalse = TFNG_TRUE_FALSE_PATTERN.test(combinedText);
+  const keySaysYesNo = hintsUpper.some(v => v === 'YES' || v === 'NO' || v === 'Y' || v === 'N');
+  const keySaysTrueFalse = hintsUpper.some(v => v === 'TRUE' || v === 'FALSE' || v === 'T' || v === 'F');
+
+  if (instructionSaysYesNo && !instructionSaysTrueFalse) {
+    return ['YES', 'NO', 'NOT GIVEN'];
+  }
+  if (instructionSaysTrueFalse && !instructionSaysYesNo) {
+    return ['TRUE', 'FALSE', 'NOT GIVEN'];
+  }
+  if (keySaysYesNo && !keySaysTrueFalse) {
+    return ['YES', 'NO', 'NOT GIVEN'];
+  }
+  if (upperOpts.includes('YES') && upperOpts.includes('NO')) {
+    return ['YES', 'NO', 'NOT GIVEN'];
+  }
+  if (opts.length >= 2) return opts;
+  return ['TRUE', 'FALSE', 'NOT GIVEN'];
+}
+
+/**
+ * Normalizes raw answer string(s) for any Reading/Listening question type cleanly:
+ * - Preserves fill-in-the-blank phrases containing "and" or commas (e.g. "bread and butter", "1,200")
+ * - Expands T/F/NG and Y/N/NG shorthands and reconciles YES/NO vs TRUE/FALSE options
+ * - Matches Roman numerals (iv / IV) and single-letter codes ((A) / A. / a) to canonical options
+ * - Only splits multi-choice tokens on `,` / `&` / `and` when the question is multi-select MCQ
+ */
+export function normalizeReadingAnswerValuesForQuestion(rawValues = [], question = {}) {
+  const arr = (Array.isArray(rawValues) ? rawValues : [rawValues])
+    .map(v => String(v ?? '').trim())
+    .filter(Boolean);
+  if (arr.length === 0) return { correctAnswer: '', correctAnswers: [] };
+
+  const type = String(question?.type || 'fill').toLowerCase();
+  const options = Array.isArray(question?.options) ? question.options.filter(Boolean) : [];
+  const startNum = Number(question?.questionNumber);
+  const endNum = Number(question?.questionEndNumber);
+  const isRangeMultiMcq =
+    type === 'mcq' &&
+    ((Number.isFinite(startNum) && Number.isFinite(endNum) && endNum > startNum) ||
+      Number(question?.requiredSelections) > 1);
+
+  if (options.length > 0 || type === 'tfng' || type === 'matching_headings' || type === 'matching_information' || type === 'matching_features' || type === 'correct_ending') {
+    const tokens = [];
+    for (const entry of arr) {
+      if (type === 'mcq' && /[,;|/&]|\band\b/i.test(entry)) {
+        const split = entry
+          .split(/\s*(?:,|;|\||\/|&|\band\b)\s*/i)
+          .map(s => s.trim())
+          .filter(Boolean);
+        const allMatchOpts =
+          split.length > 1 &&
+          options.length > 0 &&
+          split.every(part => Boolean(matchChoiceOption(part, options)));
+        if (isRangeMultiMcq || allMatchOpts) {
+          tokens.push(...split);
+          continue;
+        }
+      }
+      if (type !== 'mcq' && options.length > 0 && /[|/]/.test(entry)) {
+        const altParts = entry
+          .split(/\s*[|/]\s*/)
+          .map(s => s.trim())
+          .filter(Boolean);
+        if (altParts.length > 1 && altParts.every(p => Boolean(matchChoiceOption(p, options)))) {
+          tokens.push(...altParts);
+          continue;
+        }
+      }
+      tokens.push(entry);
+    }
+
+    const mapped = Array.from(
+      new Set(
+        tokens
+          .map(tok => {
+            const matched = options.length > 0 ? matchChoiceOption(tok, options) : '';
+            if (matched) return matched;
+            if (type === 'matching_headings') {
+              const roman = tok.replace(/^\(\s*|\s*\)$/g, '').replace(/[.:\s]+$/g, '');
+              if (/^(?:xii|xi|ix|x|viii|vii|vi|iv|v|iii|ii|i)$/i.test(roman)) {
+                return roman.toLowerCase();
+              }
+            }
+            if (type === 'matching_information' || type === 'matching_features' || type === 'correct_ending') {
+              const letter = tok.replace(/^\(\s*|\s*\)$/g, '').replace(/[.:\s]+$/g, '');
+              if (/^[A-Za-z]$/.test(letter)) return letter.toUpperCase();
+            }
+            return tok;
+          })
+          .filter(Boolean)
+      )
+    );
+
+    if (type === 'mcq') {
+      return {
+        correctAnswer: mapped[0] || '',
+        correctAnswers: mapped
+      };
+    }
+    return {
+      correctAnswer: mapped.length > 1 ? mapped.join('|') : (mapped[0] || ''),
+      correctAnswers: []
+    };
+  }
+
+  const normalizedParts = [];
+  for (const entry of arr) {
+    const parts = entry
+      .split(/\s*[|/]\s*/)
+      .map(s => s.trim())
+      .filter(Boolean);
+    normalizedParts.push(...(parts.length > 0 ? parts : [entry]));
+  }
+  const uniqueText = Array.from(new Set(normalizedParts));
+  return {
+    correctAnswer: uniqueText.join('|'),
+    correctAnswers: []
+  };
+}
 
 function toPositiveInt(value) {
   const num = Number(value);
@@ -521,25 +659,40 @@ export function repairReadingPdfNumbering(rawPassages = [], { answerKey = new Ma
             }
           }
 
-          if (!hasAnswer(next)) {
-            const keyed = answerKey.get(next.questionNumber);
-            if (keyed?.length) {
-              next.correctAnswer = keyed[0];
-              if (next.type === 'mcq') next.correctAnswers = keyed;
-            }
+          if (next.type === 'tfng') {
+            const keyHints = answerKey.get(next.questionNumber) || [];
+            next.options = resolveTfngOptionsForQuestion(next, [
+              ...keyHints,
+              next.correctAnswer || ''
+            ]);
           }
-          if (Array.isArray(next.options) && next.options.length > 0) {
-            if (next.correctAnswer) {
-              const canonical = matchChoiceOption(next.correctAnswer, next.options);
-              if (canonical) next.correctAnswer = canonical;
+
+          // Authoritative printed / external Answer Key ALWAYS takes precedence over AI's inline guess!
+          const keyedRange = [];
+          const qEndForKey = next.questionEndNumber && next.questionEndNumber > next.questionNumber
+            ? next.questionEndNumber
+            : next.questionNumber;
+          for (let n = next.questionNumber; n <= qEndForKey; n += 1) {
+            const vals = answerKey.get(n);
+            if (Array.isArray(vals) && vals.length > 0) keyedRange.push(...vals);
+          }
+
+          const rawSelected =
+            keyedRange.length > 0
+              ? keyedRange
+              : Array.isArray(next.correctAnswers) && next.correctAnswers.length > 0
+              ? next.correctAnswers
+              : next.correctAnswer
+              ? [next.correctAnswer]
+              : [];
+
+          if (rawSelected.length > 0) {
+            const normalized = normalizeReadingAnswerValuesForQuestion(rawSelected, next);
+            if (normalized.correctAnswer) {
+              next.correctAnswer = normalized.correctAnswer;
             }
-            if (Array.isArray(next.correctAnswers) && next.correctAnswers.length > 0) {
-              next.correctAnswers = Array.from(
-                new Set(next.correctAnswers.map(ans => matchChoiceOption(ans, next.options) || ans))
-              );
-              if (!next.correctAnswer && next.correctAnswers[0]) {
-                next.correctAnswer = next.correctAnswers[0];
-              }
+            if (next.type === 'mcq' && normalized.correctAnswers.length > 0) {
+              next.correctAnswers = normalized.correctAnswers;
             }
           }
           next.question = rewriteLeadingNumber(next.question, next.questionNumber, next.questionEndNumber);

@@ -13,7 +13,12 @@ import {
   sortClozeTextSectionsByBlankNumber
 } from './examUiHelpers.js';
 import { extractBlankNumbers, isInlineClozeQuestion, parseAnswerKeyText } from './clozeHelpers.js';
-import { buildAnswerKeyMap, repairReadingPdfNumbering } from './readingNumberRepair.js';
+import {
+  buildAnswerKeyMap,
+  normalizeReadingAnswerValuesForQuestion,
+  repairReadingPdfNumbering,
+  resolveTfngOptionsForQuestion
+} from './readingNumberRepair.js';
 
 export const GEMINI_PREFERRED_MODELS = [
   'gemini-3.1-flash-lite',
@@ -1929,9 +1934,13 @@ Return ONLY strictly valid JSON matching this schema:
 
     const typeMeta = getQuestionTypeMeta(type, skill);
     const parsedOpts = Array.isArray(q?.options) ? q.options.map(o => String(o || '').trim()).filter(Boolean) : [];
+    const rawCorrectHint = Array.isArray(q?.correctAnswer) ? q.correctAnswer : [q?.correctAnswer || ''];
     const options =
       type === 'tfng'
-        ? (parsedOpts.length > 0 ? parsedOpts : ['TRUE', 'FALSE', 'NOT GIVEN'])
+        ? resolveTfngOptionsForQuestion(
+            { instruction: q?.instruction, question: q?.question, options: parsedOpts },
+            rawCorrectHint
+          )
         : typeMeta.answerKind === 'text' && parsedOpts.length === 0
         ? []
         : parsedOpts;
@@ -1949,19 +1958,19 @@ Return ONLY strictly valid JSON matching this schema:
     const rawCorrectAnswer = Array.isArray(q?.correctAnswer)
       ? q.correctAnswer.map(answer => String(answer ?? '').trim()).filter(Boolean)
       : String(q?.correctAnswer ?? '').trim();
-    const parsedCorrectAnswers = Array.isArray(q?.correctAnswers)
-      ? q.correctAnswers.map(answer => String(answer ?? '').trim()).filter(Boolean)
+    const rawValuesForNorm = Array.isArray(q?.correctAnswers) && q.correctAnswers.length > 0
+      ? q.correctAnswers
       : Array.isArray(rawCorrectAnswer)
       ? rawCorrectAnswer
-      : type === 'mcq' && /[,;|/&]|\band\b/i.test(rawCorrectAnswer)
-      ? rawCorrectAnswer.split(/\s*(?:,|;|\||\/|&|\band\b)\s*/i).map(answer => answer.replace(/^([a-z])\.$/i, '$1')).filter(Boolean)
       : rawCorrectAnswer
       ? [rawCorrectAnswer]
       : [];
-
-    const normalizedCorrectAnswers = options.length > 0
-      ? Array.from(new Set(parsedCorrectAnswers.map(ans => matchChoiceOption(ans, options) || ans)))
-      : Array.from(new Set(parsedCorrectAnswers));
+    const normAns = normalizeReadingAnswerValuesForQuestion(rawValuesForNorm, {
+      type,
+      options,
+      questionNumber: printedNum?.start,
+      questionEndNumber: printedNum?.end && printedNum.end > printedNum.start ? printedNum.end : undefined
+    });
 
     return {
       blankNum,
@@ -1972,8 +1981,8 @@ Return ONLY strictly valid JSON matching this schema:
       options,
       wordLimit: String(q?.wordLimit || '').trim(),
       ...(q?.instruction ? { instruction: String(q.instruction).trim() } : {}),
-      correctAnswer: normalizedCorrectAnswers[0] || '',
-      ...(type === 'mcq' ? { correctAnswers: normalizedCorrectAnswers } : {}),
+      correctAnswer: normAns.correctAnswer || '',
+      ...(type === 'mcq' ? { correctAnswers: normAns.correctAnswers } : {}),
       _sortNum: printedNum?.start || blankNum || (idx + 1),
       _origIdx: idx
     };
@@ -2038,7 +2047,10 @@ export function normalizeRawExtractedPassages(rawPassages, questionTypes = getQu
         ? q.options.map(option => String(option || '').trim()).filter(Boolean)
         : [];
       const options = type === 'tfng'
-        ? (parsedOptions.length ? parsedOptions : ['TRUE', 'FALSE', 'NOT GIVEN'])
+        ? resolveTfngOptionsForQuestion(
+            { instruction: q?.instruction, question: q?.question, options: parsedOptions },
+            Array.isArray(q?.correctAnswer) ? q.correctAnswer : [q?.correctAnswer || '']
+          )
         : typeMeta.answerKind === 'text' && parsedOptions.length === 0
         ? []
         : parsedOptions;
@@ -2163,7 +2175,13 @@ DOCUMENT HANDLING:
   3. For "matching_headings":
      Set "question" to the exact paragraph label (e.g. "Paragraph A", "Paragraph B", ... — NEVER leave "question" empty!), populate "options" with the Roman numerals (e.g. ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii"]), and include the complete printed headings list ("List of Headings: i ...; ii ...") inside "instruction".
   4. CRITICAL FOR EVERY QUESTION OBJECT: NEVER leave "question" empty or write placeholder text like "Câu hỏi"! Copy the exact printed statement, question stem, or paragraph label verbatim into "question". For "mcq", copy full option text (e.g. ["A. ...", "B. ..."]), never bare letters when option text exists.
-- Copy exact correct answers from the answer key when it exists, including acceptable alternatives. Also list every answer-key entry in the top-level answerKey array by its printed question number. If no answer key is present, answer only when the passage clearly supports it; leave correctAnswer empty when uncertain.
+- AUTHORITATIVE ANSWER KEY & VERDICT RULES (CRITICAL — ZERO MISREADS):
+  1. If an Answer Key page/table exists inside the PDF OR a separate Answer Key file/image/text is provided, you MUST transcribe EVERY printed key entry (1..40) VERBATIM into the top-level "answerKey" array AND copy that exact key into each matching question's "correctAnswer"/"correctAnswers". NEVER override, second-guess, or replace a printed Answer Key with your own reasoning!
+  2. For TRUE/FALSE/NOT GIVEN vs YES/NO/NOT GIVEN ("type": "tfng"): inspect the printed rubric carefully!
+     - If the rubric asks whether statements agree with the INFORMATION given -> set "options": ["TRUE", "FALSE", "NOT GIVEN"] and use full words TRUE / FALSE / NOT GIVEN (expand T->TRUE, F->FALSE, NG->NOT GIVEN).
+     - If the rubric asks whether statements agree with the VIEWS or CLAIMS of the writer -> set "options": ["YES", "NO", "NOT GIVEN"] and use full words YES / NO / NOT GIVEN (expand Y->YES, N->NO, NG->NOT GIVEN). NEVER mix TRUE/FALSE with YES/NO!
+  3. For Matching Headings ("matching_headings"), use lowercase Roman numerals ("i".."xii") matching "options". For Matching Information / Features / Summary Box / MCQ, match the exact option string in "options".
+  4. If NO Answer Key exists anywhere in the PDF or attachments, solve carefully ONLY when the passage explicitly states the answer; leave "correctAnswer": "" if uncertain.
 - Question numbers in IELTS Reading run continuously across passages (typically Passage 1 = 1-13, Passage 2 = 14-26, Passage 3 = 27-40, TOTAL AT MOST 40 QUESTIONS). Never restart numbering at 1 for a later passage, NEVER duplicate any question, NEVER turn passage paragraphs/headings/examples/instructions into extra questions, and NEVER output two questions with the same number.
 - For inline Note/Form/Table/Flow-chart/Summary completion (BOTH without a word box AND with a word box A-I):
   1. Preserve the COMPLETE unbroken instruction text (e.g. "Questions 18-21\\nComplete the summary below.\\nWrite ONE WORD ONLY from the passage for each answer."), bold title (e.g. "**The Discovery of Johnston's Diaries**"), and full paragraph/bullet/table/flowchart text in clozeText, replacing each answer gap with {{N}} using its original question number. NEVER cut off words after a blank — every sentence must be complete from start to finish!
@@ -2234,21 +2252,21 @@ Return only valid JSON matching this schema:
   }
 
   // Merge AI answerKey with authoritative teacher-pasted answerKeyText (if provided)
+  // Keep raw text intact per question so fill answers containing "and" or commas are NEVER split!
   const answerKey = buildAnswerKeyMap(parsed?.answerKey);
   externalKeyTextMap.forEach((ansText, qNum) => {
-    const parts = String(ansText || '').split(/\s*(?:,|;|\/|&|\band\b)\s*/i).map(s => s.trim()).filter(Boolean);
-    if (parts.length > 0) answerKey.set(qNum, parts);
+    const cleanVal = String(ansText || '').trim();
+    if (cleanVal) answerKey.set(qNum, [cleanVal]);
   });
 
   // Auto-repair wrong / missing / restarted question numbers instead of rejecting the PDF.
   const { passages: repairedPassages, warnings } = repairReadingPdfNumbering(passages, { answerKey });
-  // Ensure every question whose number exists in merged answerKey has canonical option-matched correctAnswer / correctAnswers
+  // Ensure every question whose number exists in authoritative answerKey STRICTLY uses the key (overriding AI guesses!)
   const finalizedPassages = repairedPassages.map(passage => ({
     ...passage,
     questions: (passage.questions || []).map(q => {
       const qNum = Number(q?.questionNumber || q?.blankNum);
       const qEnd = Number(q?.questionEndNumber) > qNum ? Number(q.questionEndNumber) : qNum;
-      const options = Array.isArray(q?.options) ? q.options : [];
       const fromKey = [];
       if (Number.isFinite(qNum) && qNum > 0) {
         for (let n = qNum; n <= qEnd; n += 1) {
@@ -2256,27 +2274,38 @@ Return only valid JSON matching this schema:
           if (Array.isArray(vals)) fromKey.push(...vals);
         }
       }
-      const existingAns = Array.isArray(q?.correctAnswers) && q.correctAnswers.length > 0
-        ? q.correctAnswers
-        : q?.correctAnswer
-        ? [q.correctAnswer]
-        : [];
-      const chosenRaw = externalKeyTextMap.size > 0 && fromKey.length > 0
-        ? fromKey
-        : existingAns.length > 0
-        ? existingAns
-        : fromKey;
-      if (chosenRaw.length === 0) return q;
-      const canonical = options.length > 0
-        ? Array.from(new Set(chosenRaw.map(ans => matchChoiceOption(ans, options) || ans)))
-        : Array.from(new Set(chosenRaw));
-      return {
-        ...q,
-        correctAnswer: options.length > 0 ? (canonical[0] || '') : canonical.join('|'),
-        ...(q.type === 'mcq'
+      const nextQ =
+        q?.type === 'tfng'
           ? {
-              correctAnswers: canonical,
-              requiredSelections: Math.max(1, Number(q.requiredSelections) || 1, canonical.length)
+              ...q,
+              options: resolveTfngOptionsForQuestion(q, [
+                ...fromKey,
+                q?.correctAnswer || ''
+              ])
+            }
+          : q;
+
+      const existingAns = Array.isArray(nextQ?.correctAnswers) && nextQ.correctAnswers.length > 0
+        ? nextQ.correctAnswers
+        : nextQ?.correctAnswer
+        ? [nextQ.correctAnswer]
+        : [];
+      // STRICT PRIORITY: printed/attached Answer Key ALWAYS beats AI's inline guess!
+      const chosenRaw = fromKey.length > 0 ? fromKey : existingAns;
+      if (chosenRaw.length === 0) return nextQ;
+
+      const normalized = normalizeReadingAnswerValuesForQuestion(chosenRaw, nextQ);
+      return {
+        ...nextQ,
+        correctAnswer: normalized.correctAnswer || '',
+        ...(nextQ.type === 'mcq'
+          ? {
+              correctAnswers: normalized.correctAnswers,
+              requiredSelections: Math.max(
+                1,
+                Number(nextQ.requiredSelections) || 1,
+                normalized.correctAnswers.length
+              )
             }
           : {})
       };
@@ -2550,8 +2579,8 @@ Return only valid JSON matching this schema:
 
   const answerKey = buildAnswerKeyMap(parsed?.answerKey);
   externalKeyTextMap.forEach((ansText, qNum) => {
-    const parts = String(ansText || '').split(/\s*(?:,|;|\/|&|\band\b)\s*/i).map(s => s.trim()).filter(Boolean);
-    if (parts.length > 0) answerKey.set(qNum, parts);
+    const cleanVal = String(ansText || '').trim();
+    if (cleanVal) answerKey.set(qNum, [cleanVal]);
   });
 
   const rawParts = Array.isArray(parsed?.parts)
@@ -2654,6 +2683,250 @@ JSON schema:
     count: lines.length,
     usedModel
   };
+}
+
+/**
+ * Extracts a single IELTS Listening exam (1–4 Parts, up to 40 questions) from structured text
+ * (e.g. a split .docx Test or a page-sliced multi-test PDF) plus optional embedded images (Map/Diagram)
+ * or rendered PDF page images.
+ */
+export async function extractListeningExamFromStructuredContent({
+  apiKey,
+  textContent = '',
+  images = [],
+  imageMetaList = [],
+  fileName = '',
+  testTitleHint = '',
+  answerKeyText = '',
+  extraInstructions = ''
+}) {
+  const cleanText = String(textContent || '').trim();
+  const cleanImages = Array.isArray(images) ? images.filter(Boolean) : [];
+  if (!cleanText && cleanImages.length === 0) {
+    throw new Error('Không có nội dung đề Listening để AI trích xuất.');
+  }
+
+  const cleanKeyText = String(answerKeyText || '').trim();
+  const externalKeyTextMap = cleanKeyText ? parseAnswerKeyText(cleanKeyText) : new Map();
+  const questionTypes = getQuestionTypesForSkill('listening');
+
+  const imageContextNote =
+    Array.isArray(imageMetaList) && imageMetaList.length > 0
+      ? `\nEMBEDDED / PAGE IMAGES PROVIDED (${imageMetaList.length}):\n${imageMetaList
+          .map(
+            (im, idx) =>
+              `- Image #${idx + 1}: ${im.label || im.name || `image-${idx + 1}`}${im.nearText ? ` (near: "${im.nearText}")` : ''}`
+          )
+          .join('\n')}`
+      : '';
+
+  const extractionPrompt = `You are a precision IELTS Listening exam digitization engine.
+Extract the SINGLE IELTS Listening test provided below${testTitleHint ? ` (TARGET TEST: "${testTitleHint}")` : ''}${fileName ? ` from "${fileName}"` : ''} into structured JSON split cleanly by Part / Section (Part 1 Q1–10, Part 2 Q11–20, Part 3 Q21–30, Part 4 Q31–40).
+
+STRICT RULES:
+- Extract ONLY this single Listening test (${testTitleHint || 'the provided content'}). If any trailing lines from a previous/next test appear on a shared boundary page, IGNORE them!
+- Keep original printed question numbers (1–40) intact. Do NOT restart numbering at 1 in Part 2/3/4.
+- Set questionEndNumber ONLY for combined multi-select MCQ cards (e.g. "11-12 Choose TWO letters" -> questionNumber: 11, questionEndNumber: 12); for ALL single questions (fill, form, note, table, flowchart, matching, map_diagram, single MCQ), set questionEndNumber to null!
+- Supported Listening question types: ${questionTypes.map(t => `"${t.id}"`).join(', ')}.
+  - Form / Note / Table / Sentence Completion: use "type": "fill", put the complete formatted notes/form/table with {{N}} gaps into "clozeText" (tables as real newline-separated Markdown pipe tables; notes with "\\n").
+  - Flow-chart Completion: put bold title + sequential steps separated by "\\n↓\\n" in "clozeText" with {{N}} gaps. If an A–H/A–I option box exists, set "type": "flowchart_completion" and populate full "options" on EVERY blank question.
+  - Multiple Choice ("mcq"): copy exact printed question prompt and FULL letter+text options (["A. ...", "B. ...", "C. ..."]). NEVER put MCQs inside clozeText!
+  - Matching ("matching"): copy each numbered item verbatim into "question" and populate full "options" (["A ...", "B ...", ...]) on EVERY item. NEVER put Matching items in clozeText!
+  - Map / Plan / Diagram Labelling ("map_diagram"): copy every numbered location/feature verbatim into "question", set "options" to the map letters (e.g. ["A","B","C","D","E","F"]), AND on that Part set "hasMapImage": true, "mapImageIndex": <1-based index into the attached images showing this map, or null>, and "mapBox": [ymin, xmin, ymax, xmax] (0..1000 normalized box if cropping from a full PDF page; null if the attached image is already a clean standalone Word map graphic!).
+- If no Answer Key is provided, leave "correctAnswer": "" cleanly (do NOT invent random guesses).${cleanKeyText ? `\n\nTEACHER-PROVIDED ANSWER KEY (AUTHORITATIVE):\n${cleanKeyText}` : ''}${imageContextNote}
+${extraInstructions ? `\nADDITIONAL INSTRUCTIONS:\n${extraInstructions}` : ''}
+
+SOURCE TEXT OF THIS LISTENING TEST:
+"""
+${cleanText.slice(0, 32000)}
+"""
+
+Return ONLY valid JSON matching this schema:
+{
+  "title": "Clean Listening test title",
+  "answerKeyFound": false,
+  "answerKey": [],
+  "parts": [
+    {
+      "title": "Part 1: Topic (Q1–10)",
+      "contextText": "",
+      "transcript": "",
+      "hasMapImage": false,
+      "mapImageIndex": null,
+      "mapPageNumber": null,
+      "mapBox": null,
+      "clozeText": "Questions 1-10\\n...",
+      "questions": [
+        {
+          "questionNumber": 1,
+          "questionEndNumber": null,
+          "blankNum": 1,
+          "type": "fill",
+          "instruction": "",
+          "hasNB": false,
+          "question": "1. ...",
+          "options": [],
+          "wordLimit": "ONE WORD AND/OR A NUMBER",
+          "correctAnswer": "",
+          "correctAnswers": [],
+          "requiredSelections": 1
+        }
+      ]
+    }
+  ]
+}`;
+
+  const { parsed, usedModel } = await callGeminiGenerateJson({
+    apiKey,
+    promptText: extractionPrompt,
+    images: cleanImages,
+    temperature: 0,
+    maxOutputTokens: AI_TASK_MAX_TOKENS.parse_exam,
+    taskType: 'parse_exam'
+  });
+
+  const answerKey = buildAnswerKeyMap(parsed?.answerKey);
+  externalKeyTextMap.forEach((ansText, qNum) => {
+    const cleanVal = String(ansText || '').trim();
+    if (cleanVal) answerKey.set(qNum, [cleanVal]);
+  });
+
+  const rawParts = Array.isArray(parsed?.parts)
+    ? parsed.parts
+    : Array.isArray(parsed?.tracks)
+    ? parsed.tracks
+    : Array.isArray(parsed?.sections)
+    ? parsed.sections
+    : (parsed?.clozeText || Array.isArray(parsed?.questions))
+    ? [parsed]
+    : [];
+
+  const normalizedParts = normalizeRawExtractedListeningParts(rawParts, questionTypes, answerKey).map((p, idx) => {
+    const rawPart = rawParts[idx] || {};
+    const rawImgIdx = Number(rawPart?.mapImageIndex);
+    return {
+      ...p,
+      ...(Number.isInteger(rawImgIdx) && rawImgIdx >= 1 ? { mapImageIndex: rawImgIdx } : {})
+    };
+  });
+
+  const rawQuestionCount = normalizedParts.reduce((sum, part) => sum + part.questions.length, 0);
+  if (normalizedParts.length === 0 || rawQuestionCount === 0) {
+    throw new Error(`AI chưa tách được câu hỏi Listening hợp lệ cho "${testTitleHint || fileName}".`);
+  }
+
+  const { passages: repairedParts, warnings } = repairReadingPdfNumbering(normalizedParts, { answerKey });
+  const parts = repairedParts.map(part => ({
+    ...part,
+    clozeText: sortClozeTextSectionsByBlankNumber(String(part?.clozeText || '').trim())
+  }));
+  const questionCount = parts.reduce((sum, part) => sum + countExamQuestionSlots(part.questions), 0);
+  if (questionCount > 40) {
+    warnings.push(`Cảnh báo: Tổng số câu Listening tách được là ${questionCount} câu (vượt chuẩn 40 câu IELTS) — hãy kiểm tra xem AI có tách thừa câu nào không.`);
+  }
+
+  return {
+    title: String(parsed?.title || testTitleHint || '').trim(),
+    answerKeyFound: Boolean(parsed?.answerKeyFound) || answerKey.size > 0,
+    parts,
+    questionCount,
+    warnings,
+    usedModel
+  };
+}
+
+/**
+ * Extracts ONE OR MULTIPLE IELTS Test Answer Keys from image(s) and/or a PDF document
+ * (handles multi-test booklets where scanned answer key tables and typed lists are mixed).
+ */
+export async function extractMultiTestAnswerKeysFromMedia({
+  apiKey,
+  images = [],
+  documents = [],
+  extraText = ''
+}) {
+  const cleanImages = Array.isArray(images) ? images.filter(Boolean) : [];
+  const cleanDocs = Array.isArray(documents) ? documents.filter(Boolean) : [];
+  if (cleanImages.length === 0 && cleanDocs.length === 0) {
+    throw new Error('Hãy tải lên ảnh hoặc file PDF bảng đáp án trước khi chạy AI.');
+  }
+
+  const promptText = `You are a precision IELTS Answer Key OCR engine.
+Read EVERY test's Answer Key from the provided image(s) and/or PDF document.
+The file may contain ONE test (1–40) OR MULTIPLE tests bundled together (e.g. "TEST Advertisement for Old Laptop", "TEST THE SUNRISE HOTEL", "TEST 6", "TEST 7", ...), including scanned multi-column answer tables (1-10 | 11-20 | 21-30 | 31-40) and plain-text lists.
+
+STRICT RULES:
+- Group answers strictly by each Test heading printed in the file (keep the exact Test title in "title").
+- If there is only 1 test with no printed heading, return 1 object in "tests" with "title": "Answer Key".
+- For EVERY test, extract ALL numbered answers (typically 1..40) accurately in ascending numerical order!
+- If a list has 40 unnumbered answers under a TEST heading, number them 1..40 sequentially.
+- Preserve acceptable alternatives with "|" (e.g. "15|fifteen", "MOUNTAINEERING|HIKING").
+- Preserve exact letters (A–I, i–xii), verdicts (TRUE, FALSE, NOT GIVEN, YES, NO), numbers, postcodes, times, and words verbatim.
+- IGNORE column headers ("STT", "Question", "Answer", "DẠNG BÀI").${extraText ? `\nExtra notes: ${extraText}` : ''}
+
+Return ONLY valid JSON:
+{
+  "tests": [
+    {
+      "title": "TEST Advertisement for Old Laptop",
+      "answerKey": [
+        { "questionNumber": 1, "answer": "799" },
+        { "questionNumber": 2, "answer": "SCREEN" }
+      ]
+    }
+  ]
+}`;
+
+  const { parsed, usedModel } = await callGeminiGenerateJson({
+    apiKey,
+    promptText,
+    images: cleanImages,
+    documents: cleanDocs,
+    temperature: 0.05,
+    maxOutputTokens: AI_TASK_MAX_TOKENS.parse_exam,
+    taskType: 'parse_exam'
+  });
+
+  const rawTests = Array.isArray(parsed?.tests)
+    ? parsed.tests
+    : Array.isArray(parsed?.answerKey)
+    ? [{ title: 'Answer Key', answerKey: parsed.answerKey }]
+    : [];
+
+  const bundles = rawTests
+    .map((t, idx) => {
+      const rows = Array.isArray(t?.answerKey) ? t.answerKey : [];
+      const ansMap = new Map();
+      rows.forEach((item, rIdx) => {
+        const qNum = Number(item?.questionNumber ?? item?.number ?? item?.q ?? (rIdx + 1));
+        const ans = Array.isArray(item?.answers)
+          ? item.answers.map(a => String(a || '').trim()).filter(Boolean).join('|')
+          : String(item?.answer ?? '').trim();
+        if (Number.isFinite(qNum) && qNum > 0 && ans) {
+          ansMap.set(qNum, ans);
+        }
+      });
+      if (ansMap.size === 0) return null;
+      const keyText = Array.from(ansMap.entries())
+        .sort((a, b) => a[0] - b[0])
+        .map(([n, a]) => `${n}. ${a}`)
+        .join('\n');
+      return {
+        index: idx,
+        title: String(t?.title || `Answer Key #${idx + 1}`).trim(),
+        answersMap: ansMap,
+        answerCount: ansMap.size,
+        keyText,
+        usedVisionOcr: true
+      };
+    })
+    .filter(Boolean);
+
+  if (bundles.length === 0) {
+    throw new Error('AI chưa đọc được bảng đáp án từ ảnh/PDF. Hãy kiểm tra file rõ nét hoặc tải định dạng Word/Excel.');
+  }
+
+  return { bundles, usedModel };
 }
 
 export async function convertScreenshotsToIeltsHtml({

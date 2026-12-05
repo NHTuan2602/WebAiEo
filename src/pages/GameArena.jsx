@@ -304,9 +304,12 @@ export default function GameArena({
   if (arenaGameMode === 'knight_rpg') {
     return (
       <KnightDragonGame
+        attempts={attempts}
         canAccessKnightGame={canAccessPracticeGame}
         currentUser={currentUser}
+        customTitles={customTitles}
         customVocabTopics={customVocabTopics}
+        dailyRankTitles={dailyRankTitles}
         hiddenPresetVocabKeys={hiddenPresetVocabKeys}
         darkMode={darkMode}
         gamePracticeLeaderboard={gamePracticeLeaderboard}
@@ -336,6 +339,7 @@ export default function GameArena({
         paymentConfig={paymentConfig}
         roomPin={activePin}
         roomRawVocab={room.rawVocab || DEFAULT_VOCAB_TEXT}
+        roomsDb={roomsDb}
         setDarkMode={setDarkMode}
         showToast={showToast}
         usersDb={usersDb}

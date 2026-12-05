@@ -1,0 +1,1151 @@
+import { readZipEntries } from './wordImportHelpers.js';
+import { applyAnswerKeyTextToQuestions, parseAnswerKeyText } from './clozeHelpers.js';
+import { countExamQuestionSlots } from './examUiHelpers.js';
+
+const TEXT_DECODER_UTF8 = new TextDecoder('utf-8', { fatal: false });
+
+const IMAGE_EXT_MIME = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  bmp: 'image/bmp'
+};
+
+function uint8ToBase64(bytes) {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    binary += String.fromCharCode(...slice);
+  }
+  return btoa(binary);
+}
+
+function decodeXmlEntities(str = '') {
+  return String(str || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => {
+      const cp = parseInt(hex, 16);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : '';
+    })
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const cp = parseInt(dec, 10);
+      return Number.isFinite(cp) ? String.fromCodePoint(cp) : '';
+    });
+}
+
+function extractInlineTextFromXmlFragment(xmlFragment = '') {
+  const withBreaks = String(xmlFragment || '')
+    .replace(/<w:tab\b[^>]*\/>/g, '  ')
+    .replace(/<w:(?:br|cr)\b[^>]*\/>/g, '\n');
+  const runs = withBreaks.match(/<w:t(?:\s+[^>]*)?>[\s\S]*?<\/w:t>|\n/g) || [];
+  if (runs.length === 0) return '';
+  const text = runs
+    .map(tok => {
+      if (tok === '\n') return '\n';
+      return decodeXmlEntities(tok.replace(/^<w:t(?:\s+[^>]*)?>/, '').replace(/<\/w:t>$/, ''));
+    })
+    .join('');
+  return text
+    .replace(/\u00a0/g, ' ')
+    .replace(/\u2003|\u2002/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/[ \t]{3,}/g, '  ')
+    .trim();
+}
+
+function extractImageRidsFromXmlFragment(xmlFragment = '') {
+  const rids = [];
+  const seen = new Set();
+  const blipRegex = /<(?:a:blip|v:imagedata)\b[^>]*\br:(?:embed|id)="([^"]+)"/gi;
+  let m;
+  while ((m = blipRegex.exec(xmlFragment)) !== null) {
+    const rid = m[1];
+    if (rid && !seen.has(rid)) {
+      seen.add(rid);
+      rids.push(rid);
+    }
+  }
+  return rids;
+}
+
+/**
+ * Walks top-level <w:p> and <w:tbl> nodes inside <w:body> (handling nested tags cleanly)
+ * in exact document order so text, tables, and embedded images stay anchored together.
+ */
+function extractTopLevelBodyNodes(bodyXml = '') {
+  const nodes = [];
+  let pos = 0;
+  const len = bodyXml.length;
+
+  while (pos < len) {
+    const nextP = bodyXml.indexOf('<w:p', pos);
+    const nextTbl = bodyXml.indexOf('<w:tbl', pos);
+    let start = -1;
+    let tagName = '';
+
+    const isValidTagBoundary = (idx, name) => {
+      if (idx < 0) return false;
+      const ch = bodyXml[idx + 1 + name.length];
+      return ch === '>' || ch === ' ' || ch === '/' || ch === '\t' || ch === '\n' || ch === '\r';
+    };
+
+    const validP = isValidTagBoundary(nextP, 'w:p') ? nextP : -1;
+    const validTbl = isValidTagBoundary(nextTbl, 'w:tbl') ? nextTbl : -1;
+
+    if (validP >= 0 && (validTbl < 0 || validP < validTbl)) {
+      start = validP;
+      tagName = 'w:p';
+    } else if (validTbl >= 0) {
+      start = validTbl;
+      tagName = 'w:tbl';
+    } else {
+      break;
+    }
+
+    // Check self-closing <w:p/> or <w:p .../>
+    const firstGt = bodyXml.indexOf('>', start);
+    if (firstGt < 0) break;
+    if (bodyXml[firstGt - 1] === '/') {
+      pos = firstGt + 1;
+      continue;
+    }
+
+    // Match balanced nested <w:p> or <w:tbl>
+    const openToken = `<${tagName}`;
+    const closeToken = `</${tagName}>`;
+    let depth = 1;
+    let scan = firstGt + 1;
+    let end = -1;
+
+    while (scan < len && depth > 0) {
+      const nextOpen = bodyXml.indexOf(openToken, scan);
+      const nextClose = bodyXml.indexOf(closeToken, scan);
+      if (nextClose < 0) break;
+
+      if (nextOpen >= 0 && nextOpen < nextClose && isValidTagBoundary(nextOpen, tagName)) {
+        const openGt = bodyXml.indexOf('>', nextOpen);
+        if (openGt >= 0 && bodyXml[openGt - 1] !== '/') {
+          depth += 1;
+        }
+        scan = openGt >= 0 ? openGt + 1 : nextOpen + openToken.length;
+      } else {
+        depth -= 1;
+        end = nextClose + closeToken.length;
+        scan = end;
+      }
+    }
+
+    if (end < 0) break;
+    nodes.push({ kind: tagName === 'w:tbl' ? 'table' : 'paragraph', xml: bodyXml.slice(start, end) });
+    pos = end;
+  }
+
+  return nodes;
+}
+
+function parseDocxTableXml(tableXml = '') {
+  const rows = [];
+  const rowMatches = tableXml.match(/<w:tr(?:\s+[^>]*)?>[\s\S]*?<\/w:tr>/g) || [];
+  const imageRids = [];
+
+  for (const rowXml of rowMatches) {
+    const cellMatches = rowXml.match(/<w:tc(?:\s+[^>]*)?>[\s\S]*?<\/w:tc>/g) || [];
+    const cells = [];
+    for (const cellXml of cellMatches) {
+      const pMatches = cellXml.match(/<w:p(?:\s+[^>]*)?>[\s\S]*?<\/w:p>/g) || [cellXml];
+      const cellParts = [];
+      for (const pXml of pMatches) {
+        const t = extractInlineTextFromXmlFragment(pXml);
+        if (t) cellParts.push(t);
+        const rids = extractImageRidsFromXmlFragment(pXml);
+        rids.forEach(r => imageRids.push(r));
+      }
+      cells.push(cellParts.join('\n').trim());
+    }
+    if (cells.some(c => c.length > 0)) {
+      rows.push(cells);
+    }
+  }
+  return { rows, imageRids };
+}
+
+/**
+ * Extracts ordered text, table, and inline-image blocks from a .docx File or ArrayBuffer.
+ * Preserves the exact document position of embedded images (Map/Diagram or scanned Answer Key tables).
+ */
+export async function extractOrderedDocxBlocks(fileOrBuffer, fileName = 'document.docx') {
+  const buffer =
+    fileOrBuffer instanceof ArrayBuffer
+      ? fileOrBuffer
+      : fileOrBuffer instanceof Uint8Array
+      ? fileOrBuffer.buffer.slice(fileOrBuffer.byteOffset, fileOrBuffer.byteOffset + fileOrBuffer.byteLength)
+      : await fileOrBuffer.arrayBuffer();
+
+  const entries = await readZipEntries(buffer);
+  const byLowerPath = new Map(entries.map(e => [e.path.toLowerCase(), e]));
+
+  const docEntry = byLowerPath.get('word/document.xml');
+  if (!docEntry) {
+    throw new Error(`File "${fileName}" không chứa word/document.xml hợp lệ.`);
+  }
+
+  const docXml = TEXT_DECODER_UTF8.decode(await docEntry.getBytes());
+  const relEntry = byLowerPath.get('word/_rels/document.xml.rels');
+  const relXml = relEntry ? TEXT_DECODER_UTF8.decode(await relEntry.getBytes()) : '';
+
+  // Map rId -> normalized word/media/* path
+  const ridToTarget = new Map();
+  const relTagRegex = /<Relationship\b[^>]*>/gi;
+  let relMatch;
+  while ((relMatch = relTagRegex.exec(relXml)) !== null) {
+    const tag = relMatch[0];
+    const idM = /\bId="([^"]+)"/i.exec(tag);
+    const tgtM = /\bTarget="([^"]+)"/i.exec(tag);
+    if (!idM || !tgtM) continue;
+    let target = tgtM[1].replace(/\\/g, '/').replace(/^\.\//, '');
+    if (target.startsWith('/')) target = target.slice(1);
+    else if (!target.toLowerCase().startsWith('word/')) target = `word/${target.replace(/^\.\.\//, '')}`;
+    ridToTarget.set(idM[1], target.toLowerCase());
+  }
+
+  // Load media images lazily by normalized path
+  const loadedMediaCache = new Map();
+  const loadMediaByRid = async (rid) => {
+    const targetPath = ridToTarget.get(rid);
+    if (!targetPath) return null;
+    if (loadedMediaCache.has(targetPath)) return loadedMediaCache.get(targetPath);
+    const mediaEntry = byLowerPath.get(targetPath);
+    if (!mediaEntry) return null;
+    const ext = (mediaEntry.baseName.split('.').pop() || '').toLowerCase();
+    const mime = IMAGE_EXT_MIME[ext];
+    if (!mime) return null;
+    try {
+      const imgBytes = await mediaEntry.getBytes();
+      if (!imgBytes || imgBytes.byteLength < 64) return null;
+      const obj = {
+        rId: rid,
+        path: mediaEntry.path,
+        name: mediaEntry.baseName,
+        mimeType: mime,
+        byteSize: imgBytes.byteLength,
+        dataUrl: `data:${mime};base64,${uint8ToBase64(imgBytes)}`
+      };
+      loadedMediaCache.set(targetPath, obj);
+      return obj;
+    } catch {
+      return null;
+    }
+  };
+
+  const bodyMatch = /<w:body(?:\s+[^>]*)?>([\s\S]*?)<\/w:body>/i.exec(docXml);
+  const bodyXml = bodyMatch ? bodyMatch[1] : docXml;
+  const topNodes = extractTopLevelBodyNodes(bodyXml);
+
+  const blocks = [];
+  const allImages = [];
+  const rawTextLines = [];
+
+  for (const node of topNodes) {
+    if (node.kind === 'paragraph') {
+      const text = extractInlineTextFromXmlFragment(node.xml);
+      const rids = extractImageRidsFromXmlFragment(node.xml);
+      if (text) {
+        blocks.push({ type: 'text', text });
+        rawTextLines.push(text);
+      }
+      for (const rid of rids) {
+        const img = await loadMediaByRid(rid);
+        if (img) {
+          blocks.push({ type: 'image', ...img });
+          allImages.push(img);
+        }
+      }
+    } else if (node.kind === 'table') {
+      const { rows, imageRids } = parseDocxTableXml(node.xml);
+      if (rows.length > 0) {
+        const maxCols = Math.max(...rows.map(r => r.length));
+        const tableLines =
+          maxCols <= 1
+            ? rows.map(r => r[0] || '').filter(Boolean)
+            : rows.map((r, rIdx) => {
+                const padded = Array.from({ length: maxCols }, (_, cIdx) =>
+                  String(r[cIdx] || '')
+                    .replace(/\n+/g, '<br>')
+                    .replace(/\|/g, '/')
+                    .trim()
+                );
+                const line = `| ${padded.join(' | ')} |`;
+                if (rIdx === 0 && rows.length >= 2) {
+                  return `${line}\n| ${Array.from({ length: maxCols }, () => '---').join(' | ')} |`;
+                }
+                return line;
+              });
+        const tableText = tableLines.join('\n').trim();
+        blocks.push({ type: 'table', rows, maxCols, text: tableText });
+        if (tableText) rawTextLines.push(tableText);
+      }
+      for (const rid of imageRids) {
+        const img = await loadMediaByRid(rid);
+        if (img) {
+          blocks.push({ type: 'image', ...img });
+          allImages.push(img);
+        }
+      }
+    }
+  }
+
+  return {
+    fileName,
+    blocks,
+    images: allImages,
+    rawText: rawTextLines.join('\n\n').trim()
+  };
+}
+
+/**
+ * Detects whether a line is a Test boundary header (e.g. "TEST 6 Millennium Office Supplies...",
+ * "TEST 7", "TEST Advertisement for Old Laptop", "PRACTICE TEST 2", "LISTENING TEST 3").
+ * Strictly avoids matching mid-sentence uses like "17. ... used to test what visitor has learnt."
+ */
+export function matchListeningTestBoundaryHeader(rawLine = '') {
+  const line = String(rawLine || '')
+    .replace(/^[*#_`>\s]+|[*#_`\s]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!line || line.length > 140) return null;
+
+  // Reject numbered questions or lowercase prose sentences
+  if (/^\d+\s*[.):]/.test(line)) return null;
+  if (/[?!]$/.test(line) && !/^TEST\b/i.test(line)) return null;
+
+  // Pattern 1: Explicit numbered Test ("TEST 6 ...", "TEST 7", "Practice Test 4: ...", "Listening Test 1")
+  const numMatch = /^(?:(?:IELTS|CAMBRIDGE|PRACTICE|MOCK|LISTENING|SUPERHOMEWORK|SHW)\s+){0,2}TEST\s+(\d{1,3})(?:\s*[:\-–—.]?\s*(.*))?$/i.exec(
+    line
+  );
+  if (numMatch) {
+    const testNum = Number(numMatch[1]);
+    const subtitle = String(numMatch[2] || '').trim();
+    // Avoid matching stray sentences like "Test 1 is easier than test 2..."
+    if (subtitle.length > 105) return null;
+    return {
+      testNumber: testNum,
+      title: subtitle ? `TEST ${testNum} ${subtitle}` : `TEST ${testNum}`,
+      shortTitle: subtitle || `TEST ${testNum}`
+    };
+  }
+
+  // Pattern 2: Unnumbered titled Test ("TEST Advertisement for Old Laptop", "TEST THE SUNRISE HOTEL", "TEST: Holiday Plus Hotel")
+  const titledMatch = /^(?:(?:IELTS|LISTENING)\s+)?TEST(?:\s*[:\-–—]\s*|\s+)([A-Z0-9][^\n]{2,115})$/.exec(line);
+  if (titledMatch) {
+    const rest = titledMatch[1].trim();
+    // Avoid generic boilerplate instructions ("Test booklet", "Test instructions", "TEST FORMAT")
+    if (/^(?:booklet|instructions?|format|overview|answers? only|script|transcript|audio)$/i.test(rest)) {
+      return null;
+    }
+    return {
+      testNumber: null,
+      title: `TEST ${rest}`,
+      shortTitle: rest
+    };
+  }
+
+  return null;
+}
+
+function detectListeningPartIndexHint(line = '') {
+  const clean = String(line || '').trim();
+  const pMatch = /\b(?:PART|SECTION)\s*([1-4])\b/i.exec(clean);
+  if (pMatch) return Number(pMatch[1]) - 1;
+  const qRange = /\bQuestions?\s*(\d{1,2})\s*[-–—]\s*(\d{1,2})\b/i.exec(clean);
+  if (qRange) {
+    const start = Number(qRange[1]);
+    if (start >= 1 && start <= 10) return 0;
+    if (start >= 11 && start <= 20) return 1;
+    if (start >= 21 && start <= 30) return 2;
+    if (start >= 31 && start <= 40) return 3;
+  }
+  return null;
+}
+
+function inferTitleFromListeningContent(rawText = '', fallbackTitle = 'Listening Test') {
+  const lines = String(rawText || '')
+    .split('\n')
+    .map(l => l.trim())
+    .filter(Boolean);
+  for (const line of lines.slice(0, 12)) {
+    const hdr = matchListeningTestBoundaryHeader(line);
+    if (hdr && hdr.shortTitle && !/^TEST\s+\d+$/i.test(hdr.shortTitle)) {
+      return hdr.title;
+    }
+  }
+  for (const line of lines.slice(0, 14)) {
+    if (
+      line.length >= 6 &&
+      line.length <= 95 &&
+      !/^(?:PART|SECTION)\s*[1-4]\b/i.test(line) &&
+      !/^Questions?\s+\d+/i.test(line) &&
+      !/^Write\s+(?:NO\s+MORE|ONE\s+WORD)/i.test(line) &&
+      !/^Complete\s+the\b/i.test(line) &&
+      !/^TEST\s+\d+$/i.test(line) &&
+      !/^\d+\s*[.)]/.test(line)
+    ) {
+      return line;
+    }
+  }
+  return fallbackTitle;
+}
+
+/**
+ * Splits an ordered .docx Listening block list into 1 or more separate Listening Test segments.
+ * Preserves embedded Map/Diagram images anchored to the exact Test & Part they appear in.
+ */
+export function splitMultiTestListeningDocxBlocks(blocks = [], fallbackFileName = 'Listening.docx') {
+  const cleanBaseName = String(fallbackFileName || 'Listening')
+    .replace(/\.(?:docx?|pdf)$/i, '')
+    .replace(/[_]+/g, ' ')
+    .trim();
+
+  const segments = [];
+  let current = null;
+  let currentPartHint = 0;
+  let recentTextLines = [];
+
+  const ensureCurrent = (headerInfo = null) => {
+    if (!current) {
+      current = {
+        index: segments.length,
+        testNumber: headerInfo?.testNumber ?? null,
+        headerTitle: headerInfo?.title || '',
+        shortTitle: headerInfo?.shortTitle || '',
+        textChunks: [],
+        images: []
+      };
+      currentPartHint = 0;
+      recentTextLines = [];
+    }
+  };
+
+  for (const blk of Array.isArray(blocks) ? blocks : []) {
+    if (blk.type === 'text' || blk.type === 'table') {
+      const subLines = String(blk.text || '').split('\n');
+      for (const rawLine of subLines) {
+        const trimmed = rawLine.trim();
+        if (!trimmed) continue;
+
+        const hdr = matchListeningTestBoundaryHeader(trimmed);
+        if (hdr) {
+          // Start a new test segment if current already has content
+          if (current && (current.textChunks.join('\n').length >= 120 || current.images.length > 0)) {
+            segments.push(current);
+            current = null;
+          }
+          ensureCurrent(hdr);
+          if (!current.headerTitle) {
+            current.headerTitle = hdr.title;
+            current.shortTitle = hdr.shortTitle;
+            current.testNumber = hdr.testNumber;
+          }
+          current.textChunks.push(trimmed);
+          recentTextLines.push(trimmed);
+          if (recentTextLines.length > 8) recentTextLines.shift();
+          continue;
+        }
+
+        ensureCurrent(null);
+        const pHint = detectListeningPartIndexHint(trimmed);
+        if (pHint !== null) currentPartHint = pHint;
+        current.textChunks.push(trimmed);
+        recentTextLines.push(trimmed);
+        if (recentTextLines.length > 8) recentTextLines.shift();
+      }
+    } else if (blk.type === 'image' && blk.dataUrl) {
+      ensureCurrent(null);
+      current.images.push({
+        name: blk.name || `image-${current.images.length + 1}.png`,
+        mimeType: blk.mimeType || 'image/png',
+        byteSize: blk.byteSize || 0,
+        dataUrl: blk.dataUrl,
+        partIndexHint: currentPartHint,
+        nearText: recentTextLines.slice(-4).join(' | ')
+      });
+    }
+  }
+
+  if (current && (current.textChunks.length > 0 || current.images.length > 0)) {
+    segments.push(current);
+  }
+
+  return segments.map((seg, idx) => {
+    const rawText = seg.textChunks.join('\n').trim();
+    const fallbackTitle =
+      segments.length > 1
+        ? `${cleanBaseName} - Test ${idx + 1}`
+        : cleanBaseName || `Listening Practice ${idx + 1}`;
+    let finalTitle = seg.headerTitle || '';
+    if (!finalTitle || /^TEST\s+\d+$/i.test(finalTitle)) {
+      const inferred = inferTitleFromListeningContent(rawText, '');
+      if (inferred && !/^TEST\s+\d+$/i.test(inferred)) {
+        finalTitle = seg.testNumber ? `TEST ${seg.testNumber} - ${inferred}` : inferred;
+      } else {
+        finalTitle = finalTitle || fallbackTitle;
+      }
+    }
+    return {
+      index: idx,
+      testNumber: seg.testNumber,
+      title: finalTitle.trim().slice(0, 140),
+      rawText,
+      images: seg.images
+    };
+  });
+}
+
+/**
+ * Splits extracted PDF pageTexts (`[{ pageNumber, text }]`) into 1 or more Listening Test slices,
+ * accurately handling mid-page test starts (e.g. TEST 9 starting halfway down page 13 right under TEST 8 Q40).
+ */
+export function splitMultiTestListeningPdfPages(pageTexts = [], fallbackFileName = 'Listening.pdf') {
+  const pages = Array.isArray(pageTexts) ? pageTexts : [];
+  const cleanBaseName = String(fallbackFileName || 'Listening')
+    .replace(/\.pdf$/i, '')
+    .replace(/[_]+/g, ' ')
+    .trim();
+
+  const segments = [];
+  let current = null;
+
+  const ensureCurrent = (pageNum, headerInfo = null) => {
+    if (!current) {
+      current = {
+        index: segments.length,
+        testNumber: headerInfo?.testNumber ?? null,
+        headerTitle: headerInfo?.title || '',
+        shortTitle: headerInfo?.shortTitle || '',
+        startPage: pageNum,
+        endPage: pageNum,
+        pageNumbersSet: new Set([pageNum]),
+        lines: []
+      };
+    }
+  };
+
+  for (const pt of pages) {
+    const pageNum = Math.max(1, Number(pt?.pageNumber) || 1);
+    const lines = String(pt?.text || '')
+      .split('\n')
+      .map(l => l.trim())
+      .filter(Boolean);
+
+    for (const line of lines) {
+      const hdr = matchListeningTestBoundaryHeader(line);
+      if (hdr) {
+        if (current && current.lines.join('\n').length >= 160) {
+          segments.push(current);
+          current = null;
+        }
+        ensureCurrent(pageNum, hdr);
+        if (!current.headerTitle) {
+          current.headerTitle = hdr.title;
+          current.shortTitle = hdr.shortTitle;
+          current.testNumber = hdr.testNumber;
+        }
+        current.pageNumbersSet.add(pageNum);
+        current.endPage = Math.max(current.endPage, pageNum);
+        current.lines.push(`[Page ${pageNum}] ${line}`);
+        continue;
+      }
+
+      ensureCurrent(pageNum, null);
+      current.pageNumbersSet.add(pageNum);
+      current.endPage = Math.max(current.endPage, pageNum);
+      current.lines.push(line);
+    }
+  }
+
+  if (current && current.lines.length > 0) {
+    segments.push(current);
+  }
+
+  return segments.map((seg, idx) => {
+    const rawText = seg.lines.join('\n').trim();
+    const pageNumbers = Array.from(seg.pageNumbersSet).sort((a, b) => a - b);
+    const fallbackTitle =
+      segments.length > 1
+        ? `${cleanBaseName} - Test ${idx + 1}`
+        : cleanBaseName || `Listening Practice ${idx + 1}`;
+    let finalTitle = seg.headerTitle || '';
+    if (!finalTitle || /^TEST\s+\d+$/i.test(finalTitle)) {
+      const inferred = inferTitleFromListeningContent(rawText.replace(/^\[Page \d+\]\s*/gm, ''), '');
+      if (inferred && !/^TEST\s+\d+$/i.test(inferred)) {
+        finalTitle = seg.testNumber ? `TEST ${seg.testNumber} - ${inferred}` : inferred;
+      } else {
+        finalTitle = finalTitle || fallbackTitle;
+      }
+    }
+    return {
+      index: idx,
+      testNumber: seg.testNumber,
+      title: finalTitle.trim().slice(0, 140),
+      startPage: pageNumbers[0] || 1,
+      endPage: pageNumbers[pageNumbers.length - 1] || 1,
+      pageNumbers,
+      rawText
+    };
+  });
+}
+
+// ==========================================
+// BUNDLED MULTI-FORMAT ANSWER KEY PARSER
+// (.docx with mixed text + embedded image tables, .xlsx, .csv, .txt, .pdf, image)
+// ==========================================
+
+function formatAnswerMapToKeyText(ansMap) {
+  return Array.from(ansMap.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([num, ans]) => `${num}. ${ans}`)
+    .join('\n');
+}
+
+function parseColumnIndexFromCellRef(cellRef = '') {
+  const m = /^([A-Z]+)/i.exec(String(cellRef || ''));
+  if (!m) return -1;
+  const letters = m[1].toUpperCase();
+  let col = 0;
+  for (let i = 0; i < letters.length; i += 1) {
+    col = col * 26 + (letters.charCodeAt(i) - 64);
+  }
+  return col - 1;
+}
+
+/**
+ * Pure-browser XLSX sheet reader reusing readZipEntries (no heavy Node-only dependencies).
+ * Returns [{ sheetName, rows: string[][] }]
+ */
+export async function extractXlsxSheetsFromBuffer(fileOrBuffer) {
+  const buffer =
+    fileOrBuffer instanceof ArrayBuffer
+      ? fileOrBuffer
+      : fileOrBuffer instanceof Uint8Array
+      ? fileOrBuffer.buffer.slice(fileOrBuffer.byteOffset, fileOrBuffer.byteOffset + fileOrBuffer.byteLength)
+      : await fileOrBuffer.arrayBuffer();
+
+  const entries = await readZipEntries(buffer);
+  const byLower = new Map(entries.map(e => [e.path.toLowerCase(), e]));
+
+  // Shared strings table
+  const sharedStrings = [];
+  const ssEntry = byLower.get('xl/sharedstrings.xml');
+  if (ssEntry) {
+    const ssXml = TEXT_DECODER_UTF8.decode(await ssEntry.getBytes());
+    const siMatches = ssXml.match(/<si\b[^>]*>[\s\S]*?<\/si>/gi) || [];
+    for (const si of siMatches) {
+      const tMatches = si.match(/<t(?:\s+[^>]*)?>[\s\S]*?<\/t>/gi) || [];
+      const joined = tMatches
+        .map(t => decodeXmlEntities(t.replace(/^<t(?:\s+[^>]*)?>/i, '').replace(/<\/t>$/i, '')))
+        .join('');
+      sharedStrings.push(joined.trim());
+    }
+  }
+
+  // Resolve sheet names & target paths from workbook.xml + workbook.xml.rels
+  const wbEntry = byLower.get('xl/workbook.xml');
+  const wbRelEntry = byLower.get('xl/_rels/workbook.xml.rels');
+  const relMap = new Map();
+  if (wbRelEntry) {
+    const relXml = TEXT_DECODER_UTF8.decode(await wbRelEntry.getBytes());
+    const relRegex = /<Relationship\b[^>]*>/gi;
+    let m;
+    while ((m = relRegex.exec(relXml)) !== null) {
+      const tag = m[0];
+      const idM = /\bId="([^"]+)"/i.exec(tag);
+      const tgtM = /\bTarget="([^"]+)"/i.exec(tag);
+      if (idM && tgtM) {
+        let tgt = tgtM[1].replace(/\\/g, '/').replace(/^\.\//, '');
+        if (tgt.startsWith('/')) tgt = tgt.slice(1);
+        else if (!tgt.toLowerCase().startsWith('xl/')) tgt = `xl/${tgt}`;
+        relMap.set(idM[1], tgt.toLowerCase());
+      }
+    }
+  }
+
+  const sheetSpecs = [];
+  if (wbEntry) {
+    const wbXml = TEXT_DECODER_UTF8.decode(await wbEntry.getBytes());
+    const shRegex = /<sheet\b[^>]*>/gi;
+    let m;
+    while ((m = shRegex.exec(wbXml)) !== null) {
+      const tag = m[0];
+      const nameM = /\bname="([^"]+)"/i.exec(tag);
+      const ridM = /\br:id="([^"]+)"/i.exec(tag);
+      const path = ridM ? relMap.get(ridM[1]) : '';
+      if (path && byLower.has(path)) {
+        sheetSpecs.push({ name: decodeXmlEntities(nameM?.[1] || `Sheet ${sheetSpecs.length + 1}`), path });
+      }
+    }
+  }
+
+  if (sheetSpecs.length === 0) {
+    const fallbackSheets = entries
+      .filter(e => /^xl\/worksheets\/sheet\d+\.xml$/i.test(e.path))
+      .sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+    fallbackSheets.forEach((e, idx) => {
+      sheetSpecs.push({ name: `Sheet ${idx + 1}`, path: e.path.toLowerCase() });
+    });
+  }
+
+  const results = [];
+  for (const spec of sheetSpecs) {
+    const entry = byLower.get(spec.path);
+    if (!entry) continue;
+    const xml = TEXT_DECODER_UTF8.decode(await entry.getBytes());
+    const rowMatches = xml.match(/<row\b[^>]*>[\s\S]*?<\/row>/gi) || [];
+    const rows = [];
+
+    for (const rowXml of rowMatches) {
+      const cellMatches = rowXml.match(/<c\b[^>]*>(?:[\s\S]*?<\/c>)?|<c\b[^>]*\/>/gi) || [];
+      const rowArr = [];
+      for (const cellXml of cellMatches) {
+        const refM = /\br="([A-Z]+\d+)"/i.exec(cellXml);
+        const typeM = /\bt="([^"]+)"/i.exec(cellXml);
+        const colIdx = refM ? parseColumnIndexFromCellRef(refM[1]) : rowArr.length;
+        const cType = typeM ? typeM[1] : '';
+        let val = '';
+
+        if (cType === 'inlineStr') {
+          const ts = cellXml.match(/<t(?:\s+[^>]*)?>[\s\S]*?<\/t>/gi) || [];
+          val = ts
+            .map(t => decodeXmlEntities(t.replace(/^<t(?:\s+[^>]*)?>/i, '').replace(/<\/t>$/i, '')))
+            .join('');
+        } else {
+          const vM = /<v\b[^>]*>([\s\S]*?)<\/v>/i.exec(cellXml);
+          if (vM) {
+            const rawV = decodeXmlEntities(vM[1]).trim();
+            if (cType === 's') {
+              const sIdx = Number(rawV);
+              val = Number.isFinite(sIdx) && sharedStrings[sIdx] !== undefined ? sharedStrings[sIdx] : rawV;
+            } else {
+              val = rawV;
+            }
+          }
+        }
+        if (colIdx >= 0) {
+          while (rowArr.length <= colIdx) rowArr.push('');
+          rowArr[colIdx] = String(val || '').trim();
+        }
+      }
+      if (rowArr.some(c => c.length > 0)) {
+        rows.push(rowArr);
+      }
+    }
+    results.push({ sheetName: spec.name, rows });
+  }
+
+  return results;
+}
+
+export function parseCsvRows(csvText = '') {
+  const text = String(csvText || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"' && text[i + 1] === '"') {
+        field += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field.trim());
+      field = '';
+    } else if (ch === '\n') {
+      row.push(field.trim());
+      if (row.some(c => c.length > 0)) rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field.trim());
+    if (row.some(c => c.length > 0)) rows.push(row);
+  }
+  return rows;
+}
+
+function rowsToAnswerKeyLines(rows = []) {
+  const lines = [];
+  for (const row of rows) {
+    const nonEmpty = (Array.isArray(row) ? row : []).map(c => String(c || '').trim()).filter(Boolean);
+    if (nonEmpty.length === 0) continue;
+    // Detect horizontal pairs like ["1", "Garden", "11", "B", "21", "C"]
+    let pairedAll = nonEmpty.length >= 2 && nonEmpty.length % 2 === 0;
+    if (pairedAll) {
+      for (let i = 0; i < nonEmpty.length; i += 2) {
+        if (!/^(?:Q|Câu)?\s*\d{1,2}\s*[.):\-]?$/i.test(nonEmpty[i])) {
+          pairedAll = false;
+          break;
+        }
+      }
+    }
+    if (pairedAll) {
+      for (let i = 0; i < nonEmpty.length; i += 2) {
+        const num = nonEmpty[i].replace(/\D/g, '');
+        lines.push(`${num}. ${nonEmpty[i + 1]}`);
+      }
+      continue;
+    }
+    // Single row with "1 | ANSWER" or "1 | ANSWER | note"
+    if (nonEmpty.length >= 2 && /^(?:Q|Câu)?\s*\d{1,2}\s*[.):\-]?$/i.test(nonEmpty[0])) {
+      const num = nonEmpty[0].replace(/\D/g, '');
+      lines.push(`${num}. ${nonEmpty[1]}`);
+      continue;
+    }
+    lines.push(nonEmpty.join(' '));
+  }
+  return lines;
+}
+
+/**
+ * Splits a stream of answer-key blocks (from .docx, .txt, .csv, .xlsx) into per-Test answer bundles.
+ * If a section contains embedded image(s) (like a scanned 1-40 answer key table) with few/no text lines,
+ * invokes `ocrImageFn(images, sectionTitle)` (Gemini Vision OCR) to extract all 40 answers.
+ */
+export async function parseMultiTestAnswerKeyBlocks(
+  blocks = [],
+  { fallbackTitle = 'Answer Key', ocrImageFn = null } = {}
+) {
+  const sections = [];
+  let current = null;
+
+  const startSection = (title = '', testNumber = null) => {
+    current = {
+      title: String(title || '').trim(),
+      testNumber,
+      lines: [],
+      images: []
+    };
+  };
+
+  for (const blk of Array.isArray(blocks) ? blocks : []) {
+    if (blk.type === 'text' || blk.type === 'table') {
+      const rawLines =
+        blk.type === 'table' && Array.isArray(blk.rows)
+          ? rowsToAnswerKeyLines(blk.rows)
+          : String(blk.text || '').split('\n');
+
+      for (const line of rawLines) {
+        const trimmed = String(line || '').trim();
+        if (!trimmed) continue;
+        const hdr = matchListeningTestBoundaryHeader(trimmed);
+        if (hdr) {
+          if (current && (current.lines.length > 0 || current.images.length > 0)) {
+            sections.push(current);
+          }
+          startSection(hdr.title, hdr.testNumber);
+          continue;
+        }
+        if (!current) startSection(fallbackTitle, null);
+        current.lines.push(trimmed);
+      }
+    } else if (blk.type === 'image' && blk.dataUrl) {
+      if (!current) startSection(fallbackTitle, null);
+      current.images.push(blk);
+    }
+  }
+
+  if (current && (current.lines.length > 0 || current.images.length > 0)) {
+    sections.push(current);
+  }
+
+  const bundles = [];
+  for (let i = 0; i < sections.length; i += 1) {
+    const sec = sections[i];
+    const joinedText = sec.lines.join('\n').trim();
+    let ansMap = joinedText ? parseAnswerKeyText(joinedText) : new Map();
+    let usedVisionOcr = false;
+
+    if (ansMap.size < 10 && sec.images.length > 0 && typeof ocrImageFn === 'function') {
+      try {
+        const ocrText = await ocrImageFn(
+          sec.images.map(im => im.dataUrl),
+          sec.title || `${fallbackTitle} #${i + 1}`
+        );
+        if (ocrText) {
+          const ocrMap = parseAnswerKeyText(ocrText);
+          if (ocrMap.size > ansMap.size) {
+            ansMap = ocrMap;
+            usedVisionOcr = true;
+          }
+        }
+      } catch {
+        // Keep whatever text answers were parsed
+      }
+    }
+
+    if (ansMap.size > 0 || sec.images.length > 0) {
+      bundles.push({
+        index: i,
+        testNumber: sec.testNumber,
+        title: sec.title || `${fallbackTitle} #${i + 1}`,
+        answersMap: ansMap,
+        answerCount: ansMap.size,
+        keyText: formatAnswerMapToKeyText(ansMap),
+        usedVisionOcr,
+        hasUnparsedImage: ansMap.size === 0 && sec.images.length > 0
+      });
+    }
+  }
+
+  return bundles;
+}
+
+/**
+ * Parses a bundled answer key from XLSX sheets or CSV text into per-Test answer key bundles.
+ */
+export async function parseMultiTestAnswerKeyFromSpreadsheet({
+  sheets = null,
+  csvText = '',
+  fileName = 'answer-key.xlsx'
+} = {}) {
+  const allBundles = [];
+
+  if (Array.isArray(sheets) && sheets.length > 0) {
+    for (const sh of sheets) {
+      const blocks = [{ type: 'table', rows: sh.rows || [] }];
+      const parsed = await parseMultiTestAnswerKeyBlocks(blocks, {
+        fallbackTitle: sh.sheetName || fileName.replace(/\.[^.]+$/, '')
+      });
+      allBundles.push(...parsed);
+    }
+  } else if (csvText) {
+    const rows = parseCsvRows(csvText);
+    const blocks = [{ type: 'table', rows }];
+    const parsed = await parseMultiTestAnswerKeyBlocks(blocks, {
+      fallbackTitle: fileName.replace(/\.[^.]+$/, '')
+    });
+    allBundles.push(...parsed);
+  }
+
+  return allBundles.map((b, idx) => ({ ...b, index: idx }));
+}
+
+// ==========================================
+// SMART TITLE / ORDER AUTO-MATCHER
+// ==========================================
+
+const TITLE_STOP_WORDS = new Set([
+  'the',
+  'a',
+  'an',
+  'of',
+  'for',
+  'to',
+  'in',
+  'on',
+  'at',
+  'and',
+  'or',
+  'with',
+  'about',
+  'test',
+  'listening',
+  'ielts',
+  'practice',
+  'part',
+  'section',
+  'pdf',
+  'docx'
+]);
+
+export function normalizeTestTitleForMatching(title = '') {
+  const cleaned = String(title || '')
+    .toLowerCase()
+    .replace(/\.(?:pdf|docx?|xlsx?|csv)$/i, '')
+    .replace(/\b(?:ielts|listening|practice|mock)\b/g, ' ')
+    .replace(/\btest\s*\d+\b/g, ' ')
+    .replace(/\btest\b/g, ' ')
+    .replace(/[^a-z0-9\u00c0-\u024f\u1e00-\u1eff]+/gi, ' ')
+    .trim();
+  const tokens = cleaned
+    .split(/\s+/)
+    .filter(w => w.length >= 2 && !TITLE_STOP_WORDS.has(w));
+  return { cleaned, tokens };
+}
+
+function extractTestNumberTag(title = '') {
+  const m = /\btest\s*(\d{1,3})\b/i.exec(String(title || ''));
+  return m ? Number(m[1]) : null;
+}
+
+function computeTitleSimilarity(draftTitle = '', keyTitle = '') {
+  const dNum = extractTestNumberTag(draftTitle);
+  const kNum = extractTestNumberTag(keyTitle);
+
+  const dNorm = normalizeTestTitleForMatching(draftTitle);
+  const kNorm = normalizeTestTitleForMatching(keyTitle);
+
+  let score = 0;
+  if (dNorm.cleaned && kNorm.cleaned) {
+    if (dNorm.cleaned === kNorm.cleaned) return 1.0;
+    if (
+      dNorm.cleaned.length >= 6 &&
+      kNorm.cleaned.length >= 6 &&
+      (dNorm.cleaned.includes(kNorm.cleaned) || kNorm.cleaned.includes(dNorm.cleaned))
+    ) {
+      score = Math.max(score, 0.88);
+    }
+  }
+
+  if (dNorm.tokens.length > 0 && kNorm.tokens.length > 0) {
+    const dSet = new Set(dNorm.tokens);
+    const kSet = new Set(kNorm.tokens);
+    let overlap = 0;
+    for (const t of dSet) {
+      if (kSet.has(t)) overlap += 1;
+    }
+    const union = new Set([...dSet, ...kSet]).size || 1;
+    const jaccard = overlap / union;
+    const containment = overlap / Math.min(dSet.size, kSet.size);
+    score = Math.max(score, jaccard * 0.55 + containment * 0.45);
+  }
+
+  if (dNum !== null && kNum !== null) {
+    if (dNum === kNum) score = Math.max(score, 0.72);
+    else if (score < 0.7) score *= 0.25;
+  }
+
+  return score;
+}
+
+/**
+ * Matches parsed Answer Key bundles to extracted Listening draft items (by title similarity first,
+ * then by sequential order fallback) and applies the answers to all Parts of each matched draft.
+ */
+export function matchAnswerKeyBundlesToListeningDrafts(drafts = [], keyBundles = []) {
+  const list = Array.isArray(drafts) ? drafts : [];
+  const validKeys = (Array.isArray(keyBundles) ? keyBundles : []).filter(
+    k => k && (k.answerCount > 0 || String(k.keyText || '').trim().length > 0)
+  );
+  if (list.length === 0 || validKeys.length === 0) {
+    return {
+      drafts: list,
+      matchedDraftCount: 0,
+      totalAnswersApplied: 0,
+      unmatchedKeyTitles: validKeys.map(k => k.title)
+    };
+  }
+
+  const assignedKeyForDraft = new Map();
+  const usedKeyIndices = new Set();
+
+  // Pass 1: Greedy highest-similarity title matching (>= 0.45)
+  const candidates = [];
+  list.forEach((draft, dIdx) => {
+    const dTitle = `${draft?.title || ''} ${draft?.sourceLabel || ''}`;
+    validKeys.forEach((kb, kIdx) => {
+      const sim = computeTitleSimilarity(dTitle, kb.title);
+      if (sim >= 0.45) {
+        candidates.push({ dIdx, kIdx, sim });
+      }
+    });
+  });
+  candidates.sort((a, b) => b.sim - a.sim);
+
+  for (const c of candidates) {
+    if (assignedKeyForDraft.has(c.dIdx) || usedKeyIndices.has(c.kIdx)) continue;
+    assignedKeyForDraft.set(c.dIdx, { bundle: validKeys[c.kIdx], method: 'title', score: c.sim });
+    usedKeyIndices.add(c.kIdx);
+  }
+
+  // Pass 2: Sequential order fallback for remaining unmatched drafts & keys
+  const remainingDraftIdxs = list.map((_, idx) => idx).filter(idx => !assignedKeyForDraft.has(idx));
+  const remainingKeyIdxs = validKeys.map((_, idx) => idx).filter(idx => !usedKeyIndices.has(idx));
+  const pairLen = Math.min(remainingDraftIdxs.length, remainingKeyIdxs.length);
+  for (let p = 0; p < pairLen; p += 1) {
+    const dIdx = remainingDraftIdxs[p];
+    const kIdx = remainingKeyIdxs[p];
+    assignedKeyForDraft.set(dIdx, { bundle: validKeys[kIdx], method: 'order', score: 0 });
+    usedKeyIndices.add(kIdx);
+  }
+
+  let matchedDraftCount = 0;
+  let totalAnswersApplied = 0;
+
+  const updatedDrafts = list.map((draft, dIdx) => {
+    const matchInfo = assignedKeyForDraft.get(dIdx);
+    if (!matchInfo || !Array.isArray(draft?.parts) || draft.parts.length === 0) {
+      return draft;
+    }
+
+    const keyText =
+      String(matchInfo.bundle.keyText || '').trim() ||
+      (matchInfo.bundle.answersMap instanceof Map ? formatAnswerMapToKeyText(matchInfo.bundle.answersMap) : '');
+    if (!keyText) return draft;
+
+    // Flatten all parts' questions with trackIdx, apply key across ALL Parts Q1..Q40, then re-group
+    const flatQuestions = [];
+    draft.parts.forEach((part, pIdx) => {
+      (Array.isArray(part?.questions) ? part.questions : []).forEach(q => {
+        flatQuestions.push({ ...q, trackIdx: pIdx, _partIdx: pIdx });
+      });
+    });
+
+    const applied = applyAnswerKeyTextToQuestions(keyText, flatQuestions, 'trackIdx', 0, { allScopes: true });
+    const updatedList = Array.isArray(applied?.updated) ? applied.updated : flatQuestions;
+    const updatedParts = draft.parts.map((part, pIdx) => ({
+      ...part,
+      questions: updatedList
+        .filter(q => q._partIdx === pIdx)
+        .map(({ _partIdx, ...cleanQ }) => cleanQ)
+    }));
+
+    const totalSlots = updatedParts.reduce(
+      (sum, part) => sum + countExamQuestionSlots(Array.isArray(part?.questions) ? part.questions : []),
+      0
+    );
+    const matchedSlots = Number(applied?.matchedSlots ?? applied?.matchedCount) || 0;
+
+    if (matchedSlots > 0) {
+      matchedDraftCount += 1;
+      totalAnswersApplied += matchedSlots;
+    }
+
+    return {
+      ...draft,
+      parts: updatedParts,
+      matchedKeyCount: matchedSlots,
+      matchedKeyTotalSlots: totalSlots,
+      matchedKeySourceTitle: matchInfo.bundle.title,
+      matchedKeyMethod: matchInfo.method
+    };
+  });
+
+  const unmatchedKeyTitles = validKeys
+    .filter((_, kIdx) => !usedKeyIndices.has(kIdx))
+    .map(k => k.title);
+
+  return {
+    drafts: updatedDrafts,
+    matchedDraftCount,
+    totalAnswersApplied,
+    unmatchedKeyTitles
+  };
+}

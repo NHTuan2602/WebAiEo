@@ -57,9 +57,21 @@ import { KNIGHT_BGM_TRACKS, knightRpgBgm } from '../../utils/knightRpgBgm';
 import {
   AIEO_VIP_PRICE_VND,
   formatVndCurrency,
+  getVietnamDateKey,
   hasGamePracticeAccess,
-  normalizePaymentConfig
+  normalizePaymentConfig,
+  resolveVisibleTitleBadge
 } from '../../constants/profileCustomization';
+import {
+  KNIGHT_PVP_DAILY_RECOVERY_CAP,
+  KNIGHT_PVP_MAX_REPUTATION,
+  getEffectiveDailyReputationRecovered,
+  normalizeKnightPvpProfile
+} from '../../constants/knightPvpData';
+import {
+  drawCanvasOverheadTitlePill,
+  resolveBattleTitleBadgePayload
+} from '../../utils/knightBattleTitleHelper';
 
 function skipNonAlphaIndex(word, startIdx = 0) {
   const upper = String(word || '').toUpperCase();
@@ -124,9 +136,12 @@ const DEMON_STAGE_META = {
 };
 
 export default function KnightDragonGame({
+  attempts = [],
   canAccessKnightGame = false,
   currentUser,
+  customTitles = [],
   customVocabTopics = [],
+  dailyRankTitles = null,
   hiddenPresetVocabKeys = [],
   darkMode = false,
   dispatchSyncAction = null,
@@ -150,6 +165,7 @@ export default function KnightDragonGame({
   paymentConfig = null,
   roomPin = '',
   roomRawVocab = '',
+  roomsDb = {},
   setDarkMode = null,
   showToast,
   usersDb = {}
@@ -241,7 +257,7 @@ export default function KnightDragonGame({
           gachaWishCredits: liveServerWishCredits,
           starterFirstGameGiftClaimed: liveStarterGiftClaimed
         });
-        return saveLocalKnightRpgProfile(username, credited);
+        return saveLocalKnightRpgProfile(username, credited, liveServerUser || currentUser);
       });
     }
   }, [
@@ -433,8 +449,18 @@ export default function KnightDragonGame({
   const effectiveCombatRound = isDemonKingBattle ? demonWheelStyle : round;
 
   const activeSkin =
-    KNIGHT_CHARACTER_SKINS.find(s => s.id === rpgProfile.equippedSkin) ||
+    KNIGHT_CHARACTER_SKINS.find(s => s.id === (rpgProfile.equippedSkin || rpgProfile.equippedCharacterId)) ||
     KNIGHT_CHARACTER_SKINS[0];
+  const myResolvedVisibleTitle = resolveVisibleTitleBadge(
+    liveServerUser || currentUser,
+    attempts,
+    roomsDb,
+    customTitles,
+    paymentConfig,
+    { gamePracticeLeaderboard, dailyRankTitles, usersDb }
+  );
+  const myBattleTitleBadge = resolveBattleTitleBadgePayload(myResolvedVisibleTitle);
+  const myPlayerDisplayName = liveServerUser?.name || currentUser?.name || username;
   const activeWeapon = getHeroCosmeticWeapon(rpgProfile, activeSkin);
   const stageMeta = isDemonKingBattle
     ? DEMON_STAGE_META
@@ -462,7 +488,7 @@ export default function KnightDragonGame({
   const updateAndPersistProfile = (updater) => {
     setRpgProfile(prev => {
       const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
-      return saveLocalKnightRpgProfile(username, next);
+      return saveLocalKnightRpgProfile(username, next, liveServerUser || currentUser);
     });
   };
 
@@ -639,6 +665,25 @@ export default function KnightDragonGame({
     const totalCount = Math.max(1, reviewLog.length);
     const currentMatchId =
       runtimeRef.current.matchId || `krpg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const prevPvpRep = normalizeKnightPvpProfile(
+      knightPvpRealtime?.myPvpProfile ||
+        liveServerUser?.knightPvpProfile ||
+        currentUser?.knightPvpProfile ||
+        {}
+    );
+    const vnTodayKey = getVietnamDateKey(Date.now());
+    const usedToday = getEffectiveDailyReputationRecovered(prevPvpRep, vnTodayKey);
+    if (
+      !currentUser?.isGuest &&
+      prevPvpRep.reputation < KNIGHT_PVP_MAX_REPUTATION &&
+      usedToday < KNIGHT_PVP_DAILY_RECOVERY_CAP
+    ) {
+      const nextRepVal = Math.min(KNIGHT_PVP_MAX_REPUTATION, prevPvpRep.reputation + 1);
+      showToast?.(
+        `🛡️ Hoàn thành Chinh Chiến: +1 Uy tín Đấu Trường 1vs1 (${nextRepVal}/${KNIGHT_PVP_MAX_REPUTATION} • Hồi hôm nay: ${usedToday + 1}/${KNIGHT_PVP_DAILY_RECOVERY_CAP})!`,
+        'success'
+      );
+    }
     onSyncKnightResult?.({
       matchId: currentMatchId,
       score: finalScoreVal,
@@ -2415,6 +2460,33 @@ export default function KnightDragonGame({
           ctx.arc(heroBaseX, heroCenterY, 26, 0, Math.PI * 2);
           ctx.fill();
         }
+
+        // 8C. HERO OVERHEAD TITLE & NAMEPLATE IN CHINH CHIẾN (above hero head, never blocking HP/hearts!)
+        const heroNameY = Math.max(myBattleTitleBadge ? 34 : 18, heroTopY - 12);
+        if (myBattleTitleBadge) {
+          drawCanvasOverheadTitlePill(ctx, {
+            x: heroBaseX,
+            centerY: Math.max(12, heroNameY - 19),
+            titleBadge: myBattleTitleBadge,
+            maxWidth: Math.min(185, w * 0.34),
+            now
+          });
+        }
+        ctx.save();
+        ctx.font = 'bold 10.5px sans-serif';
+        const heroPlateW = Math.min(165, Math.max(72, ctx.measureText(myPlayerDisplayName).width + 18));
+        ctx.fillStyle = 'rgba(9, 13, 24, 0.82)';
+        ctx.beginPath();
+        ctx.roundRect(heroBaseX - heroPlateW / 2, heroNameY - 9, heroPlateW, 18, 7);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.65)';
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(myPlayerDisplayName, heroBaseX, heroNameY);
+        ctx.restore();
       }
       ctx.restore();
 
@@ -2649,7 +2721,19 @@ export default function KnightDragonGame({
     return () => {
       if (animRef.current) cancelAnimationFrame(animRef.current);
     };
-  }, [round, wordIdx, activeQ, activeSkin, expectedMonsterGold, currentMonster, queues, effectiveCombatRound]);
+  }, [
+    round,
+    wordIdx,
+    activeQ,
+    activeSkin,
+    expectedMonsterGold,
+    currentMonster,
+    queues,
+    effectiveCombatRound,
+    myBattleTitleBadge?.id,
+    myBattleTitleBadge?.label,
+    myPlayerDisplayName
+  ]);
 
   const syncRpgProfileToServer = (profileToSync, mode = 'knight_gacha_sync') => {
     if (!profileToSync) return;
@@ -2667,7 +2751,7 @@ export default function KnightDragonGame({
 
   const handleEquipSkin = (skin) => {
     if (!skin) return;
-    const isUnlocked = rpgProfile.unlockedSkins.includes(skin.id);
+    const isUnlocked = isStrictAdmin || rpgProfile.unlockedSkins.includes(skin.id);
     if (!isUnlocked) {
       showToast?.('Nhân vật hiện không thể mua trực tiếp — Hãy quay Cầu Nguyện Gacha để sở hữu!', 'info');
       return;
@@ -2676,12 +2760,13 @@ export default function KnightDragonGame({
     updateAndPersistProfile(prev => {
       updatedProfile = {
         ...prev,
-        equippedSkin: skin.id
+        equippedSkin: skin.id,
+        equippedCharacterId: skin.id
       };
       return updatedProfile;
     });
     if (updatedProfile) syncRpgProfileToServer(updatedProfile, 'knight_equip_sync');
-    showToast?.(`⚔️ Đã trang bị nhân vật: ${skin.name}!`);
+    showToast?.(`⚔️ Đã trang bị nhân vật: ${skin.name} (đồng bộ Chinh Chiến & 1vs1)!`);
   };
 
   const handleEquipHeroWeapon = (heroId, weaponId) => {
@@ -3100,13 +3185,18 @@ export default function KnightDragonGame({
       {/* PAGE 1: 1 VS 1 PVP ARENA */}
       {matchState === 'HUB' && hubSubPage === 'PVP' && (
         <KnightPvpArena
+          attempts={attempts}
           bgmMuted={bgmMuted}
           currentUser={currentUser}
+          customTitles={customTitles}
+          dailyRankTitles={dailyRankTitles}
           dispatchSyncAction={dispatchSyncAction}
           effectiveRawVocab={resolveSelectedRawVocab()}
+          gamePracticeLeaderboard={gamePracticeLeaderboard}
           isStrictAdmin={isStrictAdmin}
           knightPvpLeaderboard={knightPvpLeaderboard}
           knightPvpRealtime={knightPvpRealtime}
+          myBattleTitleBadge={myBattleTitleBadge}
           onBackToKnightHub={() => setHubSubPage('MAIN')}
           onPvpCombatStateChange={setIsPvpFighting}
           onRewardGoldSynced={goldAdded => {
@@ -3116,6 +3206,8 @@ export default function KnightDragonGame({
             }));
           }}
           onSelectTopicId={setTopicId}
+          paymentConfig={paymentConfig}
+          roomsDb={roomsDb}
           rpgProfile={rpgProfile}
           showToast={showToast}
           topicId={topicId}

@@ -107,6 +107,7 @@ import {
   resolveEffectiveAvatarFrameId,
   resolveEffectiveProfileCoverUrl,
   resolveEffectiveUserAvatarUrl,
+  resolveVisibleTitleBadge,
   MAX_AUDIO_UPLOAD_BYTES,
   STATIC_IMAGE_MAX_DATA_URL_LENGTH,
   VIP_ANIMATED_AVATAR_MAX_DATA_URL_LENGTH
@@ -131,14 +132,18 @@ import {
 import {
   KNIGHT_PVP_FREEZE_MS,
   KNIGHT_PVP_LIVES_PER_ROUND,
+  KNIGHT_PVP_MIN_REPUTATION_TO_PLAY,
   KNIGHT_PVP_QUESTION_TIMEOUT_MS,
   KNIGHT_PVP_READY_CHECK_SEC,
   KNIGHT_PVP_TOTAL_ROUNDS,
+  applyCampaignReputationRecovery,
+  applyPvpForfeitReputationPenalty,
   getKnightPvpRankTier,
   normalizeKnightPvpProfile,
   pickDemonRouletteSector,
   pickScaledNpcForRp
 } from './src/constants/knightPvpData.js';
+import { resolveBattleTitleBadgePayload } from './src/utils/knightBattleTitleHelper.js';
 
 const VALID_PAYMENT_ITEM_TYPES = new Set([
   'cover',
@@ -227,7 +232,7 @@ function sanitizeClientKnightRpgUpdate(
     next.unlockedWeapons = prev.unlockedWeapons;
     next.weaponCounts = prev.weaponCounts;
     if (!prev.unlockedSkins.includes(next.equippedSkin)) {
-      next.equippedSkin = prev.equippedSkin || 'holy_paladin';
+      next.equippedSkin = prev.equippedSkin || 'knight_arthur';
     }
     if (next.equippedWeapon && !prev.unlockedWeapons.includes(next.equippedWeapon)) {
       next.equippedWeapon = prev.equippedWeapon || '';
@@ -4582,17 +4587,64 @@ function pruneStaleKnightPvpRuntime(store, nowMs = Date.now()) {
   }
 }
 
-function buildFighterSlotFromUser(userRecord, fallbackUsername = '') {
+function syncUserEquippedHeroForPvp(store, username, requestedSkinId = '', isSuperAdmin = false) {
+  const cleanSkin = String(requestedSkinId || '').trim();
+  if (!cleanSkin) return;
+  const validSkin = KNIGHT_CHARACTER_SKINS.find(s => s.id === cleanSkin);
+  if (!validSkin) return;
+  const uKey = findUserKeyInStore(store, username);
+  const userRec = uKey ? store.users?.[uKey] : null;
+  if (!uKey || !userRec || userRec.isGuest) return;
+  const rpg = normalizeKnightRpgProfile(userRec.knightRpgProfile || {});
+  const allowed = isSuperAdmin || cleanSkin === 'knight_arthur' || rpg.unlockedSkins.includes(cleanSkin);
+  if (!allowed) return;
+  if (rpg.equippedSkin !== cleanSkin) {
+    store.users[uKey] = {
+      ...userRec,
+      knightRpgProfile: {
+        ...rpg,
+        equippedSkin: cleanSkin
+      }
+    };
+  }
+}
+
+function buildFighterSlotFromUser(userRecord, fallbackUsername = '', store = null) {
   const uname = String(userRecord?.username || fallbackUsername || 'player');
   const rpg = normalizeKnightRpgProfile(userRecord?.knightRpgProfile || {});
   const pvp = normalizeKnightPvpProfile(userRecord?.knightPvpProfile || {});
+  const tier = getKnightPvpRankTier(pvp.rp);
+  let titleBadge = null;
+  try {
+    if (userRecord && store) {
+      const resolvedTitle = resolveVisibleTitleBadge(
+        userRecord,
+        store.attempts || [],
+        store.rooms || {},
+        store.customTitles || [],
+        store.paymentConfig || null,
+        {
+          gamePracticeLeaderboard: store.gamePracticeLeaderboard || [],
+          dailyRankTitles: store.dailyRankTitles || null,
+          usersDb: store.users || {}
+        }
+      );
+      titleBadge = resolveBattleTitleBadgePayload(resolvedTitle);
+    }
+  } catch {
+    titleBadge = null;
+  }
   return {
     username: uname,
     name: userRecord?.name || uname,
     avatarUrl: resolveEffectiveUserAvatarUrl(userRecord),
     isNpc: false,
     rp: pvp.rp,
-    skinId: rpg.equippedSkin || 'holy_paladin',
+    tierId: tier.id,
+    tierLabel: tier.label,
+    tierIcon: tier.icon,
+    titleBadge,
+    skinId: rpg.equippedSkin || 'knight_arthur',
     weaponId: rpg.equippedWeapon || '',
     accepted: false,
     lives: KNIGHT_PVP_LIVES_PER_ROUND,
@@ -4606,7 +4658,7 @@ function buildFighterSlotFromUser(userRecord, fallbackUsername = '') {
 function settleKnightPvpRankedRewards(
   store,
   username,
-  { didWin = false, isDemonTiebreaker = false, opponentName = 'Đối thủ', mode = 'ranked_npc', nowMs = Date.now() } = {}
+  { didWin = false, isDemonTiebreaker = false, opponentName = 'Đối thủ', mode = 'ranked_npc', nowMs = Date.now(), reputationPenalty = false } = {}
 ) {
   if (mode !== 'ranked_npc' && mode !== 'ranked_human') return null;
   const uKey = findUserKeyInStore(store, username);
@@ -4614,15 +4666,16 @@ function settleKnightPvpRankedRewards(
   if (!uKey || !userRec || userRec.isGuest) return null;
 
   const prevPvp = normalizeKnightPvpProfile(userRec.knightPvpProfile || {});
-  const tier = getKnightPvpRankTier(prevPvp.rp);
+  const tierBefore = getKnightPvpRankTier(prevPvp.rp);
   const streakBonusRp = didWin && prevPvp.winStreak >= 2 ? 5 : 0;
   const demonBonusRp = didWin && isDemonTiebreaker ? 8 : 0;
   const rpDelta = didWin
-    ? tier.winRp + streakBonusRp + demonBonusRp
-    : -Math.min(prevPvp.rp, tier.lossRp);
+    ? tierBefore.winRp + streakBonusRp + demonBonusRp
+    : -Math.min(prevPvp.rp, tierBefore.lossRp);
   const nextRp = Math.max(0, prevPvp.rp + rpDelta);
   const nextWinStreak = didWin ? prevPvp.winStreak + 1 : 0;
-  const nextPvp = normalizeKnightPvpProfile({
+  let nextPvp = normalizeKnightPvpProfile({
+    ...prevPvp,
     rp: nextRp,
     peakRp: Math.max(prevPvp.peakRp, nextRp),
     wins: prevPvp.wins + (didWin ? 1 : 0),
@@ -4632,8 +4685,14 @@ function settleKnightPvpRankedRewards(
     demonTiebreakerWins: prevPvp.demonTiebreakerWins + (didWin && isDemonTiebreaker ? 1 : 0),
     matchesPlayed: prevPvp.matchesPlayed + 1
   });
+  let reputationDelta = 0;
+  if (reputationPenalty) {
+    const pen = applyPvpForfeitReputationPenalty(nextPvp);
+    nextPvp = pen.nextProfile;
+    reputationDelta = pen.delta;
+  }
 
-  const goldGain = didWin ? tier.goldWin + (isDemonTiebreaker ? 80 : 0) : 45;
+  const goldGain = didWin ? tierBefore.goldWin + (isDemonTiebreaker ? 80 : 0) : 45;
   const prevRpg = normalizeKnightRpgProfile(userRec.knightRpgProfile || {}, nowMs);
   const nextRpg = {
     ...prevRpg,
@@ -4652,6 +4711,12 @@ function settleKnightPvpRankedRewards(
     e => String(e?.username || '').toLowerCase() === String(userRec.username || uKey).toLowerCase()
   );
   const nextTier = getKnightPvpRankTier(nextPvp.rp);
+  const rankChange =
+    nextTier.tierOrder > tierBefore.tierOrder
+      ? 'promoted'
+      : nextTier.tierOrder < tierBefore.tierOrder
+      ? 'demoted'
+      : 'same';
   const rowEntry = {
     id: existingIdx >= 0 ? list[existingIdx].id : `kpvp_${userRec.username || uKey}`,
     username: userRec.username || uKey,
@@ -4664,8 +4729,10 @@ function settleKnightPvpRankedRewards(
     bestWinStreak: nextPvp.bestWinStreak,
     demonTiebreakerWins: nextPvp.demonTiebreakerWins,
     tierId: nextTier.id,
+    tierOrder: nextTier.tierOrder,
+    tierIcon: nextTier.icon,
     tierLabel: nextTier.label,
-    skinId: nextRpg.equippedSkin || 'holy_paladin',
+    skinId: nextRpg.equippedSkin || 'knight_arthur',
     lastOpponent: String(opponentName || '').slice(0, 60),
     updatedAtMs: nowMs
   };
@@ -4689,7 +4756,15 @@ function settleKnightPvpRankedRewards(
     nextRp: nextPvp.rp,
     goldGain,
     winStreak: nextPvp.winStreak,
+    tierBeforeId: tierBefore.id,
+    tierBeforeLabel: tierBefore.label,
+    tierBeforeIcon: tierBefore.icon,
+    tierId: nextTier.id,
     tierLabel: nextTier.label,
+    tierIcon: nextTier.icon,
+    rankChange,
+    reputation: nextPvp.reputation,
+    reputationDelta,
     isDemonTiebreaker
   };
 }
@@ -4726,12 +4801,19 @@ function buildKnightPvpRealtimeForViewer(store, viewer, nowMs = Date.now()) {
     }
   }
 
+  const vKeySelf = findUserKeyInStore(store, viewer.username) || viewer.username;
+  const selfRec = store.users?.[vKeySelf] || viewer;
+  const selfPvp = normalizeKnightPvpProfile(selfRec?.knightPvpProfile || {});
+  const selfRpg = normalizeKnightRpgProfile(selfRec?.knightRpgProfile || {}, nowMs);
+
   return {
     inQueue: Boolean(qEntry),
     queuedAt: qEntry ? Number(qEntry.queuedAt) || nowMs : 0,
     queueTopicId: qEntry?.topicId || 'core',
     activeMatch: activeMatch ? { ...activeMatch } : null,
-    activeRoom: activeRoom ? { ...activeRoom } : null
+    activeRoom: activeRoom ? { ...activeRoom } : null,
+    myPvpProfile: selfPvp,
+    myEquippedSkin: selfRpg.equippedSkin || 'knight_arthur'
   };
 }
 
@@ -5826,6 +5908,16 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
           status: 403,
           error: `Vui lòng đăng ký Thẻ Tháng (${formatVndCurrency(store.paymentConfig?.aieoVipPrice ?? AIEO_VIP_PRICE_VND)}/tháng) để chơi Hiệp Sĩ Diệt Rồng!`
         };
+      }
+      if (type === 'KNIGHT_PVP_FIND_MATCH' || type === 'KNIGHT_PVP_CREATE_ROOM' || type === 'KNIGHT_PVP_JOIN_ROOM') {
+        const curPvp = normalizeKnightPvpProfile(viewerRecord?.knightPvpProfile || {});
+        if (curPvp.reputation < KNIGHT_PVP_MIN_REPUTATION_TO_PLAY) {
+          return {
+            allowed: false,
+            status: 403,
+            error: `Uy tín hiện tại ${curPvp.reputation}/10 (dưới ${KNIGHT_PVP_MIN_REPUTATION_TO_PLAY}) — hãy hoàn thành trận Chinh Chiến để hồi uy tín (+1 uy tín/trận, tối đa 5/ngày)!`
+          };
+        }
       }
       if (!checkRateLimit(store._rateLimits, `knight_pvp:${viewer.username.toLowerCase()}`, 180, 60 * 1000)) {
         return { allowed: false, status: 429, error: 'Thao tác Đấu Trường 1v1 quá nhanh. Vui lòng thử lại sau vài giây.' };
@@ -8870,6 +8962,22 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         if (grantFirstGameStarterGiftIfEligible(store, viewer.username)) {
           changed = true;
         }
+        // Chinh Chiến completion recovers +1 PvP reputation (capped at +5/day VN UTC+7, max 10)
+        if (gameType === 'knight_rpg') {
+          const uKeyRep = findUserKeyInStore(store, viewer.username) || viewer.username;
+          const uRecRep = store.users?.[uKeyRep];
+          if (uRecRep && !uRecRep.isGuest) {
+            const vnTodayKey = getVietnamDateKey(nowMs);
+            const recRes = applyCampaignReputationRecovery(uRecRep.knightPvpProfile || {}, vnTodayKey);
+            if (recRes.recovered > 0) {
+              store.users[uKeyRep] = {
+                ...uRecRep,
+                knightPvpProfile: recRes.nextProfile
+              };
+              changed = true;
+            }
+          }
+        }
       }
       break;
     }
@@ -8878,6 +8986,9 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const nowMs = Date.now();
       pruneStaleKnightPvpRuntime(store, nowMs);
       const isViewerSuperAdmin = Boolean(viewer?.isSuperAdmin && viewer?.username === SUPER_ADMIN_USERNAME);
+      if (payload?.equippedSkin) {
+        syncUserEquippedHeroForPvp(store, viewer.username, payload.equippedSkin, isViewerSuperAdmin);
+      }
       const vKey = findUserKeyInStore(store, viewer.username) || viewer.username;
       const viewerRec = store.users?.[vKey] || viewer;
       const vLower = String(viewer.username).toLowerCase();
@@ -8930,8 +9041,8 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
           tiebreakerTriggered: false,
           demonSectorIdx: demonPick.sectorIndex,
           demonRoundType: demonPick.sector.roundType,
-          p1: buildFighterSlotFromUser(otherRec, matchedOther.username),
-          p2: buildFighterSlotFromUser(viewerRec, viewer.username),
+          p1: buildFighterSlotFromUser(otherRec, matchedOther.username, store),
+          p2: buildFighterSlotFromUser(viewerRec, viewer.username, store),
           roundHistory: [],
           winnerSlot: '',
           finishReason: '',
@@ -8943,7 +9054,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
       if (payload?.spawnNpcNow) {
         store._knightPvpQueue.delete(vLower);
-        const p1Slot = buildFighterSlotFromUser(viewerRec, viewer.username);
+        const p1Slot = buildFighterSlotFromUser(viewerRec, viewer.username, store);
         const npcMeta = pickScaledNpcForRp(p1Slot.rp, nowMs + vLower.length * 17);
         const matchId = `kpvpm_npc_${nowMs}_${crypto.randomBytes(4).toString('hex')}`;
         const seed = `${matchId}:seed`;
@@ -9041,6 +9152,10 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
     case 'KNIGHT_PVP_CREATE_ROOM': {
       const nowMs = Date.now();
       pruneStaleKnightPvpRuntime(store, nowMs);
+      const isViewerSuperAdmin = Boolean(viewer?.isSuperAdmin && viewer?.username === SUPER_ADMIN_USERNAME);
+      if (payload?.equippedSkin) {
+        syncUserEquippedHeroForPvp(store, viewer.username, payload.equippedSkin, isViewerSuperAdmin);
+      }
       const vLower = String(viewer.username).toLowerCase();
       store._knightPvpQueue.delete(vLower);
       for (const [c, r] of store._knightPvpRooms.entries()) {
@@ -9079,6 +9194,10 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
     case 'KNIGHT_PVP_JOIN_ROOM': {
       const nowMs = Date.now();
       pruneStaleKnightPvpRuntime(store, nowMs);
+      const isViewerSuperAdmin = Boolean(viewer?.isSuperAdmin && viewer?.username === SUPER_ADMIN_USERNAME);
+      if (payload?.equippedSkin) {
+        syncUserEquippedHeroForPvp(store, viewer.username, payload.equippedSkin, isViewerSuperAdmin);
+      }
       const code = String(payload?.roomCode || '').trim().replace(/\D/g, '').slice(0, 6);
       const room = code ? store._knightPvpRooms.get(code) : null;
       if (!room || String(room.hostUsername || '').toLowerCase() === String(viewer.username).toLowerCase()) {
@@ -9112,8 +9231,8 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         tiebreakerTriggered: false,
         demonSectorIdx: demonPick.sectorIndex,
         demonRoundType: demonPick.sector.roundType,
-        p1: buildFighterSlotFromUser(hostRec, room.hostUsername),
-        p2: buildFighterSlotFromUser(guestRec, viewer.username),
+        p1: buildFighterSlotFromUser(hostRec, room.hostUsername, store),
+        p2: buildFighterSlotFromUser(guestRec, viewer.username, store),
         roundHistory: [],
         winnerSlot: '',
         finishReason: '',
@@ -9142,12 +9261,14 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         const isP1 = String(m?.p1?.username || '').toLowerCase() === vLower;
         const isP2 = !m?.p2?.isNpc && String(m?.p2?.username || '').toLowerCase() === vLower;
         if (!isP1 && !isP2) continue;
+        // ONLY deduct -1 reputation when leaving an active PLAYING 1vs1 match!
+        // Never penalize READY_CHECK, FINISHED, CANCELLED, or lobby/character edits.
         if (m.status === 'PLAYING' && m.mode === 'ranked_human') {
           const winnerSlot = isP1 ? 'p2' : 'p1';
           const loserSlot = isP1 ? 'p1' : 'p2';
           m.status = 'FINISHED';
           m.winnerSlot = winnerSlot;
-          m.finishReason = `${viewer.name || viewer.username} đã rời trận đấu.`;
+          m.finishReason = `${viewer.name || viewer.username} đã rời trận giữa chừng (-1 uy tín).`;
           m.updatedAtMs = nowMs;
           m.rewards = {
             [winnerSlot]: settleKnightPvpRankedRewards(store, m[winnerSlot].username, {
@@ -9162,9 +9283,22 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
               isDemonTiebreaker: false,
               opponentName: m[winnerSlot].name,
               mode: 'ranked_human',
-              nowMs
+              nowMs,
+              reputationPenalty: true
             })
           };
+        } else if (m.status === 'PLAYING') {
+          // Active ranked_npc or casual_room mid-match forfeit -> deduct -1 reputation
+          const uKeyLeave = findUserKeyInStore(store, viewer.username);
+          const uRecLeave = uKeyLeave ? store.users?.[uKeyLeave] : null;
+          if (uKeyLeave && uRecLeave && !uRecLeave.isGuest) {
+            const pen = applyPvpForfeitReputationPenalty(uRecLeave.knightPvpProfile || {});
+            store.users[uKeyLeave] = {
+              ...uRecLeave,
+              knightPvpProfile: pen.nextProfile
+            };
+          }
+          store._knightPvpMatches.delete(mId);
         } else {
           store._knightPvpMatches.delete(mId);
         }

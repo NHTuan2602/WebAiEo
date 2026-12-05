@@ -189,7 +189,9 @@ export function buildDefaultQuestionFields(type = 'mcq', skill = 'reading', prev
 const ROMAN_CODE_PATTERN = '(?:xii|xi|ix|x|viii|vii|vi|iv|v|iii|ii|i)';
 
 export function extractLeadingOptionCode(val = '', { allowSpaceSeparated = false } = {}) {
-  const str = String(val || '').trim();
+  const str = String(val || '')
+    .trim()
+    .replace(/^\(\s*([A-Za-z]+)\s*\)(?=\s|$|[.):\-–])/, '$1');
   if (!str) return '';
   const punctuated = str.match(new RegExp(`^(${ROMAN_CODE_PATTERN}|[A-Za-z])(?:\\s*[.):\\-–]\\s+|\\s*$)`, 'i'));
   if (punctuated) return punctuated[1].toLowerCase();
@@ -202,7 +204,9 @@ export function extractLeadingOptionCode(val = '', { allowSpaceSeparated = false
 }
 
 export function stripLeadingOptionCode(val = '', { allowSpaceSeparated = false } = {}) {
-  const str = String(val || '').trim();
+  const str = String(val || '')
+    .trim()
+    .replace(/^\(\s*([A-Za-z]+)\s*\)(?=\s|$|[.):\-–])/, '$1');
   if (!str) return '';
   const punctuated = str.match(new RegExp(`^(?:${ROMAN_CODE_PATTERN}|[A-Za-z])\\s*[.):\\-–]\\s*(.+)$`, 'i'));
   if (punctuated) return punctuated[1].trim();
@@ -228,17 +232,39 @@ export function optionsUseSpaceSeparatedCodes(options = []) {
 }
 
 /**
- * Resolve a raw answer value (e.g. "H", "H.", "future", "H future") to the exact canonical
- * option string inside `options` (e.g. "H future") when unambiguous.
+ * Resolve a raw answer value (e.g. "H", "H.", "(H)", "future", "H future", "T", "NG", "Y")
+ * to the exact canonical option string inside `options` (e.g. "H future" or "NOT GIVEN") when unambiguous.
  */
 export function matchChoiceOption(rawValue, options = []) {
-  const raw = String(rawValue ?? '').trim();
+  const raw = String(rawValue ?? '')
+    .trim()
+    .replace(/^\(\s*([A-Za-z]+)\s*\)$/, '$1');
   if (!raw || !Array.isArray(options) || options.length === 0) return '';
   const normalizedRaw = raw.replace(/\s+/g, ' ').toLowerCase();
   const cleanOptions = options.map(opt => String(opt || '').trim()).filter(Boolean);
 
   const exact = cleanOptions.find(opt => opt.replace(/\s+/g, ' ').toLowerCase() === normalizedRaw);
   if (exact) return exact;
+
+  // Handle TFNG / YNNG shorthand & cross-verdict canonicalization (T/F/NG, Y/N/NG)
+  const upperOpts = cleanOptions.map(o => o.toUpperCase());
+  const isTfngSet = upperOpts.includes('NOT GIVEN') && (upperOpts.includes('TRUE') || upperOpts.includes('YES'));
+  if (isTfngSet) {
+    const cleanVerdict = normalizedRaw.replace(/[.!?]+$/g, '').replace(/\s+/g, ' ').trim();
+    const isYesNo = upperOpts.includes('YES') && !upperOpts.includes('TRUE');
+    let mapped = '';
+    if (['t', 'true', 'y', 'yes'].includes(cleanVerdict)) {
+      mapped = isYesNo ? 'YES' : 'TRUE';
+    } else if (['f', 'false', 'n', 'no'].includes(cleanVerdict)) {
+      mapped = isYesNo ? 'NO' : 'FALSE';
+    } else if (['ng', 'n/g', 'n.g', 'n.g.', 'not given', 'notgiven', 'not-given'].includes(cleanVerdict)) {
+      mapped = 'NOT GIVEN';
+    }
+    if (mapped) {
+      const hit = cleanOptions.find(o => o.toUpperCase() === mapped);
+      if (hit) return hit;
+    }
+  }
 
   const allowSpaced = optionsUseSpaceSeparatedCodes(cleanOptions);
   const rawCode = extractLeadingOptionCode(raw, { allowSpaceSeparated: allowSpaced });

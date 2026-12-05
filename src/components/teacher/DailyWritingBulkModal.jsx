@@ -34,6 +34,7 @@ import { readFileAsDataUrl } from '../../utils/pdfImageCropper';
 import { unpackUploadedWritingFiles } from '../../utils/wordImportHelpers';
 import {
   appendBulkWritingImportHistory,
+  applyUploadedAnswerKeyFilesToListeningDrafts,
   buildBulkDestinationFolderOptions,
   buildDailyListeningTestObjects,
   buildDailyTask1TestObjects,
@@ -161,6 +162,7 @@ export default function DailyWritingBulkModal({
 
   // Listening inputs & drafts (auto-restored from localStorage so reload never loses AI progress)
   const [lPdfFiles, setLPdfFiles] = useState([]);
+  const [lAnswerKeyFiles, setLAnswerKeyFiles] = useState([]);
   const [lDrafts, setLDrafts] = useState(() => loadCachedListeningDrafts());
   const [lPage, setLPage] = useState(1);
 
@@ -292,17 +294,86 @@ export default function DailyWritingBulkModal({
   };
 
   // ==========================================
-  // LISTENING FILE HANDLERS (MULTI-PDF -> AI, AUDIO OPTIONAL)
+  // LISTENING FILE HANDLERS (WORD .DOCX & PDF MULTI-TEST + OPTIONAL ANSWER KEY, AUDIO OPTIONAL)
   // ==========================================
   const handleSelectListeningPdfs = (e) => {
+    const raw = Array.from(e.target.files || []);
+    const files = raw.filter(
+      f =>
+        f.type === 'application/pdf' ||
+        f.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+        /\.(?:pdf|docx)$/i.test(f.name || '')
+    );
+    const rejectedDoc = raw.filter(f => /\.doc$/i.test(f.name || '') && !/\.docx$/i.test(f.name || ''));
+    e.target.value = '';
+    if (rejectedDoc.length > 0) {
+      setWarnings(prev => [
+        ...prev,
+        ...rejectedDoc.map(f => `File "${f.name}" là .doc đời cũ — hãy lưu lại thành .docx rồi tải lên.`)
+      ]);
+    }
+    if (files.length === 0) return;
+    setErrorMsg('');
+    setLPdfFiles(prev => [...prev, ...files]);
+    showToast?.(
+      `Đã chọn ${files.length} file đề Listening (.docx/.pdf) — hỗ trợ tự tách nhiều đề trong 1 file!`,
+      'info'
+    );
+  };
+
+  const handleSelectListeningAnswerKeyFiles = (e) => {
     const files = Array.from(e.target.files || []).filter(
-      f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '')
+      f =>
+        f.type?.startsWith('image/') ||
+        f.type === 'application/pdf' ||
+        f.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+        f.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+        f.type === 'text/csv' ||
+        f.type === 'text/plain' ||
+        /\.(?:docx|pdf|xlsx|csv|txt|png|jpe?g|webp|gif|bmp)$/i.test(f.name || '')
     );
     e.target.value = '';
     if (files.length === 0) return;
     setErrorMsg('');
-    setLPdfFiles(prev => [...prev, ...files]);
-    showToast?.(`Đã chọn ${files.length} file PDF Listening (không bắt buộc audio lúc tạo).`, 'info');
+    setLAnswerKeyFiles(prev => [...prev, ...files]);
+    showToast?.(`Đã chọn ${files.length} file Đáp Án đi kèm (Word/PDF/Excel/CSV/Ảnh).`, 'info');
+  };
+
+  const handleApplyListeningAnswerKeysNow = async () => {
+    if (running || saving || lAnswerKeyFiles.length === 0 || lDrafts.length === 0) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setRunning(true);
+    setErrorMsg('');
+    setProgress({
+      phase: 'answer_key',
+      done: 0,
+      total: lAnswerKeyFiles.length,
+      message: 'Đang đọc File Đáp Án & tự động khớp vào các đề Listening...'
+    });
+    try {
+      const res = await applyUploadedAnswerKeyFilesToListeningDrafts({
+        drafts: lDrafts,
+        answerKeyFiles: lAnswerKeyFiles,
+        apiKey: aiApiKey,
+        signal: controller.signal,
+        onProgress: p => setProgress(p)
+      });
+      setLDrafts(res.drafts);
+      saveCachedListeningDrafts(res.drafts);
+      if (res.warnings?.length) setWarnings(prev => [...prev, ...res.warnings]);
+      if (res.usedModel) setUsedModelLabel(res.usedModel);
+      showToast?.(
+        res.matchedDraftCount > 0
+          ? `Đã khớp đáp án vào ${res.matchedDraftCount}/${res.drafts.length} đề (${res.totalAnswersApplied} câu được điền đáp án)!`
+          : 'Chưa khớp được đáp án nào — hãy kiểm tra tiêu đề TEST hoặc định dạng file đáp án.',
+        res.matchedDraftCount > 0 ? 'success' : 'info'
+      );
+    } catch (err) {
+      setErrorMsg(err?.message || 'Không thể đọc hoặc khớp File Đáp Án.');
+    } finally {
+      setRunning(false);
+    }
   };
 
   const handleRunListeningAi = async () => {
@@ -310,7 +381,7 @@ export default function DailyWritingBulkModal({
     setErrorMsg('');
     setWarnings([]);
     if (lPdfFiles.length === 0) {
-      setErrorMsg('Hãy tải lên ít nhất 1 file PDF đề Listening để AI trích xuất.');
+      setErrorMsg('Hãy tải lên ít nhất 1 file Word (.docx) hoặc PDF đề Listening để AI trích xuất.');
       return;
     }
 
@@ -321,16 +392,19 @@ export default function DailyWritingBulkModal({
       phase: 'listening_extract',
       done: 0,
       total: lPdfFiles.length,
-      message: `Đang chuẩn bị trích xuất ${lPdfFiles.length} file PDF Listening...`
+      message: `Đang quét & tách đề từ ${lPdfFiles.length} file Listening (.docx/.pdf)...`
     });
 
     try {
+      const batchIds = new Set();
       const res = await runBulkListeningAiPipeline({
-        pdfFiles: lPdfFiles,
+        examFiles: lPdfFiles,
+        answerKeyFiles: lAnswerKeyFiles,
         apiKey: aiApiKey,
         signal: controller.signal,
         onProgress: p => setProgress(p),
         onDraftReady: (draftItem, _allSoFar, modelName) => {
+          batchIds.add(draftItem.id);
           setLDrafts(prev => {
             const next = [...prev, draftItem];
             saveCachedListeningDrafts(next);
@@ -339,11 +413,25 @@ export default function DailyWritingBulkModal({
           if (modelName) setUsedModelLabel(modelName);
         }
       });
+      // Replace this run's streamed drafts with the final answer-key-matched versions
+      if (Array.isArray(res.drafts) && res.drafts.length > 0) {
+        const finalById = new Map(res.drafts.map(d => [d.id, d]));
+        setLDrafts(prev => {
+          const next = prev.map(d => (finalById.has(d.id) ? finalById.get(d.id) : d));
+          saveCachedListeningDrafts(next);
+          return next;
+        });
+      }
       setLPage(1);
       setWarnings(res.warnings || []);
       if (res.model) setUsedModelLabel(res.model);
+      const km = res.keyMatchSummary;
       showToast?.(
-        `AI đã trích xuất xong ${(res.drafts || []).length} đề Listening (đã tự lưu nháp, audio thêm sau trên từng bài)!`
+        `AI đã tách & trích xuất xong ${(res.drafts || []).length} đề Listening${
+          km && km.matchedDraftCount > 0
+            ? ` · Tự động khớp đáp án ${km.matchedDraftCount}/${(res.drafts || []).length} đề (${km.totalAnswersApplied} câu)`
+            : ''
+        } (audio thêm sau trên từng bài)!`
       );
     } catch (err) {
       setErrorMsg(err?.message || 'Không thể xử lý hàng loạt đề Listening.');
@@ -396,6 +484,7 @@ export default function DailyWritingBulkModal({
       setLDrafts([]);
       saveCachedListeningDrafts([]);
       setLPdfFiles([]);
+      setLAnswerKeyFiles([]);
       setWarnings([]);
       onClose?.();
     } catch (err) {
@@ -866,7 +955,7 @@ export default function DailyWritingBulkModal({
                 }`}
               >
                 <Headphones className="w-4 h-4 shrink-0" />
-                <span>Listening — PDF/AI (Audio thêm sau)</span>
+                <span>Listening — Word / PDF (Tự tách nhiều đề)</span>
               </button>
 
               <button
@@ -1165,7 +1254,7 @@ export default function DailyWritingBulkModal({
                     Không bắt buộc có file Audio lúc tạo hàng loạt
                   </p>
                   <p className="text-[#475569] dark:text-[#A1A1AA]">
-                    AI sẽ đọc lần lượt từng file PDF Listening để trích xuất Part, câu hỏi, đáp án, transcript và tự cắt hình bản đồ (Map/Diagram). Sau khi lưu vào thư mục{' '}
+                    Hỗ trợ cả <strong>Word (.docx)</strong> và <strong>PDF</strong>: nếu 1 file gộp nhiều đề (VD: <code>TEST 6</code> → <code>TEST 10</code>), hệ thống tự phát hiện ranh giới để tách thành từng đề 40 câu riêng biệt, giữ nguyên hình Map/Diagram nhúng sẵn và tự khớp <strong>File Đáp Án</strong> (kể cả trang ảnh chụp). Sau khi lưu vào{' '}
                     <span className="font-semibold text-[#0369A1] dark:text-[#38BDF8]">
                       {activeDestFolder?.pathLabel || 'Daily Listening'}
                     </span>
@@ -1174,52 +1263,139 @@ export default function DailyWritingBulkModal({
                 </div>
               </div>
 
-              {/* Upload Listening PDFs */}
-              <div className="rounded-lg border border-dashed border-[#CBD5E1] dark:border-[#3F3F46] bg-[#F8FAFC] dark:bg-[#09090B] p-5 text-center space-y-3">
-                <div className="w-10 h-10 rounded-lg bg-sky-100 dark:bg-sky-950/60 text-[#0369A1] dark:text-[#38BDF8] flex items-center justify-center mx-auto">
-                  <Headphones className="w-5 h-5" />
+              {/* 2-Column Upload Area: Exam Files (.docx/.pdf) + Optional Answer Key Files */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
+                {/* Left: Exam Files */}
+                <div className="lg:col-span-7 rounded-lg border border-dashed border-[#CBD5E1] dark:border-[#3F3F46] bg-[#F8FAFC] dark:bg-[#09090B] p-4 text-center space-y-2.5 flex flex-col justify-between">
+                  <div className="space-y-1.5">
+                    <div className="w-10 h-10 rounded-lg bg-sky-100 dark:bg-sky-950/60 text-[#0369A1] dark:text-[#38BDF8] flex items-center justify-center mx-auto">
+                      <Headphones className="w-5 h-5" />
+                    </div>
+                    <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                      1. File Đề Listening (Word .docx / PDF)
+                    </p>
+                    <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+                      Tự động tách nhiều đề gộp chung trong 1 file (VD: TEST 6–10) &amp; giữ nguyên ảnh Map/Diagram.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <label className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Chọn file Word / PDF Đề</span>
+                      <input
+                        type="file"
+                        data-testid="bulk-listening-pdf-input"
+                        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        multiple
+                        disabled={running || saving}
+                        onChange={handleSelectListeningPdfs}
+                        className="hidden"
+                      />
+                    </label>
+                    {lPdfFiles.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={running || saving}
+                        onClick={() => setLPdfFiles([])}
+                        className="px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                      >
+                        Xóa ({lPdfFiles.length})
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
-                    Chọn nhiều file PDF đề Listening (1 file = 1 bài tập)
-                  </p>
-                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
-                    Hỗ trợ đề Cambridge / SuperHomework / Section 1 / Map (có hoặc không có Answer Key &amp; Audio Script).
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  <label className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Chọn file PDF Listening</span>
-                    <input
-                      type="file"
-                      data-testid="bulk-listening-pdf-input"
-                      accept=".pdf,application/pdf"
-                      multiple
-                      disabled={running || saving}
-                      onChange={handleSelectListeningPdfs}
-                      className="hidden"
-                    />
-                  </label>
-                  {lPdfFiles.length > 0 && (
-                    <button
-                      type="button"
-                      disabled={running || saving}
-                      onClick={() => setLPdfFiles([])}
-                      className="px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
-                    >
-                      Xóa tất cả ({lPdfFiles.length})
-                    </button>
-                  )}
+
+                {/* Right: Optional Answer Key Files */}
+                <div className="lg:col-span-5 rounded-lg border border-dashed border-emerald-300 dark:border-emerald-700/60 bg-emerald-50/40 dark:bg-emerald-950/15 p-4 text-center space-y-2.5 flex flex-col justify-between">
+                  <div className="space-y-1.5">
+                    <div className="w-10 h-10 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mx-auto">
+                      <CheckCircle2 className="w-5 h-5" />
+                    </div>
+                    <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                      2. File Đáp Án (Tùy chọn)
+                    </p>
+                    <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+                      Hỗ trợ <strong>Word (.docx), PDF, Excel (.xlsx/.csv), Ảnh (.png/.jpg)</strong> — tự đọc cả trang đáp án dạng ảnh chụp &amp; khớp đủ 40 câu cho từng Test.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                    <label className="px-3.5 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>Chọn File Đáp Án</span>
+                      <input
+                        type="file"
+                        data-testid="bulk-listening-answerkey-input"
+                        accept=".docx,.pdf,.xlsx,.csv,.txt,.png,.jpg,.jpeg,.webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,image/*"
+                        multiple
+                        disabled={running || saving}
+                        onChange={handleSelectListeningAnswerKeyFiles}
+                        className="hidden"
+                      />
+                    </label>
+                    {lAnswerKeyFiles.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={running || saving}
+                        onClick={() => setLAnswerKeyFiles([])}
+                        className="px-2.5 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                      >
+                        Xóa ({lAnswerKeyFiles.length})
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
 
-              {/* Selected Listening PDF queue */}
+              {/* Selected Listening Answer Key Files List */}
+              {lAnswerKeyFiles.length > 0 && (
+                <div className="rounded-lg border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50/40 dark:bg-emerald-950/20 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200 inline-flex items-center gap-1.5">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                      File Đáp Án đính kèm ({lAnswerKeyFiles.length} file) — sẽ tự khớp vào các đề
+                    </span>
+                    {lDrafts.length > 0 && (
+                      <button
+                        type="button"
+                        data-testid="apply-listening-answerkey-now-btn"
+                        disabled={running || saving}
+                        onClick={handleApplyListeningAnswerKeysNow}
+                        className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
+                        <span>Khớp Đáp Án Ngay Vào {lDrafts.length} Bản Nháp</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {lAnswerKeyFiles.map((file, idx) => (
+                      <span
+                        key={`${file.name}_${idx}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] border border-emerald-200 dark:border-emerald-800/60 text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA]"
+                      >
+                        <span className="truncate max-w-[240px]">{file.name}</span>
+                        <span className="text-[10px] text-[#64748B] tabular-nums">{formatBytes(file.size)}</span>
+                        <button
+                          type="button"
+                          disabled={running || saving}
+                          onClick={() => setLAnswerKeyFiles(prev => prev.filter((_, i) => i !== idx))}
+                          className="text-[#64748B] hover:text-rose-600"
+                          title="Gỡ file đáp án"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Selected Listening Exam Files queue */}
               {lPdfFiles.length > 0 && (
                 <div className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] p-3.5 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
-                      Danh sách file PDF chờ AI trích xuất ({lPdfFiles.length} file)
+                      Danh sách file đề chờ AI tách &amp; trích xuất ({lPdfFiles.length} file)
                     </span>
                     <button
                       type="button"
@@ -1229,7 +1405,9 @@ export default function DailyWritingBulkModal({
                       className="px-4 py-2 rounded-md bg-[#0F172A] hover:bg-slate-800 dark:bg-[#FAFAFA] dark:hover:bg-zinc-200 disabled:opacity-45 text-white dark:text-[#09090B] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                     >
                       {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
-                      <span>AI Trích Xuất {lPdfFiles.length} Đề Listening</span>
+                      <span>
+                        AI Tách &amp; Trích Xuất ({lPdfFiles.length} file{lAnswerKeyFiles.length > 0 ? ' + Đáp án' : ''})
+                      </span>
                     </button>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto">
@@ -1377,6 +1555,14 @@ export default function DailyWritingBulkModal({
                           {draft.mapCount > 0 && (
                             <span className="px-2 py-0.5 rounded bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/50 font-medium">
                               {draft.mapCount} hình Map
+                            </span>
+                          )}
+                          {draft.matchedKeyCount > 0 && (
+                            <span
+                              title={draft.matchedKeySourceTitle ? `Khớp từ: ${draft.matchedKeySourceTitle}` : ''}
+                              className="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700/60 font-semibold inline-flex items-center gap-1 tabular-nums"
+                            >
+                              <Check className="w-3 h-3" /> Khớp {draft.matchedKeyCount}/{draft.matchedKeyTotalSlots || draft.questionCount || 40} đáp án
                             </span>
                           )}
                           <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 font-medium inline-flex items-center gap-1">

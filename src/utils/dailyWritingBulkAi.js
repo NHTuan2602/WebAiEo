@@ -6,7 +6,13 @@ import {
   createEmptySingleSkillTestForm,
   normalizeTestHashtags
 } from '../constants/seedData.js';
-import { callGeminiGenerateJson, extractListeningExamFromPdf } from './geminiGrader.js';
+import {
+  callGeminiGenerateJson,
+  extractAnswerKeyFromMedia,
+  extractListeningExamFromPdf,
+  extractListeningExamFromStructuredContent,
+  extractMultiTestAnswerKeysFromMedia
+} from './geminiGrader.js';
 import {
   attachAutoCroppedListeningMaps,
   cropNormalizedBoxFromImage,
@@ -15,6 +21,15 @@ import {
 } from './pdfImageCropper.js';
 import { countExamQuestionSlots } from './examUiHelpers.js';
 import { cleanEnglishTitleFromDocxFilename } from './wordImportHelpers.js';
+import {
+  extractOrderedDocxBlocks,
+  extractXlsxSheetsFromBuffer,
+  matchAnswerKeyBundlesToListeningDrafts,
+  parseMultiTestAnswerKeyBlocks,
+  parseMultiTestAnswerKeyFromSpreadsheet,
+  splitMultiTestListeningDocxBlocks,
+  splitMultiTestListeningPdfPages
+} from './bulkListeningMultiParser.js';
 export {
   buildBulkDestinationFolderOptions,
   buildDailyListeningTestObjects
@@ -1424,57 +1439,450 @@ export function buildDailyTask2TestObjects(
     });
 }
 
+function attachEmbeddedDocxImagesToListeningParts(parts = [], images = []) {
+  const list = Array.isArray(parts) ? parts.map(p => ({ ...p })) : [];
+  const imgs = Array.isArray(images) ? images.filter(im => im?.dataUrl) : [];
+  if (list.length === 0 || imgs.length === 0) return list;
+
+  const findBestPartIdxForImage = (img, imgIdx1Based) => {
+    // 1. Explicit AI mapImageIndex match
+    const byAi = list.findIndex(p => Number(p?.mapImageIndex) === imgIdx1Based && !p.imageUrl);
+    if (byAi >= 0) return byAi;
+
+    // 2. Question number range mentioned right next to the image in the Word document (e.g. "Questions 17 - 20")
+    const nearM = /\bQuestions?\s*(\d{1,2})(?:\s*[-–—]\s*(\d{1,2}))?\b/i.exec(String(img.nearText || ''));
+    if (nearM) {
+      const targetQ = Number(nearM[1]);
+      const byQ = list.findIndex(
+        p =>
+          !p.imageUrl &&
+          Array.isArray(p.questions) &&
+          p.questions.some(q => Number(q?.questionNumber ?? q?.blankNum) === targetQ)
+      );
+      if (byQ >= 0) return byQ;
+    }
+
+    // 3. First part with map_diagram questions or hasMapImage flag
+    const byMapType = list.findIndex(
+      p =>
+        !p.imageUrl &&
+        (p.hasMapImage ||
+          (Array.isArray(p.questions) && p.questions.some(q => q?.type === 'map_diagram' || q?.type === 'diagram_label')))
+    );
+    if (byMapType >= 0) return byMapType;
+
+    // 4. Fallback to partIndexHint from document flow
+    const hint = Number(img.partIndexHint);
+    if (Number.isInteger(hint) && hint >= 0 && hint < list.length && !list[hint].imageUrl) {
+      return hint;
+    }
+    return list.findIndex(p => !p.imageUrl);
+  };
+
+  imgs.forEach((img, idx) => {
+    const targetIdx = findBestPartIdxForImage(img, idx + 1);
+    if (targetIdx >= 0 && list[targetIdx]) {
+      list[targetIdx].imageUrl = img.dataUrl;
+      list[targetIdx].hasMapImage = true;
+    }
+  });
+
+  return list;
+}
+
 /**
- * Bulk Listening PDF -> AI extraction pipeline.
- * Audio files are NOT required at import time (audioUrl is stored empty so teachers attach MP3 later).
+ * Parses uploaded optional Answer Key file(s) (.docx, .pdf, .xlsx, .csv, .txt, or images)
+ * into structured per-Test answer key bundles, automatically running Gemini Vision OCR on
+ * embedded scanned tables inside .docx/.pdf or standalone key images.
+ */
+export async function parseUploadedListeningAnswerKeyFiles(
+  answerKeyFiles = [],
+  { apiKey = '', onProgress = null, signal = null } = {}
+) {
+  const files = Array.from(answerKeyFiles || []).filter(Boolean);
+  const allBundles = [];
+  const warnings = [];
+  let usedModel = '';
+
+  const runImageOcr = async (imageDataUrls = [], sectionTitle = '') => {
+    if (!Array.isArray(imageDataUrls) || imageDataUrls.length === 0) return '';
+    const res = await extractAnswerKeyFromMedia({
+      apiKey,
+      images: imageDataUrls,
+      extraText: sectionTitle ? `This answer key table belongs to: ${sectionTitle}` : ''
+    });
+    if (res?.usedModel && !usedModel) usedModel = res.usedModel;
+    return res?.keyText || '';
+  };
+
+  for (let i = 0; i < files.length; i += 1) {
+    if (signal?.aborted) throw new Error('Đã hủy tiến trình trích xuất AI.');
+    const file = files[i];
+    const name = String(file.name || `answer-key-${i + 1}`);
+    const lower = name.toLowerCase();
+
+    onProgress?.({
+      phase: 'answer_key',
+      done: i,
+      total: files.length,
+      message: `Đang đọc File Đáp Án (${i + 1}/${files.length}): ${name}...`
+    });
+
+    try {
+      if (lower.endsWith('.docx') || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+        const ordered = await extractOrderedDocxBlocks(file, name);
+        const bundles = await parseMultiTestAnswerKeyBlocks(ordered.blocks, {
+          fallbackTitle: name.replace(/\.docx$/i, ''),
+          ocrImageFn: async (imgs, secTitle) => {
+            onProgress?.({
+              phase: 'answer_key',
+              done: i,
+              total: files.length,
+              message: `AI Vision đang đọc ảnh bảng đáp án trong "${name}" (${secTitle})...`
+            });
+            return runImageOcr(imgs, secTitle);
+          }
+        });
+        allBundles.push(...bundles);
+      } else if (lower.endsWith('.xlsx') || file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') {
+        const sheets = await extractXlsxSheetsFromBuffer(file);
+        const bundles = await parseMultiTestAnswerKeyFromSpreadsheet({ sheets, fileName: name });
+        allBundles.push(...bundles);
+      } else if (lower.endsWith('.csv') || lower.endsWith('.txt') || file.type === 'text/csv' || file.type === 'text/plain') {
+        const text = await file.text();
+        const bundles = lower.endsWith('.csv')
+          ? await parseMultiTestAnswerKeyFromSpreadsheet({ csvText: text, fileName: name })
+          : await parseMultiTestAnswerKeyBlocks([{ type: 'text', text }], {
+              fallbackTitle: name.replace(/\.[^.]+$/, '')
+            });
+        allBundles.push(...bundles);
+      } else if (lower.endsWith('.pdf') || file.type === 'application/pdf') {
+        const extractedPdf = await extractPdfTextAndPageCount(file);
+        const textBlocks = extractedPdf.pageTexts.map(pt => ({ type: 'text', text: pt.text }));
+        const localBundles = await parseMultiTestAnswerKeyBlocks(textBlocks, {
+          fallbackTitle: name.replace(/\.pdf$/i, '')
+        });
+        const totalLocalAnswers = localBundles.reduce((s, b) => s + b.answerCount, 0);
+        const hasSparseSection = localBundles.some(b => b.answerCount < 15);
+
+        // If PDF has image-based answer pages or sparse text sections, run Gemini Vision multi-test key OCR
+        if (totalLocalAnswers < 15 || hasSparseSection) {
+          onProgress?.({
+            phase: 'answer_key',
+            done: i,
+            total: files.length,
+            message: `AI Vision đang đọc bảng đáp án (kể cả trang ảnh) trong PDF "${name}"...`
+          });
+          const pdfDataUrl = await readFileAsDataUrl(file);
+          const aiRes = await extractMultiTestAnswerKeysFromMedia({
+            apiKey,
+            documents: [pdfDataUrl],
+            extraText: `File name: ${name}. Note: Some tests in this PDF may have scanned image answer tables while other tests have plain-text lists. Extract ALL tests accurately.`
+          });
+          if (aiRes?.usedModel && !usedModel) usedModel = aiRes.usedModel;
+          const aiBundles = Array.isArray(aiRes?.bundles) ? aiRes.bundles : [];
+          // Merge: prefer deterministic text bundle when >= 30 answers, use Vision bundle for image-based sections
+          if (localBundles.length > 0 && aiBundles.length > 0) {
+            const merged = aiBundles.map(ab => {
+              const localHit = localBundles.find(
+                lb =>
+                  lb.answerCount >= 30 &&
+                  lb.title.toLowerCase().replace(/[^a-z0-9]+/g, '') ===
+                    ab.title.toLowerCase().replace(/[^a-z0-9]+/g, '')
+              );
+              return localHit || ab;
+            });
+            allBundles.push(...merged);
+          } else {
+            allBundles.push(...(aiBundles.length > 0 ? aiBundles : localBundles));
+          }
+        } else {
+          allBundles.push(...localBundles);
+        }
+      } else if (file.type?.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp)$/i.test(lower)) {
+        onProgress?.({
+          phase: 'answer_key',
+          done: i,
+          total: files.length,
+          message: `AI Vision đang đọc ảnh bảng đáp án "${name}"...`
+        });
+        const imgUrl = await readFileAsDataUrl(file);
+        const aiRes = await extractMultiTestAnswerKeysFromMedia({
+          apiKey,
+          images: [imgUrl],
+          extraText: `Image file name: ${name}`
+        });
+        if (aiRes?.usedModel && !usedModel) usedModel = aiRes.usedModel;
+        allBundles.push(...(aiRes?.bundles || []));
+      } else {
+        warnings.push(`File đáp án "${name}": chưa hỗ trợ định dạng này (hãy dùng .docx, .pdf, .xlsx, .csv hoặc ảnh).`);
+      }
+    } catch (err) {
+      warnings.push(`File đáp án "${name}": ${err?.message || 'Không thể đọc bảng đáp án.'}`);
+    }
+  }
+
+  return {
+    bundles: allBundles.map((b, idx) => ({ ...b, index: idx })),
+    warnings,
+    usedModel
+  };
+}
+
+/**
+ * Applies uploaded Answer Key file(s) directly onto existing extracted Listening drafts
+ * without re-running exam AI extraction.
+ */
+export async function applyUploadedAnswerKeyFilesToListeningDrafts({
+  drafts = [],
+  answerKeyFiles = [],
+  apiKey = '',
+  onProgress = null,
+  signal = null
+} = {}) {
+  const parsedKeys = await parseUploadedListeningAnswerKeyFiles(answerKeyFiles, {
+    apiKey,
+    onProgress,
+    signal
+  });
+  const matched = matchAnswerKeyBundlesToListeningDrafts(drafts, parsedKeys.bundles);
+  return {
+    ...matched,
+    keyBundles: parsedKeys.bundles,
+    warnings: parsedKeys.warnings,
+    usedModel: parsedKeys.usedModel
+  };
+}
+
+/**
+ * Bulk Listening Word (.docx) & PDF -> AI extraction pipeline.
+ * - Supports both .docx and .pdf (including multi-test files like TEST 6..10 in 1 file)
+ * - Preserves embedded Map/Diagram images in .docx and auto-crops Maps in .pdf
+ * - Optional bundled Answer Key file (.docx/.pdf/.xlsx/.csv/Image) auto-matched to each test
+ * - Audio files are NOT required at import time (audioUrl defaults to '' so teachers attach MP3 later).
  */
 export async function runBulkListeningAiPipeline({
+  examFiles = [],
   pdfFiles = [],
+  answerKeyFiles = [],
   apiKey = '',
   onProgress,
   onDraftReady,
   signal
 } = {}) {
-  const files = Array.from(pdfFiles || []).filter(Boolean);
+  const files = Array.from(examFiles.length > 0 ? examFiles : pdfFiles || []).filter(Boolean);
   if (files.length === 0) {
-    throw new Error('Vui lòng chọn ít nhất 1 file PDF đề Listening.');
+    throw new Error('Vui lòng chọn ít nhất 1 file Word (.docx) hoặc PDF đề Listening.');
   }
 
   const drafts = [];
   const warnings = [];
   let usedModel = '';
 
+  // 1. Pre-parse optional bundled Answer Key files (if provided) so we can match answers per test!
+  let keyBundles = [];
+  if (Array.isArray(answerKeyFiles) && answerKeyFiles.length > 0) {
+    const keyRes = await parseUploadedListeningAnswerKeyFiles(answerKeyFiles, {
+      apiKey,
+      onProgress,
+      signal
+    });
+    keyBundles = keyRes.bundles || [];
+    warnings.push(...(keyRes.warnings || []));
+    if (keyRes.usedModel && !usedModel) usedModel = keyRes.usedModel;
+  }
+
+  // 2. Unpack & auto-split all uploaded .docx / .pdf files into individual Listening test jobs
+  const jobs = [];
   for (let i = 0; i < files.length; i += 1) {
-    if (signal?.aborted) {
-      throw new Error('Đã hủy tiến trình trích xuất AI.');
-    }
+    if (signal?.aborted) throw new Error('Đã hủy tiến trình trích xuất AI.');
     const file = files[i];
-    const fileLabel = file.name || `listening-${i + 1}.pdf`;
+    const fileLabel = file.name || `listening-${i + 1}`;
+    const lower = fileLabel.toLowerCase();
+
     onProgress?.({
-      phase: 'listening_extract',
+      phase: 'listening_split',
       done: i,
       total: files.length,
-      message: `Đang trích xuất đề Listening ${i + 1}/${files.length}: ${fileLabel}...`
+      message: `Đang quét cấu trúc & tách đề trong "${fileLabel}"...`
     });
 
     try {
-      const pdfDataUrl = await readFileAsDataUrl(file);
-      const rawExtracted = await extractListeningExamFromPdf({
-        apiKey,
-        pdfDataUrl,
-        fileName: fileLabel
-      });
-      if (rawExtracted?.model && !usedModel) {
-        usedModel = rawExtracted.model;
+      if (lower.endsWith('.docx') || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+        const ordered = await extractOrderedDocxBlocks(file, fileLabel);
+        const segments = splitMultiTestListeningDocxBlocks(ordered.blocks, fileLabel);
+        if (segments.length === 0) {
+          warnings.push(`${fileLabel}: Không tìm thấy nội dung đề Listening trong file Word.`);
+          continue;
+        }
+        segments.forEach((seg, segIdx) => {
+          jobs.push({
+            kind: 'docx_segment',
+            file,
+            fileLabel,
+            sourceLabel: segments.length > 1 ? `${fileLabel} • Đề ${segIdx + 1}/${segments.length}` : fileLabel,
+            titleHint: seg.title,
+            rawText: seg.rawText,
+            images: seg.images || []
+          });
+        });
+      } else if (lower.endsWith('.pdf') || file.type === 'application/pdf') {
+        let pdfSegments = [];
+        try {
+          const textInfo = await extractPdfTextAndPageCount(file);
+          pdfSegments = splitMultiTestListeningPdfPages(textInfo.pageTexts, fileLabel);
+        } catch {
+          pdfSegments = [];
+        }
+
+        if (pdfSegments.length >= 2) {
+          // Multi-test PDF -> render pages once and slice per test!
+          onProgress?.({
+            phase: 'listening_split',
+            done: i,
+            total: files.length,
+            message: `Phát hiện ${pdfSegments.length} đề trong "${fileLabel}" — đang dựng hình trang để giữ nguyên Map/Diagram...`
+          });
+          const renderedPages = await renderPdfPagesToImages(file, {
+            scale: 1.75,
+            maxPages: 120,
+            signal
+          });
+          const pageImgByNum = new Map(renderedPages.map(rp => [rp.pageNumber, rp]));
+          pdfSegments.forEach((seg, segIdx) => {
+            const segPages = seg.pageNumbers.map(pn => pageImgByNum.get(pn)).filter(Boolean);
+            jobs.push({
+              kind: 'pdf_segment',
+              file,
+              fileLabel,
+              sourceLabel: `${fileLabel} (Trang ${seg.startPage}–${seg.endPage} • Đề ${segIdx + 1}/${pdfSegments.length})`,
+              titleHint: seg.title,
+              rawText: seg.rawText,
+              renderedPages: segPages
+            });
+          });
+        } else {
+          // Single-test PDF -> fast native PDF direct path
+          jobs.push({
+            kind: 'pdf_single',
+            file,
+            fileLabel,
+            sourceLabel: fileLabel,
+            titleHint: pdfSegments[0]?.title || ''
+          });
+        }
+      } else {
+        warnings.push(`${fileLabel}: Chỉ hỗ trợ file Word (.docx) hoặc PDF (.pdf) cho đề Listening.`);
       }
-      const extracted = await attachAutoCroppedListeningMaps(rawExtracted, {
-        pdfFile: file,
-        pdfDataUrl
-      });
+    } catch (err) {
+      warnings.push(`${fileLabel}: ${err?.message || 'Không thể đọc cấu trúc file.'}`);
+    }
+  }
+
+  if (jobs.length === 0) {
+    throw new Error(warnings[0] || 'Không tìm thấy đề Listening hợp lệ nào trong file đã chọn.');
+  }
+
+  // 3. Extract each test job cleanly via AI
+  for (let j = 0; j < jobs.length; j += 1) {
+    if (signal?.aborted) throw new Error('Đã hủy tiến trình trích xuất AI.');
+    const job = jobs[j];
+    onProgress?.({
+      phase: 'listening_extract',
+      done: j,
+      total: jobs.length,
+      message: `AI đang trích xuất đề ${j + 1}/${jobs.length}: ${job.titleHint || job.sourceLabel}...`
+    });
+
+    try {
+      let extracted = null;
+
+      if (job.kind === 'pdf_single') {
+        const pdfDataUrl = await readFileAsDataUrl(job.file);
+        const rawExtracted = await extractListeningExamFromPdf({
+          apiKey,
+          pdfDataUrl,
+          fileName: job.fileLabel
+        });
+        if (rawExtracted?.usedModel && !usedModel) usedModel = rawExtracted.usedModel;
+        extracted = await attachAutoCroppedListeningMaps(rawExtracted, {
+          pdfFile: job.file,
+          pdfDataUrl
+        });
+      } else if (job.kind === 'docx_segment') {
+        const compressedImgs = [];
+        for (const im of job.images || []) {
+          const compact = await compressVisualDataUrl(im.dataUrl, { maxWidth: 1400, quality: 0.9 });
+          compressedImgs.push({ ...im, dataUrl: compact });
+        }
+        const rawExtracted = await extractListeningExamFromStructuredContent({
+          apiKey,
+          textContent: job.rawText,
+          images: compressedImgs.map(im => im.dataUrl),
+          imageMetaList: compressedImgs,
+          fileName: job.fileLabel,
+          testTitleHint: job.titleHint
+        });
+        if (rawExtracted?.usedModel && !usedModel) usedModel = rawExtracted.usedModel;
+        extracted = {
+          ...rawExtracted,
+          parts: attachEmbeddedDocxImagesToListeningParts(rawExtracted.parts, compressedImgs)
+        };
+      } else if (job.kind === 'pdf_segment') {
+        const pageImgs = job.renderedPages || [];
+        const rawExtracted = await extractListeningExamFromStructuredContent({
+          apiKey,
+          textContent: job.rawText,
+          images: pageImgs.map(p => p.dataUrl),
+          imageMetaList: pageImgs.map(p => ({ label: `PDF Page ${p.pageNumber}` })),
+          fileName: job.fileLabel,
+          testTitleHint: job.titleHint,
+          extraInstructions:
+            'If a part contains a visual Map/Plan/Diagram, set mapImageIndex to the 1-based index of the attached PDF Page image that shows the map AND set mapBox to [ymin, xmin, ymax, xmax] (0..1000) tightly around the map graphic.'
+        });
+        if (rawExtracted?.usedModel && !usedModel) usedModel = rawExtracted.usedModel;
+
+        // Crop Map/Diagram from the exact matched PDF page image if AI flagged a map!
+        const partsWithMaps = [];
+        for (const part of rawExtracted.parts || []) {
+          let nextPart = { ...part };
+          const wantsMap =
+            Boolean(part?.hasMapImage) ||
+            (Array.isArray(part?.questions) &&
+              part.questions.some(q => q?.type === 'map_diagram' || q?.type === 'diagram_label'));
+          if (wantsMap && !nextPart.imageUrl && pageImgs.length > 0) {
+            const imgIdx = Number(part?.mapImageIndex);
+            const pageByPdfNum = Number(part?.mapPageNumber)
+              ? pageImgs.find(p => p.pageNumber === Number(part.mapPageNumber))
+              : null;
+            const sourcePage =
+              (Number.isInteger(imgIdx) && imgIdx >= 1 && imgIdx <= pageImgs.length
+                ? pageImgs[imgIdx - 1]
+                : null) ||
+              pageByPdfNum ||
+              pageImgs[Math.min(1, pageImgs.length - 1)];
+
+            if (sourcePage?.dataUrl) {
+              const box = normalizeVisionChartBox(part?.mapBox);
+              if (box) {
+                try {
+                  nextPart.imageUrl = await cropNormalizedBoxFromImage(sourcePage.dataUrl, box);
+                } catch {
+                  nextPart.imageUrl = sourcePage.dataUrl;
+                }
+              } else {
+                nextPart.imageUrl = sourcePage.dataUrl;
+              }
+            }
+          }
+          partsWithMaps.push(nextPart);
+        }
+        extracted = { ...rawExtracted, parts: partsWithMaps };
+      }
 
       const parts = Array.isArray(extracted?.parts) ? extracted.parts : [];
       if (parts.length === 0) {
-        warnings.push(`${fileLabel}: AI không tìm thấy Part/câu hỏi Listening hợp lệ trong file PDF này.`);
+        warnings.push(`${job.sourceLabel}: AI không tìm thấy Part/câu hỏi Listening hợp lệ.`);
         continue;
       }
 
@@ -1484,15 +1892,19 @@ export async function runBulkListeningAiPipeline({
       );
       const hasTranscript = parts.some(p => String(p?.transcript || '').trim().length > 20);
       const mapCount = parts.filter(p => Boolean(p?.imageUrl)).length;
-      const fallbackTitle = cleanEnglishTitleFromDocxFilename(fileLabel) || fileLabel.replace(/\.pdf$/i, '').trim() || `Listening Practice ${i + 1}`;
+      const fallbackTitle =
+        job.titleHint ||
+        cleanEnglishTitleFromDocxFilename(job.fileLabel) ||
+        job.fileLabel.replace(/\.(?:pdf|docx)$/i, '').trim() ||
+        `Listening Practice ${j + 1}`;
       const title = String(extracted?.title || fallbackTitle).trim().slice(0, 140);
 
-      const draftItem = {
-        id: `bulk_l_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+      let draftItem = {
+        id: `bulk_l_${Date.now()}_${j}_${Math.random().toString(36).slice(2, 6)}`,
         selected: true,
         title,
-        sourceLabel: fileLabel,
-        importSourceFile: fileLabel,
+        sourceLabel: job.sourceLabel,
+        importSourceFile: job.fileLabel,
         parts,
         partCount: parts.length,
         questionCount,
@@ -1502,21 +1914,48 @@ export async function runBulkListeningAiPipeline({
         durationMinutes: parts.length >= 4 ? 30 : Math.max(10, parts.length * 8),
         importWarning: questionCount === 0 ? 'Chưa nhận diện được câu hỏi tự động — cần kiểm tra lại đề.' : ''
       };
+
       drafts.push(draftItem);
       onDraftReady?.(draftItem, [...drafts], usedModel);
     } catch (err) {
-      warnings.push(`${fileLabel}: ${err?.message || 'Không thể phân tích PDF Listening.'}`);
+      warnings.push(`${job.sourceLabel}: ${err?.message || 'Không thể phân tích đề Listening.'}`);
     }
+  }
+
+  // 4. Auto-match parsed Answer Key bundles across all extracted drafts!
+  let finalDrafts = drafts;
+  let keyMatchSummary = null;
+  if (keyBundles.length > 0 && drafts.length > 0) {
+    onProgress?.({
+      phase: 'answer_key_match',
+      done: jobs.length,
+      total: jobs.length,
+      message: `Đang tự động khớp ${keyBundles.length} bộ đáp án vào ${drafts.length} đề Listening...`
+    });
+    const matchRes = matchAnswerKeyBundlesToListeningDrafts(drafts, keyBundles);
+    finalDrafts = matchRes.drafts;
+    keyMatchSummary = {
+      matchedDraftCount: matchRes.matchedDraftCount,
+      totalAnswersApplied: matchRes.totalAnswersApplied,
+      totalKeyBundles: keyBundles.length
+    };
   }
 
   onProgress?.({
     phase: 'listening_extract',
-    done: files.length,
-    total: files.length,
-    message: `Hoàn tất trích xuất ${drafts.length}/${files.length} đề Listening!`
+    done: jobs.length,
+    total: jobs.length,
+    message: `Hoàn tất trích xuất ${finalDrafts.length}/${jobs.length} đề Listening${
+      keyMatchSummary ? ` · Đã khớp đáp án ${keyMatchSummary.matchedDraftCount}/${finalDrafts.length} đề` : ''
+    }!`
   });
 
-  return { drafts, warnings, model: usedModel };
+  return {
+    drafts: finalDrafts,
+    warnings,
+    model: usedModel,
+    keyMatchSummary
+  };
 }
 
 // ==========================================

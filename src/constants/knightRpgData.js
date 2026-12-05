@@ -2437,8 +2437,9 @@ export function normalizeKnightRpgProfile(raw = {}, nowMs = Date.now(), { unlock
   const unlockedSkins = unlockAllHeroes
     ? allSkinIds
     : Array.from(new Set(['knight_arthur', ...rawSkins.filter(id => validSkinIds.has(id))]));
-  const equippedSkin = unlockedSkins.includes(String(obj.equippedSkin || ''))
-    ? String(obj.equippedSkin)
+  const requestedHeroId = String(obj.equippedSkin || obj.equippedCharacterId || '').trim();
+  const equippedSkin = unlockedSkins.includes(requestedHeroId)
+    ? requestedHeroId
     : 'knight_arthur';
 
   const validWeaponIds = new Set(KNIGHT_GACHA_WEAPONS.map(w => w.id));
@@ -2529,6 +2530,7 @@ export function normalizeKnightRpgProfile(raw = {}, nowMs = Date.now(), { unlock
     firstGameGiftClaimed,
     unlockedSkins,
     equippedSkin,
+    equippedCharacterId: equippedSkin,
     unlockedWeapons,
     weaponCounts,
     heroEquippedWeapons,
@@ -2647,7 +2649,8 @@ export function loadLocalKnightRpgProfile(username = 'guest', userRecord = null,
         ),
         bestScoreWeekKey: currentWeekKey
       },
-      nowMs
+      nowMs,
+      { unlockAllHeroes }
     );
 
     return applyServerPurchasedWishes(mergedBase, userRecord, nowMs, username);
@@ -2656,8 +2659,8 @@ export function loadLocalKnightRpgProfile(username = 'guest', userRecord = null,
   }
 }
 
-export function saveLocalKnightRpgProfile(username = 'guest', profile = {}) {
-  const unlockAllHeroes = isAdminUnlockAllHeroesUser(username, null);
+export function saveLocalKnightRpgProfile(username = 'guest', profile = {}, userRecord = null) {
+  const unlockAllHeroes = isAdminUnlockAllHeroesUser(username, userRecord);
   const normalized = normalizeKnightRpgProfile(profile, Date.now(), { unlockAllHeroes });
   if (typeof window !== 'undefined') {
     try {

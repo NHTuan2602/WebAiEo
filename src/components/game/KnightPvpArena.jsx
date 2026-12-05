@@ -3,8 +3,12 @@ import {
   ArrowLeft,
   Check,
   Copy,
+  Lock,
+  Shield,
   Snowflake,
   Swords,
+  TrendingDown,
+  TrendingUp,
   Trophy,
   Users,
   Zap
@@ -13,20 +17,39 @@ import { KNIGHT_CHARACTER_SKINS } from '../../constants/knightRpgData';
 import {
   DEMON_KING_ROULETTE_SECTORS,
   KNIGHT_PVP_COUNTDOWN_STEP_MS,
+  KNIGHT_PVP_DAILY_RECOVERY_CAP,
   KNIGHT_PVP_FREEZE_MS,
   KNIGHT_PVP_LIVES_PER_ROUND,
+  KNIGHT_PVP_MAX_REPUTATION,
+  KNIGHT_PVP_MIN_REPUTATION_TO_PLAY,
   KNIGHT_PVP_QUESTION_TIMEOUT_MS,
+  KNIGHT_PVP_RANK_TIERS,
   KNIGHT_PVP_READY_CHECK_SEC,
   KNIGHT_PVP_SLOWMO_KO_MS,
+  getEffectiveDailyReputationRecovered,
+  getKnightPvpRankProgress,
   getKnightPvpRankTier,
   hashDeterministicSeed,
   normalizeKnightPvpProfile
 } from '../../constants/knightPvpData';
+import {
+  getVietnamDateKey,
+  resolveVisibleTitleBadge
+} from '../../constants/profileCustomization';
 import { DEFAULT_VOCAB_TEXT } from '../../constants/seedData';
 import {
   buildPracticeRoundQueues,
   matchRound4TypingAnswer
 } from '../../utils/examHelpers';
+import {
+  drawCanvasOverheadTitlePill,
+  resolveBattleTitleBadgePayload
+} from '../../utils/knightBattleTitleHelper';
+import {
+  getFinisherAttackerTransform,
+  renderHeroFinisherCanvasEffect,
+  resolveHeroFinisherSpec
+} from '../../utils/knightFinisherVfx';
 
 function skipNonAlphaIndex(word, startIdx = 0) {
   const upper = String(word || '').toUpperCase();
@@ -145,17 +168,24 @@ const ROUND_STAGE_META = {
 };
 
 export default function KnightPvpArena({
+  attempts = [],
   bgmMuted = false,
   currentUser,
+  customTitles = [],
+  dailyRankTitles = null,
   dispatchSyncAction,
   effectiveRawVocab = DEFAULT_VOCAB_TEXT,
+  gamePracticeLeaderboard = [],
   isStrictAdmin = false,
   knightPvpLeaderboard = [],
   knightPvpRealtime = null,
+  myBattleTitleBadge = null,
   onBackToKnightHub,
   onPvpCombatStateChange = null,
   onRewardGoldSynced = null,
   onSelectTopicId = null,
+  paymentConfig = null,
+  roomsDb = {},
   rpgProfile = null,
   showToast,
   topicId = 'core',
@@ -172,14 +202,55 @@ export default function KnightPvpArena({
     currentUser;
 
   const myPvpProfile = useMemo(
-    () => normalizeKnightPvpProfile(liveUser?.knightPvpProfile || currentUser?.knightPvpProfile || {}),
-    [liveUser?.knightPvpProfile, currentUser?.knightPvpProfile]
+    () =>
+      normalizeKnightPvpProfile(
+        knightPvpRealtime?.myPvpProfile ||
+          liveUser?.knightPvpProfile ||
+          currentUser?.knightPvpProfile ||
+          {}
+      ),
+    [knightPvpRealtime?.myPvpProfile, liveUser?.knightPvpProfile, currentUser?.knightPvpProfile]
   );
   const myRankTier = useMemo(() => getKnightPvpRankTier(myPvpProfile.rp), [myPvpProfile.rp]);
-  const myHeroSkin = useMemo(
-    () => resolveSkinObj(rpgProfile?.equippedSkin || liveUser?.knightRpgProfile?.equippedSkin || 'knight_arthur'),
-    [rpgProfile?.equippedSkin, liveUser?.knightRpgProfile?.equippedSkin]
+  const myRankProgress = useMemo(() => getKnightPvpRankProgress(myPvpProfile.rp), [myPvpProfile.rp]);
+  const isReputationLocked = myPvpProfile.reputation < KNIGHT_PVP_MIN_REPUTATION_TO_PLAY;
+  const repRecoveredToday = useMemo(
+    () => getEffectiveDailyReputationRecovered(myPvpProfile, getVietnamDateKey(Date.now())),
+    [myPvpProfile]
   );
+  const equippedHeroId =
+    rpgProfile?.equippedSkin ||
+    rpgProfile?.equippedCharacterId ||
+    liveUser?.knightRpgProfile?.equippedSkin ||
+    liveUser?.knightRpgProfile?.equippedCharacterId ||
+    'knight_arthur';
+  const myHeroSkin = useMemo(
+    () => resolveSkinObj(equippedHeroId),
+    [equippedHeroId]
+  );
+  const resolvedMyTitleBadge = useMemo(() => {
+    if (myBattleTitleBadge) return resolveBattleTitleBadgePayload(myBattleTitleBadge);
+    const vis = resolveVisibleTitleBadge(
+      liveUser || currentUser,
+      attempts,
+      roomsDb,
+      customTitles,
+      paymentConfig,
+      { gamePracticeLeaderboard, dailyRankTitles, usersDb }
+    );
+    return resolveBattleTitleBadgePayload(vis);
+  }, [
+    myBattleTitleBadge,
+    liveUser,
+    currentUser,
+    attempts,
+    roomsDb,
+    customTitles,
+    paymentConfig,
+    gamePracticeLeaderboard,
+    dailyRankTitles,
+    usersDb
+  ]);
 
   const selectedTopicObj = useMemo(
     () => topicOptions.find(t => t.id === topicId) || topicOptions[0] || { id: 'core', title: 'IELTS Core Academic' },
@@ -214,6 +285,9 @@ export default function KnightPvpArena({
     shake: 0,
     roadOffset: 0,
     slowMoUntilMs: 0,
+    finisherStartMs: 0,
+    finisherDurationMs: KNIGHT_PVP_SLOWMO_KO_MS,
+    finisherSpec: null,
     thunderAnim: 0,
     koWinner: '',
     slashes: [],
@@ -285,11 +359,12 @@ export default function KnightPvpArena({
       dispatchActionRef.current?.('KNIGHT_PVP_FIND_MATCH', {
         topicId: curTopic.id,
         topicLabel: curTopic.title,
+        equippedSkin: equippedHeroId,
         spawnNpcNow: waitedMs >= 3000
       });
     }, 1050);
     return () => clearInterval(pollId);
-  }, [inQueue, queuedAt, Boolean(serverMatch)]);
+  }, [inQueue, queuedAt, Boolean(serverMatch), equippedHeroId]);
 
   useEffect(() => {
     if (serverMatch?.status === 'READY_CHECK' && readySoundPlayedRef.current !== serverMatch.id) {
@@ -370,41 +445,58 @@ export default function KnightPvpArena({
     });
   };
 
-  // Cinematic Slow-Motion Finisher VFX on the final blow of EVERY round!
-  const spawnCanvasSlowMoFinisher = (winner = 'me') => {
+  // Hero-specific Finisher VFX on the killing blow of EVERY round (unique 5★ choreography, default 4★)
+  const spawnCanvasSlowMoFinisher = (winner = 'me', winnerSkinObj = null) => {
+    const resolvedSkin =
+      winnerSkinObj ||
+      (winner === 'me' ? myHeroSkin : winner === 'opp' ? oppSkin : null);
+    const finisherSpec = winner === 'draw' ? resolveHeroFinisherSpec(null) : resolveHeroFinisherSpec(resolvedSkin);
+    const baseDurMs = finisherSpec?.durationMs || KNIGHT_PVP_SLOWMO_KO_MS;
     const slowDurMs =
       typeof window !== 'undefined' && Number(window.__PVP_SLOWMO_MS__) >= 150
         ? Number(window.__PVP_SLOWMO_MS__)
-        : KNIGHT_PVP_SLOWMO_KO_MS;
+        : baseDurMs;
+    const now = Date.now();
     const rt = duelAnimRef.current;
-    rt.slowMoUntilMs = Date.now() + slowDurMs;
+    rt.finisherStartMs = now;
+    rt.finisherDurationMs = slowDurMs;
+    rt.finisherSpec = finisherSpec;
+    rt.slowMoUntilMs = now + slowDurMs;
     rt.koWinner = winner;
-    rt.shake = 18;
+    rt.shake = finisherSpec?.isCustom5Star ? 22 : 16;
     const targets = winner === 'draw' ? [0.25, 0.75] : [winner === 'me' ? 0.75 : 0.25];
-    const mainColor = winner === 'draw' ? '#fde047' : winner === 'me' ? '#fde047' : '#fb7185';
+    const mainColor =
+      winner === 'draw'
+        ? '#fde047'
+        : finisherSpec?.primaryColor || (winner === 'me' ? '#fde047' : '#fb7185');
     targets.forEach((tx, idx) => {
       rt.slashes.push({ xRatio: tx, yRatio: 0.54, dir: idx === 0 ? 1 : -1, color: mainColor, life: 1.35 });
       rt.slashes.push({ xRatio: tx, yRatio: 0.54, dir: idx === 0 ? -1 : 1, color: '#ffffff', life: 1.25 });
-      for (let i = 0; i < 24; i += 1) {
-        const ang = (Math.PI * 2 * i) / 24;
+      for (let i = 0; i < (finisherSpec?.isCustom5Star ? 32 : 22); i += 1) {
+        const ang = (Math.PI * 2 * i) / (finisherSpec?.isCustom5Star ? 32 : 22);
         rt.sparks.push({
           xRatio: tx,
           yRatio: 0.55,
           vx: Math.cos(ang) * (3.2 + Math.random() * 4.5),
           vy: Math.sin(ang) * (3.2 + Math.random() * 4.5),
-          color: i % 3 === 0 ? '#ffffff' : mainColor,
+          color: i % 3 === 0 ? '#ffffff' : i % 2 === 0 ? mainColor : (finisherSpec?.secondaryColor || mainColor),
           life: 1.35
         });
       }
     });
     rt.popups.push({
-      text: winner === 'draw' ? '⚡ HÒA VÒNG! ⚡' : '⚡ KẾT LIỄU! ⚡',
+      text:
+        winner === 'draw'
+          ? '⚡ HÒA VÒNG! ⚡'
+          : finisherSpec?.isCustom5Star
+          ? `⚡ ${finisherSpec.label}! ⚡`
+          : '⚡ KẾT LIỄU! ⚡',
       xRatio: winner === 'draw' ? 0.5 : targets[0],
-      yRatio: 0.26,
-      color: '#fde047',
-      life: 1.35
+      yRatio: 0.24,
+      color: mainColor,
+      life: 1.4
     });
-    return slowDurMs;
+    return { slowDurMs, finisherSpec };
   };
 
   const computeNextNpcDelayMs = (npcObj, styleRound, qObj) => {
@@ -690,15 +782,21 @@ export default function KnightPvpArena({
       const isDrawKo = srvKo.winnerSlot === 'draw';
       const didWinKo = srvKo.winnerSlot === mySlotKey;
       const koMode = isDrawKo ? 'draw' : didWinKo ? 'me' : 'opp';
+      const killerSkin = isDrawKo ? null : didWinKo ? myHeroSkin : oppSkin;
       playPvpDramaticSfx('slowmo_ko', bgmMuted);
-      const slowDurMs = spawnCanvasSlowMoFinisher(koMode);
+      const { slowDurMs, finisherSpec } = spawnCanvasSlowMoFinisher(koMode, killerSkin);
       setSlowMoKo({
         round: srvKo.round || 1,
         winner: koMode,
+        finisherLabel: finisherSpec?.isCustom5Star ? finisherSpec.label : '',
         bannerText: isDrawKo
           ? `⚡ THIÊN ĐẠO HÒA VÒNG ${srvKo.round || 1}! ⚡`
           : didWinKo
-          ? `⚡ KẾT LIỄU VÒNG ${srvKo.round || 1}! ⚡`
+          ? finisherSpec?.isCustom5Star
+            ? `⚡ ${finisherSpec.label} • KẾT LIỄU VÒNG ${srvKo.round || 1}! ⚡`
+            : `⚡ KẾT LIỄU VÒNG ${srvKo.round || 1}! ⚡`
+          : finisherSpec?.isCustom5Star
+          ? `💥 ${finisherSpec.label} • THẤT THỦ VÒNG ${srvKo.round || 1}! 💥`
           : `💥 THẤT THỦ VÒNG ${srvKo.round || 1}! 💥`
       });
       if (slowMoTimerRef.current) clearTimeout(slowMoTimerRef.current);
@@ -749,6 +847,38 @@ export default function KnightPvpArena({
   const oppFighterObj = serverMatch?.[oppSlotKey] || null;
   const oppSkin = resolveSkinObj(oppFighterObj?.skinId || 'knight_arthur');
   const oppTier = getKnightPvpRankTier(oppFighterObj?.rp || 0);
+  const oppTitleBadge = useMemo(() => {
+    if (!oppFighterObj) return null;
+    if (oppFighterObj.titleBadge) return resolveBattleTitleBadgePayload(oppFighterObj.titleBadge);
+    if (!oppFighterObj.isNpc && oppFighterObj.username) {
+      const oppUser =
+        usersDb?.[oppFighterObj.username] ||
+        Object.values(usersDb || {}).find(
+          u => u && String(u.username || '').toLowerCase() === String(oppFighterObj.username).toLowerCase()
+        );
+      if (oppUser) {
+        const vis = resolveVisibleTitleBadge(
+          oppUser,
+          attempts,
+          roomsDb,
+          customTitles,
+          paymentConfig,
+          { gamePracticeLeaderboard, dailyRankTitles, usersDb }
+        );
+        return resolveBattleTitleBadgePayload(vis);
+      }
+    }
+    return null;
+  }, [
+    oppFighterObj,
+    usersDb,
+    attempts,
+    roomsDb,
+    customTitles,
+    paymentConfig,
+    gamePracticeLeaderboard,
+    dailyRankTitles
+  ]);
 
   // Preload fighter sprites for 60FPS duel canvas
   useEffect(() => {
@@ -895,23 +1025,38 @@ export default function KnightPvpArena({
           if (rt.oppHurt > 0) rt.oppHurt = Math.max(0, rt.oppHurt - 0.065 * dtScale);
           if (rt.thunderAnim > 0) rt.thunderAnim = Math.max(0, rt.thunderAnim - 0.042 * dtScale);
 
-          const heroDrawH = Math.min(126, h * 0.56);
+          const heroDrawH = Math.min(116, h * 0.50);
+          const finisherDur = Math.max(200, Number(rt.finisherDurationMs) || KNIGHT_PVP_SLOWMO_KO_MS);
+          const finisherProg = isSlowMo
+            ? Math.max(0, Math.min(1, (now - (rt.finisherStartMs || now)) / finisherDur))
+            : 0;
+          const myFinTransform =
+            isSlowMo && rt.koWinner === 'me'
+              ? getFinisherAttackerTransform(rt.finisherSpec, finisherProg, 1, w, h)
+              : { dx: 0, dy: 0, alpha: 1, scale: 1, rot: 0 };
+          const oppFinTransform =
+            isSlowMo && rt.koWinner === 'opp'
+              ? getFinisherAttackerTransform(rt.finisherSpec, finisherProg, -1, w, h)
+              : { dx: 0, dy: 0, alpha: 1, scale: 1, rot: 0 };
+
           const myKoKnock = isSlowMo && (rt.koWinner === 'opp' || rt.koWinner === 'draw') ? 28 : 0;
           const oppKoKnock = isSlowMo && (rt.koWinner === 'me' || rt.koWinner === 'draw') ? 28 : 0;
-          const myX = w * 0.24 + myAtkSin * Math.min(120, w * 0.18) - rt.myHurt * 16 - myKoKnock;
-          const oppX = w * 0.76 - oppAtkSin * Math.min(120, w * 0.18) + rt.oppHurt * 16 + oppKoKnock;
+          const myX = w * 0.24 + myAtkSin * Math.min(120, w * 0.18) - rt.myHurt * 16 - myKoKnock + myFinTransform.dx;
+          const oppX = w * 0.76 - oppAtkSin * Math.min(120, w * 0.18) + rt.oppHurt * 16 + oppKoKnock + oppFinTransform.dx;
 
           const drawFighter = ({
             x,
             skin,
             nameLabel,
+            titleBadge,
             hearts,
             isRightSide,
             attackSin,
             hurtVal,
             frozenSec,
             auraColor,
-            isDefeatedKo
+            isDefeatedKo,
+            finTransform
           }) => {
             const img = spriteCacheRef.current.get(skin.spriteUrl);
             const aspect =
@@ -923,7 +1068,8 @@ export default function KnightPvpArena({
               frozenSec > 0.05 || isSlowMo
                 ? 0
                 : Math.sin(now * 0.0055 + (isRightSide ? 1.7 : 0)) * 2.8;
-            const topY = groundY + 4 - heroDrawH + bobY - hurtVal * 5 - (isDefeatedKo ? 10 : 0);
+            const finDy = Number(finTransform?.dy) || 0;
+            const topY = groundY + 4 - heroDrawH + bobY - hurtVal * 5 - (isDefeatedKo ? 10 : 0) + finDy;
 
             ctx.save();
             ctx.fillStyle = 'rgba(0,0,0,0.52)';
@@ -949,10 +1095,17 @@ export default function KnightPvpArena({
             if (img && img.complete && img.naturalWidth > 0) {
               ctx.save();
               ctx.translate(x, topY + heroDrawH);
+              const fScale = Number(finTransform?.scale) || 1;
+              if (fScale !== 1) ctx.scale(fScale, fScale);
               if (isRightSide) ctx.scale(-1, 1);
+              if (Number.isFinite(finTransform?.alpha) && finTransform.alpha < 1) {
+                ctx.globalAlpha = Math.max(0.05, finTransform.alpha);
+              }
               if (isDefeatedKo) {
                 ctx.rotate(-0.42);
                 ctx.globalAlpha = 0.85;
+              } else if (finTransform?.rot) {
+                ctx.rotate(finTransform.rot);
               } else if (attackSin > 0) {
                 ctx.rotate(attackSin * 0.14);
               }
@@ -982,9 +1135,21 @@ export default function KnightPvpArena({
               ctx.restore();
             }
 
-            const plateY = Math.max(22, topY - 14);
+            // Overhead stack (top to bottom): [Equipped Title Pill] -> [Player Name Plate] -> [3 Hearts]
+            // Anchored to resting head height so leaps don't push HUD off-canvas and never overlap hearts!
+            const restingTopY = groundY + 4 - heroDrawH;
+            const plateY = Math.max(titleBadge ? 44 : 26, restingTopY - 14);
+            if (titleBadge) {
+              drawCanvasOverheadTitlePill(ctx, {
+                x,
+                centerY: Math.max(12, plateY - 26),
+                titleBadge,
+                maxWidth: Math.min(185, w * 0.42),
+                now
+              });
+            }
             ctx.font = 'bold 11px sans-serif';
-            const textW = Math.max(96, ctx.measureText(nameLabel).width + 20);
+            const textW = Math.min(w * 0.42, Math.max(92, ctx.measureText(nameLabel).width + 20));
             ctx.fillStyle = 'rgba(9, 13, 24, 0.86)';
             ctx.beginPath();
             ctx.roundRect(x - textW / 2, plateY - 15, textW, 20, 8);
@@ -1011,26 +1176,30 @@ export default function KnightPvpArena({
             x: myX,
             skin: myHeroSkin,
             nameLabel: myFighterObj.name || username,
+            titleBadge: resolvedMyTitleBadge,
             hearts: myLives,
             isRightSide: false,
             attackSin: myAtkSin,
             hurtVal: rt.myHurt,
             frozenSec: curMyFreeze,
             auraColor: 'rgba(251, 191, 36, 0.34)',
-            isDefeatedKo: Boolean(isSlowMo && (rt.koWinner === 'opp' || rt.koWinner === 'draw'))
+            isDefeatedKo: Boolean(isSlowMo && (rt.koWinner === 'opp' || rt.koWinner === 'draw')),
+            finTransform: myFinTransform
           });
 
           drawFighter({
             x: oppX,
             skin: oppSkin,
             nameLabel: oppFighterObj?.name || 'Đối Thủ',
+            titleBadge: oppTitleBadge,
             hearts: oppLives,
             isRightSide: true,
             attackSin: oppAtkSin,
             hurtVal: rt.oppHurt,
             frozenSec: curOppFreeze,
             auraColor: 'rgba(244, 63, 94, 0.34)',
-            isDefeatedKo: Boolean(isSlowMo && (rt.koWinner === 'me' || rt.koWinner === 'draw'))
+            isDefeatedKo: Boolean(isSlowMo && (rt.koWinner === 'me' || rt.koWinner === 'draw')),
+            finTransform: oppFinTransform
           });
 
           // 5. TWIN DIVINE LIGHTNING BOLTS ("THIÊN PHẠT SẤM SÉT") STRIKING BOTH HEROES!
@@ -1142,27 +1311,30 @@ export default function KnightPvpArena({
             ctx.restore();
           }
 
-          // 6. CINEMATIC SLOW-MOTION FINISHER OVERLAY (Letterbox + Katana Horizon Cut!)
+          // 6. HERO FINISHER VFX OVERLAY (27 Unique 5★ Finishers + Clean 4★ Default — Zero "SLOW MOTION" text!)
           if (isSlowMo) {
-            const remRatio = Math.max(0, Math.min(1, ((rt.slowMoUntilMs || now) - now) / KNIGHT_PVP_SLOWMO_KO_MS));
-            ctx.save();
-            // Horizon razor slash gleam across battlefield
-            ctx.globalCompositeOperation = 'lighter';
-            ctx.strokeStyle = rt.koWinner === 'me' ? 'rgba(253, 224, 71, 0.85)' : 'rgba(251, 113, 133, 0.85)';
-            ctx.shadowColor = '#ffffff';
-            ctx.shadowBlur = 22;
-            ctx.lineWidth = Math.max(1.5, remRatio * 5.5);
-            ctx.beginPath();
-            ctx.moveTo(0, h * 0.64);
-            ctx.lineTo(w, h * 0.36);
-            ctx.stroke();
-            ctx.restore();
-
-            // Widescreen cinema letterbox bars
-            const barH = Math.round(h * 0.11);
-            ctx.fillStyle = 'rgba(4, 6, 12, 0.92)';
-            ctx.fillRect(0, 0, w, barH);
-            ctx.fillRect(0, h - barH, w, barH);
+            const isMeKiller = rt.koWinner === 'me';
+            const killerSkin = isMeKiller ? myHeroSkin : oppSkin;
+            const killerImg = spriteCacheRef.current.get(killerSkin.spriteUrl);
+            const kAspect =
+              killerImg && killerImg.complete && killerImg.naturalHeight > 0
+                ? killerImg.naturalWidth / killerImg.naturalHeight
+                : 1;
+            renderHeroFinisherCanvasEffect(ctx, {
+              w,
+              h,
+              groundY,
+              progress: finisherProg,
+              attackerX: isMeKiller ? w * 0.24 : w * 0.76,
+              targetX: rt.koWinner === 'draw' ? w * 0.5 : isMeKiller ? w * 0.76 : w * 0.24,
+              targetY: groundY - heroDrawH * 0.45,
+              dir: isMeKiller ? 1 : -1,
+              spec: rt.finisherSpec,
+              attackerImg: killerImg,
+              attackerDrawW: heroDrawH * kAspect,
+              attackerDrawH: heroDrawH,
+              now
+            });
           }
 
           ctx.restore();
@@ -1186,6 +1358,10 @@ export default function KnightPvpArena({
     oppFrozenUntilMs,
     myFighterObj.name,
     oppFighterObj?.name,
+    resolvedMyTitleBadge?.id,
+    resolvedMyTitleBadge?.label,
+    oppTitleBadge?.id,
+    oppTitleBadge?.label,
     username
   ]);
 
@@ -1329,14 +1505,20 @@ export default function KnightPvpArena({
     const trans = applyLocalNpcRoundTransition(koSnapshot, winnerSlot, npcSlotObj);
     playPvpDramaticSfx('slowmo_ko', bgmMuted);
     const koMode = isDraw ? 'draw' : didWinRound ? 'me' : 'opp';
-    const slowDurMs = spawnCanvasSlowMoFinisher(koMode);
+    const killerSkin = isDraw ? null : didWinRound ? myHeroSkin : resolveSkinObj(npcSlotObj?.skinId);
+    const { slowDurMs, finisherSpec } = spawnCanvasSlowMoFinisher(koMode, killerSkin);
     setSlowMoKo({
       round: stateAtKill.round,
       winner: koMode,
+      finisherLabel: finisherSpec?.isCustom5Star ? finisherSpec.label : '',
       bannerText: isDraw
         ? `⚡ THIÊN ĐẠO HÒA VÒNG ${stateAtKill.round}! ⚡`
         : didWinRound
-        ? `⚡ KẾT LIỄU VÒNG ${stateAtKill.round}! ⚡`
+        ? finisherSpec?.isCustom5Star
+          ? `⚡ ${finisherSpec.label} • KẾT LIỄU VÒNG ${stateAtKill.round}! ⚡`
+          : `⚡ KẾT LIỄU VÒNG ${stateAtKill.round}! ⚡`
+        : finisherSpec?.isCustom5Star
+        ? `💥 ${finisherSpec.label} • THẤT THỦ VÒNG ${stateAtKill.round}! 💥`
         : `💥 THẤT THỦ VÒNG ${stateAtKill.round}! 💥`
     });
     setCombatAlert({
@@ -1693,11 +1875,19 @@ export default function KnightPvpArena({
 
   const handleStartMatchmaking = async (forceTie22Test = false) => {
     if (busyAction) return;
+    if (isReputationLocked) {
+      showToast?.(
+        `Uy tín hiện tại ${myPvpProfile.reputation}/${KNIGHT_PVP_MAX_REPUTATION} (dưới ${KNIGHT_PVP_MIN_REPUTATION_TO_PLAY}), hãy chơi Chinh Chiến để hồi uy tín!`,
+        'error'
+      );
+      return;
+    }
     setBusyAction('queue');
     resetLocalArenaTransientState();
     await dispatchActionRef.current?.('KNIGHT_PVP_FIND_MATCH', {
       topicId: selectedTopicObj.id,
       topicLabel: selectedTopicObj.title,
+      equippedSkin: equippedHeroId,
       spawnNpcNow: forceTie22Test,
       forceTie22Test
     });
@@ -1711,10 +1901,18 @@ export default function KnightPvpArena({
   };
 
   const handleCreateCasualRoom = async () => {
+    if (isReputationLocked) {
+      showToast?.(
+        `Uy tín hiện tại ${myPvpProfile.reputation}/${KNIGHT_PVP_MAX_REPUTATION} (dưới ${KNIGHT_PVP_MIN_REPUTATION_TO_PLAY}), hãy chơi Chinh Chiến để hồi uy tín!`,
+        'error'
+      );
+      return;
+    }
     setBusyAction('create_room');
     await dispatchActionRef.current?.('KNIGHT_PVP_CREATE_ROOM', {
       topicId: selectedTopicObj.id,
-      topicLabel: selectedTopicObj.title
+      topicLabel: selectedTopicObj.title,
+      equippedSkin: equippedHeroId
     });
     setBusyAction('');
     showToast?.('Đã tạo phòng giao hữu 1v1! Gửi mã 6 số cho bạn bè.', 'success');
@@ -1722,13 +1920,23 @@ export default function KnightPvpArena({
 
   const handleJoinCasualRoom = async (e) => {
     if (e) e.preventDefault();
+    if (isReputationLocked) {
+      showToast?.(
+        `Uy tín hiện tại ${myPvpProfile.reputation}/${KNIGHT_PVP_MAX_REPUTATION} (dưới ${KNIGHT_PVP_MIN_REPUTATION_TO_PLAY}), hãy chơi Chinh Chiến để hồi uy tín!`,
+        'error'
+      );
+      return;
+    }
     const clean = joinCodeInput.replace(/\D/g, '').slice(0, 6);
     if (clean.length < 6) {
       showToast?.('Vui lòng nhập đủ mã 6 chữ số.', 'error');
       return;
     }
     setBusyAction('join_room');
-    const snap = await dispatchActionRef.current?.('KNIGHT_PVP_JOIN_ROOM', { roomCode: clean });
+    const snap = await dispatchActionRef.current?.('KNIGHT_PVP_JOIN_ROOM', {
+      roomCode: clean,
+      equippedSkin: equippedHeroId
+    });
     setBusyAction('');
     if (!snap?.knightPvpRealtime?.activeMatch) {
       showToast?.('Không tìm thấy phòng hoặc mã không hợp lệ.', 'error');
@@ -1738,11 +1946,19 @@ export default function KnightPvpArena({
   };
 
   const handleLeaveRoomOrMatch = async () => {
+    const isLeavingMidBattle = serverMatch?.status === 'PLAYING';
     setBusyAction('leave');
     resetLocalArenaTransientState();
     setNpcCombat(null);
     await dispatchActionRef.current?.('KNIGHT_PVP_LEAVE_ROOM', {});
     setBusyAction('');
+    if (isLeavingMidBattle) {
+      const nextRep = Math.max(0, myPvpProfile.reputation - 1);
+      showToast?.(
+        `⚠️ Bạn đã rời trận 1vs1 giữa chừng: -1 Uy tín (còn ${nextRep}/${KNIGHT_PVP_MAX_REPUTATION}).`,
+        'error'
+      );
+    }
   };
 
   const handleAcceptReady = async () => {
@@ -1836,10 +2052,12 @@ export default function KnightPvpArena({
             {!showFinishedSummary && (
               <button
                 type="button"
+                data-testid="knight-pvp-forfeit-btn"
                 onClick={handleLeaveRoomOrMatch}
+                title="Rời trận giữa chừng sẽ bị trừ -1 Uy tín"
                 className="px-2.5 py-1 rounded-lg bg-zinc-100 hover:bg-rose-100 dark:bg-zinc-800 dark:hover:bg-rose-950/60 text-zinc-600 dark:text-zinc-300 hover:text-rose-500 text-xs font-bold transition"
               >
-                Rời trận
+                Rời trận (-1 uy tín)
               </button>
             )}
           </div>
@@ -1854,10 +2072,13 @@ export default function KnightPvpArena({
               className="w-full h-52 sm:h-60 block"
             />
 
-            {/* Fighter Corner Pills (Zero "NPC" clues!) */}
+            {/* Fighter Corner Pills with Rank Badges (Zero "NPC" clues!) */}
             <div className="px-3.5 py-2 bg-zinc-950/90 border-t border-zinc-800 flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-black">BẠN</span>
+                <span className={`px-1.5 py-0.5 rounded border text-[11px] font-black shrink-0 ${myRankTier.badgeClass}`}>
+                  {myRankTier.icon} {myRankTier.shortLabel}
+                </span>
                 <span className="font-bold text-white truncate">{myHeroSkin.name}</span>
               </div>
               {combatAlert ? (
@@ -1867,17 +2088,19 @@ export default function KnightPvpArena({
               ) : null}
               <div className="flex items-center gap-2 min-w-0">
                 <span className="font-bold text-rose-200 truncate">{oppSkin.name}</span>
-                <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-black">
-                  {serverMatch.mode === 'casual_room' ? 'ĐỐI THỦ' : `${oppTier.icon} ${oppFighterObj?.rp || 0} RP`}
+                <span className={`px-1.5 py-0.5 rounded border text-[11px] font-black shrink-0 ${oppTier.badgeClass}`}>
+                  {serverMatch.mode === 'casual_room'
+                    ? `${oppTier.icon} ${oppTier.shortLabel}`
+                    : `${oppTier.icon} ${oppTier.shortLabel} • ${oppFighterObj?.rp || 0} RP`}
                 </span>
               </div>
             </div>
 
-            {/* CINEMATIC SLOW-MOTION KO BANNER (Pointer-events-none so Bullet-Time Canvas shines!) */}
+            {/* HERO FINISHER KO BANNER (Zero "SLOW MOTION" text!) */}
             {slowMoKo && (
               <div
-                data-testid="knight-pvp-slowmo-ko"
-                className="pointer-events-none absolute inset-x-0 top-6 z-20 flex flex-col items-center justify-center text-center px-4"
+                data-testid="knight-pvp-finisher-ko"
+                className="pointer-events-none absolute inset-x-0 top-5 z-20 flex flex-col items-center justify-center text-center px-4"
               >
                 <span
                   className={`px-4 py-1.5 rounded-full border-2 text-xs sm:text-sm font-black uppercase tracking-widest shadow-[0_0_30px_rgba(251,191,36,0.65)] ${
@@ -1886,7 +2109,7 @@ export default function KnightPvpArena({
                       : 'bg-zinc-950/90 border-rose-500 text-rose-300'
                   }`}
                 >
-                  {slowMoKo.bannerText} • SLOW MOTION
+                  {slowMoKo.bannerText}
                 </span>
               </div>
             )}
@@ -2000,29 +2223,54 @@ export default function KnightPvpArena({
             </p>
 
             {serverMatch.mode !== 'casual_room' && myReward && (
-              <div className="grid grid-cols-3 gap-2.5 max-w-lg mx-auto">
-                <div className="vip-pvp-card rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3">
-                  <p className="text-xs text-zinc-500 font-bold">Điểm BXH</p>
-                  <p
-                    data-testid="knight-pvp-rp-delta"
-                    className={`text-lg font-black tabular-nums ${
-                      myReward.rpDelta >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'
-                    }`}
+              <div className="space-y-3 max-w-lg mx-auto">
+                {myReward.rankChange === 'promoted' && (
+                  <div
+                    data-testid="knight-pvp-rank-promoted"
+                    className="rounded-2xl bg-gradient-to-r from-amber-500/20 via-emerald-500/20 to-amber-500/20 border-2 border-amber-400 px-4 py-3 flex items-center justify-center gap-2.5 text-amber-900 dark:text-amber-200 shadow-md"
                   >
-                    {myReward.rpDelta >= 0 ? `+${myReward.rpDelta}` : myReward.rpDelta} RP
-                  </p>
-                </div>
-                <div className="vip-pvp-card rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3">
-                  <p className="text-xs text-zinc-500 font-bold">Thưởng Vàng</p>
-                  <p className="text-lg font-black text-amber-600 dark:text-amber-300 tabular-nums">
-                    +{myReward.goldGain} 🪙
-                  </p>
-                </div>
-                <div className="vip-pvp-card rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3">
-                  <p className="text-xs text-zinc-500 font-bold">Bậc Hạng</p>
-                  <p className="text-sm font-black text-zinc-900 dark:text-white mt-0.5">
-                    {myReward.tierLabel}
-                  </p>
+                    <TrendingUp className="w-5 h-5 text-emerald-500 shrink-0" />
+                    <span className="text-sm font-black">
+                      🎉 THĂNG HẠNG! {myReward.tierBeforeIcon} {myReward.tierBeforeLabel} → {myReward.tierIcon} {myReward.tierLabel}
+                    </span>
+                  </div>
+                )}
+                {myReward.rankChange === 'demoted' && (
+                  <div
+                    data-testid="knight-pvp-rank-demoted"
+                    className="rounded-2xl bg-rose-500/15 border border-rose-400/70 px-4 py-2.5 flex items-center justify-center gap-2 text-rose-700 dark:text-rose-300"
+                  >
+                    <TrendingDown className="w-5 h-5 text-rose-500 shrink-0" />
+                    <span className="text-sm font-black">
+                      ⬇️ TỤT HẠNG: {myReward.tierBeforeIcon} {myReward.tierBeforeLabel} → {myReward.tierIcon} {myReward.tierLabel}
+                    </span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div className="vip-pvp-card rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3">
+                    <p className="text-xs text-zinc-500 font-bold">Điểm BXH</p>
+                    <p
+                      data-testid="knight-pvp-rp-delta"
+                      className={`text-lg font-black tabular-nums ${
+                        myReward.rpDelta >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'
+                      }`}
+                    >
+                      {myReward.rpDelta >= 0 ? `+${myReward.rpDelta}` : myReward.rpDelta} RP
+                    </p>
+                  </div>
+                  <div className="vip-pvp-card rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3">
+                    <p className="text-xs text-zinc-500 font-bold">Thưởng Vàng</p>
+                    <p className="text-lg font-black text-amber-600 dark:text-amber-300 tabular-nums">
+                      +{myReward.goldGain} 🪙
+                    </p>
+                  </div>
+                  <div className="vip-pvp-card rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-3">
+                    <p className="text-xs text-zinc-500 font-bold">Bậc Hạng</p>
+                    <p className="text-sm font-black text-zinc-900 dark:text-white mt-0.5">
+                      {myReward.tierIcon || myRankTier.icon} {myReward.tierLabel}
+                    </p>
+                  </div>
                 </div>
               </div>
             )}
@@ -2245,8 +2493,14 @@ export default function KnightPvpArena({
   // VIEW 2: SLEEK, ULTRA-CONCISE 1v1 LOBBY (ZERO NPC & ZERO SECRET BOSS SPOILERS!)
   // ==========================================
   const queueElapsedSec = inQueue ? Math.max(0, Math.floor((nowTickMs - (queuedAt || nowTickMs)) / 1000)) : 0;
-  const top3Rows = knightPvpLeaderboard.slice(0, 3);
-  const restRows = knightPvpLeaderboard.slice(3, 15);
+  const sortedPvpLeaderboard = [...(Array.isArray(knightPvpLeaderboard) ? knightPvpLeaderboard : [])].sort((a, b) => {
+    const ta = getKnightPvpRankTier(a?.rp || 0).tierOrder;
+    const tb = getKnightPvpRankTier(b?.rp || 0).tierOrder;
+    if (tb !== ta) return tb - ta;
+    return (Number(b?.rp) || 0) - (Number(a?.rp) || 0) || (Number(b?.wins) || 0) - (Number(a?.wins) || 0);
+  });
+  const top3Rows = sortedPvpLeaderboard.slice(0, 3);
+  const restRows = sortedPvpLeaderboard.slice(3, 15);
 
   return (
     <div
@@ -2297,8 +2551,52 @@ export default function KnightPvpArena({
               {myPvpProfile.rp} RP
             </span>
           </div>
+
+          <div
+            data-testid="knight-pvp-reputation-badge"
+            title={`Uy tín 1vs1: ${myPvpProfile.reputation}/${KNIGHT_PVP_MAX_REPUTATION} (Hồi từ Chinh Chiến hôm nay: ${repRecoveredToday}/${KNIGHT_PVP_DAILY_RECOVERY_CAP})`}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-black tabular-nums ${
+              isReputationLocked
+                ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-400 text-rose-700 dark:text-rose-300'
+                : myPvpProfile.reputation < 8
+                ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-400 text-amber-800 dark:text-amber-300'
+                : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700/60 text-emerald-700 dark:text-emerald-300'
+            }`}
+          >
+            <Shield className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              Uy tín: {myPvpProfile.reputation}/{KNIGHT_PVP_MAX_REPUTATION}
+            </span>
+          </div>
         </div>
       </div>
+
+      {/* Reputation Lock Alert Banner when reputation < 5 */}
+      {isReputationLocked && (
+        <div
+          data-testid="knight-pvp-reputation-lock-banner"
+          className="rounded-2xl bg-rose-50 dark:bg-rose-950/40 border-2 border-rose-400/80 p-4 flex flex-wrap items-center justify-between gap-3 shadow-sm"
+        >
+          <div className="flex items-start gap-2.5">
+            <Lock className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <p className="text-sm font-black text-rose-900 dark:text-rose-200">
+                Đã khóa Đấu Trường 1vs1 — Uy tín dưới {KNIGHT_PVP_MIN_REPUTATION_TO_PLAY} ({myPvpProfile.reputation}/{KNIGHT_PVP_MAX_REPUTATION})
+              </p>
+              <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">
+                Hãy hoàn thành chế độ <strong>Chinh Chiến</strong> để hồi uy tín (+1 uy tín/trận, tối đa +{KNIGHT_PVP_DAILY_RECOVERY_CAP}/ngày theo giờ VN · Hôm nay đã hồi {repRecoveredToday}/{KNIGHT_PVP_DAILY_RECOVERY_CAP}).
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onBackToKnightHub}
+            className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-black transition shrink-0"
+          >
+            ⚔️ Chơi Chinh Chiến Hồi Uy Tín
+          </button>
+        </div>
+      )}
 
       {/* Two Concise Action Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -2317,6 +2615,40 @@ export default function KnightPvpArena({
             <h3 className="text-xl font-black text-white">
               Ghép Trận 1 vs 1
             </h3>
+
+            {/* 7-Tier Rank Progression Bar */}
+            <div className="rounded-2xl bg-white/5 border border-white/10 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-black text-amber-200">
+                  {myRankTier.icon} Hạng {myRankTier.label} ({myPvpProfile.rp} RP)
+                </span>
+                <span className="text-zinc-300 font-bold tabular-nums">
+                  {myRankProgress.nextTier
+                    ? `Còn ${myRankProgress.rpToNext} RP → ${myRankProgress.nextTier.icon} ${myRankProgress.nextTier.label}`
+                    : '👑 Đỉnh cao Thách Đấu'}
+                </span>
+              </div>
+              <div className="w-full h-2 rounded-full bg-zinc-800 overflow-hidden">
+                <div
+                  style={{ width: `${myRankProgress.progressPct}%` }}
+                  className={`h-full rounded-full bg-gradient-to-r ${myRankTier.gradientClass} transition-all duration-300`}
+                />
+              </div>
+              <div className="flex items-center justify-between gap-1 text-[10px] font-bold text-zinc-400 flex-wrap">
+                {KNIGHT_PVP_RANK_TIERS.map(t => (
+                  <span
+                    key={t.id}
+                    className={`px-1.5 py-0.5 rounded ${
+                      t.id === myRankTier.id
+                        ? 'bg-amber-400/25 text-amber-200 border border-amber-400/60 font-black'
+                        : ''
+                    }`}
+                  >
+                    {t.icon} {t.shortLabel}
+                  </span>
+                ))}
+              </div>
+            </div>
 
             {/* Concise 4-Chip Rule Summary */}
             <div className="flex flex-wrap gap-2 text-xs font-bold">
@@ -2359,19 +2691,19 @@ export default function KnightPvpArena({
               <button
                 type="button"
                 data-testid="knight-pvp-find-match-btn"
-                disabled={Boolean(busyAction) || Boolean(activeRoom)}
+                disabled={Boolean(busyAction) || Boolean(activeRoom) || isReputationLocked}
                 onClick={() => handleStartMatchmaking(false)}
                 className="flex-1 py-3.5 px-5 rounded-2xl bg-gradient-to-r from-amber-400 via-amber-500 to-rose-500 hover:opacity-95 disabled:opacity-50 text-zinc-950 font-black text-sm shadow-lg flex items-center justify-center gap-2 transition"
               >
-                <Swords className="w-5 h-5" />
-                <span>GHÉP TRẬN NGAY</span>
+                {isReputationLocked ? <Lock className="w-4 h-4" /> : <Swords className="w-5 h-5" />}
+                <span>{isReputationLocked ? `KHÓA 1VS1 (UY TÍN ${myPvpProfile.reputation}/10)` : 'GHÉP TRẬN NGAY'}</span>
               </button>
 
               {isStrictAdmin && (
                 <button
                   type="button"
                   data-testid="knight-pvp-admin-tie22-btn"
-                  disabled={Boolean(busyAction) || Boolean(activeRoom)}
+                  disabled={Boolean(busyAction) || Boolean(activeRoom) || isReputationLocked}
                   onClick={() => handleStartMatchmaking(true)}
                   className="py-3.5 px-4 rounded-2xl bg-fuchsia-700 hover:bg-fuchsia-600 disabled:opacity-50 text-white font-black text-xs border border-fuchsia-400/60 transition shrink-0"
                 >
@@ -2435,7 +2767,7 @@ export default function KnightPvpArena({
               <button
                 type="button"
                 data-testid="knight-pvp-create-room-btn"
-                disabled={inQueue || busyAction === 'create_room'}
+                disabled={inQueue || busyAction === 'create_room' || isReputationLocked}
                 onClick={handleCreateCasualRoom}
                 className="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition"
               >
@@ -2449,6 +2781,7 @@ export default function KnightPvpArena({
                   maxLength={6}
                   data-testid="knight-pvp-join-room-input"
                   value={joinCodeInput}
+                  disabled={isReputationLocked}
                   onChange={e => setJoinCodeInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="Mã 6 số..."
                   className="flex-1 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-xs sm:text-sm font-mono font-bold text-zinc-900 dark:text-white"
@@ -2456,7 +2789,7 @@ export default function KnightPvpArena({
                 <button
                   type="submit"
                   data-testid="knight-pvp-join-room-btn"
-                  disabled={inQueue || joinCodeInput.length < 6}
+                  disabled={inQueue || joinCodeInput.length < 6 || isReputationLocked}
                   className="px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-zinc-700 dark:hover:bg-zinc-600 disabled:opacity-45 text-white text-xs font-extrabold transition shrink-0"
                 >
                   Vào Phòng
@@ -2520,9 +2853,14 @@ export default function KnightPvpArena({
                       <p className="text-sm font-black text-zinc-900 dark:text-white truncate">
                         {entry.name || entry.username}
                       </p>
-                      <p className="text-xs font-bold text-zinc-500 tabular-nums">
-                        {tier.icon} {entry.rp} RP • {entry.wins}T - {entry.losses}B
-                      </p>
+                      <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+                        <span className={`px-1.5 py-0.5 rounded border text-[10px] font-black ${tier.badgeClass}`}>
+                          {tier.icon} {tier.label}
+                        </span>
+                        <span className="text-xs font-bold text-zinc-500 tabular-nums">
+                          {entry.rp} RP • {entry.wins}T - {entry.losses}B
+                        </span>
+                      </div>
                     </div>
                   </div>
                 );
@@ -2547,9 +2885,14 @@ export default function KnightPvpArena({
                           {entry.name || entry.username} {isMe ? '(Bạn)' : ''}
                         </p>
                       </div>
-                      <span className="text-xs font-black text-amber-600 dark:text-amber-300 tabular-nums shrink-0">
-                        {tier.icon} {entry.rp} RP
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className={`px-1.5 py-0.5 rounded border text-[10px] font-black ${tier.badgeClass}`}>
+                          {tier.icon} {tier.label}
+                        </span>
+                        <span className="text-xs font-black text-amber-600 dark:text-amber-300 tabular-nums">
+                          {entry.rp} RP
+                        </span>
+                      </div>
                     </div>
                   );
                 })}
@@ -2569,6 +2912,24 @@ export default function KnightPvpArena({
             <h3 className="text-xl font-black text-amber-300 tracking-wide">
               ĐÃ TÌM THẤY ĐỐI THỦ!
             </h3>
+
+            {/* VS Fighters Preview with 7-Tier Rank Badges */}
+            <div className="grid grid-cols-2 gap-2.5 text-center">
+              <div className="rounded-2xl bg-white/5 border border-emerald-400/40 p-2.5 space-y-1">
+                <img src={myHeroSkin.spriteUrl} alt={myHeroSkin.name} className="w-11 h-11 object-contain mx-auto" />
+                <p className="text-xs font-black text-white truncate">{myFighterObj.name || username}</p>
+                <span className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-black ${myRankTier.badgeClass}`}>
+                  {myRankTier.icon} {myRankTier.label}
+                </span>
+              </div>
+              <div className="rounded-2xl bg-white/5 border border-rose-400/40 p-2.5 space-y-1">
+                <img src={oppSkin.spriteUrl} alt={oppSkin.name} className="w-11 h-11 object-contain mx-auto" />
+                <p className="text-xs font-black text-white truncate">{oppFighterObj?.name || 'Đối thủ'}</p>
+                <span className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-black ${oppTier.badgeClass}`}>
+                  {oppTier.icon} {oppTier.label}
+                </span>
+              </div>
+            </div>
 
             <div className="relative w-36 h-36 mx-auto flex items-center justify-center">
               <svg className="w-full h-full -rotate-90" viewBox="0 0 120 120">
