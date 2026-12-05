@@ -7067,6 +7067,20 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const publish = Boolean(payload.publish);
       const notify = payload.notify !== false;
       const folderLabel = String(payload.folderLabel || 'Thư mục bài tập').trim().slice(0, 140);
+
+      const rawScheduleAction = String(payload.scheduleAction || 'keep').trim();
+      const applySchedule =
+        mode !== 'remove' &&
+        ['flexible', 'deadline_lock', 'deadline_track'].includes(rawScheduleAction);
+      const parsedOpenAt =
+        applySchedule && rawScheduleAction !== 'flexible'
+          ? parseScheduleTimestampServer(payload.openAt)
+          : null;
+      const parsedDueAt =
+        applySchedule && rawScheduleAction !== 'flexible'
+          ? parseScheduleTimestampServer(payload.dueAt)
+          : null;
+
       let updatedCount = 0;
       let firstUpdatedTest = null;
       store.tests = (store.tests || []).map(t => {
@@ -7087,7 +7101,14 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
             : publish || payload.visibility === 'public'
               ? 'public'
               : (t.visibility || 'public');
-        const nextObj = { ...t, assignedClassIds: nextAssigned, visibility: nextVis };
+        const schedulePatch = applySchedule
+          ? {
+              scheduleMode: rawScheduleAction,
+              openAt: rawScheduleAction === 'flexible' ? null : parsedOpenAt,
+              dueAt: rawScheduleAction === 'flexible' ? null : parsedDueAt
+            }
+          : {};
+        const nextObj = { ...t, assignedClassIds: nextAssigned, visibility: nextVis, ...schedulePatch };
         if (!firstUpdatedTest) firstUpdatedTest = nextObj;
         updatedCount += 1;
         return nextObj;
@@ -7095,16 +7116,47 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       if (updatedCount > 0) {
         if (notify && mode !== 'remove') {
           const actorName = viewer?.name || viewer?.username || 'Giáo viên';
+          const formatClassTag = (raw) => {
+            const clean = String(raw || '').trim();
+            if (!clean) return '';
+            return /^lớp\b/i.test(clean) ? clean : `Lớp ${clean}`;
+          };
           const classNames = incomingClasses
-            .map(cid => store.classes?.[cid]?.name)
+            .map(cid => formatClassTag(store.classes?.[cid]?.name))
             .filter(Boolean);
-          const scopeLabel = classNames.length > 0 ? `Lớp ${classNames.join(', ')}` : 'toàn bộ học viên';
+          const scopeLabel = classNames.length > 0 ? classNames.join(', ') : 'toàn bộ học viên';
+
+          const fmtVnDateTime = (ts) => {
+            if (!ts || !Number.isFinite(Number(ts))) return '';
+            const d = new Date(Number(ts) + 7 * 60 * 60 * 1000);
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} ${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+          };
+
+          let scheduleSentence = '';
+          if (applySchedule) {
+            if (rawScheduleAction === 'flexible') {
+              scheduleSentence = ' Thời gian: Mở tự do 24/7.';
+            } else {
+              const openStr = fmtVnDateTime(parsedOpenAt);
+              const dueStr = fmtVnDateTime(parsedDueAt);
+              const lockNote = rawScheduleAction === 'deadline_lock' ? ' (khóa sau hạn)' : ' (nộp sau hạn đánh dấu trễ)';
+              if (openStr && dueStr) {
+                scheduleSentence = ` Mở từ ${openStr} đến hạn chót ${dueStr}${lockNote}.`;
+              } else if (dueStr) {
+                scheduleSentence = ` Hạn chót nộp bài: ${dueStr}${lockNote}.`;
+              } else if (openStr) {
+                scheduleSentence = ` Mở đề từ ${openStr}.`;
+              }
+            }
+          }
+
           appendStoreNotification(
             store,
             {
               type: firstUpdatedTest?.testMode === 'single_skill' ? 'exercise' : 'exam',
               title: `📁 Giao thư mục: ${folderLabel}`,
-              message: `${actorName} vừa giao cả thư mục "${folderLabel}" (${updatedCount} bài) cho ${scopeLabel}. Nhấn để mở bài tập ngay!`,
+              message: `${actorName} vừa giao cả thư mục "${folderLabel}" (${updatedCount} bài) cho ${scopeLabel}.${scheduleSentence} Nhấn để mở bài tập ngay!`,
               testId: firstUpdatedTest?.id || '',
               targetClassIds: incomingClasses,
               createdBy: viewer?.username || 'teacher_ielts',

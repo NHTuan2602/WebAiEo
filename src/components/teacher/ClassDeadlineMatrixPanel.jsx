@@ -10,7 +10,7 @@ import {
   Search
 } from 'lucide-react';
 import { formatViDateTime } from '../../constants/seedData';
-import { computeClassDeadlineMatrix } from '../../utils/teacherAnalytics';
+import { computeClassDeadlineMatrix, countClassOfficialStudents } from '../../utils/teacherAnalytics';
 
 export default function ClassDeadlineMatrixPanel({
   tests = [],
@@ -156,7 +156,7 @@ export default function ClassDeadlineMatrixPanel({
               <option value="all">Tất cả học viên ({studentAccounts.length})</option>
               {classList.map(c => (
                 <option key={c.id} value={c.id}>
-                  {c.name} ({c.studentIds?.length || 0} HV)
+                  {c.name} ({countClassOfficialStudents(c, studentAccounts)} HV)
                 </option>
               ))}
             </select>

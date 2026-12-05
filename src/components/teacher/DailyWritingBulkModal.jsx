@@ -10,6 +10,7 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  Headphones,
   History,
   Image as ImageIcon,
   Key,
@@ -18,6 +19,7 @@ import {
   Search,
   Trash2,
   Upload,
+  VolumeX,
   Wand2,
   X,
   Zap
@@ -32,12 +34,15 @@ import { readFileAsDataUrl } from '../../utils/pdfImageCropper';
 import { unpackUploadedWritingFiles } from '../../utils/wordImportHelpers';
 import {
   appendBulkWritingImportHistory,
+  buildBulkDestinationFolderOptions,
+  buildDailyListeningTestObjects,
   buildDailyTask1TestObjects,
   buildDailyTask2TestObjects,
   clearBulkWritingImportHistory,
   deleteBulkWritingImportHistoryEntry,
   detectTestImportIssue,
   loadBulkWritingImportHistory,
+  runBulkListeningAiPipeline,
   runBulkTask1AiPipeline,
   runBulkTask2AiPipeline
 } from '../../utils/dailyWritingBulkAi';
@@ -50,10 +55,44 @@ function formatBytes(bytes = 0) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function normalizeBulkMode(raw) {
+  if (raw === 'listening') return 'listening';
+  if (raw === 'task1') return 'task1';
+  return 'task2';
+}
+
+function pickInitialDestFolderValue({
+  mode,
+  dailyCustomFolders,
+  dailyFolderLabels,
+  customFolderId,
+  listeningSubCategory,
+  task1SubCategory
+}) {
+  const opts = buildBulkDestinationFolderOptions({ mode, dailyCustomFolders, dailyFolderLabels });
+  if (customFolderId) {
+    const customVal = `custom::${customFolderId}`;
+    if (opts.some(o => o.value === customVal)) return customVal;
+  }
+  if (mode === 'listening' && listeningSubCategory) {
+    const subVal = `builtin::${listeningSubCategory}`;
+    if (opts.some(o => o.value === subVal)) return subVal;
+  }
+  if (mode === 'task1' && task1SubCategory && task1SubCategory !== 'auto') {
+    const subVal = `builtin::${task1SubCategory}`;
+    if (opts.some(o => o.value === subVal)) return subVal;
+  }
+  return opts[0]?.value || 'root::';
+}
+
 export default function DailyWritingBulkModal({
   isOpen = false,
-  initialMode = 'task2', // 'task1' | 'task2'
+  initialMode = 'task2', // 'listening' | 'task1' | 'task2'
   initialTask1SubCategory = 'w1_dynamic',
+  initialListeningSubCategory = 'listening_shw',
+  initialCustomFolderId = '',
+  dailyCustomFolders = [],
+  dailyFolderLabels = {},
   initialShowHistory = false,
   aiApiKey = '',
   aiConfigured = false,
@@ -65,11 +104,26 @@ export default function DailyWritingBulkModal({
   setShowApiKeyModal,
   showToast
 }) {
-  const [mode, setMode] = useState(initialMode === 'task1' ? 'task1' : 'task2');
+  const [mode, setMode] = useState(() => normalizeBulkMode(initialMode));
   const [t1SubCategory, setT1SubCategory] = useState(initialTask1SubCategory || 'w1_dynamic');
+  const [destFolderValue, setDestFolderValue] = useState(() =>
+    pickInitialDestFolderValue({
+      mode: normalizeBulkMode(initialMode),
+      dailyCustomFolders,
+      dailyFolderLabels,
+      customFolderId: initialCustomFolderId,
+      listeningSubCategory: initialListeningSubCategory,
+      task1SubCategory: initialTask1SubCategory
+    })
+  );
   const [showHistoryPanel, setShowHistoryPanel] = useState(Boolean(initialShowHistory));
   const [importHistory, setImportHistory] = useState(() => loadBulkWritingImportHistory());
   const [t1OnlyWarnings, setT1OnlyWarnings] = useState(false);
+
+  // Listening inputs & drafts
+  const [lPdfFiles, setLPdfFiles] = useState([]);
+  const [lDrafts, setLDrafts] = useState([]);
+  const [lPage, setLPage] = useState(1);
 
   // Task 1 inputs & drafts
   const [t1DocxItems, setT1DocxItems] = useState([]); // extracted .docx objects (from direct .docx, .zip or folder)
@@ -107,15 +161,35 @@ export default function DailyWritingBulkModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setMode(initialMode === 'task1' ? 'task1' : 'task2');
+    const nextMode = normalizeBulkMode(initialMode);
+    setMode(nextMode);
     if (initialTask1SubCategory) {
       setT1SubCategory(initialTask1SubCategory);
     }
+    setDestFolderValue(
+      pickInitialDestFolderValue({
+        mode: nextMode,
+        dailyCustomFolders,
+        dailyFolderLabels,
+        customFolderId: initialCustomFolderId,
+        listeningSubCategory: initialListeningSubCategory,
+        task1SubCategory: initialTask1SubCategory
+      })
+    );
     setImportHistory(loadBulkWritingImportHistory());
     setShowHistoryPanel(Boolean(initialShowHistory));
     setT1OnlyWarnings(false);
     setErrorMsg('');
-  }, [isOpen, initialMode, initialTask1SubCategory, initialShowHistory]);
+  }, [
+    isOpen,
+    initialMode,
+    initialTask1SubCategory,
+    initialListeningSubCategory,
+    initialCustomFolderId,
+    dailyCustomFolders,
+    dailyFolderLabels,
+    initialShowHistory
+  ]);
 
   useEffect(() => {
     return () => {
@@ -130,6 +204,154 @@ export default function DailyWritingBulkModal({
       abortRef.current?.abort();
     }
     onClose?.();
+  };
+
+  const folderOptions = buildBulkDestinationFolderOptions({
+    mode,
+    dailyCustomFolders,
+    dailyFolderLabels
+  });
+  const activeDestFolder =
+    folderOptions.find(opt => opt.value === destFolderValue) || folderOptions[0] || {
+      value: 'root::',
+      kind: 'root',
+      label: 'Thư mục gốc',
+      pathLabel: 'Thư mục gốc',
+      subCategory: mode === 'listening' ? 'listening_shw' : mode === 'task2' ? 'w2_essay' : '',
+      customFolderId: '',
+      depth: 0
+    };
+
+  const handleSwitchMode = (nextMode) => {
+    setMode(nextMode);
+    setErrorMsg('');
+    setDestFolderValue(
+      pickInitialDestFolderValue({
+        mode: nextMode,
+        dailyCustomFolders,
+        dailyFolderLabels,
+        customFolderId: initialCustomFolderId,
+        listeningSubCategory: initialListeningSubCategory,
+        task1SubCategory: t1SubCategory
+      })
+    );
+  };
+
+  const handleSelectDestFolder = (nextValue) => {
+    setDestFolderValue(nextValue);
+    const matched = folderOptions.find(opt => opt.value === nextValue);
+    if (mode === 'task1' && matched?.subCategory) {
+      setT1SubCategory(matched.subCategory);
+      if (t1Drafts.length > 0) {
+        setT1Drafts(prev => prev.map(d => ({ ...d, dailySubCategory: matched.subCategory })));
+      }
+    }
+  };
+
+  // ==========================================
+  // LISTENING FILE HANDLERS (MULTI-PDF -> AI, AUDIO OPTIONAL)
+  // ==========================================
+  const handleSelectListeningPdfs = (e) => {
+    const files = Array.from(e.target.files || []).filter(
+      f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '')
+    );
+    e.target.value = '';
+    if (files.length === 0) return;
+    setErrorMsg('');
+    setLPdfFiles(prev => [...prev, ...files]);
+    showToast?.(`Đã chọn ${files.length} file PDF Listening (không bắt buộc audio lúc tạo).`, 'info');
+  };
+
+  const handleRunListeningAi = async () => {
+    if (running || t1Unpacking) return;
+    setErrorMsg('');
+    setWarnings([]);
+    if (lPdfFiles.length === 0) {
+      setErrorMsg('Hãy tải lên ít nhất 1 file PDF đề Listening để AI trích xuất.');
+      return;
+    }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setRunning(true);
+    setProgress({
+      phase: 'listening_extract',
+      done: 0,
+      total: lPdfFiles.length,
+      message: `Đang chuẩn bị trích xuất ${lPdfFiles.length} file PDF Listening...`
+    });
+
+    try {
+      const res = await runBulkListeningAiPipeline({
+        pdfFiles: lPdfFiles,
+        apiKey: aiApiKey,
+        signal: controller.signal,
+        onProgress: p => setProgress(p)
+      });
+      setLDrafts(res.drafts || []);
+      setLPage(1);
+      setWarnings(res.warnings || []);
+      setUsedModelLabel(res.model || '');
+      showToast?.(
+        `AI đã trích xuất xong ${(res.drafts || []).length} đề Listening (audio thêm sau trên từng bài)!`
+      );
+    } catch (err) {
+      setErrorMsg(err?.message || 'Không thể xử lý hàng loạt đề Listening.');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleConfirmSaveListening = async () => {
+    const selectedItems = lDrafts.filter(d => d.selected !== false && Array.isArray(d.parts) && d.parts.length > 0);
+    if (selectedItems.length === 0) {
+      setErrorMsg('Chưa có đề Listening nào được chọn để đăng.');
+      return;
+    }
+    setSaving(true);
+    setErrorMsg('');
+    try {
+      const targetSub = activeDestFolder?.subCategory || 'listening_shw';
+      const targetCustomId = activeDestFolder?.customFolderId || '';
+      const builtTests = buildDailyListeningTestObjects(selectedItems, {
+        hashtags: hashtagsInput,
+        subCategory: targetSub,
+        customFolderId: targetCustomId
+      });
+      const folderLabel = activeDestFolder?.pathLabel || 'Daily Listening';
+      await onBulkSaveTests?.(builtTests, {
+        summaryLabel: folderLabel,
+        notify: true
+      });
+      const warningItems = builtTests
+        .filter(t => Boolean(t.importWarning))
+        .map(t => ({
+          testId: t.id,
+          title: t.title,
+          sourceLabel: t.importSourceFile || t.title,
+          reason: t.importWarning,
+          subCategory: t.dailySubCategory
+        }));
+      const nextHistory = appendBulkWritingImportHistory({
+        mode: 'listening',
+        summaryLabel: folderLabel,
+        totalSaved: builtTests.length,
+        warningItems,
+        generalWarnings: warnings
+      });
+      setImportHistory(nextHistory);
+      showToast?.(
+        `Đã đăng ${builtTests.length} đề Listening vào "${folderLabel}" (bấm Sửa từng bài để gắn file Audio sau)!`
+      );
+      setLDrafts([]);
+      setLPdfFiles([]);
+      setWarnings([]);
+      onClose?.();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Lỗi khi lưu hàng loạt đề Listening.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   // ==========================================
@@ -349,11 +571,26 @@ export default function DailyWritingBulkModal({
     setSaving(true);
     setErrorMsg('');
     try {
-      const builtTests = buildDailyTask1TestObjects(selectedItems, {
+      const targetCustomId = activeDestFolder?.customFolderId || '';
+      const rawBuilt = buildDailyTask1TestObjects(selectedItems, {
         hashtags: hashtagsInput
       });
+      const builtTests = rawBuilt.map(t => ({
+        ...t,
+        ...(activeDestFolder?.subCategory && activeDestFolder.kind !== 'root'
+          ? { dailySubCategory: activeDestFolder.subCategory }
+          : {}),
+        ...(targetCustomId
+          ? {
+              dailyCustomFolderId: targetCustomId,
+              ...(t?.examConfig ? { examConfig: { ...t.examConfig, dailyCustomFolderId: targetCustomId } } : {})
+            }
+          : {})
+      }));
       const folderLabel =
-        t1SubCategory !== 'auto'
+        activeDestFolder?.kind !== 'root' && activeDestFolder?.pathLabel
+          ? `Daily Writing Task 1 (${activeDestFolder.pathLabel})`
+          : t1SubCategory !== 'auto'
           ? `Daily Writing Task 1 (${getDailySubCategoryLabel(t1SubCategory) || t1SubCategory})`
           : 'Daily Writing Task 1 (W1)';
       await onBulkSaveTests?.(builtTests, { summaryLabel: folderLabel, notify: true });
@@ -403,16 +640,28 @@ export default function DailyWritingBulkModal({
     setSaving(true);
     setErrorMsg('');
     try {
-      const builtTests = buildDailyTask2TestObjects(selectedItems, {
+      const targetCustomId = activeDestFolder?.customFolderId || '';
+      const rawBuilt = buildDailyTask2TestObjects(selectedItems, {
         hashtags: hashtagsInput
       });
+      const builtTests = targetCustomId
+        ? rawBuilt.map(t => ({
+            ...t,
+            dailyCustomFolderId: targetCustomId,
+            ...(t?.examConfig ? { examConfig: { ...t.examConfig, dailyCustomFolderId: targetCustomId } } : {})
+          }))
+        : rawBuilt;
+      const folderLabel =
+        activeDestFolder?.kind !== 'root' && activeDestFolder?.pathLabel
+          ? `Daily Writing Task 2 (${activeDestFolder.pathLabel})`
+          : 'Daily Writing Task 2 (W2)';
       await onBulkSaveTests?.(builtTests, {
-        summaryLabel: 'Daily Writing Task 2 (W2)',
+        summaryLabel: folderLabel,
         notify: true
       });
       const nextHistory = appendBulkWritingImportHistory({
         mode: 'task2',
-        summaryLabel: 'Daily Writing Task 2 (W2)',
+        summaryLabel: folderLabel,
         totalSaved: builtTests.length,
         warningItems: [],
         generalWarnings: warnings
@@ -458,8 +707,10 @@ export default function DailyWritingBulkModal({
 
   const t1WarningCount = t1Drafts.filter(d => Boolean(d.importWarning)).length;
   const visibleT1Drafts = t1OnlyWarnings ? t1Drafts.filter(d => Boolean(d.importWarning)) : t1Drafts;
+  const paginatedL = paginateItems(lDrafts, lPage, 10);
   const paginatedT1 = paginateItems(visibleT1Drafts, t1Page, 8);
   const paginatedT2 = paginateItems(filteredT2Drafts, t2Page, 20);
+  const selectedLCount = lDrafts.filter(d => d.selected !== false).length;
   const selectedT1Count = t1Drafts.filter(d => d.selected !== false).length;
   const selectedT2Count = t2Drafts.filter(d => d.selected !== false).length;
   const totalHistoryWarnings = importHistory.reduce(
@@ -489,12 +740,19 @@ export default function DailyWritingBulkModal({
         <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] dark:border-[#27272A] flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#18181B]">
           <div className="space-y-0.5">
             <h2 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA]">
-              {mode === 'task1'
+              {mode === 'listening'
+                ? 'Tạo Đề Listening Hàng Loạt (PDF/AI)'
+                : mode === 'task1'
                 ? 'Tạo Đề Writing Task 1 Hàng Loạt'
                 : 'Tạo Đề Writing Task 2 Hàng Loạt'}
             </h2>
             <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
-              Công khai · Làm lại nhiều lần · {mode === 'task1' ? 'Task 1: 20 phút' : 'Task 2: 40 phút'}
+              Công khai · Làm lại nhiều lần ·{' '}
+              {mode === 'listening'
+                ? 'Listening: 30 phút · Không bắt buộc Audio lúc tạo'
+                : mode === 'task1'
+                ? 'Task 1: 20 phút'
+                : 'Task 2: 40 phút'}
             </p>
           </div>
 
@@ -541,49 +799,92 @@ export default function DailyWritingBulkModal({
           </div>
         </div>
 
-        {/* 2-Part Switcher Tabs */}
-        <div className="px-4 sm:px-6 py-2.5 border-b border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] flex flex-wrap items-center justify-between gap-2">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full lg:w-auto">
-            <button
-              type="button"
-              data-testid="bulk-switch-task1-tab"
-              disabled={running || saving}
-              onClick={() => {
-                setMode('task1');
-                setErrorMsg('');
-              }}
-              className={`px-3.5 py-2 rounded-md text-xs font-semibold flex items-center gap-2 border transition-colors ${
-                mode === 'task1'
-                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
-                  : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
-              }`}
-            >
-              <ImageIcon className="w-4 h-4 shrink-0" />
-              <span>Task 1 — Word (.docx) / ZIP / Ảnh / PDF (20p)</span>
-            </button>
+        {/* 3-Mode Switcher Tabs + Destination Folder Picker */}
+        <div className="px-4 sm:px-6 py-2.5 border-b border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full lg:w-auto">
+              <button
+                type="button"
+                data-testid="bulk-switch-listening-tab"
+                disabled={running || saving}
+                onClick={() => handleSwitchMode('listening')}
+                className={`px-3.5 py-2 rounded-md text-xs font-semibold flex items-center gap-2 border transition-colors ${
+                  mode === 'listening'
+                    ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                    : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
+                }`}
+              >
+                <Headphones className="w-4 h-4 shrink-0" />
+                <span>Listening — PDF/AI (Audio thêm sau)</span>
+              </button>
 
-            <button
-              type="button"
-              data-testid="bulk-switch-task2-tab"
-              disabled={running || saving}
-              onClick={() => {
-                setMode('task2');
-                setErrorMsg('');
-              }}
-              className={`px-3.5 py-2 rounded-md text-xs font-semibold flex items-center gap-2 border transition-colors ${
-                mode === 'task2'
-                  ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
-                  : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
-              }`}
-            >
-              <FileText className="w-4 h-4 shrink-0" />
-              <span>Task 2 — Word (.docx) / PDF 350+ Đề (40p)</span>
-            </button>
+              <button
+                type="button"
+                data-testid="bulk-switch-task1-tab"
+                disabled={running || saving}
+                onClick={() => handleSwitchMode('task1')}
+                className={`px-3.5 py-2 rounded-md text-xs font-semibold flex items-center gap-2 border transition-colors ${
+                  mode === 'task1'
+                    ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                    : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
+                }`}
+              >
+                <ImageIcon className="w-4 h-4 shrink-0" />
+                <span>Task 1 — Word / ZIP / Ảnh / PDF (20p)</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="bulk-switch-task2-tab"
+                disabled={running || saving}
+                onClick={() => handleSwitchMode('task2')}
+                className={`px-3.5 py-2 rounded-md text-xs font-semibold flex items-center gap-2 border transition-colors ${
+                  mode === 'task2'
+                    ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                    : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
+                }`}
+              >
+                <FileText className="w-4 h-4 shrink-0" />
+                <span>Task 2 — Word / PDF 350+ Đề (40p)</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-xs font-medium text-[#475569] dark:text-[#A1A1AA]">
+              <Clock className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
+              <span>Công khai · Làm lại nhiều lần</span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5 text-xs font-medium text-[#475569] dark:text-[#A1A1AA]">
-            <Clock className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
-            <span>Tự đặt tên Cụm Danh Từ · Công khai · Làm lại nhiều lần</span>
+          {/* Destination Folder Picker */}
+          <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#E2E8F0]/80 dark:border-[#27272A]/80">
+            <label
+              htmlFor="bulk-dest-folder-select"
+              className="text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] inline-flex items-center gap-1.5 shrink-0"
+            >
+              <FolderOpen className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
+              <span>Thư mục đích lưu đề:</span>
+            </label>
+            <select
+              id="bulk-dest-folder-select"
+              data-testid="bulk-dest-folder-select"
+              disabled={running || saving}
+              value={activeDestFolder?.value || 'root::'}
+              onChange={e => handleSelectDestFolder(e.target.value)}
+              className="flex-1 min-w-[240px] max-w-xl px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#CBD5E1] dark:border-[#3F3F46] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+            >
+              {folderOptions.map(opt => {
+                const indent = opt.depth > 0 ? `${'— '.repeat(opt.depth)}` : '';
+                return (
+                  <option key={opt.value} value={opt.value}>
+                    {indent}
+                    {opt.kind === 'custom' ? `📁 ${opt.pathLabel}` : opt.label}
+                  </option>
+                );
+              })}
+            </select>
+            <span className="text-[11px] font-medium px-2 py-1 rounded-md bg-sky-50 dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/50 truncate max-w-full">
+              Lưu vào: {activeDestFolder?.pathLabel || 'Thư mục gốc'}
+            </span>
           </div>
         </div>
 
@@ -796,6 +1097,246 @@ export default function DailyWritingBulkModal({
                       </div>
                     );
                   })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ========================================================== */}
+          {/* MODE 0: DAILY LISTENING (BULK PDF -> AI, AUDIO OPTIONAL)   */}
+          {/* ========================================================== */}
+          {mode === 'listening' && (
+            <div className="space-y-4">
+              <div className="rounded-lg border border-sky-200 dark:border-sky-800/60 bg-sky-50/70 dark:bg-sky-950/25 p-3.5 flex items-start gap-2.5 text-xs text-[#0F172A] dark:text-[#E4E4E7]">
+                <VolumeX className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="font-semibold">
+                    Không bắt buộc có file Audio lúc tạo hàng loạt
+                  </p>
+                  <p className="text-[#475569] dark:text-[#A1A1AA]">
+                    AI sẽ đọc lần lượt từng file PDF Listening để trích xuất Part, câu hỏi, đáp án, transcript và tự cắt hình bản đồ (Map/Diagram). Sau khi lưu vào thư mục{' '}
+                    <span className="font-semibold text-[#0369A1] dark:text-[#38BDF8]">
+                      {activeDestFolder?.pathLabel || 'Daily Listening'}
+                    </span>
+                    , giáo viên chỉ cần bấm Sửa từng bài để gắn file MP3 sau.
+                  </p>
+                </div>
+              </div>
+
+              {/* Upload Listening PDFs */}
+              <div className="rounded-lg border border-dashed border-[#CBD5E1] dark:border-[#3F3F46] bg-[#F8FAFC] dark:bg-[#09090B] p-5 text-center space-y-3">
+                <div className="w-10 h-10 rounded-lg bg-sky-100 dark:bg-sky-950/60 text-[#0369A1] dark:text-[#38BDF8] flex items-center justify-center mx-auto">
+                  <Headphones className="w-5 h-5" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                    Chọn nhiều file PDF đề Listening (1 file = 1 bài tập)
+                  </p>
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+                    Hỗ trợ đề Cambridge / SuperHomework / Section 1 / Map (có hoặc không có Answer Key &amp; Audio Script).
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <label className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Chọn file PDF Listening</span>
+                    <input
+                      type="file"
+                      data-testid="bulk-listening-pdf-input"
+                      accept=".pdf,application/pdf"
+                      multiple
+                      disabled={running || saving}
+                      onChange={handleSelectListeningPdfs}
+                      className="hidden"
+                    />
+                  </label>
+                  {lPdfFiles.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={running || saving}
+                      onClick={() => setLPdfFiles([])}
+                      className="px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                    >
+                      Xóa tất cả ({lPdfFiles.length})
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Selected Listening PDF queue */}
+              {lPdfFiles.length > 0 && (
+                <div className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                      Danh sách file PDF chờ AI trích xuất ({lPdfFiles.length} file)
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="run-bulk-listening-ai-btn"
+                      disabled={running || saving}
+                      onClick={handleRunListeningAi}
+                      className="px-4 py-2 rounded-md bg-[#0F172A] hover:bg-slate-800 dark:bg-[#FAFAFA] dark:hover:bg-zinc-200 disabled:opacity-45 text-white dark:text-[#09090B] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
+                      <span>AI Trích Xuất {lPdfFiles.length} Đề Listening</span>
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto">
+                    {lPdfFiles.map((file, idx) => (
+                      <div
+                        key={`${file.name}_${idx}`}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs"
+                      >
+                        <span className="truncate font-medium text-[#0F172A] dark:text-[#FAFAFA]">
+                          {idx + 1}. {file.name}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-[11px] text-[#64748B] dark:text-[#A1A1AA] tabular-nums">
+                            {formatBytes(file.size)}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={running || saving}
+                            onClick={() => setLPdfFiles(prev => prev.filter((_, i) => i !== idx))}
+                            className="text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400"
+                            title="Gỡ file này"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Extracted Listening Drafts Review List */}
+              {lDrafts.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                      <span>
+                        Kết quả AI trích xuất: {lDrafts.length} đề Listening (đang chọn {selectedLCount})
+                      </span>
+                      {usedModelLabel && (
+                        <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60 text-[11px] font-medium">
+                          {usedModelLabel}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLDrafts(prev =>
+                            prev.map(d => ({ ...d, selected: selectedLCount < lDrafts.length }))
+                          )
+                        }
+                        className="px-2.5 py-1 rounded-md border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] text-[11px] font-semibold text-[#334155] dark:text-[#D4D4D8]"
+                      >
+                        {selectedLCount < lDrafts.length ? 'Chọn tất cả' : 'Bỏ chọn tất cả'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {paginatedL.items.map(draft => (
+                      <div
+                        key={draft.id}
+                        className={`rounded-lg border p-3.5 space-y-2.5 transition-colors ${
+                          draft.selected !== false
+                            ? 'bg-white dark:bg-[#18181B] border-[#CBD5E1] dark:border-[#3F3F46]'
+                            : 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] opacity-60'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={draft.selected !== false}
+                            onChange={e =>
+                              setLDrafts(prev =>
+                                prev.map(x => (x.id === draft.id ? { ...x, selected: e.target.checked } : x))
+                              )
+                            }
+                            className="w-4 h-4 rounded accent-[#0369A1] shrink-0"
+                          />
+                          <input
+                            type="text"
+                            value={draft.title}
+                            onChange={e =>
+                              setLDrafts(prev =>
+                                prev.map(x => (x.id === draft.id ? { ...x, title: e.target.value } : x))
+                              )
+                            }
+                            className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
+                          />
+                          <div className="flex items-center gap-1.5 text-xs shrink-0">
+                            <span className="text-[11px] text-[#64748B] dark:text-[#A1A1AA]">Thời lượng:</span>
+                            <input
+                              type="number"
+                              min={5}
+                              max={90}
+                              value={draft.durationMinutes || 30}
+                              onChange={e =>
+                                setLDrafts(prev =>
+                                  prev.map(x =>
+                                    x.id === draft.id
+                                      ? { ...x, durationMinutes: Math.max(5, Number(e.target.value) || 30) }
+                                      : x
+                                  )
+                                )
+                              }
+                              className="w-16 px-2 py-1 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-center tabular-nums"
+                            />
+                            <span className="text-[11px] text-[#64748B] dark:text-[#A1A1AA]">phút</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setLDrafts(prev => prev.filter(x => x.id !== draft.id))}
+                            className="p-1.5 rounded-md text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400 shrink-0"
+                            title="Xóa đề này"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60 font-semibold tabular-nums">
+                            {draft.partCount || draft.parts?.length || 0} Part
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 font-semibold tabular-nums">
+                            {draft.questionCount || 0} câu hỏi
+                          </span>
+                          {draft.hasTranscript && (
+                            <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/50 font-medium">
+                              Có Transcript
+                            </span>
+                          )}
+                          {draft.mapCount > 0 && (
+                            <span className="px-2 py-0.5 rounded bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/50 font-medium">
+                              {draft.mapCount} hình Map
+                            </span>
+                          )}
+                          <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 font-medium inline-flex items-center gap-1">
+                            <VolumeX className="w-3 h-3" /> Chưa gắn Audio (thêm sau)
+                          </span>
+                          <span className="text-[#64748B] dark:text-[#A1A1AA] truncate">
+                            Nguồn: {draft.sourceLabel}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {lDrafts.length > 10 && (
+                    <ListPaginationBar
+                      currentPage={paginatedL.safePage}
+                      totalItems={lDrafts.length}
+                      pageSize={10}
+                      onPageChange={setLPage}
+                      itemLabel="đề Listening"
+                    />
+                  )}
                 </div>
               )}
             </div>
@@ -1705,7 +2246,8 @@ export default function DailyWritingBulkModal({
               className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] w-52"
             />
             <span className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
-              · Công khai · {mode === 'task1' ? '20 phút' : '40 phút'} · Làm lại nhiều lần
+              · Công khai ·{' '}
+              {mode === 'listening' ? 'Listening (Audio thêm sau)' : mode === 'task1' ? '20 phút' : '40 phút'} · Làm lại nhiều lần
             </span>
           </div>
 
@@ -1719,7 +2261,22 @@ export default function DailyWritingBulkModal({
               Đóng
             </button>
 
-            {mode === 'task1' ? (
+            {mode === 'listening' ? (
+              <button
+                type="button"
+                data-testid="confirm-save-bulk-listening-btn"
+                disabled={running || saving || selectedLCount === 0}
+                onClick={handleConfirmSaveListening}
+                className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+              >
+                {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                <span>
+                  {saving
+                    ? 'Đang đăng lên Daily Listening...'
+                    : `Đăng Công Khai ${selectedLCount} Đề Listening`}
+                </span>
+              </button>
+            ) : mode === 'task1' ? (
               <button
                 type="button"
                 data-testid="confirm-save-bulk-w1-btn"

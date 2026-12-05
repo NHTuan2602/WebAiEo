@@ -1,16 +1,16 @@
 import {
   evaluateTestSchedule,
   normalizeExamConfig
-} from '../constants/seedData';
+} from '../constants/seedData.js';
 import {
   getObjectiveAnswerMaxScore,
   getObjectiveAnswerScore,
   getQuestionCorrectAnswers
-} from './examHelpers';
+} from './examHelpers.js';
 import {
   dedupeCrossScopeGhostQuestions,
   getQuestionDisplayNumber
-} from './examUiHelpers';
+} from './examUiHelpers.js';
 
 const toEpochMs = value => {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -18,6 +18,61 @@ const toEpochMs = value => {
   const parsed = new Date(value).getTime();
   return Number.isFinite(parsed) ? parsed : 0;
 };
+
+/** Avoid duplicate "Lớp Lớp 246" prefix when a class name already begins with "Lớp". */
+export function formatClassDisplayName(rawName = '') {
+  const clean = String(rawName || '').trim();
+  if (!clean) return 'Lớp học';
+  return /^lớp\b/i.test(clean) ? clean : `Lớp ${clean}`;
+}
+
+/** Unified class member username list (reads canonical `studentUsernames`, with legacy `studentIds` fallback). */
+export function getClassMemberUsernames(cls) {
+  if (!cls || typeof cls !== 'object') return [];
+  const raw = Array.isArray(cls.studentUsernames)
+    ? cls.studentUsernames
+    : Array.isArray(cls.studentIds)
+    ? cls.studentIds
+    : [];
+  const seen = new Set();
+  const out = [];
+  for (const u of raw) {
+    const clean = String(u || '').trim();
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+
+/** Check whether a student account belongs to a given class record (checks both class.studentUsernames and user.classIds). */
+export function isStudentInClass(student, cls) {
+  if (!student || !cls) return false;
+  const unameLower = String(student.username || '').trim().toLowerCase();
+  if (!unameLower) return false;
+  const members = getClassMemberUsernames(cls);
+  if (members.some(m => m.toLowerCase() === unameLower)) return true;
+  if (cls.id) {
+    if (Array.isArray(student.classIds) && student.classIds.includes(cls.id)) return true;
+    if (student.classId && student.classId === cls.id) return true;
+  }
+  return false;
+}
+
+/** Accurate count of official students belonging to a class (consistent across modals, dropdowns, and matrices). */
+export function countClassOfficialStudents(cls, studentAccounts = []) {
+  if (!cls || typeof cls !== 'object') return 0;
+  const validStudents = (Array.isArray(studentAccounts) ? studentAccounts : []).filter(
+    s => s && s.role !== 'teacher' && !s.isGuest && s.username
+  );
+  if (validStudents.length === 0) {
+    return getClassMemberUsernames(cls).length;
+  }
+  return validStudents.filter(s => isStudentInClass(s, cls)).length;
+}
 
 /**
  * Thống kê Top câu Listening / Reading học sinh sai nhiều nhất theo lớp & đề.
@@ -34,12 +89,12 @@ export function computeClassItemAnalysis({
 }) {
   const activeClass = selectedClassId !== 'all' ? classesDb?.[selectedClassId] : null;
   const classStudentSet = activeClass
-    ? new Set(Array.isArray(activeClass.studentIds) ? activeClass.studentIds : [])
+    ? new Set(getClassMemberUsernames(activeClass).map(u => u.toLowerCase()))
     : null;
   const knownStudentSet = new Set(
     (Array.isArray(studentAccounts) ? studentAccounts : [])
       .filter(s => s && s.role !== 'teacher' && !s.isGuest)
-      .map(s => s.username)
+      .map(s => String(s.username || '').toLowerCase())
   );
 
   const testMap = new Map((Array.isArray(tests) ? tests : []).map(t => [t.id, t]));
@@ -49,8 +104,9 @@ export function computeClassItemAnalysis({
   for (const att of Array.isArray(attempts) ? attempts : []) {
     if (!att || !att.testId || !att.studentId) continue;
     if (selectedTestId !== 'all' && att.testId !== selectedTestId) continue;
-    if (classStudentSet && !classStudentSet.has(att.studentId)) continue;
-    if (!classStudentSet && knownStudentSet.size > 0 && !knownStudentSet.has(att.studentId)) continue;
+    const stuLower = String(att.studentId || '').toLowerCase();
+    if (classStudentSet && !classStudentSet.has(stuLower)) continue;
+    if (!classStudentSet && knownStudentSet.size > 0 && !knownStudentSet.has(stuLower)) continue;
 
     const test = testMap.get(att.testId);
     if (!test) continue;
@@ -205,14 +261,11 @@ export function computeClassDeadlineMatrix({
   maxColumns = 16
 }) {
   const activeClass = selectedClassId !== 'all' ? classesDb?.[selectedClassId] : null;
-  const classStudentSet = activeClass
-    ? new Set(Array.isArray(activeClass.studentIds) ? activeClass.studentIds : [])
-    : null;
 
   const cleanStudents = (Array.isArray(studentAccounts) ? studentAccounts : [])
     .filter(s => {
       if (!s || s.role === 'teacher' || s.isGuest) return false;
-      if (classStudentSet && !classStudentSet.has(s.username)) return false;
+      if (activeClass && !isStudentInClass(s, activeClass)) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.trim().toLowerCase();
         const hay = `${s.name || ''} ${s.username || ''}`.toLowerCase();
@@ -312,7 +365,7 @@ export function computeClassDeadlineMatrix({
       if (selectedClassId === 'all' && assignedIds.length > 0) {
         isAssignedToStudent = assignedIds.some(cid => {
           const cls = classesDb?.[cid];
-          return Array.isArray(cls?.studentIds) && cls.studentIds.includes(st.username);
+          return cls ? isStudentInClass(st, cls) : false;
         });
       }
       if (!isAssignedToStudent) {

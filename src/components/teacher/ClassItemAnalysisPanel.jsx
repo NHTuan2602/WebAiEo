@@ -8,7 +8,7 @@ import {
   Headphones,
   Target
 } from 'lucide-react';
-import { computeClassItemAnalysis } from '../../utils/teacherAnalytics';
+import { computeClassItemAnalysis, countClassOfficialStudents } from '../../utils/teacherAnalytics';
 
 const TYPE_LABELS = {
   fill_blank: 'Điền từ',
@@ -131,7 +131,7 @@ export default function ClassItemAnalysisPanel({
               <option value="all">Tất cả học viên ({studentAccounts.length})</option>
               {classList.map(c => (
                 <option key={c.id} value={c.id}>
-                  {c.name} ({c.studentIds?.length || 0} HV)
+                  {c.name} ({countClassOfficialStudents(c, studentAccounts)} HV)
                 </option>
               ))}
             </select>

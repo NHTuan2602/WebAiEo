@@ -2989,6 +2989,12 @@ export default function App() {
           : null;
     const notify = explicitVisibility === 'private' ? false : options?.notify !== false;
     const folderLabel = String(options?.folderLabel || 'Thư mục bài tập').trim();
+    const scheduleAction = ['keep', 'flexible', 'deadline_lock', 'deadline_track'].includes(options?.scheduleAction)
+      ? options.scheduleAction
+      : 'keep';
+    const applySchedule = explicitVisibility !== 'private' && mode !== 'remove' && scheduleAction !== 'keep';
+    const nextOpenAt = applySchedule && scheduleAction !== 'flexible' ? (options?.openAt ?? null) : null;
+    const nextDueAt = applySchedule && scheduleAction !== 'flexible' ? (options?.dueAt ?? null) : null;
     const idSet = new Set(cleanTestIds);
 
     setTests(prev =>
@@ -3009,7 +3015,8 @@ export default function App() {
         return {
           ...t,
           assignedClassIds: nextAssigned,
-          ...(explicitVisibility ? { visibility: explicitVisibility } : {})
+          ...(explicitVisibility ? { visibility: explicitVisibility } : {}),
+          ...(applySchedule ? { scheduleMode: scheduleAction, openAt: nextOpenAt, dueAt: nextDueAt } : {})
         };
       })
     );
@@ -3020,6 +3027,7 @@ export default function App() {
       mode: explicitVisibility === 'private' ? 'replace' : mode,
       publish: explicitVisibility === 'public' || publish,
       ...(explicitVisibility ? { visibility: explicitVisibility } : {}),
+      ...(applySchedule ? { scheduleAction, scheduleMode: scheduleAction, openAt: nextOpenAt, dueAt: nextDueAt } : {}),
       notify,
       folderLabel
     });

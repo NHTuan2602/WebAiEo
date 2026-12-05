@@ -31,6 +31,7 @@ import {
   parsePastedSpeakingQuestions
 } from '../../constants/speakingForecast';
 import AssignFolderModal from '../modals/AssignFolderModal';
+import { formatClassDisplayName } from '../../utils/teacherAnalytics';
 
 function readPdfAsDataUrl(file) {
   return new Promise((resolve, reject) => {
@@ -839,7 +840,7 @@ export default function SpeakingForecastZone({
                                 key={cls.id}
                                 className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60"
                               >
-                                <Users className="w-3 h-3" /> Lớp {cls.name}
+                                <Users className="w-3 h-3" /> {formatClassDisplayName(cls.name)}
                               </span>
                             ))
                           )}
@@ -954,7 +955,7 @@ export default function SpeakingForecastZone({
                                 key={c.id}
                                 className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60"
                               >
-                                Lớp {c.name}
+                                {formatClassDisplayName(c.name)}
                               </span>
                             ))
                           )}
@@ -1022,7 +1023,7 @@ export default function SpeakingForecastZone({
                             key={cls.id}
                             className="text-xs font-medium px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60"
                           >
-                            Lớp {cls.name}
+                            {formatClassDisplayName(cls.name)}
                           </span>
                         ))
                       );
@@ -1391,6 +1392,7 @@ export default function SpeakingForecastZone({
         showModeToggle={assignModalTarget?.scope === 'part'}
         showPublishOption={false}
         showNotifyOption={false}
+        showScheduleOption={false}
         subtitle={
           assignModalTarget?.scope === 'part'
             ? `Giao một lượt toàn bộ ${assignModalTarget.count} thư mục nhóm trong Part ${activePartNumber} cho lớp học.`

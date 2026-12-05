@@ -6,9 +6,19 @@ import {
   createEmptySingleSkillTestForm,
   normalizeTestHashtags
 } from '../constants/seedData.js';
-import { callGeminiGenerateJson } from './geminiGrader.js';
-import { cropNormalizedBoxFromImage, normalizeVisionChartBox, readFileAsDataUrl } from './pdfImageCropper.js';
+import { callGeminiGenerateJson, extractListeningExamFromPdf } from './geminiGrader.js';
+import {
+  attachAutoCroppedListeningMaps,
+  cropNormalizedBoxFromImage,
+  normalizeVisionChartBox,
+  readFileAsDataUrl
+} from './pdfImageCropper.js';
+import { countExamQuestionSlots } from './examUiHelpers.js';
 import { cleanEnglishTitleFromDocxFilename } from './wordImportHelpers.js';
+export {
+  buildBulkDestinationFolderOptions,
+  buildDailyListeningTestObjects
+} from './dailyBulkListeningHelpers.js';
 
 let pdfJsModulePromise = null;
 
@@ -1414,6 +1424,98 @@ export function buildDailyTask2TestObjects(
     });
 }
 
+/**
+ * Bulk Listening PDF -> AI extraction pipeline.
+ * Audio files are NOT required at import time (audioUrl is stored empty so teachers attach MP3 later).
+ */
+export async function runBulkListeningAiPipeline({
+  pdfFiles = [],
+  apiKey = '',
+  onProgress,
+  signal
+} = {}) {
+  const files = Array.from(pdfFiles || []).filter(Boolean);
+  if (files.length === 0) {
+    throw new Error('Vui lòng chọn ít nhất 1 file PDF đề Listening.');
+  }
+
+  const drafts = [];
+  const warnings = [];
+  let usedModel = '';
+
+  for (let i = 0; i < files.length; i += 1) {
+    if (signal?.aborted) {
+      throw new Error('Đã hủy tiến trình trích xuất AI.');
+    }
+    const file = files[i];
+    const fileLabel = file.name || `listening-${i + 1}.pdf`;
+    onProgress?.({
+      phase: 'listening_extract',
+      done: i,
+      total: files.length,
+      message: `Đang trích xuất đề Listening ${i + 1}/${files.length}: ${fileLabel}...`
+    });
+
+    try {
+      const pdfDataUrl = await readFileAsDataUrl(file);
+      const rawExtracted = await extractListeningExamFromPdf({
+        apiKey,
+        pdfDataUrl,
+        fileName: fileLabel
+      });
+      if (rawExtracted?.model && !usedModel) {
+        usedModel = rawExtracted.model;
+      }
+      const extracted = await attachAutoCroppedListeningMaps(rawExtracted, {
+        pdfFile: file,
+        pdfDataUrl
+      });
+
+      const parts = Array.isArray(extracted?.parts) ? extracted.parts : [];
+      if (parts.length === 0) {
+        warnings.push(`${fileLabel}: AI không tìm thấy Part/câu hỏi Listening hợp lệ trong file PDF này.`);
+        continue;
+      }
+
+      const questionCount = parts.reduce(
+        (sum, part) => sum + countExamQuestionSlots(Array.isArray(part?.questions) ? part.questions : []),
+        0
+      );
+      const hasTranscript = parts.some(p => String(p?.transcript || '').trim().length > 20);
+      const mapCount = parts.filter(p => Boolean(p?.imageUrl)).length;
+      const fallbackTitle = cleanEnglishTitleFromDocxFilename(fileLabel) || fileLabel.replace(/\.pdf$/i, '').trim() || `Listening Practice ${i + 1}`;
+      const title = String(extracted?.title || fallbackTitle).trim().slice(0, 140);
+
+      drafts.push({
+        id: `bulk_l_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+        selected: true,
+        title,
+        sourceLabel: fileLabel,
+        importSourceFile: fileLabel,
+        parts,
+        partCount: parts.length,
+        questionCount,
+        hasTranscript,
+        mapCount,
+        hasAudio: false,
+        durationMinutes: parts.length >= 4 ? 30 : Math.max(10, parts.length * 8),
+        importWarning: questionCount === 0 ? 'Chưa nhận diện được câu hỏi tự động — cần kiểm tra lại đề.' : ''
+      });
+    } catch (err) {
+      warnings.push(`${fileLabel}: ${err?.message || 'Không thể phân tích PDF Listening.'}`);
+    }
+  }
+
+  onProgress?.({
+    phase: 'listening_extract',
+    done: files.length,
+    total: files.length,
+    message: `Hoàn tất trích xuất ${drafts.length}/${files.length} đề Listening!`
+  });
+
+  return { drafts, warnings, model: usedModel };
+}
+
 // ==========================================
 // PERSISTENT BULK IMPORT ERROR / AUDIT HISTORY (localStorage)
 // ==========================================
@@ -1438,7 +1540,7 @@ export function appendBulkWritingImportHistory(entry = {}) {
     const record = {
       id: entry.id || `imp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       createdAt: entry.createdAt || new Date().toISOString(),
-      mode: entry.mode === 'task1' ? 'task1' : 'task2',
+      mode: entry.mode === 'listening' ? 'listening' : entry.mode === 'task1' ? 'task1' : 'task2',
       summaryLabel: String(entry.summaryLabel || '').trim(),
       totalSaved: Number(entry.totalSaved || 0),
       warningItems: Array.isArray(entry.warningItems) ? entry.warningItems : [],
