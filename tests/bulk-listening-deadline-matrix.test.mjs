@@ -630,6 +630,95 @@ test('VIỆC 1 + 2 E2E Server: UPSERT_TESTS_BULK (Listening) & ASSIGN_FOLDER_CLA
     });
     const stuState2 = await stuStateRes2.json();
     assert.match(stuState2.notifications[0].message, /Mở tự do 24\/7/);
+
+    // 4. Hide BOTH folder tests -> folder notification must disappear immediately!
+    for (const tid of ['t_shw_1', 't_shw_2']) {
+      const hideRes = await fetch(`${baseUrl}/api/sync/action`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Cookie: cookie },
+        body: JSON.stringify({ type: 'TOGGLE_TEST_VISIBILITY', payload: { testId: tid } })
+      });
+      assert.equal(hideRes.status, 200);
+    }
+
+    const stuHiddenRes = await fetch(`${baseUrl}/api/sync/state`, { headers: { Cookie: stuCookie } });
+    const stuHidden = await stuHiddenRes.json();
+    assert.equal(stuHidden.notifications.length, 0, 'Notifications for hidden tests must be hidden for students');
+
+    const teacherHiddenRes = await fetch(`${baseUrl}/api/sync/state`, { headers: { Cookie: cookie } });
+    const teacherHidden = await teacherHiddenRes.json();
+    assert.equal(teacherHidden.sentNotifications.length, 0, 'Hidden test notifications must also be hidden in sentNotifications');
+
+    // 5. Un-hide t_shw_1 -> notification reappears; then rename teacher & rename test -> notification updates live!
+    const unhideRes = await fetch(`${baseUrl}/api/sync/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ type: 'TOGGLE_TEST_VISIBILITY', payload: { testId: 't_shw_1' } })
+    });
+    assert.equal(unhideRes.status, 200);
+
+    const renameUserRes = await fetch(`${baseUrl}/api/sync/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        type: 'UPSERT_USER',
+        payload: {
+          username: 'teacher_nhu',
+          user: { username: 'teacher_nhu', name: 'Cô Như IELTS', role: 'teacher' }
+        }
+      })
+    });
+    assert.equal(renameUserRes.status, 200);
+
+    const renameTestRes = await fetch(`${baseUrl}/api/sync/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        type: 'UPSERT_TEST',
+        payload: {
+          test: {
+            id: 't_shw_1',
+            title: 'SHW Reading 1 (Bản Mới)',
+            visibility: 'public',
+            assignedClassIds: ['cls_246'],
+            scheduleMode: 'flexible'
+          }
+        }
+      })
+    });
+    assert.equal(renameTestRes.status, 200);
+
+    const stuAfterRenameRes = await fetch(`${baseUrl}/api/sync/state`, { headers: { Cookie: stuCookie } });
+    const stuAfterRename = await stuAfterRenameRes.json();
+    assert.ok(stuAfterRename.notifications.length >= 1, 'Re-published test notifications must reappear');
+    assert.ok(
+      stuAfterRename.notifications.every(n => n.createdByName === 'Cô Như IELTS'),
+      'All notifications by renamed teacher must update createdByName'
+    );
+    assert.ok(
+      stuAfterRename.notifications.every(n => !String(n.message || '').includes('Ms. Như') && String(n.message || '').includes('Cô Như IELTS')),
+      'Notification message text must replace old teacher name with new teacher name'
+    );
+    assert.ok(
+      stuAfterRename.notifications.some(n => String(n.message || '').includes('SHW Reading 1 (Bản Mới)')),
+      'Notification message must reflect renamed test title'
+    );
+
+    // 6. Delete t_shw_1 -> orphaned notification must be hidden automatically
+    const delRes = await fetch(`${baseUrl}/api/sync/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ type: 'DELETE_TEST', payload: { testId: 't_shw_1' } })
+    });
+    assert.equal(delRes.status, 200);
+
+    const stuAfterDelRes = await fetch(`${baseUrl}/api/sync/state`, { headers: { Cookie: stuCookie } });
+    const stuAfterDel = await stuAfterDelRes.json();
+    assert.equal(
+      stuAfterDel.notifications.some(n => n.testId === 't_shw_1'),
+      false,
+      'Deleted test notification must never remain visible'
+    );
   } finally {
     await new Promise(resolve => server.close(resolve));
     fs.rmSync(tmpDir, { recursive: true, force: true });

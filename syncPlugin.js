@@ -3737,6 +3737,10 @@ function appendStoreNotification(store, notif = {}, viewer = null) {
     message,
     type,
     testId: notif.testId ? String(notif.testId) : '',
+    ...(notif.testTitle ? { testTitle: String(notif.testTitle).trim().slice(0, 160) } : {}),
+    ...(Array.isArray(notif.testIds) && notif.testIds.length > 0
+      ? { testIds: Array.from(new Set(notif.testIds.map(id => String(id || '').trim()).filter(Boolean))).slice(0, 200) }
+      : {}),
     roomPin: notif.roomPin ? String(notif.roomPin) : '',
     feedbackId: notif.feedbackId ? String(notif.feedbackId).trim().slice(0, 80) : '',
     payerUsername: notif.payerUsername ? String(notif.payerUsername).trim().slice(0, 64) : '',
@@ -4223,14 +4227,88 @@ function fulfillPaidEntitlementForUser(
   return { fulfilled: true, balanceBefore, balanceAfter, effectiveItemId };
 }
 
-function serializeNotificationItem(n, uname = '') {
+function isStoredTestHidden(testObj) {
+  if (!testObj || typeof testObj !== 'object') return true;
+  const vis = String(testObj.visibility || testObj.examConfig?.visibility || 'public').toLowerCase();
+  return vis === 'private' || Boolean(testObj.isHidden);
+}
+
+function replaceTextTokenAll(text, oldToken, newToken) {
+  const src = String(text || '');
+  const prev = String(oldToken || '').trim();
+  const next = String(newToken || '').trim();
+  if (!src || !prev || !next || prev === next) return src;
+  return src.includes(prev) ? src.split(prev).join(next) : src;
+}
+
+function resolveNotificationLinkedTestAccess(n, testsById, viewerClassSet, isStaffViewer = false) {
+  const folderIds = Array.isArray(n?.testIds) ? n.testIds.filter(Boolean) : [];
+  if (folderIds.length > 0) {
+    for (const tid of folderIds) {
+      const linked = testsById.get(tid);
+      if (!linked || isStoredTestHidden(linked)) continue;
+      if (!isStaffViewer) {
+        const testClasses = normalizeClassIdList(linked.assignedClassIds);
+        if (testClasses.length > 0 && !testClasses.some(cid => viewerClassSet.has(cid))) {
+          continue;
+        }
+      }
+      return { hidden: false, resolvedTestId: linked.id, linkedTest: linked };
+    }
+    return { hidden: true, resolvedTestId: '', linkedTest: null };
+  }
+  if (n?.testId) {
+    const linked = testsById.get(n.testId);
+    if (!linked || isStoredTestHidden(linked)) {
+      return { hidden: true, resolvedTestId: '', linkedTest: null };
+    }
+    if (!isStaffViewer) {
+      const testClasses = normalizeClassIdList(linked.assignedClassIds);
+      if (testClasses.length > 0 && !testClasses.some(cid => viewerClassSet.has(cid))) {
+        return { hidden: true, resolvedTestId: '', linkedTest: null };
+      }
+    }
+    return { hidden: false, resolvedTestId: linked.id, linkedTest: linked };
+  }
+  return { hidden: false, resolvedTestId: '', linkedTest: null };
+}
+
+function serializeNotificationItem(n, uname = '', store = null, resolvedTestId = '', linkedTest = null) {
   const readArr = Array.isArray(n.readBy) ? n.readBy : [];
+  let title = String(n.title || '');
+  let message = String(n.message || '');
+  let createdByName = String(n.createdByName || '');
+
+  // Live-sync sender name when Admin/Teacher renames their display name
+  if (store && n.createdBy) {
+    const creatorKey = findUserKeyInStore(store, n.createdBy);
+    const liveCreator = creatorKey ? store.users?.[creatorKey] : null;
+    const liveName = String(liveCreator?.name || '').trim();
+    if (liveName) {
+      const storedName = String(createdByName || '').trim();
+      if (storedName && storedName !== liveName) {
+        title = replaceTextTokenAll(title, storedName, liveName);
+        message = replaceTextTokenAll(message, storedName, liveName);
+      }
+      createdByName = liveName;
+    }
+  }
+
+  // Live-sync test title when Admin/Teacher renames a linked test
+  const liveTest = linkedTest || (store && n.testId ? (store.tests || []).find(t => t?.id === n.testId) : null);
+  const liveTestTitle = String(liveTest?.title || '').trim();
+  const storedTestTitle = String(n.testTitle || '').trim();
+  if (liveTestTitle && storedTestTitle && storedTestTitle !== liveTestTitle) {
+    title = replaceTextTokenAll(title, storedTestTitle, liveTestTitle);
+    message = replaceTextTokenAll(message, storedTestTitle, liveTestTitle);
+  }
+
   return {
     id: n.id,
-    title: n.title,
-    message: n.message,
+    title,
+    message,
     type: n.type || 'announcement',
-    testId: n.testId || '',
+    testId: resolvedTestId || n.testId || '',
     roomPin: n.roomPin || '',
     feedbackId: n.feedbackId || '',
     payerUsername: n.payerUsername || '',
@@ -4238,7 +4316,7 @@ function serializeNotificationItem(n, uname = '') {
     targetClassNames: Array.isArray(n.targetClassNames) ? n.targetClassNames : [],
     targetUsernames: Array.isArray(n.targetUsernames) ? n.targetUsernames : [],
     createdBy: n.createdBy || '',
-    createdByName: n.createdByName || '',
+    createdByName,
     createdAt: n.createdAt || '',
     timestamp: Number(n.timestamp) || 0,
     isRead: Boolean(uname && readArr.includes(uname)),
@@ -4249,10 +4327,12 @@ function serializeNotificationItem(n, uname = '') {
 function serializeNotificationsForViewer(store, viewer) {
   if (!viewer) return [];
   const isViewerSuperAdmin = Boolean(viewer.isSuperAdmin || viewer.username === SUPER_ADMIN_USERNAME);
+  const list = Array.isArray(store.notifications) ? store.notifications : [];
+  const testsById = new Map((Array.isArray(store.tests) ? store.tests : []).map(t => [t?.id, t]));
+  const uname = viewer.username || '';
+  const unameLower = uname.toLowerCase();
+
   if (viewer.role === 'teacher' && !isViewerSuperAdmin) {
-    const list = Array.isArray(store.notifications) ? store.notifications : [];
-    const uname = viewer.username || '';
-    const unameLower = uname.toLowerCase();
     return list
       .filter(n => {
         if (!n || n.type !== 'feedback') return false;
@@ -4263,59 +4343,58 @@ function serializeNotificationsForViewer(store, viewer) {
           : [];
         return targetUsers.includes(unameLower);
       })
-      .map(n => serializeNotificationItem(n, uname));
+      .map(n => serializeNotificationItem(n, uname, store));
   }
   if (viewer.isGuest) {
     return [];
   }
-  const list = Array.isArray(store.notifications) ? store.notifications : [];
-  const uname = viewer.username || '';
-  const unameLower = uname.toLowerCase();
   if (isViewerSuperAdmin) {
-    return list
-      .filter(n => {
-        if (!n) return false;
-        if (Array.isArray(n.dismissedBy) && n.dismissedBy.includes(uname)) return false;
-        const targetUsers = Array.isArray(n.targetUsernames)
-          ? n.targetUsernames.map(u => String(u || '').toLowerCase()).filter(Boolean)
-          : [];
-        return targetUsers.includes(unameLower);
-      })
-      .map(n => serializeNotificationItem(n, uname));
+    const out = [];
+    for (const n of list) {
+      if (!n) continue;
+      if (Array.isArray(n.dismissedBy) && n.dismissedBy.includes(uname)) continue;
+      const targetUsers = Array.isArray(n.targetUsernames)
+        ? n.targetUsernames.map(u => String(u || '').toLowerCase()).filter(Boolean)
+        : [];
+      if (!targetUsers.includes(unameLower)) continue;
+      const access = resolveNotificationLinkedTestAccess(n, testsById, new Set(), true);
+      if (access.hidden) continue;
+      out.push(serializeNotificationItem(n, uname, store, access.resolvedTestId, access.linkedTest));
+    }
+    return out;
   }
   const viewerClassSet = getViewerClassIdSet(store, uname);
-  const testsById = new Map((Array.isArray(store.tests) ? store.tests : []).map(t => [t?.id, t]));
-  return list
-    .filter(n => {
-      if (!n || (n.createdBy && n.createdBy === uname)) return false;
-      if (Array.isArray(n.dismissedBy) && n.dismissedBy.includes(uname)) return false;
-      const targetUsers = Array.isArray(n.targetUsernames) ? n.targetUsernames.map(u => String(u || '').toLowerCase()).filter(Boolean) : [];
-      if (targetUsers.length > 0 && !targetUsers.includes(unameLower)) {
-        return false;
-      }
-      const nClasses = normalizeClassIdList(n.targetClassIds);
-      if (nClasses.length > 0 && !nClasses.some(cid => viewerClassSet.has(cid))) {
-        return false;
-      }
-      if (n.testId) {
-        const linked = testsById.get(n.testId);
-        if (linked) {
-          if ((linked.visibility || 'public') === 'private') return false;
-          const testClasses = normalizeClassIdList(linked.assignedClassIds);
-          if (testClasses.length > 0 && !testClasses.some(cid => viewerClassSet.has(cid))) {
-            return false;
-          }
-        }
-      }
-      return true;
-    })
-    .map(n => serializeNotificationItem(n, uname));
+  const out = [];
+  for (const n of list) {
+    if (!n || (n.createdBy && n.createdBy === uname)) continue;
+    if (Array.isArray(n.dismissedBy) && n.dismissedBy.includes(uname)) continue;
+    const targetUsers = Array.isArray(n.targetUsernames) ? n.targetUsernames.map(u => String(u || '').toLowerCase()).filter(Boolean) : [];
+    if (targetUsers.length > 0 && !targetUsers.includes(unameLower)) {
+      continue;
+    }
+    const nClasses = normalizeClassIdList(n.targetClassIds);
+    if (nClasses.length > 0 && !nClasses.some(cid => viewerClassSet.has(cid))) {
+      continue;
+    }
+    const access = resolveNotificationLinkedTestAccess(n, testsById, viewerClassSet, false);
+    if (access.hidden) continue;
+    out.push(serializeNotificationItem(n, uname, store, access.resolvedTestId, access.linkedTest));
+  }
+  return out;
 }
 
 function serializeSentNotificationsForTeacher(store, viewer) {
   if (!viewer || viewer.role !== 'teacher') return [];
   const list = Array.isArray(store.notifications) ? store.notifications : [];
-  return list.map(n => serializeNotificationItem(n, viewer.username || ''));
+  const testsById = new Map((Array.isArray(store.tests) ? store.tests : []).map(t => [t?.id, t]));
+  const out = [];
+  for (const n of list) {
+    if (!n) continue;
+    const access = resolveNotificationLinkedTestAccess(n, testsById, new Set(), true);
+    if (access.hidden) continue;
+    out.push(serializeNotificationItem(n, viewer.username || '', store, access.resolvedTestId, access.linkedTest));
+  }
+  return out;
 }
 
 const STARTER_FIRST_GAME_FREE_WISHES = 10;
@@ -6195,6 +6274,32 @@ function upsertSingleUserInStore(store, rawUname, rawUser, viewer) {
   }
 
   const savedUser = store.users[uname];
+  const prevDisplayName = String(prevUser?.name || '').trim();
+  const nextDisplayName = String(savedUser?.name || '').trim();
+  // Propagate renamed Admin/Teacher display name into stored notifications immediately
+  if (nextDisplayName && prevDisplayName !== nextDisplayName && Array.isArray(store.notifications)) {
+    const unameLower = uname.toLowerCase();
+    store.notifications = store.notifications.map(n => {
+      if (!n || String(n.createdBy || '').toLowerCase() !== unameLower) return n;
+      const prevNotifSender = String(n.createdByName || prevDisplayName || '').trim();
+      let nextTitle = String(n.title || '');
+      let nextMessage = String(n.message || '');
+      if (prevDisplayName && prevDisplayName !== nextDisplayName) {
+        nextTitle = replaceTextTokenAll(nextTitle, prevDisplayName, nextDisplayName);
+        nextMessage = replaceTextTokenAll(nextMessage, prevDisplayName, nextDisplayName);
+      }
+      if (prevNotifSender && prevNotifSender !== nextDisplayName) {
+        nextTitle = replaceTextTokenAll(nextTitle, prevNotifSender, nextDisplayName);
+        nextMessage = replaceTextTokenAll(nextMessage, prevNotifSender, nextDisplayName);
+      }
+      return {
+        ...n,
+        createdByName: nextDisplayName,
+        title: nextTitle,
+        message: nextMessage
+      };
+    });
+  }
   const effectiveSavedAvatar = resolveEffectiveUserAvatarUrl(savedUser);
   // Propagate updated avatarUrl & display name into any active room lobbies / live races
   Object.entries(store.rooms).forEach(([_pin, r]) => {
@@ -6280,6 +6385,7 @@ function notifyPublishedTest(store, testObj, viewer = null, explicitClassIds = n
         ? `${viewer?.name || 'Giáo viên'} vừa mở bài Speaking Daily "${testObj.title}"${classHint}${deadlineHint}. Tất cả học viên cần hoàn thành hôm nay (hệ thống báo người chưa làm)!`
         : `${viewer?.name || 'Giáo viên'} vừa giao ${isExercise ? 'bài tập' : 'đề thi'} "${testObj.title}"${classHint}${deadlineHint}. Nhấn vào thông báo để xem chi tiết!`,
       testId: testObj.id,
+      testTitle: String(testObj.title || '').trim(),
       targetClassIds,
       targetClassNames: classNames
     },
@@ -6859,6 +6965,20 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       if (idx >= 0) {
         store.tests[idx] = test;
         reconcileTestAttemptsObjectiveScores(store, test);
+        // Propagate renamed test title into existing notifications linked to this test
+        const prevTitle = String(prevTest?.title || '').trim();
+        const nextTitle = String(test?.title || '').trim();
+        if (prevTitle && nextTitle && prevTitle !== nextTitle && Array.isArray(store.notifications)) {
+          store.notifications = store.notifications.map(n => {
+            if (!n || n.testId !== test.id) return n;
+            return {
+              ...n,
+              testTitle: nextTitle,
+              title: replaceTextTokenAll(n.title, prevTitle, nextTitle),
+              message: replaceTextTokenAll(n.message, prevTitle, nextTitle)
+            };
+          });
+        }
       } else {
         store.tests = [test, ...store.tests];
       }
@@ -7158,6 +7278,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
               title: `📁 Giao thư mục: ${folderLabel}`,
               message: `${actorName} vừa giao cả thư mục "${folderLabel}" (${updatedCount} bài) cho ${scopeLabel}.${scheduleSentence} Nhấn để mở bài tập ngay!`,
               testId: firstUpdatedTest?.id || '',
+              testIds: Array.from(testIdSet),
               targetClassIds: incomingClasses,
               createdBy: viewer?.username || 'teacher_ielts',
               createdByName: actorName
@@ -8212,12 +8333,25 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const existingIdx = incomingId ? store.dailyCustomFolders.findIndex(f => f?.id === incomingId) : -1;
       if (existingIdx >= 0) {
         const prev = store.dailyCustomFolders[existingIdx];
+        const prevFolderName = String(prev?.name || '').trim();
         const safeParent = parentId && parentId !== incomingId ? parentId : prev.parentId || '';
         store.dailyCustomFolders[existingIdx] = {
           ...prev,
           name,
           parentId: payload?.parentId !== undefined ? (parentId === incomingId ? prev.parentId || '' : parentId) : safeParent
         };
+        if (prevFolderName && prevFolderName !== name && Array.isArray(store.notifications)) {
+          store.notifications = store.notifications.map(n => {
+            if (!n || (!String(n.title || '').includes(prevFolderName) && !String(n.message || '').includes(prevFolderName))) {
+              return n;
+            }
+            return {
+              ...n,
+              title: replaceTextTokenAll(n.title, prevFolderName, name),
+              message: replaceTextTokenAll(n.message, prevFolderName, name)
+            };
+          });
+        }
       } else {
         const newId = incomingId || `df_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
         store.dailyCustomFolders.push({
@@ -8291,10 +8425,23 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         if (!store.dailyFolderLabels || typeof store.dailyFolderLabels !== 'object') {
           store.dailyFolderLabels = {};
         }
+        const prevLabel = String(store.dailyFolderLabels[folderId] || '').trim();
         if (nextLabel) {
           store.dailyFolderLabels[folderId] = nextLabel;
         } else {
           delete store.dailyFolderLabels[folderId];
+        }
+        if (prevLabel && nextLabel && prevLabel !== nextLabel && Array.isArray(store.notifications)) {
+          store.notifications = store.notifications.map(n => {
+            if (!n || (!String(n.title || '').includes(prevLabel) && !String(n.message || '').includes(prevLabel))) {
+              return n;
+            }
+            return {
+              ...n,
+              title: replaceTextTokenAll(n.title, prevLabel, nextLabel),
+              message: replaceTextTokenAll(n.message, prevLabel, nextLabel)
+            };
+          });
         }
         changed = true;
         break;
@@ -9358,8 +9505,18 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
     } else if (!CATALOG_ACTION_TYPES.has(type)) {
       store.liveVersion = (Number(store.liveVersion) || 1) + 1;
     } else {
-      // Catalog changes that may publish notifications also bump liveVersion softly
-      if (type === 'UPSERT_TEST' || type === 'UPSERT_TESTS_BULK' || type === 'TOGGLE_TEST_VISIBILITY' || type === 'ASSIGN_TEST_CLASSES' || type === 'ASSIGN_FOLDER_CLASSES') {
+      // Catalog changes that affect notification visibility or titles also bump liveVersion softly
+      if (
+        type === 'UPSERT_TEST' ||
+        type === 'UPSERT_TESTS_BULK' ||
+        type === 'DELETE_TEST' ||
+        type === 'TOGGLE_TEST_VISIBILITY' ||
+        type === 'DELETE_CLASS' ||
+        type === 'ASSIGN_TEST_CLASSES' ||
+        type === 'ASSIGN_FOLDER_CLASSES' ||
+        type === 'UPSERT_DAILY_FOLDER' ||
+        type === 'RENAME_DAILY_FOLDER'
+      ) {
         store.liveVersion = (Number(store.liveVersion) || 1) + 1;
       }
     }

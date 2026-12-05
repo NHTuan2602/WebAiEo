@@ -8696,6 +8696,37 @@ export default function App() {
   // ==========================================
   // MAIN VIEW ROUTER
   // ==========================================
+  const filterAndSyncVisibleNotifications = (rawList = []) => {
+    const testMap = new Map((Array.isArray(tests) ? tests : []).map(t => [t?.id, t]));
+    const hasLoadedTests = testMap.size > 0;
+    return (Array.isArray(rawList) ? rawList : [])
+      .filter(n => {
+        if (!n) return false;
+        if (n.testId && hasLoadedTests) {
+          const linked = testMap.get(n.testId);
+          if (!linked) return false;
+          const vis = String(linked.visibility || linked.examConfig?.visibility || 'public').toLowerCase();
+          if (vis === 'private' || Boolean(linked.isHidden)) return false;
+        }
+        return true;
+      })
+      .map(n => {
+        if (!n?.createdBy) return n;
+        const liveCreator = usersDb?.[n.createdBy];
+        const liveName = String(liveCreator?.name || '').trim();
+        const prevName = String(n.createdByName || '').trim();
+        if (!liveName || liveName === prevName) return n;
+        return {
+          ...n,
+          createdByName: liveName,
+          title: prevName && String(n.title || '').includes(prevName) ? String(n.title).split(prevName).join(liveName) : n.title,
+          message: prevName && String(n.message || '').includes(prevName) ? String(n.message).split(prevName).join(liveName) : n.message
+        };
+      });
+  };
+  const visibleNavbarNotifications = filterAndSyncVisibleNotifications(notifications);
+  const visibleSentNotifications = filterAndSyncVisibleNotifications(sentNotifications);
+
   return (
       <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] font-sans text-[#0F172A] dark:text-[#FAFAFA] antialiased selection:bg-[#007A7A]/20 dark:selection:bg-zinc-700 transition-colors duration-200">
       {/* Navbar rendered when not on Auth, Full Exam, Speaking Room, or Game Arena */}
@@ -8705,7 +8736,7 @@ export default function App() {
           dailySpeakingPendingCount={dailySpeakingPendingCount}
           darkMode={darkMode}
           handleLogout={handleLogout}
-          notifications={notifications}
+          notifications={visibleNavbarNotifications}
           onDeleteNotification={handleDeleteNotification}
           onDismissNotifications={handleDismissNotifications}
           onMarkNotificationsRead={handleMarkNotificationsRead}
@@ -9267,7 +9298,7 @@ export default function App() {
           handleTeacherOpenLobby={handleTeacherOpenLobby}
           handleTeacherResetLobby={handleTeacherResetLobby}
           initGameCampaign={initGameCampaign}
-          notifications={sentNotifications}
+          notifications={visibleSentNotifications}
           onAssignFolderClasses={handleAssignFolderClasses}
           onAssignTestClasses={handleAssignTestClasses}
           onCreateSkillForClass={(classId, skill = 'speaking') => openSingleSkillBuilder(skill, null, [classId])}
