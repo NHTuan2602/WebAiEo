@@ -44,6 +44,7 @@ import {
   getQuestionRangeText,
   isNavQuestionAnswered,
   parseReadingPassageBlocks,
+  buildHighlightScopeKey,
   segmentTextWithHighlights
 } from '../utils/examUiHelpers';
 import ClozeNoteSheet from '../components/exam/ClozeNoteSheet';
@@ -439,33 +440,38 @@ export default function ExamMode({
     }
   };
 
-  const renderHighlightRuns = (text) => {
-    const runs = segmentTextWithHighlights(text, examState.highlights);
-    return runs.map((run, idx) =>
-      run.color ? (
-        <mark
-          key={idx}
-          onClick={
-            run.highlightId && typeof removeHighlight === 'function'
-              ? e => {
-                  e.stopPropagation();
-                  removeHighlight(run.highlightId);
-                }
-              : undefined
-          }
-          title={run.highlightId && typeof removeHighlight === 'function' ? 'Bấm để bỏ Highlight' : undefined}
-          style={{ backgroundColor: run.color }}
-          className={`text-[#111827] rounded-[3px] px-0.5 py-0.5 font-medium ${
-            run.highlightId && typeof removeHighlight === 'function'
-              ? 'cursor-pointer hover:opacity-80 transition-opacity'
-              : ''
-          }`}
-        >
-          {run.text}
-        </mark>
-      ) : (
-        <span key={idx}>{run.text}</span>
-      )
+  const renderHighlightRuns = (text, scopePrefix = 'exam') => {
+    const resolvedScope = buildHighlightScopeKey(scopePrefix, text);
+    const runs = segmentTextWithHighlights(text, examState.highlights, resolvedScope);
+    return (
+      <span data-highlight-scope={resolvedScope}>
+        {runs.map((run, idx) =>
+          run.color ? (
+            <mark
+              key={idx}
+              onClick={
+                run.highlightId && typeof removeHighlight === 'function'
+                  ? e => {
+                      e.stopPropagation();
+                      removeHighlight(run.highlightId);
+                    }
+                  : undefined
+              }
+              title={run.highlightId && typeof removeHighlight === 'function' ? 'Bấm để bỏ Highlight' : undefined}
+              style={{ backgroundColor: run.color }}
+              className={`text-[#111827] rounded-[3px] px-0.5 py-0.5 font-medium ${
+                run.highlightId && typeof removeHighlight === 'function'
+                  ? 'cursor-pointer hover:opacity-80 transition-opacity'
+                  : ''
+              }`}
+            >
+              {run.text}
+            </mark>
+          ) : (
+            <span key={idx}>{run.text}</span>
+          )
+        )}
+      </span>
     );
   };
 
@@ -1024,7 +1030,7 @@ export default function ExamMode({
                     if (block.kind === 'lead') {
                       return (
                         <p key={block.id} className="italic font-medium text-slate-600 dark:text-[#D4D4D4]">
-                          {renderHighlightRuns(block.text)}
+                          {renderHighlightRuns(block.text, `reading:p${safePassageIdx}:${block.id}`)}
                         </p>
                       );
                     }
@@ -1034,7 +1040,7 @@ export default function ExamMode({
                           <div className="w-36 sm:w-44 mx-auto text-center py-0.5 border border-[#9CA3AF] dark:border-[#555555] rounded-[4px] text-xs font-extrabold text-[#111827] dark:text-white bg-[#F3F4F6] dark:bg-[#222222]">
                             {block.label}
                           </div>
-                          <p>{renderHighlightRuns(block.text)}</p>
+                          <p>{renderHighlightRuns(block.text, `reading:p${safePassageIdx}:${block.id}`)}</p>
                         </div>
                       );
                     }
@@ -1042,11 +1048,11 @@ export default function ExamMode({
                       return (
                         <p key={block.id}>
                           <strong className="font-extrabold text-[#111827] dark:text-white mr-2">{block.label}</strong>
-                          {renderHighlightRuns(block.text)}
+                          {renderHighlightRuns(block.text, `reading:p${safePassageIdx}:${block.id}`)}
                         </p>
                       );
                     }
-                    return <p key={block.id}>{renderHighlightRuns(block.text)}</p>;
+                    return <p key={block.id}>{renderHighlightRuns(block.text, `reading:p${safePassageIdx}:${block.id}`)}</p>;
                   })}
                 </div>
               </div>
@@ -1092,7 +1098,7 @@ export default function ExamMode({
                           onToggleBookmark={toggleBookmarkQuestion}
                           onZoomImage={setZoomedReadingImg}
                           questions={block.scopeQuestions || allReadingQs}
-                          renderText={renderHighlightRuns}
+                          renderText={(t) => renderHighlightRuns(t, `reading:cloze:${block.passageIdx}`)}
                           scopeField="passageIdx"
                           scopeIdx={block.passageIdx}
                         />
@@ -1126,7 +1132,7 @@ export default function ExamMode({
                         onZoomImage={setZoomedReadingImg}
                         questionCardRefs={questionCardRefs}
                         questions={block.questions}
-                        renderText={renderHighlightRuns}
+                        renderText={(t) => renderHighlightRuns(t, `reading:q:${block.key}`)}
                         scopeLabelPrefix="Passage"
                         scopeType="reading"
                         showScopeBadge={examState.showAllReadingQs && readingPassages.length > 1}
@@ -1163,7 +1169,7 @@ export default function ExamMode({
               >
                 {String(activeTrack?.contextText || '').trim() && (
                   <div className={`text-[#1F2937] dark:text-[#EDEDED] font-semibold whitespace-pre-line ${fontSizeClass}`}>
-                    {renderHighlightRuns(activeTrack.contextText)}
+                    {renderHighlightRuns(activeTrack.contextText, `listening:ctx:${safeTrackIdx}`)}
                   </div>
                 )}
                 {showTopTrackImage && (
@@ -1223,7 +1229,7 @@ export default function ExamMode({
                       onToggleBookmark={toggleBookmarkQuestion}
                       onZoomImage={setZoomedReadingImg}
                       questions={block.scopeQuestions || allListeningQs}
-                      renderText={renderHighlightRuns}
+                      renderText={(t) => renderHighlightRuns(t, `listening:cloze:${block.trackIdx}`)}
                       scopeField="trackIdx"
                       scopeIdx={block.trackIdx}
                     />
@@ -1256,7 +1262,7 @@ export default function ExamMode({
                     onZoomImage={setZoomedReadingImg}
                     questionCardRefs={questionCardRefs}
                     questions={block.questions}
-                    renderText={renderHighlightRuns}
+                    renderText={(t) => renderHighlightRuns(t, `listening:q:${block.key}`)}
                     scopeLabelPrefix="Part"
                     scopeType="listening"
                     showScopeBadge={examState.showAllListeningQs && listeningTracks.length > 1}
@@ -1300,7 +1306,7 @@ export default function ExamMode({
                       {activeWritingTask + 1}
                     </span>
                     <p className={`${fontSizeClass} font-semibold leading-relaxed whitespace-pre-line`}>
-                      {renderHighlightRuns(currentWritingCfg?.prompt || 'Chưa có đề bài cho phần Writing này.')}
+                      {renderHighlightRuns(currentWritingCfg?.prompt || 'Chưa có đề bài cho phần Writing này.', `writing:task:${activeWritingTask}`)}
                     </p>
                   </div>
 

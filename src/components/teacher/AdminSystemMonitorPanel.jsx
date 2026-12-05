@@ -175,13 +175,14 @@ export default function AdminSystemMonitorPanel({ showToast }) {
   const peaks = stats?.peaks || { last2h: 0, today: 0, dayKey: '' };
   const t2h = stats?.traffic?.last2h || { requests: 0, submissions: 0, aiCalls: 0, errors5xx: 0 };
   const tDay = stats?.traffic?.today || { requests: 0, submissions: 0, aiCalls: 0, errors5xx: 0 };
-  const sys = stats?.system || { uptimeSec: 0, ramRssMb: 0, ramHeapUsedMb: 0, ramThresholdMb: 600 };
+  const sys = stats?.system || { uptimeSec: 0, ramRssMb: 0, ramHeapUsedMb: 0, ramThresholdMb: 2048 };
   const telegram = stats?.telegram || { configured: false };
   const backup = stats?.backup || { configured: false, recentBackups: [] };
 
-  const ramPct = Math.min(100, Math.round(((Number(sys.ramRssMb) || 0) / Math.max(1, Number(sys.ramThresholdMb) || 600)) * 100));
+  const ramThresholdMb = Number(sys.ramThresholdMb) || 2048;
+  const ramPct = Math.min(100, Math.round(((Number(sys.ramRssMb) || 0) / Math.max(1, ramThresholdMb)) * 100));
   const ramBarColor =
-    (Number(sys.ramRssMb) || 0) >= (Number(sys.ramThresholdMb) || 600)
+    (Number(sys.ramRssMb) || 0) >= ramThresholdMb
       ? 'bg-rose-600'
       : ramPct >= 75
       ? 'bg-amber-500'
@@ -349,7 +350,7 @@ export default function AdminSystemMonitorPanel({ showToast }) {
               <div className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
                 {sys.ramRssMb} MB{' '}
                 <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]">
-                  / {sys.ramThresholdMb || 600} MB
+                  / {ramThresholdMb} MB ({(ramThresholdMb / 1024).toFixed(ramThresholdMb % 1024 === 0 ? 0 : 1)} GB)
                 </span>
               </div>
               <div className="w-full h-1.5 rounded-full bg-slate-200 dark:bg-[#27272A] overflow-hidden">

@@ -268,7 +268,7 @@ export default function Navbar({
             )}
           </div>
 
-          {(!isTeacher || isSuperAdmin) && !isGuest && (
+          {(!isTeacher || isSuperAdmin || notifList.length > 0) && !isGuest && (
             <div className="relative shrink-0" ref={notifBoxRef}>
               <button
                 type="button"
@@ -341,7 +341,10 @@ export default function Navbar({
                             : notif.type === 'game'
                             ? Gamepad2
                             : Megaphone;
-                        const hasTarget = Boolean((notif.testId || notif.roomPin) && onOpenNotificationTarget);
+                        const hasTarget = Boolean(
+                          (notif.testId || notif.roomPin || notif.type === 'feedback' || notif.feedbackId) &&
+                          onOpenNotificationTarget
+                        );
 
                         return (
                           <div
@@ -412,6 +415,8 @@ export default function Navbar({
                                       >
                                         {notif.roomPin
                                           ? `Vào Phòng #${notif.roomPin}`
+                                          : notif.type === 'feedback' || notif.feedbackId
+                                          ? 'Xem góp ý'
                                           : notif.type === 'exercise'
                                           ? 'Mở bài tập'
                                           : 'Mở đề thi'}

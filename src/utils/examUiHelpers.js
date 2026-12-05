@@ -507,46 +507,63 @@ export function groupQuestionsForRendering(questions = [], baseOffset = 0) {
   return groups;
 }
 
-/** Split text cleanly into plain and <mark>-highlighted runs for XSS-safe passage rendering. */
-export function segmentTextWithHighlights(text = '', highlights = []) {
+/** Fast deterministic scope key for exact-location manual highlighting (never matches across other blocks). */
+export function buildHighlightScopeKey(prefix = 'block', text = '') {
+  const src = String(text || '');
+  let hash = 2166136261;
+  for (let i = 0; i < src.length; i += 1) {
+    hash ^= src.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `${prefix}:${src.length}:${(hash >>> 0).toString(36)}`;
+}
+
+/**
+ * Split text cleanly into plain and <mark>-highlighted runs for XSS-safe passage rendering.
+ * Strictly applies ONLY highlights scoped to the exact container (`scopeKey`) and exact
+ * character range (`[startOffset, endOffset)`), so highlighting a word in a question or paragraph
+ * NEVER auto-highlights identical words elsewhere in the passage or other questions.
+ */
+export function segmentTextWithHighlights(text = '', highlights = [], scopeKey = '') {
   const source = String(text || '');
   if (!source) return [{ text: '', color: null, highlightId: null }];
-  const validHighlights = (Array.isArray(highlights) ? highlights : [])
-    .filter(h => h?.text && String(h.text).trim().length >= 2)
-    .map(h => ({ id: h.id ?? null, phrase: String(h.text).trim(), color: h.color || '#fef08a' }));
+  if (!scopeKey) {
+    return [{ text: source, color: null, highlightId: null }];
+  }
 
-  if (validHighlights.length === 0) {
+  const scopedRanges = (Array.isArray(highlights) ? highlights : [])
+    .filter(h => {
+      if (!h || h.scopeKey !== scopeKey) return false;
+      const start = Number(h.startOffset);
+      const end = Number(h.endOffset);
+      return Number.isInteger(start) && Number.isInteger(end) && start >= 0 && end > start && end <= source.length;
+    })
+    .map(h => ({
+      id: h.id ?? null,
+      start: Number(h.startOffset),
+      end: Number(h.endOffset),
+      color: h.color || '#fef08a'
+    }))
+    .sort((a, b) => (a.start !== b.start ? a.start - b.start : b.end - a.end));
+
+  if (scopedRanges.length === 0) {
     return [{ text: source, color: null, highlightId: null }];
   }
 
   const runs = [];
   let cursor = 0;
 
-  while (cursor < source.length) {
-    let earliestIdx = -1;
-    let matched = null;
-
-    for (const h of validHighlights) {
-      const idx = source.indexOf(h.phrase, cursor);
-      if (
-        idx !== -1 &&
-        (earliestIdx === -1 || idx < earliestIdx || (idx === earliestIdx && h.phrase.length > matched.phrase.length))
-      ) {
-        earliestIdx = idx;
-        matched = h;
-      }
+  for (const r of scopedRanges) {
+    if (r.start < cursor) continue; // skip overlapping range already covered
+    if (r.start > cursor) {
+      runs.push({ text: source.slice(cursor, r.start), color: null, highlightId: null });
     }
+    runs.push({ text: source.slice(r.start, r.end), color: r.color, highlightId: r.id });
+    cursor = r.end;
+  }
 
-    if (earliestIdx === -1 || !matched) {
-      runs.push({ text: source.slice(cursor), color: null, highlightId: null });
-      break;
-    }
-
-    if (earliestIdx > cursor) {
-      runs.push({ text: source.slice(cursor, earliestIdx), color: null, highlightId: null });
-    }
-    runs.push({ text: matched.phrase, color: matched.color, highlightId: matched.id });
-    cursor = earliestIdx + matched.phrase.length;
+  if (cursor < source.length) {
+    runs.push({ text: source.slice(cursor), color: null, highlightId: null });
   }
 
   return runs;
@@ -931,7 +948,6 @@ function consolidateSameScopeQuestionsForScoring(questions = [], scopeField = 'p
   };
 
   const merged = [];
-  const seenByScopeNum = new Map();
   for (let i = 0; i < safeList.length; i += 1) {
     const q = safeList[i];
     const qScope = typeof q?.[scopeField] === 'number' ? q[scopeField] : 0;
@@ -1006,30 +1022,24 @@ function consolidateSameScopeQuestionsForScoring(questions = [], scopeField = 'p
         };
         continue;
       }
-    }
 
-    // 3. Drop exact same-scope duplicate printed questionNumber anywhere in the same scope
-    //    (e.g. cloze placeholder ghost appended at end of questions alongside real question)
-    if (qStart > 0) {
-      const dupKey = `${qScope}:${qStart}:${qEnd}`;
-      const existingIdx = seenByScopeNum.get(dupKey);
-      if (existingIdx !== undefined && merged[existingIdx]) {
-        const existing = merged[existingIdx];
-        const existingLinked = Array.isArray(existing.linkedQuestionIds) ? existing.linkedQuestionIds : [existing.id];
-        if (scoreItemRichness(q) > scoreItemRichness(existing)) {
-          merged[existingIdx] = {
+      // 3. Drop exact same-scope duplicate printed questionNumber (e.g. cloze placeholder ghost alongside real question)
+      if (prevScope === qScope && prevStart > 0 && qStart === prevStart && qEnd === prevEnd) {
+        if (scoreItemRichness(q) > scoreItemRichness(prev)) {
+          const prevLinked = Array.isArray(prev.linkedQuestionIds) ? prev.linkedQuestionIds : [prev.id];
+          merged[merged.length - 1] = {
             ...q,
-            linkedQuestionIds: Array.from(new Set([q.id, ...existingLinked].filter(Boolean)))
+            linkedQuestionIds: Array.from(new Set([q.id, ...prevLinked].filter(Boolean)))
           };
         } else {
-          merged[existingIdx] = {
-            ...existing,
-            linkedQuestionIds: Array.from(new Set([...existingLinked, q.id].filter(Boolean)))
+          const prevLinked = Array.isArray(prev.linkedQuestionIds) ? prev.linkedQuestionIds : [prev.id];
+          merged[merged.length - 1] = {
+            ...prev,
+            linkedQuestionIds: Array.from(new Set([...prevLinked, q.id].filter(Boolean)))
           };
         }
         continue;
       }
-      seenByScopeNum.set(dupKey, merged.length);
     }
 
     merged.push(q);

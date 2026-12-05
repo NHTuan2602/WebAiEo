@@ -456,7 +456,12 @@ export default function StudentProfile({
     setView(effectiveBackView);
   };
 
-  const newFeedbacksCount = adminFeedbacks.filter(f => f.status === 'new').length;
+  const isViewerStaff = Boolean(isViewerSuperAdmin || currentUser?.role === 'teacher');
+  const newFeedbacksCount = adminFeedbacks.filter(f =>
+    isViewerStaff
+      ? Boolean(f.unreadByAdmin || f.status === 'new')
+      : Boolean(f.authorUsername === currentUser?.username && f.unreadByAuthor)
+  ).length;
   const filteredFeedbacks = adminFeedbacks.filter(fb =>
     fbStatusFilter === 'all' ? true : fb.status === fbStatusFilter
   );
@@ -480,17 +485,46 @@ export default function StudentProfile({
     }
   };
 
-  const handleUpdateFeedbackByAdmin = async (fb) => {
-    if (!isViewerSuperAdmin || !fb?.id) return;
-    const nextStatus = statusDrafts[fb.id] || fb.status || 'new';
-    const nextReply = replyDrafts[fb.id] !== undefined ? replyDrafts[fb.id] : (fb.adminReply || '');
+  const handleReplyFeedbackThread = async (fb) => {
+    if (!fb?.id) return;
+    const text = String(replyDrafts[fb.id] || '').trim();
+    if (!text) {
+      showToast?.('Vui lòng nhập nội dung tin nhắn!', 'error');
+      return;
+    }
+    const snap = await dispatchSyncAction?.('REPLY_ADMIN_FEEDBACK', {
+      feedbackId: fb.id,
+      text
+    });
+    if (snap) {
+      setReplyDrafts(prev => ({ ...prev, [fb.id]: '' }));
+      showToast?.('Đã gửi tin nhắn vào hộp thoại góp ý!');
+    }
+  };
+
+  const handleMarkFeedbackThreadRead = async (fb) => {
+    if (!fb?.id) return;
+    const needsMark = isViewerStaff
+      ? Boolean(fb.unreadByAdmin)
+      : Boolean(fb.authorUsername === currentUser?.username && fb.unreadByAuthor);
+    if (!needsMark) return;
+    await dispatchSyncAction?.('MARK_FEEDBACK_READ', { feedbackId: fb.id });
+  };
+
+  const handleUpdateFeedbackByAdmin = async (fb, forcedStatus = null) => {
+    if (!isViewerStaff || !fb?.id) return;
+    const nextStatus = forcedStatus || statusDrafts[fb.id] || fb.status || 'new';
+    const nextReply = replyDrafts[fb.id] !== undefined ? String(replyDrafts[fb.id]).trim() : '';
     const snap = await dispatchSyncAction?.('UPDATE_ADMIN_FEEDBACK', {
       feedbackId: fb.id,
       status: nextStatus,
-      adminReply: nextReply
+      ...(nextReply ? { adminReply: nextReply } : {})
     });
     if (snap) {
-      showToast?.('Đã cập nhật trạng thái & phản hồi góp ý!');
+      if (nextReply) {
+        setReplyDrafts(prev => ({ ...prev, [fb.id]: '' }));
+      }
+      showToast?.('Đã cập nhật trạng thái góp ý!');
     }
   };
 
@@ -2004,16 +2038,64 @@ export default function StudentProfile({
                         : { text: 'Mới gửi', cls: 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60', Icon: Clock };
                     const StatusIcon = statusBadge.Icon;
                     const canDeleteFb = isViewerSuperAdmin || fb.authorUsername === currentUser?.username;
+                    const canReplyFb = Boolean(
+                      isViewerSuperAdmin ||
+                      fb.authorUsername === currentUser?.username ||
+                      (currentUser?.role === 'teacher' && !fb.isPrivate)
+                    );
+                    const canManageStatus = Boolean(
+                      isViewerSuperAdmin || (currentUser?.role === 'teacher' && !fb.isPrivate)
+                    );
+                    const isUnreadForMe = isViewerStaff
+                      ? Boolean(fb.unreadByAdmin)
+                      : Boolean(fb.authorUsername === currentUser?.username && fb.unreadByAuthor);
+                    const threadMessages =
+                      Array.isArray(fb.messages) && fb.messages.length > 0
+                        ? fb.messages
+                        : [
+                            {
+                              id: `${fb.id}_init`,
+                              senderUsername: fb.authorUsername,
+                              senderName: fb.authorName || fb.authorUsername,
+                              senderRole: fb.authorRole || 'student',
+                              isAdmin: fb.authorRole === 'superadmin' || fb.authorRole === 'teacher',
+                              text: fb.content,
+                              createdAt: fb.createdAt
+                            },
+                            ...(fb.adminReply
+                              ? [
+                                  {
+                                    id: `${fb.id}_legacy`,
+                                    senderUsername: 'tuanpro123s',
+                                    senderName: 'Quản Trị Hệ Thống',
+                                    senderRole: 'superadmin',
+                                    isAdmin: true,
+                                    text: fb.adminReply,
+                                    createdAt: fb.repliedAt || fb.createdAt
+                                  }
+                                ]
+                              : [])
+                          ];
                     const draftStatus = statusDrafts[fb.id] || fb.status || 'new';
-                    const draftReply = replyDrafts[fb.id] !== undefined ? replyDrafts[fb.id] : (fb.adminReply || '');
+                    const draftReply = replyDrafts[fb.id] || '';
 
                     return (
                       <div
                         key={fb.id}
-                        className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] p-4 space-y-3"
+                        onClick={() => handleMarkFeedbackThreadRead(fb)}
+                        className={`rounded-lg border p-4 space-y-3 transition-colors ${
+                          isUnreadForMe
+                            ? 'border-[#0369A1] dark:border-[#38BDF8] bg-[#F0F9FF]/60 dark:bg-sky-950/20'
+                            : 'border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B]'
+                        }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
+                            {isUnreadForMe && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-bold">
+                                Tin mới
+                              </span>
+                            )}
                             <span className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                               {fb.authorName || fb.authorUsername}
                             </span>
@@ -2032,13 +2114,34 @@ export default function StudentProfile({
                           </div>
 
                           <div className="flex items-center gap-2">
-                            <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-md border ${statusBadge.cls}`}>
-                              <StatusIcon className="w-3 h-3" /> {statusBadge.text}
-                            </span>
+                            {canManageStatus ? (
+                              <select
+                                value={draftStatus}
+                                onClick={e => e.stopPropagation()}
+                                onChange={e => {
+                                  const nextVal = e.target.value;
+                                  setStatusDrafts(prev => ({ ...prev, [fb.id]: nextVal }));
+                                  handleUpdateFeedbackByAdmin(fb, nextVal);
+                                }}
+                                className="px-2 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
+                                title="Đổi trạng thái xử lý góp ý"
+                              >
+                                <option value="new">Mới gửi</option>
+                                <option value="planned">Đang triển khai</option>
+                                <option value="done">Đã thêm tính năng</option>
+                              </select>
+                            ) : (
+                              <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-md border ${statusBadge.cls}`}>
+                                <StatusIcon className="w-3 h-3" /> {statusBadge.text}
+                              </span>
+                            )}
                             {canDeleteFb && (
                               <button
                                 type="button"
-                                onClick={() => handleDeleteFeedbackItem(fb.id)}
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  handleDeleteFeedbackItem(fb.id);
+                                }}
                                 title="Xóa góp ý"
                                 className="p-1.5 rounded-md text-[#475569] dark:text-[#A1A1AA] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
                               >
@@ -2048,56 +2151,71 @@ export default function StudentProfile({
                           </div>
                         </div>
 
-                        <p className="text-sm text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-wrap leading-relaxed">
-                          {fb.content}
-                        </p>
-
-                        <div className="text-xs text-[#475569] dark:text-[#A1A1AA]">
-                          Gửi lúc: {fb.createdAt}
+                        {/* Continuous Threaded Conversation Messages */}
+                        <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                          {threadMessages.map(msg => {
+                            const isStaffMsg = Boolean(msg.isAdmin || msg.senderRole === 'superadmin' || msg.senderRole === 'teacher');
+                            const isMine = msg.senderUsername === currentUser?.username;
+                            return (
+                              <div
+                                key={msg.id}
+                                className={`rounded-lg px-3.5 py-2.5 border text-xs space-y-1 ${
+                                  isStaffMsg
+                                    ? 'bg-[#F0F9FF] dark:bg-sky-950/35 border-[#BAE6FD] dark:border-sky-800/60'
+                                    : isMine
+                                    ? 'bg-white dark:bg-[#18181B] border-[#CBD5E1] dark:border-[#3F3F46]'
+                                    : 'bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A]'
+                                }`}
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                                    {isStaffMsg && <ShieldAlert className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />}
+                                    <span>{msg.senderName || msg.senderUsername}</span>
+                                    <span className="font-normal text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-[#475569] dark:text-[#A1A1AA]">
+                                      {msg.senderRole === 'superadmin' ? 'Quản trị' : msg.senderRole === 'teacher' ? 'Giáo viên' : 'Học viên'}
+                                    </span>
+                                  </span>
+                                  <span className="text-[11px] text-[#475569] dark:text-[#A1A1AA] tabular-nums">
+                                    {msg.createdAt}
+                                  </span>
+                                </div>
+                                <p className="text-sm text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-wrap leading-relaxed">
+                                  {msg.text}
+                                </p>
+                              </div>
+                            );
+                          })}
                         </div>
 
-                        {fb.adminReply && !isViewerSuperAdmin && (
-                          <div className="p-3 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] space-y-1">
-                            <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1">
-                              <ShieldAlert className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Phản hồi từ Quản Trị Hệ Thống {fb.repliedAt ? `(${fb.repliedAt})` : ''}
-                            </p>
-                            <p className="text-xs text-[#475569] dark:text-[#A1A1AA] whitespace-pre-wrap">
-                              {fb.adminReply}
-                            </p>
-                          </div>
-                        )}
-
-                        {isViewerSuperAdmin && (
-                          <div className="pt-3 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-2.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]">Trạng thái xử lý:</span>
-                              <select
-                                value={draftStatus}
-                                onChange={e => setStatusDrafts(prev => ({ ...prev, [fb.id]: e.target.value }))}
-                                className="px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
-                              >
-                                <option value="new">Mới gửi</option>
-                                <option value="planned">Đang triển khai</option>
-                                <option value="done">Đã thêm tính năng</option>
-                              </select>
-                            </div>
-                            <div className="flex flex-col sm:flex-row gap-2">
-                              <input
-                                type="text"
-                                value={draftReply}
-                                onChange={e => setReplyDrafts(prev => ({ ...prev, [fb.id]: e.target.value }))}
-                                placeholder="Nhập phản hồi của Quản trị gửi học viên / giáo viên..."
-                                className="flex-1 min-w-0 px-3 py-2 text-xs bg-white dark:bg-[#18181B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] rounded-md focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8] focus:outline-none"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateFeedbackByAdmin(fb)}
-                                className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition-colors"
-                              >
-                                <Save className="w-3.5 h-3.5" /> Lưu phản hồi
-                              </button>
-                            </div>
-                          </div>
+                        {/* Continuous Two-Way Reply Box (Both Student Author & Admin/Teacher) */}
+                        {canReplyFb && (
+                          <form
+                            onSubmit={e => {
+                              e.preventDefault();
+                              handleReplyFeedbackThread(fb);
+                            }}
+                            onClick={e => e.stopPropagation()}
+                            className="pt-2.5 border-t border-[#E2E8F0] dark:border-[#27272A] flex flex-col sm:flex-row gap-2"
+                          >
+                            <input
+                              type="text"
+                              value={draftReply}
+                              onFocus={() => handleMarkFeedbackThreadRead(fb)}
+                              onChange={e => setReplyDrafts(prev => ({ ...prev, [fb.id]: e.target.value }))}
+                              placeholder={
+                                isViewerStaff
+                                  ? 'Nhập tin nhắn trả lời học viên...'
+                                  : 'Nhắn thêm phản hồi cho Quản trị viên...'
+                              }
+                              className="flex-1 min-w-0 px-3 py-2 text-xs bg-white dark:bg-[#18181B] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] rounded-md focus:ring-2 focus:ring-[#0369A1] dark:focus:ring-[#38BDF8] focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+                            >
+                              <Send className="w-3.5 h-3.5" /> Gửi tin nhắn
+                            </button>
+                          </form>
                         )}
                       </div>
                     );

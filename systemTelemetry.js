@@ -8,7 +8,7 @@ const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 const ACTIVE_USER_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 const FIVE_XX_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 const FIVE_XX_ALERT_THRESHOLD = 3;
-const DEFAULT_RAM_ALERT_MB = 600;
+const DEFAULT_RAM_ALERT_MB = 2048;
 
 export function getVietnamDateKeyFromMs(ms = Date.now()) {
   const d = new Date(ms + VN_OFFSET_MS);

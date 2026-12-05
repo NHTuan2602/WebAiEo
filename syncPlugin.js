@@ -1821,9 +1821,230 @@ function seedCanonicalDefaults(store) {
   return true;
 }
 
+const CATALOG_ACTION_TYPES = new Set([
+  'SEED_DEFAULTS',
+  'UPSERT_TEST',
+  'UPSERT_TESTS_BULK',
+  'DELETE_TEST',
+  'TOGGLE_TEST_ANSWERS',
+  'TOGGLE_TEST_VISIBILITY',
+  'UPSERT_CLASS',
+  'DELETE_CLASS',
+  'UPDATE_CLASS_MEMBERS',
+  'ASSIGN_TEST_CLASSES',
+  'ASSIGN_FOLDER_CLASSES',
+  'BULK_UPDATE_TEST_HASHTAGS',
+  'UPSERT_VOCAB_TOPIC',
+  'DELETE_VOCAB_TOPIC',
+  'SET_HIDDEN_PRESET_VOCAB_KEYS',
+  'UPSERT_SPEAKING_FORECAST',
+  'UPSERT_DAILY_FOLDER',
+  'DELETE_DAILY_FOLDER',
+  'MOVE_TESTS_TO_DAILY_FOLDER',
+  'RENAME_DAILY_FOLDER'
+]);
+
+const GAME_ACTION_TYPES = new Set([
+  'UPSERT_ROOM',
+  'JOIN_LOBBY',
+  'SET_PLAYER_TEAM',
+  'SHUFFLE_ROOM_TEAMS',
+  'UPDATE_LOBBY_PLAYER',
+  'LEAVE_LOBBY',
+  'SEND_LOBBY_CHAT',
+  'CLEAR_LOBBY_CHAT',
+  'START_GAME',
+  'FINISH_ROOM_MATCH',
+  'KICK_LOBBY_PLAYER',
+  'DELETE_ROOM',
+  'RESET_LOBBY',
+  'UPDATE_LIVE_SCORE',
+  'UPDATE_SCORE',
+  'APPROVE_LOBBY_PLAYER',
+  'SUBMIT_PRACTICE_GAME_SCORE',
+  'KNIGHT_PVP_FIND_MATCH',
+  'KNIGHT_PVP_CANCEL_QUEUE',
+  'KNIGHT_PVP_CREATE_ROOM',
+  'KNIGHT_PVP_JOIN_ROOM',
+  'KNIGHT_PVP_LEAVE_ROOM',
+  'KNIGHT_PVP_ACCEPT_READY',
+  'KNIGHT_PVP_DECLINE_READY',
+  'KNIGHT_PVP_SYNC_COMBAT',
+  'KNIGHT_PVP_FINISH_NPC_MATCH'
+]);
+
+const FEEDBACK_ACTION_TYPES = new Set([
+  'SUBMIT_ADMIN_FEEDBACK',
+  'REPLY_ADMIN_FEEDBACK',
+  'UPDATE_ADMIN_FEEDBACK',
+  'DELETE_ADMIN_FEEDBACK',
+  'MARK_FEEDBACK_READ'
+]);
+
+const PRIVATE_SELF_ONLY_ACTIONS = new Set([
+  'MARK_NOTIFICATIONS_READ',
+  'DISMISS_NOTIFICATIONS',
+  'MARK_FEEDBACK_READ'
+]);
+
+function normalizeFeedbackItem(raw) {
+  if (!raw || typeof raw !== 'object' || !raw.id) return null;
+  const content = String(raw.content || '').trim();
+  const baseCreatedAt = String(raw.createdAt || new Date().toLocaleString('vi-VN'));
+  let messages = Array.isArray(raw.messages)
+    ? raw.messages
+        .filter(m => m && String(m.text || '').trim())
+        .map((m, idx) => ({
+          id: String(m.id || `${raw.id}_m${idx}`),
+          senderUsername: String(m.senderUsername || raw.authorUsername || ''),
+          senderName: String(m.senderName || m.senderUsername || 'Người dùng'),
+          senderRole: String(m.senderRole || 'student'),
+          isAdmin: Boolean(m.isAdmin || m.senderRole === 'superadmin' || m.senderRole === 'teacher'),
+          text: String(m.text || '').trim().slice(0, 2000),
+          createdAt: String(m.createdAt || baseCreatedAt),
+          timestamp: Number(m.timestamp) || (idx + 1)
+        }))
+        .slice(-100)
+    : [];
+
+  if (messages.length === 0 && content) {
+    messages.push({
+      id: `${raw.id}_init`,
+      senderUsername: String(raw.authorUsername || ''),
+      senderName: String(raw.authorName || raw.authorUsername || 'Người dùng'),
+      senderRole: String(raw.authorRole || 'student'),
+      isAdmin: raw.authorRole === 'superadmin' || raw.authorRole === 'teacher',
+      text: content,
+      createdAt: baseCreatedAt,
+      timestamp: Number(raw.createdAtMs) || 1
+    });
+    if (String(raw.adminReply || '').trim()) {
+      messages.push({
+        id: `${raw.id}_legacy_reply`,
+        senderUsername: SUPER_ADMIN_USERNAME,
+        senderName: 'Quản Trị Hệ Thống',
+        senderRole: 'superadmin',
+        isAdmin: true,
+        text: String(raw.adminReply).trim(),
+        createdAt: String(raw.repliedAt || baseCreatedAt),
+        timestamp: (Number(raw.createdAtMs) || 1) + 1
+      });
+    }
+  }
+
+  const lastMsg = messages[messages.length - 1] || null;
+  return {
+    ...raw,
+    content: content || (messages[0]?.text || ''),
+    messages,
+    unreadByAdmin: raw.unreadByAdmin !== undefined ? Boolean(raw.unreadByAdmin) : raw.status === 'new',
+    unreadByAuthor: Boolean(raw.unreadByAuthor),
+    lastMessageAt: Number(raw.lastMessageAt) || Number(lastMsg?.timestamp) || Date.now(),
+    lastMessagePreview: String(lastMsg?.text || content).slice(0, 140)
+  };
+}
+
+function classifyActionBroadcast(type, payload, viewer, store) {
+  const catalogChanged = CATALOG_ACTION_TYPES.has(type);
+  const gameChanged = GAME_ACTION_TYPES.has(type);
+  const feedbackChanged = FEEDBACK_ACTION_TYPES.has(type);
+
+  if (PRIVATE_SELF_ONLY_ACTIONS.has(type)) {
+    const scopes = feedbackChanged ? ['feedback'] : ['notifications'];
+    return {
+      catalogChanged: false,
+      gameChanged: false,
+      responseScope: 'live',
+      scopes,
+      broadcastAll: false,
+      includeStaff: false,
+      targetUsernames: viewer?.username ? [viewer.username] : []
+    };
+  }
+
+  if (catalogChanged) {
+    return {
+      catalogChanged: true,
+      gameChanged: false,
+      responseScope: 'full',
+      scopes: ['catalog', 'notifications'],
+      broadcastAll: true,
+      includeStaff: true,
+      targetUsernames: []
+    };
+  }
+
+  if (gameChanged) {
+    return {
+      catalogChanged: false,
+      gameChanged: true,
+      responseScope: 'game',
+      scopes: ['game'],
+      broadcastAll: true,
+      includeStaff: true,
+      targetUsernames: []
+    };
+  }
+
+  if (type === 'UPSERT_ATTEMPT') {
+    const isStaff = viewer?.role === 'teacher' || Boolean(viewer?.isSuperAdmin);
+    const studentUname = String(payload?.attempt?.studentId || payload?.attempt?.studentUsername || viewer?.username || '').trim();
+    return {
+      catalogChanged: false,
+      gameChanged: false,
+      responseScope: 'live',
+      scopes: ['attempts'],
+      broadcastAll: false,
+      includeStaff: true,
+      targetUsernames: Array.from(new Set([studentUname, viewer?.username].filter(Boolean))),
+      isStaffActor: isStaff
+    };
+  }
+
+  if (feedbackChanged) {
+    const fbId = String(payload?.feedbackId || '').trim();
+    const targetFb = fbId ? (store.adminFeedbacks || []).find(f => f?.id === fbId) : null;
+    const isPrivate = Boolean(payload?.isPrivate || targetFb?.isPrivate);
+    const authorUname = targetFb?.authorUsername || viewer?.username || '';
+    if (isPrivate) {
+      return {
+        catalogChanged: false,
+        gameChanged: false,
+        responseScope: 'live',
+        scopes: ['feedback', 'notifications'],
+        broadcastAll: false,
+        includeStaff: false,
+        targetUsernames: Array.from(new Set([SUPER_ADMIN_USERNAME, authorUname, viewer?.username].filter(Boolean)))
+      };
+    }
+    return {
+      catalogChanged: false,
+      gameChanged: false,
+      responseScope: 'live',
+      scopes: ['feedback', 'notifications'],
+      broadcastAll: true,
+      includeStaff: true,
+      targetUsernames: []
+    };
+  }
+
+  return {
+    catalogChanged: false,
+    gameChanged: false,
+    responseScope: 'live',
+    scopes: ['live'],
+    broadcastAll: true,
+    includeStaff: true,
+    targetUsernames: []
+  };
+}
+
 function createInitialStore(audioDir = '', mediaDir = '') {
   const store = {
     version: 0,
+    catalogVersion: 1,
+    liveVersion: 1,
+    gameVersion: 1,
     seeded: false,
     seededTags: {},
     deletedTestIds: [],
@@ -2940,8 +3161,25 @@ function applyParsedStoreSnapshot(store, parsed) {
   if (parsed.knightGachaConfig && typeof parsed.knightGachaConfig === 'object') {
     store.knightGachaConfig = normalizeKnightGachaConfig(parsed.knightGachaConfig);
   }
+  if (typeof parsed.catalogVersion === 'number' && Number.isFinite(parsed.catalogVersion) && parsed.catalogVersion >= 1) {
+    store.catalogVersion = parsed.catalogVersion;
+  } else {
+    store.catalogVersion = Math.max(1, Number(store.catalogVersion) || 1);
+  }
+  if (typeof parsed.liveVersion === 'number' && Number.isFinite(parsed.liveVersion) && parsed.liveVersion >= 1) {
+    store.liveVersion = parsed.liveVersion;
+  } else {
+    store.liveVersion = Math.max(1, Number(parsed.version) || Number(store.version) || 1);
+  }
+  if (typeof parsed.gameVersion === 'number' && Number.isFinite(parsed.gameVersion) && parsed.gameVersion >= 1) {
+    store.gameVersion = parsed.gameVersion;
+  } else {
+    store.gameVersion = Math.max(1, Number(store.gameVersion) || 1);
+  }
   if (Array.isArray(parsed.adminFeedbacks)) {
-    store.adminFeedbacks = parsed.adminFeedbacks.filter(f => f?.id && f?.content);
+    store.adminFeedbacks = parsed.adminFeedbacks
+      .map(normalizeFeedbackItem)
+      .filter(Boolean);
   }
   if (Array.isArray(parsed.notifications)) {
     store.notifications = parsed.notifications.filter(n => n?.id && n?.title).slice(0, 80);
@@ -3379,11 +3617,13 @@ function buildPublicAdminSnapshotFields(store, viewer) {
     studyGoal: superAdmin.studyGoal || 'Quản trị hệ thống & Tiếp nhận góp ý nâng cấp tính năng cho Học viên và Giáo viên'
   } : null;
 
-  const adminFeedbacks = (Array.isArray(store.adminFeedbacks) ? store.adminFeedbacks : []).filter(fb => {
-    if (!fb || !fb.id) return false;
-    if (!fb.isPrivate) return true;
-    return isViewerSuperAdmin || fb.authorUsername === viewer?.username;
-  });
+  const adminFeedbacks = (Array.isArray(store.adminFeedbacks) ? store.adminFeedbacks : [])
+    .map(normalizeFeedbackItem)
+    .filter(fb => {
+      if (!fb || !fb.id) return false;
+      if (!fb.isPrivate) return true;
+      return isViewerSuperAdmin || fb.authorUsername === viewer?.username;
+    });
 
   const adminPaymentHistory = isViewerSuperAdmin
     ? (Array.isArray(store.paymentTransactions) ? store.paymentTransactions : []).slice(0, 200)
@@ -3457,7 +3697,7 @@ function appendStoreNotification(store, notif = {}, viewer = null) {
   const title = String(notif.title || '').trim().slice(0, 140);
   const message = String(notif.message || '').trim().slice(0, 500);
   if (!title || !message) return null;
-  const type = ['exam', 'exercise', 'game', 'announcement', 'payment'].includes(notif.type) ? notif.type : 'announcement';
+  const type = ['exam', 'exercise', 'game', 'announcement', 'payment', 'feedback'].includes(notif.type) ? notif.type : 'announcement';
   const targetClassIds = normalizeClassIdList(notif.targetClassIds);
   const targetUsernames = Array.isArray(notif.targetUsernames)
     ? Array.from(new Set(notif.targetUsernames.map(u => String(u || '').trim()).filter(Boolean))).slice(0, 100)
@@ -3472,6 +3712,7 @@ function appendStoreNotification(store, notif = {}, viewer = null) {
     type,
     testId: notif.testId ? String(notif.testId) : '',
     roomPin: notif.roomPin ? String(notif.roomPin) : '',
+    feedbackId: notif.feedbackId ? String(notif.feedbackId).trim().slice(0, 80) : '',
     payerUsername: notif.payerUsername ? String(notif.payerUsername).trim().slice(0, 64) : '',
     targetClassIds,
     targetClassNames,
@@ -3965,6 +4206,7 @@ function serializeNotificationItem(n, uname = '') {
     type: n.type || 'announcement',
     testId: n.testId || '',
     roomPin: n.roomPin || '',
+    feedbackId: n.feedbackId || '',
     payerUsername: n.payerUsername || '',
     targetClassIds: normalizeClassIdList(n.targetClassIds),
     targetClassNames: Array.isArray(n.targetClassNames) ? n.targetClassNames : [],
@@ -3982,7 +4224,20 @@ function serializeNotificationsForViewer(store, viewer) {
   if (!viewer) return [];
   const isViewerSuperAdmin = Boolean(viewer.isSuperAdmin || viewer.username === SUPER_ADMIN_USERNAME);
   if (viewer.role === 'teacher' && !isViewerSuperAdmin) {
-    return [];
+    const list = Array.isArray(store.notifications) ? store.notifications : [];
+    const uname = viewer.username || '';
+    const unameLower = uname.toLowerCase();
+    return list
+      .filter(n => {
+        if (!n || n.type !== 'feedback') return false;
+        if (n.createdBy && n.createdBy === uname) return false;
+        if (Array.isArray(n.dismissedBy) && n.dismissedBy.includes(uname)) return false;
+        const targetUsers = Array.isArray(n.targetUsernames)
+          ? n.targetUsernames.map(u => String(u || '').toLowerCase()).filter(Boolean)
+          : [];
+        return targetUsers.includes(unameLower);
+      })
+      .map(n => serializeNotificationItem(n, uname));
   }
   if (viewer.isGuest) {
     return [];
@@ -4375,52 +4630,79 @@ function buildKnightPvpRealtimeForViewer(store, viewer, nowMs = Date.now()) {
   };
 }
 
-function getSnapshotForViewer(store, viewer = null) {
+function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
+  const cleanScope = ['full', 'catalog', 'live', 'game'].includes(scope) ? scope : 'full';
+  const includeCatalog = cleanScope === 'full' || cleanScope === 'catalog';
+  const includeLive = cleanScope === 'full' || cleanScope === 'live';
+  const includeGame = cleanScope === 'full' || cleanScope === 'live' || cleanScope === 'game';
+
   const nowMs = Date.now();
   pruneExpiredStoreChats(store, nowMs);
   if (ensureWeeklyMondayReset(store, nowMs)) {
     store.version += 1;
+    store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+    store.gameVersion = (Number(store.gameVersion) || 1) + 1;
   }
   const todayKey = getVietnamDateKey(nowMs);
   const basePayload = {
+    scope: cleanScope,
     authenticated: Boolean(viewer),
     bootId: store._bootId || '',
     version: store.version,
+    catalogVersion: Number(store.catalogVersion) || 1,
+    liveVersion: Number(store.liveVersion) || Math.max(1, Number(store.version) || 1),
+    gameVersion: Number(store.gameVersion) || 1,
     dateKey: todayKey,
     seeded: store.seeded,
     serverTime: nowMs,
-    knightGachaConfig: normalizeKnightGachaConfig(store.knightGachaConfig, nowMs),
-    aiConfigured: Boolean(getEffectiveGeminiKey(store)),
-    aiConfigSummary: { configured: Boolean(getEffectiveGeminiKey(store)), provider: null, maskedKey: '' },
-    mailConfigured: getEffectiveMailConfig(store).configured
+    ...(includeLive
+      ? {
+          knightGachaConfig: normalizeKnightGachaConfig(store.knightGachaConfig, nowMs),
+          aiConfigured: Boolean(getEffectiveGeminiKey(store)),
+          aiConfigSummary: { configured: Boolean(getEffectiveGeminiKey(store)), provider: null, maskedKey: '' },
+          mailConfigured: getEffectiveMailConfig(store).configured
+        }
+      : {})
   };
 
   if (!viewer) {
     return {
       ...basePayload,
-      deletedUserIds: [],
-      rooms: {},
-      classes: {},
-      tests: [],
-      attempts: [],
-      teacherNotes: {},
-      users: {},
-      customVocabTopics: [],
-      hiddenPresetVocabKeys: [],
-      dailyFolderLabels: {},
-      dailyCustomFolders: [],
-      speakingForecast: null,
-      customTitles: [],
-      gamePracticeLeaderboard: [],
-      knightPvpLeaderboard: [],
-      knightPvpRealtime: null,
-      dailyRankTitles: null,
-      paymentConfig: null,
-      supportAdminProfile: null,
-      adminFeedbacks: [],
-      myPaymentTransactions: [],
-      notifications: [],
-      sentNotifications: []
+      ...(includeCatalog
+        ? {
+            classes: {},
+            tests: [],
+            customVocabTopics: [],
+            hiddenPresetVocabKeys: [],
+            dailyFolderLabels: {},
+            dailyCustomFolders: [],
+            speakingForecast: null
+          }
+        : {}),
+      ...(includeGame
+        ? {
+            rooms: {},
+            gamePracticeLeaderboard: [],
+            knightPvpLeaderboard: [],
+            knightPvpRealtime: null,
+            dailyRankTitles: null
+          }
+        : {}),
+      ...(includeLive
+        ? {
+            deletedUserIds: [],
+            attempts: [],
+            teacherNotes: {},
+            users: {},
+            customTitles: [],
+            paymentConfig: null,
+            supportAdminProfile: null,
+            adminFeedbacks: [],
+            myPaymentTransactions: [],
+            notifications: [],
+            sentNotifications: []
+          }
+        : {})
     };
   }
 
@@ -4428,7 +4710,7 @@ function getSnapshotForViewer(store, viewer = null) {
   const isViewerTeacherOrAdmin = viewer.role === 'teacher' || Boolean(viewer.isSuperAdmin);
   const viewerClassSet = isViewerTeacherOrAdmin ? new Set() : getViewerClassIdSet(store, viewer.username);
   const sameClassPeerSet = new Set();
-  if (!isViewerTeacherOrAdmin) {
+  if (!isViewerTeacherOrAdmin && (includeLive || includeGame)) {
     viewerClassSet.forEach(cid => {
       const cls = store.classes?.[cid];
       if (cls && Array.isArray(cls.studentUsernames)) {
@@ -4440,99 +4722,216 @@ function getSnapshotForViewer(store, viewer = null) {
     });
   }
 
-  Object.entries(store.users || {}).forEach(([uname, u]) => {
-    const clean = sanitizeUserForViewer(u, viewer);
-    if (!clean) return;
-    if (!isViewerTeacherOrAdmin) {
-      const uLower = uname.toLowerCase();
-      const vLower = String(viewer.username || '').toLowerCase();
-      const isSelf = uLower === vLower;
-      const isTeacherRole = clean.role === 'teacher';
-      const isSameClassPeer = sameClassPeerSet.has(uLower);
-      if (!isSelf && !isTeacherRole && !isSameClassPeer) {
-        return;
+  if (includeLive) {
+    Object.entries(store.users || {}).forEach(([uname, u]) => {
+      const clean = sanitizeUserForViewer(u, viewer);
+      if (!clean) return;
+      if (!isViewerTeacherOrAdmin) {
+        const uLower = uname.toLowerCase();
+        const vLower = String(viewer.username || '').toLowerCase();
+        const isSelf = uLower === vLower;
+        const isTeacherRole = clean.role === 'teacher';
+        const isSameClassPeer = sameClassPeerSet.has(uLower);
+        if (!isSelf && !isTeacherRole && !isSameClassPeer) {
+          return;
+        }
       }
-    }
-    sanitizedUsers[uname] = clean;
-  });
-  const adminFields = buildPublicAdminSnapshotFields(store, viewer);
-  const notifications = serializeNotificationsForViewer(store, viewer);
-  const sentNotifications = serializeSentNotificationsForTeacher(store, viewer);
-  let globalDailyRankTitles = null;
-  if (
-    store._dailyRankCache &&
-    store._dailyRankCache.version === store.version &&
-    store._dailyRankCache.dateKey === todayKey
-  ) {
-    globalDailyRankTitles = store._dailyRankCache.data;
-  } else {
-    globalDailyRankTitles = computeDailyLeaderboardTitleHolders({
-      attempts: store.attempts || [],
-      roomsDb: store.rooms || {},
-      gamePracticeLeaderboard: [
-        ...(Array.isArray(store.gamePracticeLeaderboard) ? store.gamePracticeLeaderboard : []),
-        ...(Array.isArray(store.archivedPrevWeekGameEntries) ? store.archivedPrevWeekGameEntries : [])
-      ],
-      usersDb: store.users || {}
+      sanitizedUsers[uname] = clean;
     });
-    store._dailyRankCache = {
-      version: store.version,
-      dateKey: todayKey,
-      data: globalDailyRankTitles
-    };
+  }
+
+  const adminFields = includeLive ? buildPublicAdminSnapshotFields(store, viewer) : {};
+  const notifications = includeLive ? serializeNotificationsForViewer(store, viewer) : [];
+  const sentNotifications = includeLive ? serializeSentNotificationsForTeacher(store, viewer) : [];
+
+  let globalDailyRankTitles = null;
+  if (includeGame) {
+    if (
+      store._dailyRankCache &&
+      store._dailyRankCache.version === store.version &&
+      store._dailyRankCache.dateKey === todayKey
+    ) {
+      globalDailyRankTitles = store._dailyRankCache.data;
+    } else {
+      globalDailyRankTitles = computeDailyLeaderboardTitleHolders({
+        attempts: store.attempts || [],
+        roomsDb: store.rooms || {},
+        gamePracticeLeaderboard: [
+          ...(Array.isArray(store.gamePracticeLeaderboard) ? store.gamePracticeLeaderboard : []),
+          ...(Array.isArray(store.archivedPrevWeekGameEntries) ? store.archivedPrevWeekGameEntries : [])
+        ],
+        usersDb: store.users || {}
+      });
+      store._dailyRankCache = {
+        version: store.version,
+        dateKey: todayKey,
+        data: globalDailyRankTitles
+      };
+    }
   }
 
   if (viewer.role === 'teacher') {
     const sanitizedRooms = {};
-    Object.entries(store.rooms || {}).forEach(([pin, r]) => {
-      sanitizedRooms[pin] = r;
-    });
+    if (includeGame) {
+      Object.entries(store.rooms || {}).forEach(([pin, r]) => {
+        sanitizedRooms[pin] = r;
+      });
+    }
     return {
       ...basePayload,
-      aiConfigSummary: getAiConfigSummary(store),
-      aiUsageLogs: (Array.isArray(store.aiUsageLogs) ? store.aiUsageLogs : []).slice(0, 30),
-      deletedUserIds: (store.deletedUserIds || []).filter(id => id !== SUPER_ADMIN_USERNAME),
-      rooms: sanitizedRooms,
-      classes: store.classes || {},
-      tests: store.tests || [],
-      attempts: store.attempts || [],
-      teacherNotes: store.teacherNotes || {},
-      users: sanitizedUsers,
-      customVocabTopics: store.customVocabTopics || [],
-      hiddenPresetVocabKeys: Array.isArray(store.hiddenPresetVocabKeys) ? store.hiddenPresetVocabKeys : [],
-      dailyFolderLabels: store.dailyFolderLabels && typeof store.dailyFolderLabels === 'object' ? store.dailyFolderLabels : {},
-      dailyCustomFolders: Array.isArray(store.dailyCustomFolders) ? store.dailyCustomFolders : [],
-      speakingForecast: normalizeSpeakingForecastBank(store.speakingForecast),
-      customTitles: Array.isArray(store.customTitles) ? store.customTitles : [],
-      gamePracticeLeaderboard: Array.isArray(store.gamePracticeLeaderboard) ? store.gamePracticeLeaderboard : [],
-      knightPvpLeaderboard: (Array.isArray(store.knightPvpLeaderboard) ? store.knightPvpLeaderboard : []).filter(
-        e => viewer.isSuperAdmin || e?.username !== SUPER_ADMIN_USERNAME
-      ),
-      knightPvpRealtime: buildKnightPvpRealtimeForViewer(store, viewer, nowMs),
-      dailyRankTitles: globalDailyRankTitles,
-      paymentConfig: getPublicPaymentConfigSummary(store),
-      ...adminFields,
-      notifications,
-      sentNotifications
+      ...(includeCatalog
+        ? {
+            classes: store.classes || {},
+            tests: store.tests || [],
+            customVocabTopics: store.customVocabTopics || [],
+            hiddenPresetVocabKeys: Array.isArray(store.hiddenPresetVocabKeys) ? store.hiddenPresetVocabKeys : [],
+            dailyFolderLabels: store.dailyFolderLabels && typeof store.dailyFolderLabels === 'object' ? store.dailyFolderLabels : {},
+            dailyCustomFolders: Array.isArray(store.dailyCustomFolders) ? store.dailyCustomFolders : [],
+            speakingForecast: normalizeSpeakingForecastBank(store.speakingForecast)
+          }
+        : {}),
+      ...(includeGame
+        ? {
+            rooms: sanitizedRooms,
+            gamePracticeLeaderboard: Array.isArray(store.gamePracticeLeaderboard) ? store.gamePracticeLeaderboard : [],
+            knightPvpLeaderboard: (Array.isArray(store.knightPvpLeaderboard) ? store.knightPvpLeaderboard : []).filter(
+              e => viewer.isSuperAdmin || e?.username !== SUPER_ADMIN_USERNAME
+            ),
+            knightPvpRealtime: buildKnightPvpRealtimeForViewer(store, viewer, nowMs),
+            dailyRankTitles: globalDailyRankTitles
+          }
+        : {}),
+      ...(includeLive
+        ? {
+            aiConfigSummary: getAiConfigSummary(store),
+            aiUsageLogs: (Array.isArray(store.aiUsageLogs) ? store.aiUsageLogs : []).slice(0, 30),
+            deletedUserIds: (store.deletedUserIds || []).filter(id => id !== SUPER_ADMIN_USERNAME),
+            attempts: store.attempts || [],
+            teacherNotes: store.teacherNotes || {},
+            users: sanitizedUsers,
+            customTitles: Array.isArray(store.customTitles) ? store.customTitles : [],
+            paymentConfig: getPublicPaymentConfigSummary(store),
+            ...adminFields,
+            notifications,
+            sentNotifications
+          }
+        : {})
     };
   }
 
   // Strict Guest view: ONLY public Thực Chiến & Mock Test exams + own attempts; hide Daily, Forecast, Game, Classes, Peers, Titles
   if (viewer.isGuest) {
-    const myGuestAttempts = (store.attempts || [])
-      .filter(a => a && (a.studentId === viewer.username || a.studentUsername === viewer.username))
-      .map(att => sanitizeAttemptForStudentViewer(att));
+    const myGuestAttempts = includeLive || includeCatalog
+      ? (store.attempts || [])
+          .filter(a => a && (a.studentId === viewer.username || a.studentUsername === viewer.username))
+          .map(att => sanitizeAttemptForStudentViewer(att))
+      : [];
     const guestSubmittedIds = new Set(myGuestAttempts.map(a => a.testId).filter(Boolean));
-    const guestTests = (store.tests || [])
+    const guestTests = includeCatalog
+      ? (store.tests || [])
+          .filter(t => {
+            if (!t || (t.visibility || 'public') === 'private') return false;
+            if (t.testMode === 'single_skill') return false;
+            const assigned = normalizeClassIdList(t.assignedClassIds);
+            if (assigned.length > 0) return false;
+            return true;
+          })
+          .map(t => {
+            const canSeeKeys = Boolean(t?.allowViewAnswers) && guestSubmittedIds.has(t.id);
+            const safeTest = canSeeKeys ? { ...t } : stripAnswerKeysFromTest(t);
+            const rawExamPass = String(safeTest?.examPassword || '').trim();
+            const sanitizedExamTest = {
+              ...safeTest,
+              examPassword: '',
+              hasExamPassword: Boolean(safeTest?.hasExamPassword || rawExamPass.length > 0)
+            };
+            if (sanitizedExamTest?.speaking && typeof sanitizedExamTest.speaking === 'object') {
+              const rawPass = String(sanitizedExamTest.speaking.roomPassword || '').trim();
+              return {
+                ...sanitizedExamTest,
+                speaking: {
+                  ...sanitizedExamTest.speaking,
+                  roomPassword: '',
+                  hasRoomPassword: Boolean(sanitizedExamTest.speaking.hasRoomPassword || rawPass.length > 0)
+                }
+              };
+            }
+            return sanitizedExamTest;
+          })
+      : [];
+    const selfClean = sanitizedUsers[viewer.username] ? { [viewer.username]: sanitizedUsers[viewer.username] } : {};
+    return {
+      ...basePayload,
+      ...(includeCatalog
+        ? {
+            classes: {},
+            tests: guestTests,
+            customVocabTopics: [],
+            hiddenPresetVocabKeys: [],
+            dailyFolderLabels: {},
+            dailyCustomFolders: [],
+            speakingForecast: null
+          }
+        : {}),
+      ...(includeGame
+        ? {
+            rooms: {},
+            gamePracticeLeaderboard: [],
+            knightPvpLeaderboard: [],
+            knightPvpRealtime: null,
+            dailyRankTitles: null
+          }
+        : {}),
+      ...(includeLive
+        ? {
+            deletedUserIds: [],
+            attempts: myGuestAttempts,
+            teacherNotes: {},
+            users: selfClean,
+            customTitles: [],
+            paymentConfig: getPublicPaymentConfigSummary(store),
+            ...adminFields,
+            notifications,
+            sentNotifications: []
+          }
+        : {})
+    };
+  }
+
+  // Strict student view: hide private tests & other-class tests, strip keys & Speaking exam-room passwords, isolate peers by class
+  const studentClasses = {};
+  if (includeCatalog) {
+    Object.entries(store.classes || {}).forEach(([cid, cls]) => {
+      if (cls && viewerClassSet.has(cls.id || cid)) {
+        studentClasses[cid] = {
+          id: cls.id || cid,
+          name: cls.name,
+          description: cls.description || '',
+          color: cls.color || 'teal',
+          studentUsernames: Array.isArray(cls.studentUsernames)
+            ? cls.studentUsernames.filter(u => Boolean(store.users?.[u]))
+            : [viewer.username]
+        };
+      }
+    });
+  }
+
+  let studentTests = [];
+  if (includeCatalog) {
+    const viewerAttemptsForCatalog = (store.attempts || []).filter(
+      a => a.studentId === viewer.username || a.studentUsername === viewer.username
+    );
+    const submittedTestIds = new Set(viewerAttemptsForCatalog.map(a => a.testId).filter(Boolean));
+
+    studentTests = (store.tests || [])
       .filter(t => {
-        if (!t || (t.visibility || 'public') === 'private') return false;
-        if (t.testMode === 'single_skill') return false;
-        const assigned = normalizeClassIdList(t.assignedClassIds);
-        if (assigned.length > 0) return false;
+        if ((t?.visibility || 'public') === 'private') return false;
+        const assigned = normalizeClassIdList(t?.assignedClassIds);
+        if (assigned.length > 0 && !assigned.some(cid => viewerClassSet.has(cid))) return false;
         return true;
       })
       .map(t => {
-        const canSeeKeys = Boolean(t?.allowViewAnswers) && guestSubmittedIds.has(t.id);
+        const canSeeKeys = Boolean(t?.allowViewAnswers) && submittedTestIds.has(t.id);
         const safeTest = canSeeKeys ? { ...t } : stripAnswerKeysFromTest(t);
         const rawExamPass = String(safeTest?.examPassword || '').trim();
         const sanitizedExamTest = {
@@ -4553,196 +4952,139 @@ function getSnapshotForViewer(store, viewer = null) {
         }
         return sanitizedExamTest;
       });
-    const selfClean = sanitizedUsers[viewer.username] ? { [viewer.username]: sanitizedUsers[viewer.username] } : {};
-    return {
-      ...basePayload,
-      deletedUserIds: [],
-      rooms: {},
-      classes: {},
-      tests: guestTests,
-      attempts: myGuestAttempts,
-      teacherNotes: {},
-      users: selfClean,
-      customVocabTopics: [],
-      hiddenPresetVocabKeys: [],
-      dailyFolderLabels: {},
-      dailyCustomFolders: [],
-      speakingForecast: null,
-      customTitles: [],
-      gamePracticeLeaderboard: [],
-      knightPvpLeaderboard: [],
-      knightPvpRealtime: null,
-      dailyRankTitles: null,
-      paymentConfig: getPublicPaymentConfigSummary(store),
-      ...adminFields,
-      notifications,
-      sentNotifications: []
+  }
+
+  const studentAttempts = includeLive
+    ? (store.attempts || [])
+        .filter(att => {
+          if (!att) return false;
+          const attStuLower = String(att.studentId || att.studentUsername || '').trim().toLowerCase();
+          if (attStuLower === String(viewer.username || '').toLowerCase()) return true;
+          if (sameClassPeerSet.has(attStuLower)) return true;
+          return store.users?.[att.studentId]?.role === 'teacher';
+        })
+        .map(att => {
+          const isMine = att.studentId === viewer.username || att.studentUsername === viewer.username;
+          return isMine ? sanitizeAttemptForStudentViewer(att) : sanitizeAttemptForPeer(att);
+        })
+    : [];
+
+  const studentRooms = {};
+  if (includeGame) {
+    Object.entries(store.rooms || {}).forEach(([pin, r]) => {
+      if (!r) return;
+      const isMyHostedFriendRoom = Boolean(
+        r.roomMode === 'friend_vip' &&
+        r.hostUsername &&
+        r.hostUsername === viewer.username
+      );
+      if (isMyHostedFriendRoom) {
+        studentRooms[pin] = r;
+      } else {
+        const { pass: _hiddenPass, ...rest } = r;
+        studentRooms[pin] = { ...rest, hasPassword: Boolean(_hiddenPass) };
+      }
+    });
+  }
+
+  const myNote = includeLive ? store.teacherNotes?.[viewer.username] : undefined;
+  const viewerLower = String(viewer.username || '').trim().toLowerCase();
+
+  let studentDailyRankTitles = null;
+  if (includeGame && globalDailyRankTitles) {
+    const studentDailyByTitleId = {};
+    const studentDailyByUsername = {};
+    Object.entries(globalDailyRankTitles.byTitleId || {}).forEach(([tid, rec]) => {
+      if (!rec) return;
+      const holderLower = String(rec.username || '').trim().toLowerCase();
+      const canRevealHolder = holderLower && (holderLower === viewerLower || sameClassPeerSet.has(holderLower));
+      if (canRevealHolder) {
+        studentDailyByTitleId[tid] = rec;
+        studentDailyByUsername[holderLower] = rec;
+      } else {
+        studentDailyByTitleId[tid] = {
+          ...rec,
+          username: '',
+          name: 'Học viên lớp khác',
+          occupiedByOtherClass: true
+        };
+      }
+    });
+    const studentBoardRankings = {};
+    Object.entries(globalDailyRankTitles.boardRankings || {}).forEach(([boardId, rows]) => {
+      studentBoardRankings[boardId] = (Array.isArray(rows) ? rows : []).map(row => {
+        const holderLower = String(row?.username || '').trim().toLowerCase();
+        const canRevealHolder = holderLower && (holderLower === viewerLower || sameClassPeerSet.has(holderLower));
+        return canRevealHolder
+          ? row
+          : { ...row, username: '', name: 'Học viên lớp khác', occupiedByOtherClass: true };
+      });
+    });
+    studentDailyRankTitles = {
+      dateKey: globalDailyRankTitles.dateKey,
+      expiresAtMs: globalDailyRankTitles.expiresAtMs,
+      byTitleId: studentDailyByTitleId,
+      byUsername: studentDailyByUsername,
+      boardRankings: studentBoardRankings
     };
   }
 
-  // Strict student view: hide private tests & other-class tests, strip keys & Speaking exam-room passwords, isolate peers by class
-  const studentClasses = {};
-  Object.entries(store.classes || {}).forEach(([cid, cls]) => {
-    if (cls && viewerClassSet.has(cls.id || cid)) {
-      studentClasses[cid] = {
-        id: cls.id || cid,
-        name: cls.name,
-        description: cls.description || '',
-        color: cls.color || 'teal',
-        studentUsernames: Array.isArray(cls.studentUsernames)
-          ? cls.studentUsernames.filter(u => Boolean(sanitizedUsers[u]))
-          : [viewer.username]
-      };
-    }
-  });
-
-  const viewerAttempts = (store.attempts || []).filter(
-    a => a.studentId === viewer.username || a.studentUsername === viewer.username
-  );
-  const submittedTestIds = new Set(viewerAttempts.map(a => a.testId).filter(Boolean));
-
-  const studentTests = (store.tests || [])
-    .filter(t => {
-      if ((t?.visibility || 'public') === 'private') return false;
-      const assigned = normalizeClassIdList(t?.assignedClassIds);
-      if (assigned.length > 0 && !assigned.some(cid => viewerClassSet.has(cid))) return false;
-      return true;
-    })
-    .map(t => {
-      const canSeeKeys = Boolean(t?.allowViewAnswers) && submittedTestIds.has(t.id);
-      const safeTest = canSeeKeys ? { ...t } : stripAnswerKeysFromTest(t);
-      const rawExamPass = String(safeTest?.examPassword || '').trim();
-      const sanitizedExamTest = {
-        ...safeTest,
-        examPassword: '',
-        hasExamPassword: Boolean(safeTest?.hasExamPassword || rawExamPass.length > 0)
-      };
-      if (sanitizedExamTest?.speaking && typeof sanitizedExamTest.speaking === 'object') {
-        const rawPass = String(sanitizedExamTest.speaking.roomPassword || '').trim();
-        return {
-          ...sanitizedExamTest,
-          speaking: {
-            ...sanitizedExamTest.speaking,
-            roomPassword: '',
-            hasRoomPassword: Boolean(sanitizedExamTest.speaking.hasRoomPassword || rawPass.length > 0)
-          }
-        };
-      }
-      return sanitizedExamTest;
-    });
-
-  const studentAttempts = (store.attempts || [])
-    .filter(att => {
-      if (!att) return false;
-      const attStuLower = String(att.studentId || att.studentUsername || '').trim().toLowerCase();
-      if (attStuLower === String(viewer.username || '').toLowerCase()) return true;
-      if (sameClassPeerSet.has(attStuLower)) return true;
-      return store.users?.[att.studentId]?.role === 'teacher';
-    })
-    .map(att => {
-      const isMine = att.studentId === viewer.username || att.studentUsername === viewer.username;
-      return isMine ? sanitizeAttemptForStudentViewer(att) : sanitizeAttemptForPeer(att);
-    });
-
-  const studentRooms = {};
-  Object.entries(store.rooms || {}).forEach(([pin, r]) => {
-    if (!r) return;
-    const isMyHostedFriendRoom = Boolean(
-      r.roomMode === 'friend_vip' &&
-      r.hostUsername &&
-      r.hostUsername === viewer.username
-    );
-    if (isMyHostedFriendRoom) {
-      studentRooms[pin] = r;
-    } else {
-      const { pass: _hiddenPass, ...rest } = r;
-      studentRooms[pin] = { ...rest, hasPassword: Boolean(_hiddenPass) };
-    }
-  });
-
-  const myNote = store.teacherNotes?.[viewer.username];
-
-  const viewerLower = String(viewer.username || '').trim().toLowerCase();
-  const studentDailyByTitleId = {};
-  const studentDailyByUsername = {};
-  Object.entries(globalDailyRankTitles.byTitleId || {}).forEach(([tid, rec]) => {
-    if (!rec) return;
-    const holderLower = String(rec.username || '').trim().toLowerCase();
-    const canRevealHolder = holderLower && (holderLower === viewerLower || sameClassPeerSet.has(holderLower));
-    if (canRevealHolder) {
-      studentDailyByTitleId[tid] = rec;
-      studentDailyByUsername[holderLower] = rec;
-    } else {
-      studentDailyByTitleId[tid] = {
-        ...rec,
-        username: '',
-        name: 'Học viên lớp khác',
-        occupiedByOtherClass: true
-      };
-    }
-  });
-  const studentBoardRankings = {};
-  Object.entries(globalDailyRankTitles.boardRankings || {}).forEach(([boardId, rows]) => {
-    studentBoardRankings[boardId] = (Array.isArray(rows) ? rows : []).map(row => {
-      const holderLower = String(row?.username || '').trim().toLowerCase();
-      const canRevealHolder = holderLower && (holderLower === viewerLower || sameClassPeerSet.has(holderLower));
-      return canRevealHolder
-        ? row
-        : { ...row, username: '', name: 'Học viên lớp khác', occupiedByOtherClass: true };
-    });
-  });
-  const studentDailyRankTitles = {
-    dateKey: globalDailyRankTitles.dateKey,
-    expiresAtMs: globalDailyRankTitles.expiresAtMs,
-    byTitleId: studentDailyByTitleId,
-    byUsername: studentDailyByUsername,
-    boardRankings: studentBoardRankings
-  };
-
   return {
     ...basePayload,
-    deletedUserIds: [],
-    rooms: studentRooms,
-    classes: studentClasses,
-    tests: studentTests,
-    attempts: studentAttempts,
-    teacherNotes: myNote !== undefined ? { [viewer.username]: myNote } : {},
-    users: sanitizedUsers,
-    customVocabTopics: store.customVocabTopics || [],
-    hiddenPresetVocabKeys: Array.isArray(store.hiddenPresetVocabKeys) ? store.hiddenPresetVocabKeys : [],
-    dailyFolderLabels: store.dailyFolderLabels && typeof store.dailyFolderLabels === 'object' ? store.dailyFolderLabels : {},
-    dailyCustomFolders: Array.isArray(store.dailyCustomFolders) ? store.dailyCustomFolders : [],
-    speakingForecast: filterSpeakingForecastForViewer(store.speakingForecast, Array.from(viewerClassSet), false),
-    customTitles: Array.isArray(store.customTitles) ? store.customTitles : [],
-    gamePracticeLeaderboard: (Array.isArray(store.gamePracticeLeaderboard) ? store.gamePracticeLeaderboard : []).filter(entry => {
-      if (!entry?.username) return false;
-      const uLower = String(entry.username).trim().toLowerCase();
-      if (uLower === String(viewer.username || '').toLowerCase()) return true;
-      if (sameClassPeerSet.has(uLower)) return true;
-      return store.users?.[entry.username]?.role === 'teacher';
-    }),
-    knightPvpLeaderboard: (Array.isArray(store.knightPvpLeaderboard) ? store.knightPvpLeaderboard : [])
-      .filter(entry => {
-        if (!entry?.username) return false;
-        if (entry.username === SUPER_ADMIN_USERNAME) return false;
-        return true;
-      })
-      .map(entry => {
-        const uLower = String(entry.username).trim().toLowerCase();
-        const canReveal =
-          uLower === viewerLower ||
-          sameClassPeerSet.has(uLower) ||
-          store.users?.[entry.username]?.role === 'teacher';
-        return canReveal
-          ? entry
-          : { ...entry, name: `Đấu Sĩ #${String(entry.username).slice(0, 3).toUpperCase()}` };
-      }),
-    knightPvpRealtime: buildKnightPvpRealtimeForViewer(store, viewer, nowMs),
-    dailyRankTitles: studentDailyRankTitles,
-    paymentConfig: getPublicPaymentConfigSummary(store),
-    ...adminFields,
-    notifications,
-    sentNotifications: []
+    ...(includeCatalog
+      ? {
+          classes: studentClasses,
+          tests: studentTests,
+          customVocabTopics: store.customVocabTopics || [],
+          hiddenPresetVocabKeys: Array.isArray(store.hiddenPresetVocabKeys) ? store.hiddenPresetVocabKeys : [],
+          dailyFolderLabels: store.dailyFolderLabels && typeof store.dailyFolderLabels === 'object' ? store.dailyFolderLabels : {},
+          dailyCustomFolders: Array.isArray(store.dailyCustomFolders) ? store.dailyCustomFolders : [],
+          speakingForecast: filterSpeakingForecastForViewer(store.speakingForecast, Array.from(viewerClassSet), false)
+        }
+      : {}),
+    ...(includeGame
+      ? {
+          rooms: studentRooms,
+          gamePracticeLeaderboard: (Array.isArray(store.gamePracticeLeaderboard) ? store.gamePracticeLeaderboard : []).filter(entry => {
+            if (!entry?.username) return false;
+            const uLower = String(entry.username).trim().toLowerCase();
+            if (uLower === String(viewer.username || '').toLowerCase()) return true;
+            if (sameClassPeerSet.has(uLower)) return true;
+            return store.users?.[entry.username]?.role === 'teacher';
+          }),
+          knightPvpLeaderboard: (Array.isArray(store.knightPvpLeaderboard) ? store.knightPvpLeaderboard : [])
+            .filter(entry => {
+              if (!entry?.username) return false;
+              if (entry.username === SUPER_ADMIN_USERNAME) return false;
+              return true;
+            })
+            .map(entry => {
+              const uLower = String(entry.username).trim().toLowerCase();
+              const canReveal =
+                uLower === viewerLower ||
+                sameClassPeerSet.has(uLower) ||
+                store.users?.[entry.username]?.role === 'teacher';
+              return canReveal
+                ? entry
+                : { ...entry, name: `Đấu Sĩ #${String(entry.username).slice(0, 3).toUpperCase()}` };
+            }),
+          knightPvpRealtime: buildKnightPvpRealtimeForViewer(store, viewer, nowMs),
+          dailyRankTitles: studentDailyRankTitles
+        }
+      : {}),
+    ...(includeLive
+      ? {
+          deletedUserIds: [],
+          attempts: studentAttempts,
+          teacherNotes: myNote !== undefined ? { [viewer.username]: myNote } : {},
+          users: sanitizedUsers,
+          customTitles: Array.isArray(store.customTitles) ? store.customTitles : [],
+          paymentConfig: getPublicPaymentConfigSummary(store),
+          ...adminFields,
+          notifications,
+          sentNotifications: []
+        }
+      : {})
   };
 }
 
@@ -5265,14 +5607,53 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
       return { allowed: true };
     }
 
+    case 'REPLY_ADMIN_FEEDBACK': {
+      const fbId = String(payload?.feedbackId || '').trim();
+      const text = String(payload?.text || payload?.message || '').trim();
+      if (!text) {
+        return { allowed: false, status: 400, error: 'Vui lòng nhập nội dung tin nhắn.' };
+      }
+      const targetFb = (store.adminFeedbacks || []).find(f => f?.id === fbId);
+      if (!fbId || !targetFb) {
+        return { allowed: false, status: 404, error: 'Không tìm thấy luồng góp ý này.' };
+      }
+      const canReply =
+        isSuperAdmin ||
+        targetFb.authorUsername === viewer.username ||
+        (isTeacher && !targetFb.isPrivate);
+      if (!canReply) {
+        return { allowed: false, status: 403, error: 'Bạn không có quyền nhắn tin trong luồng góp ý này.' };
+      }
+      return { allowed: true };
+    }
+
+    case 'MARK_FEEDBACK_READ': {
+      const fbId = String(payload?.feedbackId || '').trim();
+      const targetFb = (store.adminFeedbacks || []).find(f => f?.id === fbId);
+      if (!fbId || !targetFb) {
+        return { allowed: false, status: 404, error: 'Không tìm thấy luồng góp ý này.' };
+      }
+      const canRead =
+        isSuperAdmin ||
+        targetFb.authorUsername === viewer.username ||
+        (isTeacher && !targetFb.isPrivate);
+      if (!canRead) {
+        return { allowed: false, status: 403, error: 'Không có quyền truy cập góp ý này.' };
+      }
+      return { allowed: true };
+    }
+
     case 'UPDATE_ADMIN_FEEDBACK': {
-      if (!isSuperAdmin) {
-        return { allowed: false, status: 403, error: 'Chỉ Quản trị hệ thống mới có quyền phản hồi và cập nhật trạng thái góp ý.' };
+      if (!isSuperAdmin && !isTeacher) {
+        return { allowed: false, status: 403, error: 'Chỉ Quản trị hệ thống hoặc Giáo viên mới có quyền cập nhật trạng thái góp ý.' };
       }
       const fbId = String(payload?.feedbackId || '').trim();
       const targetFb = (store.adminFeedbacks || []).find(f => f?.id === fbId);
       if (!fbId || !targetFb) {
         return { allowed: false, status: 404, error: 'Không tìm thấy góp ý này.' };
+      }
+      if (!isSuperAdmin && targetFb.isPrivate) {
+        return { allowed: false, status: 403, error: 'Góp ý riêng tư chỉ Quản trị hệ thống được phép xử lý.' };
       }
       return { allowed: true };
     }
@@ -6161,8 +6542,11 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const cleanPin = String(payload.pin || '').trim();
       if (!cleanPin) break;
       const base = normalizeServerRoom(store.rooms[cleanPin] || {}, cleanPin);
+      const startedAt = payload.startedAt || Date.now();
+      const matchId = `match_${cleanPin}_${startedAt}`;
       base.status = 'PLAYING';
-      base.startedAt = payload.startedAt || Date.now();
+      base.startedAt = startedAt;
+      base.matchId = matchId;
       base.questionSolves = {};
       if (payload.shufflePerPlayer !== undefined) {
         base.shufflePerPlayer = Boolean(payload.shufflePerPlayer);
@@ -6179,6 +6563,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
             username: lp.username,
             name: lp.name || lp.username,
             role: lp.role || 'student',
+            matchId,
             ...(teamId ? { teamId } : {}),
             colorId: lp.colorId || 'cyan',
             animalId: lp.animalId || 'cat',
@@ -6189,6 +6574,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
             score: 0,
             streak: 0,
             lives: 3,
+            eliminated: false,
             round: 1,
             progressText: 'Đang vào Vòng 1',
             finished: false,
@@ -6255,6 +6641,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const base = normalizeServerRoom(store.rooms[cleanPin] || {}, cleanPin);
       base.status = 'LOBBY';
       base.startedAt = null;
+      base.matchId = null;
       base.liveMatch = {};
       base.questionSolves = {};
       store.rooms[cleanPin] = base;
@@ -6268,15 +6655,56 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const entry = payload.entry;
       if (!cleanPin || !username || !entry) break;
       const base = normalizeServerRoom(store.rooms[cleanPin] || {}, cleanPin);
-      const prevEntry = base.liveMatch[username] || {};
-      let serverFirstBonusTotal = Number(prevEntry.serverFirstBonusTotal) || 0;
-      let lastFastestRank = prevEntry.lastFastestRank || null;
-      let lastFastestBonus = prevEntry.lastFastestBonus || 0;
-      let lastFastestWord = prevEntry.lastFastestWord || '';
-      let fastestWinsCount = Number(prevEntry.fastestWinsCount) || 0;
+      const isRoomParticipant =
+        viewer?.role === 'teacher' ||
+        Boolean(base.lobbyPlayers?.[username] || base.liveMatch?.[username]);
+      if (!isRoomParticipant) break;
+
+      const prevEntry = base.liveMatch[username] || null;
+      const activeMatchId = base.matchId || (base.startedAt ? `match_${cleanPin}_${base.startedAt}` : '');
+      const sameMatchPrev = prevEntry && (!activeMatchId || !prevEntry.matchId || prevEntry.matchId === activeMatchId) ? prevEntry : null;
+
+      // Authoritative Server-side Lives & Elimination Lock:
+      // Once lives reach 0 or eliminated === true in an active match, leaving & rejoining CANNOT heal lives or resume scoring.
+      const prevLives = sameMatchPrev && sameMatchPrev.lives !== undefined
+        ? Math.max(0, Math.min(3, Math.round(Number(sameMatchPrev.lives))))
+        : 3;
+      const prevEliminated = Boolean(
+        sameMatchPrev &&
+        (sameMatchPrev.eliminated === true || prevLives <= 0 || sameMatchPrev.outcome === 'LOST')
+      );
+
+      if (prevEliminated) {
+        base.liveMatch[username] = {
+          ...sameMatchPrev,
+          username,
+          matchId: activeMatchId || sameMatchPrev.matchId || '',
+          lives: 0,
+          eliminated: true,
+          finished: true,
+          outcome: 'LOST',
+          updatedAt: Date.now()
+        };
+        store.rooms[cleanPin] = base;
+        changed = true;
+        break;
+      }
+
+      const incomingLives = entry.lives !== undefined
+        ? Math.max(0, Math.min(3, Math.round(Number(entry.lives))))
+        : prevLives;
+      // Lives can ONLY decrease or stay equal within a match (prevents client reset-to-3 exploit)
+      const authoritativeLives = Math.min(prevLives, incomingLives);
+      const nowEliminated = authoritativeLives <= 0 || entry.outcome === 'LOST';
+
+      let serverFirstBonusTotal = Number(sameMatchPrev?.serverFirstBonusTotal) || 0;
+      let lastFastestRank = sameMatchPrev?.lastFastestRank || null;
+      let lastFastestBonus = sameMatchPrev?.lastFastestBonus || 0;
+      let lastFastestWord = sameMatchPrev?.lastFastestWord || '';
+      let fastestWinsCount = Number(sameMatchPrev?.fastestWinsCount) || 0;
 
       const solveEv = payload.solveEvent;
-      if (solveEv?.questionKey && typeof solveEv.questionKey === 'string') {
+      if (!nowEliminated && solveEv?.questionKey && typeof solveEv.questionKey === 'string') {
         const qKey = solveEv.questionKey.slice(0, 80);
         const solves = Array.isArray(base.questionSolves[qKey]) ? [...base.questionSolves[qKey]] : [];
         if (!solves.some(s => s?.username === username)) {
@@ -6284,7 +6712,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
           const firstBonus = rank === 1 ? 60 : rank === 2 ? 35 : rank === 3 ? 15 : 0;
           solves.push({
             username,
-            name: entry.name || prevEntry.name || username,
+            name: entry.name || sameMatchPrev?.name || username,
             reactionMs: Math.max(0, Number(solveEv.reactionMs) || 0),
             rank,
             bonus: firstBonus,
@@ -6299,32 +6727,33 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         }
       }
 
-      const isRoomParticipant =
-        viewer?.role === 'teacher' ||
-        Boolean(base.lobbyPlayers?.[username] || base.liveMatch?.[username]);
-      if (!isRoomParticipant) break;
       const roomEnded = base.status === 'ENDED';
       const clampRoomScore = v => Math.max(0, Math.min(250_000, Math.round(Number(v) || 0)));
       const rawClientBase = entry.clientBaseScore !== undefined
         ? clampRoomScore(entry.clientBaseScore)
         : clampRoomScore(entry.score);
       const clientBaseScore = roomEnded
-        ? Math.min(rawClientBase, clampRoomScore(prevEntry.clientBaseScore ?? prevEntry.score))
+        ? Math.min(rawClientBase, clampRoomScore(sameMatchPrev?.clientBaseScore ?? sameMatchPrev?.score))
         : rawClientBase;
       const rawEffectiveScore = entry.clientBaseScore !== undefined
         ? clampRoomScore(clientBaseScore + serverFirstBonusTotal)
         : Math.max(clampRoomScore(entry.score), clampRoomScore(clientBaseScore + serverFirstBonusTotal));
       const effectiveScore = roomEnded
-        ? Math.min(rawEffectiveScore, clampRoomScore(prevEntry.score))
-        : rawEffectiveScore;
-      const cleanStreak = Math.max(0, Math.min(500, Math.round(Number(entry.streak) || 0)));
+        ? Math.min(rawEffectiveScore, clampRoomScore(sameMatchPrev?.score))
+        : Math.max(clampRoomScore(sameMatchPrev?.score), rawEffectiveScore);
+      const cleanStreak = nowEliminated ? 0 : Math.max(0, Math.min(500, Math.round(Number(entry.streak) || 0)));
 
       base.liveMatch[username] = {
-        ...prevEntry,
+        ...(sameMatchPrev || {}),
         ...entry,
         username,
+        matchId: activeMatchId || sameMatchPrev?.matchId || '',
+        lives: authoritativeLives,
+        eliminated: nowEliminated,
+        finished: nowEliminated ? true : Boolean(entry.finished || sameMatchPrev?.finished),
+        outcome: nowEliminated ? 'LOST' : (entry.outcome || sameMatchPrev?.outcome || null),
         streak: cleanStreak,
-        teamId: entry.teamId || prevEntry.teamId || base.lobbyPlayers[username]?.teamId || '',
+        teamId: entry.teamId || sameMatchPrev?.teamId || base.lobbyPlayers[username]?.teamId || '',
         clientBaseScore,
         serverFirstBonusTotal,
         lastFastestRank,
@@ -6334,20 +6763,20 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         score: effectiveScore,
         updatedAt: Date.now()
       };
-      if (effectiveScore > 0 || entry.finished) {
+      if (effectiveScore > 0 || entry.finished || nowEliminated) {
         const prevRec = base.players[username];
         const bestScore = prevRec ? Math.max(Number(prevRec.score) || 0, effectiveScore) : effectiveScore;
         base.players[username] = {
-          name: entry.name || prevEntry.name || username,
+          name: entry.name || sameMatchPrev?.name || username,
           score: bestScore,
-          status: entry.progressText || `Vòng ${entry.round || 1}`,
+          status: nowEliminated ? (entry.progressText || `Hết mạng ở Vòng ${entry.round || sameMatchPrev?.round || 1}`) : (entry.progressText || `Vòng ${entry.round || 1}`),
           streak: cleanStreak,
           missed: Array.isArray(entry.missed) ? entry.missed : [],
           updatedAt: new Date().toLocaleTimeString('vi-VN')
         };
       }
       store.rooms[cleanPin] = base;
-      if (entry.finished) {
+      if (entry.finished || nowEliminated) {
         grantFirstGameStarterGiftIfEligible(store, username);
       }
       changed = true;
@@ -7837,23 +8266,179 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
     case 'SUBMIT_ADMIN_FEEDBACK': {
       const content = String(payload?.content || '').trim().slice(0, 2000);
       if (!content || !viewer?.username) break;
+      const nowMs = Date.now();
+      const nowLabel = new Date(nowMs).toLocaleString('vi-VN');
       const category = ['feature', 'bug', 'ui', 'other'].includes(payload?.category) ? payload.category : 'feature';
+      const authorRole = viewer.isSuperAdmin ? 'superadmin' : (viewer.role === 'teacher' ? 'teacher' : 'student');
+      const isStaffAuthor = Boolean(viewer.isSuperAdmin || viewer.role === 'teacher');
+      const fbId = `fb_${nowMs}_${Math.random().toString(36).slice(2, 7)}`;
+      const initMsg = {
+        id: `fbm_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
+        senderUsername: viewer.username,
+        senderName: viewer.name || viewer.username,
+        senderRole: authorRole,
+        isAdmin: isStaffAuthor,
+        text: content,
+        createdAt: nowLabel,
+        timestamp: nowMs
+      };
       const item = {
-        id: `fb_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        id: fbId,
         authorUsername: viewer.username,
         authorName: viewer.name || viewer.username,
-        authorRole: viewer.isSuperAdmin ? 'superadmin' : (viewer.role === 'teacher' ? 'teacher' : 'student'),
+        authorRole,
         category,
         content,
         isPrivate: Boolean(payload?.isPrivate),
-        createdAt: new Date().toLocaleString('vi-VN'),
+        createdAt: nowLabel,
+        createdAtMs: nowMs,
         status: 'new',
         adminReply: '',
-        repliedAt: ''
+        repliedAt: '',
+        messages: [initMsg],
+        unreadByAdmin: !viewer.isSuperAdmin,
+        unreadByAuthor: false,
+        lastMessageAt: nowMs,
+        lastMessagePreview: content.slice(0, 140)
       };
       const prevList = Array.isArray(store.adminFeedbacks) ? store.adminFeedbacks : [];
       store.adminFeedbacks = [item, ...prevList].slice(0, 300);
+
+      // Two-way notification: notify Admin (and Teachers if public) when student/user submits new feedback
+      if (!viewer.isSuperAdmin) {
+        const staffTargets = [SUPER_ADMIN_USERNAME];
+        if (!item.isPrivate) {
+          Object.entries(store.users || {}).forEach(([uname, u]) => {
+            if (u?.role === 'teacher' && uname !== viewer.username && !staffTargets.includes(uname)) {
+              staffTargets.push(uname);
+            }
+          });
+        }
+        appendStoreNotification(
+          store,
+          {
+            title: `💬 Góp ý mới từ ${item.authorName}`,
+            message: content.slice(0, 220),
+            type: 'feedback',
+            feedbackId: fbId,
+            targetUsernames: staffTargets,
+            createdBy: viewer.username,
+            createdByName: item.authorName
+          },
+          viewer
+        );
+      }
       changed = true;
+      break;
+    }
+
+    case 'REPLY_ADMIN_FEEDBACK': {
+      const fbId = String(payload?.feedbackId || '').trim();
+      const text = String(payload?.text || payload?.message || '').trim().slice(0, 2000);
+      if (!fbId || !text || !viewer?.username || !Array.isArray(store.adminFeedbacks)) break;
+      const idx = store.adminFeedbacks.findIndex(f => f?.id === fbId);
+      if (idx < 0) break;
+      const prevFb = normalizeFeedbackItem(store.adminFeedbacks[idx]);
+      if (!prevFb) break;
+
+      const nowMs = Date.now();
+      const nowLabel = new Date(nowMs).toLocaleString('vi-VN');
+      const isStaffSender = Boolean(viewer.isSuperAdmin || viewer.role === 'teacher');
+      const senderRole = viewer.isSuperAdmin ? 'superadmin' : (viewer.role === 'teacher' ? 'teacher' : 'student');
+      const senderName = viewer.name || viewer.username;
+      const newMsg = {
+        id: `fbm_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
+        senderUsername: viewer.username,
+        senderName,
+        senderRole,
+        isAdmin: isStaffSender,
+        text,
+        createdAt: nowLabel,
+        timestamp: nowMs
+      };
+      const nextMessages = [...(prevFb.messages || []), newMsg].slice(-100);
+      const isFromAuthor = viewer.username === prevFb.authorUsername && !isStaffSender;
+
+      const updatedFb = {
+        ...prevFb,
+        messages: nextMessages,
+        adminReply: isStaffSender ? text : (prevFb.adminReply || ''),
+        repliedAt: isStaffSender ? nowLabel : (prevFb.repliedAt || ''),
+        unreadByAdmin: isFromAuthor ? true : false,
+        unreadByAuthor: isStaffSender && prevFb.authorUsername !== viewer.username ? true : false,
+        lastMessageAt: nowMs,
+        lastMessagePreview: text.slice(0, 140)
+      };
+      store.adminFeedbacks = [
+        ...store.adminFeedbacks.slice(0, idx),
+        updatedFb,
+        ...store.adminFeedbacks.slice(idx + 1)
+      ];
+
+      // Two-way notification dispatch
+      if (isStaffSender && prevFb.authorUsername && prevFb.authorUsername !== viewer.username) {
+        appendStoreNotification(
+          store,
+          {
+            title: `💬 Phản hồi góp ý từ ${viewer.isSuperAdmin ? 'Quản Trị Hệ Thống' : senderName}`,
+            message: text.slice(0, 220),
+            type: 'feedback',
+            feedbackId: fbId,
+            targetUsernames: [prevFb.authorUsername],
+            createdBy: viewer.username,
+            createdByName: senderName
+          },
+          viewer
+        );
+      } else if (!viewer.isSuperAdmin) {
+        const staffTargets = [SUPER_ADMIN_USERNAME];
+        if (!prevFb.isPrivate) {
+          Object.entries(store.users || {}).forEach(([uname, u]) => {
+            if (u?.role === 'teacher' && uname !== viewer.username && !staffTargets.includes(uname)) {
+              staffTargets.push(uname);
+            }
+          });
+        }
+        appendStoreNotification(
+          store,
+          {
+            title: `💬 Tin nhắn góp ý mới từ ${senderName}`,
+            message: text.slice(0, 220),
+            type: 'feedback',
+            feedbackId: fbId,
+            targetUsernames: staffTargets,
+            createdBy: viewer.username,
+            createdByName: senderName
+          },
+          viewer
+        );
+      }
+      changed = true;
+      break;
+    }
+
+    case 'MARK_FEEDBACK_READ': {
+      const fbId = String(payload?.feedbackId || '').trim();
+      if (!fbId || !viewer?.username || !Array.isArray(store.adminFeedbacks)) break;
+      const idx = store.adminFeedbacks.findIndex(f => f?.id === fbId);
+      if (idx < 0) break;
+      const prevFb = normalizeFeedbackItem(store.adminFeedbacks[idx]);
+      if (!prevFb) break;
+      const isStaffViewer = Boolean(viewer.isSuperAdmin || viewer.role === 'teacher');
+      const nextUnreadByAdmin = isStaffViewer ? false : prevFb.unreadByAdmin;
+      const nextUnreadByAuthor = viewer.username === prevFb.authorUsername ? false : prevFb.unreadByAuthor;
+      if (nextUnreadByAdmin !== prevFb.unreadByAdmin || nextUnreadByAuthor !== prevFb.unreadByAuthor) {
+        store.adminFeedbacks = [
+          ...store.adminFeedbacks.slice(0, idx),
+          {
+            ...prevFb,
+            unreadByAdmin: nextUnreadByAdmin,
+            unreadByAuthor: nextUnreadByAuthor
+          },
+          ...store.adminFeedbacks.slice(idx + 1)
+        ];
+        changed = true;
+      }
       break;
     }
 
@@ -7862,21 +8447,58 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       if (!fbId || !Array.isArray(store.adminFeedbacks)) break;
       const idx = store.adminFeedbacks.findIndex(f => f?.id === fbId);
       if (idx < 0) break;
-      const prevFb = store.adminFeedbacks[idx];
+      const prevFb = normalizeFeedbackItem(store.adminFeedbacks[idx]);
+      if (!prevFb) break;
+      const nowMs = Date.now();
+      const nowLabel = new Date(nowMs).toLocaleString('vi-VN');
       const nextStatus = ['new', 'planned', 'done'].includes(payload?.status) ? payload.status : prevFb.status;
       const hasReplyField = typeof payload?.adminReply === 'string';
       const nextReply = hasReplyField ? payload.adminReply.trim().slice(0, 2000) : (prevFb.adminReply || '');
+      const replyChanged = Boolean(hasReplyField && nextReply && nextReply !== (prevFb.adminReply || ''));
+      const nextMessages = [...(prevFb.messages || [])];
+      if (replyChanged) {
+        nextMessages.push({
+          id: `fbm_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
+          senderUsername: viewer?.username || SUPER_ADMIN_USERNAME,
+          senderName: viewer?.name || 'Quản Trị Hệ Thống',
+          senderRole: viewer?.isSuperAdmin ? 'superadmin' : 'teacher',
+          isAdmin: true,
+          text: nextReply,
+          createdAt: nowLabel,
+          timestamp: nowMs
+        });
+      }
       const updatedFb = {
         ...prevFb,
         status: nextStatus,
         adminReply: nextReply,
-        repliedAt: hasReplyField && nextReply ? new Date().toLocaleString('vi-VN') : (prevFb.repliedAt || '')
+        repliedAt: replyChanged ? nowLabel : (prevFb.repliedAt || ''),
+        messages: nextMessages.slice(-100),
+        unreadByAdmin: false,
+        unreadByAuthor: replyChanged ? true : prevFb.unreadByAuthor,
+        lastMessageAt: replyChanged ? nowMs : prevFb.lastMessageAt,
+        lastMessagePreview: replyChanged ? nextReply.slice(0, 140) : prevFb.lastMessagePreview
       };
       store.adminFeedbacks = [
         ...store.adminFeedbacks.slice(0, idx),
         updatedFb,
         ...store.adminFeedbacks.slice(idx + 1)
       ];
+      if (replyChanged && prevFb.authorUsername && prevFb.authorUsername !== viewer?.username) {
+        appendStoreNotification(
+          store,
+          {
+            title: `💬 Phản hồi góp ý từ ${viewer?.isSuperAdmin ? 'Quản Trị Hệ Thống' : (viewer?.name || 'Giáo viên')}`,
+            message: nextReply.slice(0, 220),
+            type: 'feedback',
+            feedbackId: fbId,
+            targetUsernames: [prevFb.authorUsername],
+            createdBy: viewer?.username || SUPER_ADMIN_USERNAME,
+            createdByName: viewer?.name || 'Quản Trị Hệ Thống'
+          },
+          viewer
+        );
+      }
       changed = true;
       break;
     }
@@ -8649,6 +9271,20 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
   if (changed) {
     store.version += 1;
+    if (CATALOG_ACTION_TYPES.has(type)) {
+      store.catalogVersion = (Number(store.catalogVersion) || 1) + 1;
+    }
+    if (GAME_ACTION_TYPES.has(type)) {
+      store.gameVersion = (Number(store.gameVersion) || 1) + 1;
+      store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+    } else if (!CATALOG_ACTION_TYPES.has(type)) {
+      store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+    } else {
+      // Catalog changes that may publish notifications also bump liveVersion softly
+      if (type === 'UPSERT_TEST' || type === 'UPSERT_TESTS_BULK' || type === 'TOGGLE_TEST_VISIBILITY' || type === 'ASSIGN_TEST_CLASSES' || type === 'ASSIGN_FOLDER_CLASSES') {
+        store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+      }
+    }
     store._localMutated = true;
   }
   return changed;
@@ -9276,31 +9912,60 @@ export function attachSyncMiddleware(
       });
   };
 
-  const computeStateEtag = (viewerUser, todayKey) => {
+  const computeStateEtag = (viewerUser, todayKey, scope = 'full') => {
+    const cleanScope = ['full', 'catalog', 'live', 'game'].includes(scope) ? scope : 'full';
     const bootShort = String(store._bootId || '').slice(0, 8);
     const viewerSig = viewerUser
       ? `${viewerUser.username}:${viewerUser.role}:${viewerUser.tokenVersion || 1}`
       : 'anon';
+    const catVer = Number(store.catalogVersion) || 1;
+    const liveVer = Number(store.liveVersion) || Math.max(1, Number(store.version) || 1);
+    const gameVer = Number(store.gameVersion) || 1;
     const aiFlag = getEffectiveGeminiKey(store) ? '1' : '0';
     const mailFlag = getEffectiveMailConfig(store).configured ? '1' : '0';
+
+    let versionSig = `${store.version}:${catVer}:${liveVer}`;
+    let extraSig = `${aiFlag}|${mailFlag}`;
+    if (cleanScope === 'catalog') {
+      versionSig = `c${catVer}`;
+      // For students/guests, include submitted allowViewAnswers test IDs so their own catalog ETag refreshes when unlocking keys
+      if (viewerUser && viewerUser.role !== 'teacher') {
+        const unlockedIds = (store.attempts || [])
+          .filter(a => a && (a.studentId === viewerUser.username || a.studentUsername === viewerUser.username))
+          .map(a => a.testId)
+          .filter(Boolean)
+          .sort()
+          .join(',');
+        extraSig = unlockedIds ? crypto.createHash('sha1').update(unlockedIds).digest('hex').slice(0, 10) : '0';
+      } else {
+        extraSig = 'staff';
+      }
+    } else if (cleanScope === 'game') {
+      versionSig = `g${gameVer}`;
+      extraSig = 'game';
+    } else if (cleanScope === 'live') {
+      versionSig = `l${liveVer}:${gameVer}`;
+    }
+
     const hash = crypto
       .createHash('sha1')
-      .update(`${store.version}|${bootShort}|${viewerSig}|${todayKey}|${aiFlag}|${mailFlag}`)
+      .update(`${cleanScope}|${versionSig}|${bootShort}|${viewerSig}|${todayKey}|${extraSig}`)
       .digest('hex')
       .slice(0, 16);
-    return `W/"s-${store.version}-${hash}"`;
+    return `W/"${cleanScope[0]}-${versionSig}-${hash}"`;
   };
 
   const stateCompressedCache = new Map();
-  const MAX_STATE_COMPRESSED_CACHE = 24;
+  const MAX_STATE_COMPRESSED_CACHE = 48;
 
-  const sendCachedCompressedState = (req, res, stateEtag, viewer) => {
+  const sendCachedCompressedState = (req, res, stateEtag, viewer, scope = 'full') => {
+    const cleanScope = ['full', 'catalog', 'live', 'game'].includes(scope) ? scope : 'full';
     const acceptEnc = String(req?.headers?.['accept-encoding'] || '').toLowerCase();
     const enc = /\bbr\b/.test(acceptEnc) ? 'br' : /\bgzip\b/.test(acceptEnc) ? 'gzip' : '';
-    const cacheKey = `${stateEtag}:${enc || 'raw'}`;
+    const cacheKey = `${stateEtag}:${cleanScope}:${enc || 'raw'}`;
     let entry = stateCompressedCache.get(cacheKey);
     if (!entry) {
-      const jsonStr = JSON.stringify(getSnapshotForViewer(store, viewer));
+      const jsonStr = JSON.stringify(getSnapshotForViewer(store, viewer, { scope: cleanScope }));
       const rawBuf = Buffer.from(jsonStr, 'utf8');
       let bodyBuf = rawBuf;
       let usedEnc = '';
@@ -9333,16 +9998,39 @@ export function attachSyncMiddleware(
     res.end(entry.bodyBuf);
   };
 
-  const broadcast = () => {
+  let pendingBroadcastScopes = new Set();
+  let pendingBroadcastAll = false;
+  let pendingIncludeStaff = false;
+  let pendingTargetUsers = new Set();
+
+  const broadcast = (batch = null) => {
     const todayKey = getVietnamDateKey(Date.now());
+    const changedScopes = batch?.scopes?.length ? batch.scopes : ['live'];
+    const broadcastAll = batch ? Boolean(batch.broadcastAll) : true;
+    const includeStaff = batch ? Boolean(batch.includeStaff) : true;
+    const targetUsersLower = new Set(
+      (batch?.targetUsernames || []).map(u => String(u || '').trim().toLowerCase()).filter(Boolean)
+    );
+    const catVer = Number(store.catalogVersion) || 1;
+    const liveVer = Number(store.liveVersion) || Math.max(1, Number(store.version) || 1);
+    const gameVer = Number(store.gameVersion) || 1;
+
     const versionFrame = `event: sync_version\ndata: ${JSON.stringify({
       version: store.version,
+      catalogVersion: catVer,
+      liveVersion: liveVer,
+      gameVersion: gameVer,
+      changedScopes,
       bootId: store._bootId || '',
       dateKey: todayKey,
       serverTime: Date.now()
     })}\n\n`;
     const authInvalidFrame = `event: sync_version\ndata: ${JSON.stringify({
       version: store.version,
+      catalogVersion: catVer,
+      liveVersion: liveVer,
+      gameVersion: gameVer,
+      changedScopes: ['auth'],
       bootId: store._bootId || '',
       dateKey: todayKey,
       authInvalid: true
@@ -9358,31 +10046,61 @@ export function attachSyncMiddleware(
         const matchedKey = findUserKeyInStore(store, sessionInfo.username);
         const userRec = matchedKey ? store.users?.[matchedKey] : null;
         const sessionStillValid = Boolean(userRec && (userRec.tokenVersion || 1) === sessionInfo.tokenVersion);
+        if (!sessionStillValid) {
+          res.write(authInvalidFrame);
+          sessionInfo.lastSentVersion = store.version;
+          sessionInfo.lastSentDateKey = todayKey;
+          sseClients.delete(res);
+          continue;
+        }
+        if (!broadcastAll) {
+          const unameLower = String(sessionInfo.username).trim().toLowerCase();
+          const isStaffUser = Boolean(userRec?.role === 'teacher' || userRec?.isSuperAdmin);
+          const isTargeted = targetUsersLower.has(unameLower) || (includeStaff && isStaffUser);
+          if (!isTargeted) continue;
+        }
         if (
-          sessionStillValid &&
           sessionInfo.lastSentVersion === store.version &&
           sessionInfo.lastSentDateKey === todayKey
         ) {
           continue;
         }
-        res.write(sessionStillValid ? versionFrame : authInvalidFrame);
+        res.write(versionFrame);
         sessionInfo.lastSentVersion = store.version;
         sessionInfo.lastSentDateKey = todayKey;
-        if (!sessionStillValid) {
-          sseClients.delete(res);
-        }
       } catch (_err) {
         sseClients.delete(res);
       }
     }
   };
 
-  // Coalesce burst mutations (e.g., 40 simultaneous exam submissions) into one SSE fan-out pass
-  const scheduleBroadcast = (delayMs = 50) => {
+  // Coalesce burst mutations (e.g., 40 simultaneous exam submissions or rapid Game Arena updates)
+  // into one scoped/targeted SSE fan-out pass
+  const scheduleBroadcast = (delayMs = 120, meta = null) => {
+    const scopes = Array.isArray(meta?.scopes) && meta.scopes.length > 0 ? meta.scopes : ['live'];
+    scopes.forEach(s => pendingBroadcastScopes.add(s));
+    if (!meta || meta.broadcastAll !== false) {
+      pendingBroadcastAll = true;
+    } else {
+      if (meta.includeStaff) pendingIncludeStaff = true;
+      (meta.targetUsernames || []).forEach(u => {
+        if (u) pendingTargetUsers.add(u);
+      });
+    }
     if (broadcastTimer) return;
     broadcastTimer = setTimeout(() => {
       broadcastTimer = null;
-      broadcast();
+      const batch = {
+        scopes: Array.from(pendingBroadcastScopes),
+        broadcastAll: pendingBroadcastAll,
+        includeStaff: pendingIncludeStaff,
+        targetUsernames: Array.from(pendingTargetUsers)
+      };
+      pendingBroadcastScopes = new Set();
+      pendingBroadcastAll = false;
+      pendingIncludeStaff = false;
+      pendingTargetUsers = new Set();
+      broadcast(batch);
     }, delayMs);
     broadcastTimer.unref?.();
   };
@@ -9393,9 +10111,13 @@ export function attachSyncMiddleware(
     const chatsPruned = pruneExpiredStoreChats(store, nowMs);
     const mondayRolled = ensureWeeklyMondayReset(store, nowMs);
     if (chatsPruned || mondayRolled) {
-      if (mondayRolled) store.version += 1;
+      if (mondayRolled) {
+        store.version += 1;
+        store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+        store.gameVersion = (Number(store.gameVersion) || 1) + 1;
+      }
       onChanged?.(store);
-      scheduleBroadcast(25);
+      scheduleBroadcast(120, { scopes: ['game'], broadcastAll: true });
     }
   }, 10000);
   chatSweepTimer.unref?.();
@@ -11022,7 +11744,7 @@ export function attachSyncMiddleware(
           res.end(JSON.stringify({ ok: false, error: 'Mật khẩu phòng không chính xác. Vui lòng thử lại.' }));
           return;
         }
-        const alreadyJoined = Boolean(normRoom.lobbyPlayers?.[viewer.username]);
+        const alreadyJoined = Boolean(normRoom.lobbyPlayers?.[viewer.username] || normRoom.liveMatch?.[viewer.username]);
         const currentCount = Object.keys(normRoom.lobbyPlayers || {}).length;
         if (!alreadyJoined && viewer.role !== 'teacher' && !isRoomHostJoin && currentCount >= normRoom.maxPlayers) {
           res.statusCode = 403;
@@ -11064,19 +11786,22 @@ export function attachSyncMiddleware(
           animalId: pilot.animalId || existingPlayer?.animalId || 'cat',
           accessoryId: pilot.accessoryId || existingPlayer?.accessoryId || 'crown',
           avatarUrl: resolveEffectiveUserAvatarUrl(viewer),
-          approved: normRoom.roomMode === 'friend_vip' ? true : Boolean(existingPlayer?.approved),
-          ready: (viewer.role === 'teacher' || isRoomHostJoin) ? true : Boolean(existingPlayer?.ready),
+          approved: normRoom.roomMode === 'friend_vip' ? true : Boolean(existingPlayer?.approved || normRoom.liveMatch?.[viewer.username]),
+          ready: (viewer.role === 'teacher' || isRoomHostJoin) ? true : Boolean(existingPlayer?.ready || normRoom.liveMatch?.[viewer.username]),
           chat: existingPlayer?.chat || '',
           chatAt: existingPlayer?.chatAt || 0,
           joinedAt: existingPlayer?.joinedAt || Date.now()
         };
         store.rooms[cleanPin] = normRoom;
         store.version += 1;
+        store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+        store.gameVersion = (Number(store.gameVersion) || 1) + 1;
         onChanged?.(store);
-        scheduleBroadcast(25);
+        scheduleBroadcast(100, { scopes: ['game'], broadcastAll: true });
 
-        const viewerSnap = getSnapshotForViewer(store, viewer);
-        sendJsonResponse(res, 200, { ok: true, room: viewerSnap.rooms[cleanPin], snapshot: viewerSnap }, req);
+        const gameSnap = getSnapshotForViewer(store, viewer, { scope: 'game' });
+        const myMatchState = normRoom.liveMatch?.[viewer.username] || null;
+        sendJsonResponse(res, 200, { ok: true, room: gameSnap.rooms[cleanPin], myMatchState, snapshot: gameSnap }, req);
       } catch (err) {
         res.statusCode = 400;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -11329,9 +12054,10 @@ export function attachSyncMiddleware(
         }
         if (report.rewrittenRefs > 0 || report.externalizedInlineCount > 0) {
           store.version += 1;
+          store.catalogVersion = (Number(store.catalogVersion) || 1) + 1;
           if (onFlush) onFlush(store);
           else onChanged?.(store);
-          scheduleBroadcast(50);
+          scheduleBroadcast(50, { scopes: ['catalog'], broadcastAll: true });
         }
         sendJsonResponse(res, 200, report, req);
       } catch (err) {
@@ -11875,24 +12601,29 @@ export function attachSyncMiddleware(
       return;
     }
 
-    if (req.method === 'GET' && reqUrl === '/state') {
+    if (req.method === 'GET' && (reqUrl === '/state' || reqUrl === '/catalog' || reqUrl === '/live')) {
       if (pruneExpiredStoreChats(store, Date.now())) {
         onChanged?.(store);
-        scheduleBroadcast(25);
+        scheduleBroadcast(120, { scopes: ['game'], broadcastAll: true });
       }
       if (viewer && recordUserLoginDay(store, viewer)) {
         store.version += 1;
+        store.liveVersion = (Number(store.liveVersion) || 1) + 1;
         onChanged?.(store);
-        scheduleBroadcast(50);
+        scheduleBroadcast(150, { scopes: ['live'], broadcastAll: false, targetUsernames: [viewer.username] });
       }
       const todayKey = getVietnamDateKey(Date.now());
-      const stateEtag = computeStateEtag(viewer, todayKey);
+      let requestedScope = reqUrl === '/catalog' ? 'catalog' : reqUrl === '/live' ? 'live' : 'full';
       let qSinceVersion = NaN;
       let qBootId = '';
       let qDateKey = '';
       let qUser = '';
       try {
         const parsedQuery = new URL(req.url || '/state', 'http://localhost').searchParams;
+        const rawScope = String(parsedQuery.get('scope') || '').trim().toLowerCase();
+        if (['full', 'catalog', 'live', 'game'].includes(rawScope)) {
+          requestedScope = rawScope;
+        }
         if (parsedQuery.has('sinceVersion')) {
           qSinceVersion = Number(parsedQuery.get('sinceVersion'));
         } else if (parsedQuery.has('v')) {
@@ -11903,10 +12634,20 @@ export function attachSyncMiddleware(
         qUser = String(parsedQuery.get('user') || '').trim();
       } catch {}
 
+      const currentScopeVersion =
+        requestedScope === 'catalog'
+          ? Number(store.catalogVersion) || 1
+          : requestedScope === 'game'
+          ? Number(store.gameVersion) || 1
+          : requestedScope === 'live'
+          ? Number(store.liveVersion) || Math.max(1, Number(store.version) || 1)
+          : store.version;
+
+      const stateEtag = computeStateEtag(viewer, todayKey, requestedScope);
       const versionQueryUnchanged = Boolean(
         viewer &&
         Number.isFinite(qSinceVersion) &&
-        qSinceVersion === store.version &&
+        qSinceVersion === currentScopeVersion &&
         (!qBootId || qBootId === (store._bootId || '')) &&
         (!qDateKey || qDateKey === todayKey) &&
         (!qUser || qUser === viewer.username)
@@ -11921,21 +12662,24 @@ export function attachSyncMiddleware(
         return;
       }
 
-      sendCachedCompressedState(req, res, stateEtag, viewer);
+      sendCachedCompressedState(req, res, stateEtag, viewer, requestedScope);
       return;
     }
 
     if (req.method === 'GET' && reqUrl === '/stream') {
       if (pruneExpiredStoreChats(store, Date.now())) {
         onChanged?.(store);
-        scheduleBroadcast(25);
+        scheduleBroadcast(120, { scopes: ['game'], broadcastAll: true });
       }
       if (viewer && recordUserLoginDay(store, viewer)) {
         store.version += 1;
+        store.liveVersion = (Number(store.liveVersion) || 1) + 1;
         onChanged?.(store);
-        scheduleBroadcast(50);
       }
       const todayKey = getVietnamDateKey(Date.now());
+      const catVer = Number(store.catalogVersion) || 1;
+      const liveVer = Number(store.liveVersion) || Math.max(1, Number(store.version) || 1);
+      const gameVer = Number(store.gameVersion) || 1;
       let qLastVersion = NaN;
       let qBootId = '';
       let qDateKey = '';
@@ -11982,6 +12726,9 @@ export function attachSyncMiddleware(
         res.write(
           `event: sync_ack\ndata: ${JSON.stringify({
             version: store.version,
+            catalogVersion: catVer,
+            liveVersion: liveVer,
+            gameVersion: gameVer,
             bootId: store._bootId || '',
             dateKey: todayKey,
             serverTime: Date.now()
@@ -11991,6 +12738,10 @@ export function attachSyncMiddleware(
         res.write(
           `event: sync_version\ndata: ${JSON.stringify({
             version: store.version,
+            catalogVersion: catVer,
+            liveVersion: liveVer,
+            gameVersion: gameVer,
+            changedScopes: ['live'],
             bootId: store._bootId || '',
             dateKey: todayKey,
             serverTime: Date.now()
@@ -12024,6 +12775,7 @@ export function attachSyncMiddleware(
           res.end(JSON.stringify({ ok: false, error: authCheck.error || 'Không có quyền thực hiện.' }));
           return;
         }
+        const broadcastMeta = classifyActionBroadcast(body.type, body.payload, viewer, store);
         const changed = applySyncAction(store, body.type, body.payload, viewer);
         let activeViewer = viewer;
         if (changed) {
@@ -12046,9 +12798,39 @@ export function attachSyncMiddleware(
           } else {
             onChanged?.(store);
           }
-          scheduleBroadcast(50);
+          const delayMs = broadcastMeta.gameChanged ? 120 : 100;
+          scheduleBroadcast(delayMs, broadcastMeta);
         }
-        sendJsonResponse(res, 200, { ok: true, snapshot: getSnapshotForViewer(store, activeViewer) }, req);
+        const actionSnapshot = getSnapshotForViewer(store, activeViewer, {
+          scope: broadcastMeta.responseScope || 'live'
+        });
+        // If a student just submitted an exam with allowViewAnswers=true, attach ONLY that single unlocked test
+        // so ResultView can display answer keys immediately without downloading 600+ other tests!
+        if (changed && body.type === 'UPSERT_ATTEMPT' && activeViewer && activeViewer.role !== 'teacher') {
+          const submittedTestId = body.payload?.attempt?.testId;
+          const submittedTest = submittedTestId ? (store.tests || []).find(t => t?.id === submittedTestId) : null;
+          if (submittedTest && submittedTest.allowViewAnswers) {
+            const rawExamPass = String(submittedTest.examPassword || '').trim();
+            const patched = {
+              ...submittedTest,
+              examPassword: '',
+              hasExamPassword: Boolean(submittedTest.hasExamPassword || rawExamPass.length > 0),
+              ...(submittedTest.speaking && typeof submittedTest.speaking === 'object'
+                ? {
+                    speaking: {
+                      ...submittedTest.speaking,
+                      roomPassword: '',
+                      hasRoomPassword: Boolean(
+                        submittedTest.speaking.hasRoomPassword || String(submittedTest.speaking.roomPassword || '').trim().length > 0
+                      )
+                    }
+                  }
+                : {})
+            };
+            actionSnapshot.patchedTests = [patched];
+          }
+        }
+        sendJsonResponse(res, 200, { ok: true, snapshot: actionSnapshot }, req);
       } catch (err) {
         res.statusCode = 400;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
