@@ -202,6 +202,12 @@ export default function ResultView({
         </span>
       </div>
 
+      {isTeacher && aiD._usedModel === 'built-in-writing-examiner' && (
+        <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/60 text-xs text-amber-900 dark:text-amber-200 font-medium">
+          Cảnh báo: Kết quả này đang dùng <strong>bộ chấm dự phòng offline</strong> (chưa gọi được Gemini AI{aiD._fallbackReason ? `: ${aiD._fallbackReason}` : ''}) nên chỉ bắt được lỗi mẫu cơ bản. Hãy kiểm tra Gemini API Key và bấm <strong>Chấm Lại Bằng AI</strong> để rà soát sâu từng lỗi chính tả &amp; ngữ pháp.
+        </div>
+      )}
+
       <div className={`grid grid-cols-1 ${writingTaskScope === 'both' ? 'md:grid-cols-2' : ''} gap-3.5`}>
         {writingTaskScope !== 'task2' &&
           renderWritingCriteriaBox('Task 1', attempt.scores?.writing?.task1Band ?? aiD.task1Band, aiD.task1Criteria, 'text-[#0369A1] dark:text-[#38BDF8]', 'ta', 'TA')}
@@ -287,106 +293,23 @@ export default function ResultView({
         </div>
       )}
 
-      {/* Task & Logic Flaws + Sentence Structure Upgrades */}
-      {((Array.isArray(aiD.taskLogicCritiques) && aiD.taskLogicCritiques.length > 0) ||
-        (Array.isArray(aiD.sentenceStructureUpgrades) && aiD.sentenceStructureUpgrades.length > 0)) && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-          {Array.isArray(aiD.taskLogicCritiques) && aiD.taskLogicCritiques.length > 0 && (
-            <div className="bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 rounded-lg p-4 space-y-2.5">
-              <h4 className="text-xs font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wide">
-                Lỗi Tư Duy Đề &amp; Lập Luận (TA / TR)
-              </h4>
-              <div className="space-y-2">
-                {aiD.taskLogicCritiques.map((c, idx) => (
-                  <div key={idx} className="bg-white dark:bg-[#18181B] p-3 rounded-md border border-amber-200/80 dark:border-amber-800/40 text-xs space-y-1 break-words">
-                    <span className="text-xs font-bold uppercase text-amber-700 dark:text-amber-300">{c.task || 'Lập luận'}</span>
-                    <p className="font-semibold text-[#0F172A] dark:text-[#FAFAFA]">{c.issue}</p>
-                    {c.suggestion && (
-                      <p className="text-xs text-emerald-700 dark:text-emerald-300">→ Hướng khắc phục: {c.suggestion}</p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {Array.isArray(aiD.sentenceStructureUpgrades) && aiD.sentenceStructureUpgrades.length > 0 && (
-            <div className="bg-[#F0F9FF]/70 dark:bg-sky-950/25 border border-[#BAE6FD] dark:border-sky-800/60 rounded-lg p-4 space-y-2.5">
-              <h4 className="text-xs font-bold text-[#0369A1] dark:text-[#38BDF8] uppercase tracking-wide">
-                Nâng Cấp Cấu Trúc Câu (Grammatical Range 8.0+)
-              </h4>
-              <div className="space-y-2">
-                {aiD.sentenceStructureUpgrades.map((up, idx) => (
-                  <div key={idx} className="bg-white dark:bg-[#18181B] p-3 rounded-md border border-[#E2E8F0] dark:border-[#27272A] text-xs space-y-1 break-words">
-                    {up.technique && (
-                      <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-[#F0F9FF] dark:bg-sky-950/50 border border-[#BAE6FD] dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8]">
-                        {up.technique}
-                      </span>
-                    )}
-                    <p className="text-[#475569] dark:text-[#A1A1AA] line-through">{up.original}</p>
-                    <p className="text-[#0369A1] dark:text-[#38BDF8] font-semibold">→ {up.upgraded}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Vocabulary & Collocations Upgrades */}
-      {Array.isArray(aiD.vocabularyUpgrades) && aiD.vocabularyUpgrades.length > 0 && (
-        <div className="bg-emerald-50/60 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 rounded-lg p-4 space-y-2.5">
-          <h4 className="text-xs font-bold text-emerald-900 dark:text-emerald-300 uppercase tracking-wide flex items-center gap-1.5">
-            <BookOpen className="w-4 h-4 text-emerald-700 dark:text-emerald-400" /> Kho Từ Vựng &amp; Collocation Nâng Band
+      {/* Task & Logic Flaws */}
+      {Array.isArray(aiD.taskLogicCritiques) && aiD.taskLogicCritiques.length > 0 && (
+        <div className="bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 rounded-lg p-4 space-y-2.5">
+          <h4 className="text-xs font-bold text-amber-900 dark:text-amber-300 uppercase tracking-wide">
+            Lỗi Tư Duy Đề &amp; Lập Luận (TA / TR)
           </h4>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {aiD.vocabularyUpgrades.map((v, idx) => (
-              <div key={idx} className="bg-white dark:bg-[#18181B] p-3 rounded-md border border-emerald-200/80 dark:border-emerald-800/40 text-xs space-y-1 break-words">
-                {v.basic && <p className="text-xs text-[#475569] dark:text-[#A1A1AA] line-through">{v.basic}</p>}
-                <p className="font-bold text-emerald-700 dark:text-emerald-300">{v.upgraded}</p>
-                {v.collocation && (
-                  <p className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8]">
-                    Collocation: {v.collocation}
-                  </p>
+          <div className="space-y-2">
+            {aiD.taskLogicCritiques.map((c, idx) => (
+              <div key={idx} className="bg-white dark:bg-[#18181B] p-3 rounded-md border border-amber-200/80 dark:border-amber-800/40 text-xs space-y-1 break-words">
+                <span className="text-xs font-bold uppercase text-amber-700 dark:text-amber-300">{c.task || 'Lập luận'}</span>
+                <p className="font-semibold text-[#0F172A] dark:text-[#FAFAFA]">{c.issue}</p>
+                {c.suggestion && (
+                  <p className="text-xs text-emerald-700 dark:text-emerald-300">→ Hướng khắc phục: {c.suggestion}</p>
                 )}
-                {v.meaning && <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">{v.meaning}</p>}
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {/* Revised Essays Improving TA/TR & CC */}
-      {(aiD.revisedTask1 || aiD.revisedTask2) && (
-        <div className="grid grid-cols-1 gap-3.5">
-          {aiD.revisedTask1 && (
-            <div data-surface-panel="true" className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 space-y-1.5">
-              <h4 className="text-xs font-bold text-[#0369A1] dark:text-[#38BDF8] uppercase">
-                Bài Sửa Nâng Cấp Task 1 (Tối ưu Task Achievement &amp; Coherence/Cohesion)
-              </h4>
-              <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed">{aiD.revisedTask1}</p>
-            </div>
-          )}
-          {aiD.revisedTask2 && (
-            <div data-surface-panel="true" className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 space-y-1.5">
-              <h4 className="text-xs font-bold text-[#0369A1] dark:text-[#38BDF8] uppercase">
-                Bài Sửa Nâng Cấp Task 2 (Tối ưu Task Response, Coherence &amp; Lexical/Grammar)
-              </h4>
-              <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed">{aiD.revisedTask2}</p>
-            </div>
-          )}
-          {Array.isArray(aiD.revisionKeyImprovementsVi) && aiD.revisionKeyImprovementsVi.length > 0 && (
-            <div data-surface-panel="true" className="bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 space-y-2">
-              <h4 className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] uppercase">
-                Điểm Nâng Cấp Chính (TA/TR &amp; Coherence/Cohesion)
-              </h4>
-              <ul className="list-disc pl-5 space-y-1 text-xs text-[#475569] dark:text-[#A1A1AA]">
-                {aiD.revisionKeyImprovementsVi.map((pt, i) => (
-                  <li key={i}>{pt}</li>
-                ))}
-              </ul>
-            </div>
-          )}
         </div>
       )}
 

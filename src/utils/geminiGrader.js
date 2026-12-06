@@ -1662,35 +1662,14 @@ export function normalizeWritingAnalysisPayload(
       examples: Array.isArray(item.examples) ? item.examples.map(ex => String(ex || '').trim()).filter(Boolean).slice(0, 6) : []
     }));
 
-  const revisionKeyImprovementsVi = (
-    Array.isArray(parsed?.revisionKeyImprovementsVi)
-      ? parsed.revisionKeyImprovementsVi
-      : Array.isArray(parsed?.revision_key_improvements_vi)
-      ? parsed.revision_key_improvements_vi
-      : []
-  )
-    .map(s => String(s || '').trim())
-    .filter(Boolean)
-    .slice(0, 8);
-
   const spellingGrammarNotes = (Array.isArray(parsed?.spellingGrammarNotes) ? parsed.spellingGrammarNotes : [])
     .filter(item => item && (item.wrong || item.fixed))
-    .slice(0, 16)
+    .slice(0, 30)
     .map(item => ({
       wrong: String(item.wrong || '').trim(),
       fixed: String(item.fixed || '').trim(),
       type: String(item.type || 'Ngữ pháp').trim(),
       note: String(item.note || '').trim()
-    }));
-
-  const sentenceStructureUpgrades = (Array.isArray(parsed?.sentenceStructureUpgrades) ? parsed.sentenceStructureUpgrades : [])
-    .filter(item => item && (item.original || item.upgraded))
-    .slice(0, 10)
-    .map(item => ({
-      task: String(item.task || 'Task 2').trim(),
-      original: String(item.original || '').trim(),
-      upgraded: String(item.upgraded || '').trim(),
-      technique: String(item.technique || '').trim()
     }));
 
   const taskLogicCritiques = (Array.isArray(parsed?.taskLogicCritiques) ? parsed.taskLogicCritiques : [])
@@ -1700,16 +1679,6 @@ export function normalizeWritingAnalysisPayload(
       task: String(item.task || 'Task 2').trim(),
       issue: String(item.issue || '').trim(),
       suggestion: String(item.suggestion || '').trim()
-    }));
-
-  const vocabularyUpgrades = (Array.isArray(parsed?.vocabularyUpgrades) ? parsed.vocabularyUpgrades : [])
-    .filter(item => item && (item.basic || item.upgraded || item.collocation))
-    .slice(0, 14)
-    .map(item => ({
-      basic: String(item.basic || '').trim(),
-      upgraded: String(item.upgraded || '').trim(),
-      collocation: String(item.collocation || '').trim(),
-      meaning: String(item.meaning || '').trim()
     }));
 
   const allCapReasons = [
@@ -1772,13 +1741,13 @@ export function normalizeWritingAnalysisPayload(
         },
     sentenceAnalysis,
     grErrorSummaryVi,
-    revisionKeyImprovementsVi,
+    revisionKeyImprovementsVi: [],
     spellingGrammarNotes,
-    sentenceStructureUpgrades,
+    sentenceStructureUpgrades: [],
     taskLogicCritiques,
-    vocabularyUpgrades,
-    revisedTask1: effectiveW1Count === 0 ? '' : String(parsed?.revisedTask1 || '').trim(),
-    revisedTask2: effectiveW2Count === 0 ? '' : String(parsed?.revisedTask2 || '').trim(),
+    vocabularyUpgrades: [],
+    revisedTask1: '',
+    revisedTask2: '',
     feedback,
     strengths,
     improvements,
@@ -1789,14 +1758,18 @@ export function normalizeWritingAnalysisPayload(
 export function buildWritingGradingPrompt({ task1Prompt, task1Text, task2Prompt, task2Text }) {
   const w1Words = getWordCount(task1Text);
   const w2Words = getWordCount(task2Text);
-  return `You are an EXTREMELY STRICT, senior, certified IELTS Writing Examiner with 15+ years of experience (IDP / British Council).
-Rate the candidate's IELTS Writing Task 1 and Task 2 essays STRICTLY according to the 4 official public IELTS Band Descriptors:
+  return `You are an EXTREMELY STRICT, eagle-eyed IELTS Writing Examiner & Proofreader (IDP / British Council).
+Rate the candidate's IELTS Writing Task 1 and Task 2 essays STRICTLY according to the 4 official IELTS Band Descriptors:
 - Task 1: Task Achievement (TA), Coherence & Cohesion (CC), Lexical Resource (LR), Grammatical Range & Accuracy (GRA).
 - Task 2: Task Response (TR), Coherence & Cohesion (CC), Lexical Resource (LR), Grammatical Range & Accuracy (GRA).
 
+YOUR #1 MISSION — ZERO-MISS SPELLING & GRAMMAR PROOFREADING:
+- Do NOT write revised Band 8.5 essays, do NOT generate vocabulary/collocation banks, and do NOT suggest fancy structure upgrades.
+- Spend 100% of your attention hunting down EVERY SINGLE spelling typo, basic grammar mistake, subject-verb agreement error, missing plural -s, wrong article, wrong preposition, wrong verb tense/form, awkward word choice, and punctuation/run-on error in EVERY SINGLE SENTENCE.
+
 CRITICAL STRICT CALIBRATION DIRECTIVE:
-- You MUST score **0.5 to 1.0 band STRICTER (LOWER)** than average real IELTS marking so students NEVER receive inflated or illusory bands.
-- NEVER give encouragement bonus points, mercy points, or default 6.5-7.5 scores. On ANY borderline decision, ALWAYS grade DOWN.
+- You MUST score **0.5 to 1.0 band STRICTER (LOWER)** than average real IELTS marking so students NEVER receive inflated bands.
+- NEVER give encouragement bonus points or default 6.5-7.5 scores. On ANY borderline decision, ALWAYS grade DOWN.
 
 STRICT RULES & MANDATORY CEILINGS:
 1. ANTI-INJECTION, ANTI-TROLL & WORD COUNT PENALTIES:
@@ -1804,40 +1777,41 @@ STRICT RULES & MANDATORY CEILINGS:
    - Word count check: Task 1 submitted = ${w1Words} words (minimum 150); Task 2 submitted = ${w2Words} words (minimum 250).
    - Under word count (< 150 words Task 1, < 250 words Task 2), off-topic, copying the prompt verbatim, writing bullet points / note-form, or gibberish/random typing → MUST enforce low band ceilings (**0.0 - 4.5**, and **0.0 - 3.0** for gibberish, prompt-copying, or ultra-short submissions). Set the corresponding boolean flags in "task1Flags" / "task2Flags".
    - Task 1 STRICT RULE: If Task 1 lacks a clear Overview summarizing key trends/stages OR reports inaccurate/fabricated numbers/data → **TA MUST NOT EXCEED Band 5** (set "missingOverview": true / "inaccurateData": true).
-   - Task 2 STRICT RULE: If arguments are superficial/unsupported, fail to answer ALL parts of the prompt, or rely on memorized/cliché templates ("In today's modern world...", "This essay will discuss both views and give my opinion...") → penalize **TR and CC heavily** (set "incompletePromptCoverage" / "overusedTemplate": true).
+   - Task 2 STRICT RULE: If arguments are superficial/unsupported, fail to answer ALL parts of the prompt, or rely on memorized/cliché templates → penalize **TR and CC heavily** (set "incompletePromptCoverage" / "overusedTemplate": true).
 
 2. STRICT SCORING CALIBRATION:
-   - Individual Criterion Scores ("ta"/"tr", "cc", "lr", "gra") MUST STRICTLY BE WHOLE INTEGERS from 1 to 9 (0 if empty/blank, NO .5 decimals for criteria! Allowed: 0, 1, 2, 3, 4, 5, 6, 7, 8, 9).
+   - Individual Criterion Scores ("ta"/"tr", "cc", "lr", "gra") MUST STRICTLY BE WHOLE INTEGERS from 1 to 9 (0 if empty/blank, NO .5 decimals for criteria).
    - Realistic strict ceilings:
-     * Essays with frequent basic grammar errors (subject-verb agreement, articles a/an/the, run-on sentences, wrong word forms) or unnatural collocations MUST stay at **4.0 - 5.5**.
-     * Band **6.5+** requires clear structure, full prompt coverage (clear Overview in T1 / developed arguments in T2), accurate collocations, and very few basic grammar slips.
-     * Band **7.0+** is RESERVED ONLY for cohesive, precise, well-argued essays with natural academic collocations and rare errors.
-   - Task Band ("task1Band", "task2Band") = average of that task's 4 integer criteria rounded DOWN to nearest 0.5 step. If a task is "(No submission)" or empty, assign 0 to the task and all its criteria.
-   - Overall Writing Band = ((2 * task2Band + task1Band) / 3) rounded DOWN to the nearest 0.5 step (e.g., 6.66 -> 6.5).
+     * Essays with multiple spelling typos or basic grammar errors (S-V agreement, missing plural -s, articles a/an/the, wrong prepositions, run-on sentences, wrong word forms) MUST stay at **4.0 - 5.5**.
+     * Band **6.5+** requires clear structure, full prompt coverage, accurate spelling, and very few basic grammar slips.
+     * Band **7.0+** is RESERVED ONLY for cohesive, accurate essays with virtually zero spelling or basic grammar errors.
+   - Task Band ("task1Band", "task2Band") = average of that task's 4 integer criteria rounded DOWN to nearest 0.5 step.
+   - Overall Writing Band = ((2 * task2Band + task1Band) / 3) rounded DOWN to nearest 0.5 step.
 
-3. SPELLING CONSISTENCY:
-   - Accept either British English OR American English consistently. Flag mixed spelling or misspellings.
-
-4. SENTENCE-BY-SENTENCE ANALYSIS TABLE (HIGHEST PRIORITY — CATCH EVERY ERROR):
+3. SENTENCE-BY-SENTENCE PROOFREADING TABLE ("sentenceAnalysis" — HIGHEST PRIORITY, ZERO MISSED ERRORS):
    - Split the ENTIRE submitted essay(s) into individual sentences in exact order (1, 2, 3...). NEVER skip or merge sentences.
-   - "sentence": Copy the student's original sentence verbatim. Wrap ONLY erroneous or unnatural words/phrases in **double asterisks** (e.g. "teaching **behavioral values in** children..."). Do NOT fix errors in this field.
-   - "errorDescription": Catch EVERY grammar and lexical flaw ruthlessly:
-     * Prefix EVERY grammar issue with [GR]: subject-verb agreement (S-V), missing/wrong articles (a/an/the), run-on sentences / comma splices, wrong word forms (noun/verb/adj/adv), verb tenses, prepositions, parallelism, uncountable nouns.
-     * Prefix EVERY vocabulary issue with [LR]: unnatural collocations, Vietlish word-by-word translations, repetitive words, wrong register, misused big words.
-     * Example: "[GR] S-V agreement: 'people has' -> 'people have'. [GR] Missing article: 'a significant impact'. [LR] Unnatural collocation: 'make a crime' -> 'commit a crime'."
-     * If truly error-free, write: "[OK] No grammatical or lexical errors (minor stylistic upgrade optional)."
-   - "correction": Rewrite the full sentence accurately and naturally at Band 8.0-9.0, wrapping ONLY modified/upgraded segments in **double asterisks**.
+   - Inspect EVERY SINGLE WORD letter-by-letter before deciding whether a sentence is clean!
+   - NEVER mark a sentence "[OK]" if it contains even ONE spelling typo, S-V agreement error, missing plural -s, wrong preposition, missing article, or wrong word form!
+   - Check EVERY sentence systematically against this checklist:
+     * [SP] Spelling / Typo: check EVERY word letter-by-letter (e.g., "porpotion" -> "proportion", "subtantial" -> "substantial", "equipvalent" -> "equivalent", "goverment" -> "government"). Accept British OR American spelling consistently; flag misspellings or mixed UK/US style.
+     * [GR] Subject-Verb agreement: e.g., "females accounts" -> "females account", single category name "goods and services rank" -> "ranks", "people has" -> "people have".
+     * [GR] Singular/Plural & Countability: e.g., "6 percentage point" -> "6 percentage points", plural nouns after numbers > 1, uncountable nouns.
+     * [GR] Prepositions & Articles: e.g., "users in both genders" -> "users of both genders", "making up 38%" -> "at 38%", missing/wrong "a/an/the".
+     * [GR] Verb tense, word form (noun/verb/adj/adv, e.g. "games" vs "gaming"), run-on sentences / comma splices, stacked -ing participles, parallelism, punctuation.
+     * [LR] Only flag genuine word-choice / register / inaccurate-meaning errors (e.g., informal "express a dislike for" in Task 1 data report -> "engage the least in").
+   - "sentence": Copy the student's original sentence VERBATIM. Wrap EVERY erroneous word/phrase in **double asterisks** (e.g. "The given bar chart illustrates the **porpotion** of users **in** both genders..."). Do NOT silently fix errors in this field.
+   - "errorType": e.g. "[SP] + [GR]", "[GR]", "[SP]", "[GR] + [LR]", or "[OK]" ONLY when 100% error-free.
+   - "errorDescription": Explain EVERY spotted error clearly in Vietnamese with tags [SP], [GR], [LR] and exact "sai -> đúng" pairs.
+   - "correction": Fix ONLY the spelling, grammar, and inaccurate-word errors cleanly while keeping the student's meaning & sentence structure natural (wrap ONLY corrected parts in **double asterisks**).
 
-5. IMPROVED REVISION (TA/TR & CC FOCUS) + VIETNAMESE KEY IMPROVEMENTS:
-   - Provide FULL polished Band 8.5+ revisions ("revisedTask1", "revisedTask2") improving argument depth, Overview/data accuracy, topic sentences, logical progression, and cohesion while keeping the candidate's core ideas.
-   - Provide "revisionKeyImprovementsVi": 3-5 concise bullet points in Vietnamese explaining how the revised essay(s) fixed TA/TR and CC weaknesses.
+4. SPELLING & GRAMMAR QUICK LIST ("spellingGrammarNotes"):
+   - List EVERY concrete spelling typo and basic grammar slip found across the essay ("wrong", "fixed", "type": "Chính tả" | "Ngữ pháp" | "Dùng từ", "note" in Vietnamese). Do NOT miss a single typo!
 
-6. FINAL VIETNAMESE [GR] SUMMARY ("grErrorSummaryVi"):
-   - Aggregate EVERY SINGLE [GR] error found across "sentenceAnalysis" (do not miss any).
-   - Group by grammar category in clear Vietnamese (e.g., "Hòa hợp chủ-vị (S-V agreement)", "Thiếu/sai mạo từ (a/an/the)", "Câu dính lỗi run-on / dấu phẩy", "Sai từ loại (Word form)", "Sai giới từ"), listing exact sentence numbers (#), rule explanation, and "sai -> đúng" verbatim quotes from the student's essay.
+5. VIETNAMESE [GR] / [SP] ERROR SUMMARY ("grErrorSummaryVi"):
+   - Aggregate EVERY [SP] and [GR] error found across "sentenceAnalysis" into clear Vietnamese groups (e.g., "Lỗi chính tả (Spelling)", "Hòa hợp chủ-vị (S-V agreement)", "Số ít / số nhiều sau số đếm", "Sai giới từ & mạo từ"), with exact sentence numbers (#), brief rule explanation, and verbatim "sai -> đúng" examples.
 
-7. ADDITIONAL DIAGNOSTICS:
-   - "spellingGrammarNotes": concrete typo/grammar fixes; "sentenceStructureUpgrades": Band 8.0+ complex rewrites; "taskLogicCritiques": TA/TR logic/overview/template gaps; "vocabularyUpgrades": natural C1-C2 collocations replacing awkward student phrases.
+6. TASK LOGIC CHECK ("taskLogicCritiques"):
+   - Flag ONLY real TA/TR flaws (e.g., missing Overview, wrong figures, unanswered prompt parts). Keep empty array if none.
 
 <task1_prompt>${task1Prompt || 'No prompt specified'}</task1_prompt>
 <student_essay task="Task 1" word_count="${w1Words}">
@@ -1872,73 +1846,51 @@ Return ONLY strictly valid JSON without markdown code fences or prose:
     "cc": 5,
     "lr": 5,
     "gra": 5,
-    "comment": "Phân tích nghiêm khắc 4 tiêu chí Task 1 kèm trích dẫn lỗi cụ thể bằng tiếng Việt..."
+    "comment": "Phân tích nghiêm khắc 4 tiêu chí Task 1 kèm trích dẫn lỗi sai cụ thể bằng tiếng Việt..."
   },
   "task2Criteria": {
     "tr": 5,
     "cc": 5,
     "lr": 5,
     "gra": 5,
-    "comment": "Phân tích nghiêm khắc 4 tiêu chí Task 2 kèm trích dẫn lỗi cụ thể bằng tiếng Việt..."
+    "comment": "Phân tích nghiêm khắc 4 tiêu chí Task 2 kèm trích dẫn lỗi sai cụ thể bằng tiếng Việt..."
   },
   "spellingGrammarNotes": [
     {
-      "wrong": "exact typo or grammar error",
-      "fixed": "corrected spelling/grammar",
-      "type": "Ngữ pháp",
-      "note": "Giải thích ngắn bằng tiếng Việt"
+      "wrong": "porpotion",
+      "fixed": "proportion",
+      "type": "Chính tả",
+      "note": "Sai chính tả từ 'proportion'."
     }
   ],
   "sentenceAnalysis": [
     {
       "sentenceNumber": 1,
-      "task": "Task 2",
-      "sentence": "Exact verbatim sentence with **erroneous words** bolded...",
-      "errorType": "[GR] + [LR]",
-      "errorDescription": "[GR] S-V agreement / article / run-on / word form... [LR] Unnatural collocation: ...",
-      "correction": "Natural Band 8.0-9.0 sentence with **upgraded/fixed parts** bolded..."
+      "task": "Task 1",
+      "sentence": "The given bar chart illustrates the **porpotion** of users **in** both genders aged 15 to 24.",
+      "errorType": "[SP] + [GR]",
+      "errorDescription": "[SP] Sai chính tả: 'porpotion' -> 'proportion'. [GR] Sai giới từ: 'users in both genders' -> 'users of both genders'.",
+      "correction": "The given bar chart illustrates the **proportion** of users **of** both genders aged 15 to 24."
     }
   ],
   "grErrorSummaryVi": [
     {
-      "categoryVi": "Hòa hợp chủ-vị & Sai mạo từ",
-      "sentenceNumbers": [1, 4],
-      "explanationVi": "Giải thích ngắn gọn bản chất lỗi sai và quy tắc sửa bằng tiếng Việt...",
-      "examples": ["people has -> people have", "exert powerful impact -> exert a powerful impact"]
-    }
-  ],
-  "sentenceStructureUpgrades": [
-    {
-      "task": "Task 2",
-      "original": "Simple original sentence...",
-      "upgraded": "Complex high-band sentence using participle/inversion/concession...",
-      "technique": "Ví dụ: Mệnh đề nhượng bộ (Although...) / Cụm phân từ rút gọn"
+      "categoryVi": "Lỗi chính tả (Spelling)",
+      "sentenceNumbers": [1, 5, 8],
+      "explanationVi": "Cần kiểm tra lại chính tả các từ học thuật phổ biến trước khi nộp bài.",
+      "examples": ["porpotion -> proportion", "subtantial -> substantial", "equipvalent -> equivalent"]
     }
   ],
   "taskLogicCritiques": [
     {
-      "task": "Task 2",
-      "issue": "Lỗi tư duy đề / thiếu Overview / luận điểm hời hợt / lạm dụng template...",
-      "suggestion": "Hướng sửa tư duy triển khai luận điểm sát đề và logic hơn..."
+      "task": "Task 1",
+      "issue": "Lỗi tư duy đề / thiếu Overview / diễn đạt số liệu chưa chính xác...",
+      "suggestion": "Hướng sửa ngắn gọn..."
     }
   ],
-  "vocabularyUpgrades": [
-    {
-      "basic": "many people",
-      "upgraded": "a substantial proportion of the population",
-      "collocation": "exert a profound impact on",
-      "meaning": "một bộ phận đáng kể dân số / gây ảnh hưởng sâu rộng lên"
-    }
-  ],
-  "revisedTask1": "Full improved Task 1 essay improving TA & CC (or empty string if Task 1 not submitted)...",
-  "revisedTask2": "Full improved Task 2 essay improving TR & CC (or empty string if Task 2 not submitted)...",
-  "revisionKeyImprovementsVi": [
-    "Nâng cấp câu chủ đề (topic sentence) và mạch liên kết giữa các đoạn rõ ràng hơn...",
-    "Phát triển luận điểm có dẫn chứng nhân quả cụ thể, bám sát yêu cầu đề bài..."
-  ],
-  "feedback": "Tổng hợp đánh giá cực kỳ nghiêm khắc (thấp hơn thi thật 0.5-1.0 band) bằng tiếng Việt...",
+  "feedback": "Tổng hợp đánh giá nghiêm khắc (thấp hơn thi thật 0.5-1.0 band) tập trung vào lỗi chính tả, ngữ pháp và đáp ứng đề bằng tiếng Việt...",
   "strengths": ["Điểm ổn ghi nhận được..."],
-  "improvements": ["Lỗi nghiêm trọng 1...", "Lỗi nghiêm trọng 2..."]
+  "improvements": ["Lỗi chính tả/ngữ pháp cần sửa ngay 1...", "Lỗi 2..."]
 }`;
 }
 
@@ -1978,56 +1930,172 @@ export async function callGeminiWritingGrader({ apiKey, task1Prompt, task1Text, 
   });
 }
 
+const OFFLINE_TYPO_MAP = {
+  teh: 'the',
+  recieve: 'receive',
+  seperate: 'separate',
+  definately: 'definitely',
+  occured: 'occurred',
+  occuring: 'occurring',
+  untill: 'until',
+  wich: 'which',
+  becuase: 'because',
+  goverment: 'government',
+  enviroment: 'environment',
+  develope: 'develop',
+  experiance: 'experience',
+  importent: 'important',
+  neccessary: 'necessary',
+  successfull: 'successful',
+  beleive: 'believe',
+  arguement: 'argument',
+  alot: 'a lot',
+  thier: 'their',
+  peoples: 'people',
+  porpotion: 'proportion',
+  propotion: 'proportion',
+  porportion: 'proportion',
+  subtantial: 'substantial',
+  substancial: 'substantial',
+  equipvalent: 'equivalent',
+  equivelent: 'equivalent',
+  equivilent: 'equivalent',
+  persentage: 'percentage',
+  precentage: 'percentage',
+  accomodation: 'accommodation',
+  benifit: 'benefit',
+  benifits: 'benefits',
+  maintainance: 'maintenance',
+  reccomend: 'recommend',
+  recomend: 'recommend',
+  siginificant: 'significant',
+  signficant: 'significant',
+  diffrence: 'difference',
+  discrepency: 'discrepancy',
+  infomation: 'information',
+  informations: 'information',
+  advices: 'advice',
+  equipments: 'equipment',
+  knowlege: 'knowledge',
+  societys: 'society',
+  nowdays: 'nowadays',
+  throught: 'through',
+  futhermore: 'furthermore',
+  howerver: 'however',
+  alhtough: 'although',
+  childrens: 'children',
+  womens: 'women',
+  mens: 'men'
+};
+
+const OFFLINE_TYPO_REGEX = new RegExp(`\\b(${Object.keys(OFFLINE_TYPO_MAP).join('|')})\\b`, 'gi');
+
+const PLURAL_SV_SKIP_WORDS = new Set([
+  'always', 'sometimes', 'perhaps', 'nowadays', 'towards', 'besides', 'across', 'less', 'this',
+  'thus', 'as', 'is', 'was', 'us', 'its', 'his', 'hers', 'ours', 'theirs', 'yours', 'ourselves',
+  'themselves', 'others', 'activities', 'services', 'goods', 'figures', 'numbers', 'results',
+  'years', 'months', 'weeks', 'days', 'hours', 'times', 'percent', 'points', 'rates', 'levels',
+  'trends', 'groups', 'ages', 'genders', 'users', 'males', 'females', 'women', 'men', 'people',
+  'students', 'children', 'adults', 'workers', 'citizens', 'consumers', 'residents', 'countries',
+  'cities', 'areas', 'regions', 'products', 'items', 'categories', 'factors', 'reasons', 'issues'
+]);
+
 const OFFLINE_WRITING_GRAMMAR_RULES = [
-  { regex: /\b(teh|recieve|seperate|definately|occured|untill|wich|becuase|goverment|enviroment|develope|experiance|importent|neccessary|successfull|beleive|arguement|alot|thier|peoples)\b/gi, type: 'Chính tả', map: { teh: 'the', recieve: 'receive', seperate: 'separate', definately: 'definitely', occured: 'occurred', untill: 'until', wich: 'which', becuase: 'because', goverment: 'government', enviroment: 'environment', develope: 'develop', experiance: 'experience', importent: 'important', neccessary: 'necessary', successfull: 'successful', beleive: 'believe', arguement: 'argument', alot: 'a lot / numerous', thier: 'their', peoples: 'people' }, note: 'Lỗi chính tả từ tiếng Anh học thuật hay nhầm.' },
+  { regex: OFFLINE_TYPO_REGEX, type: 'Chính tả', map: OFFLINE_TYPO_MAP, note: 'Lỗi chính tả từ tiếng Anh.' },
   { regex: /\bcan able to\b/gi, fixed: 'can / be able to', type: 'Ngữ pháp', note: 'Không dùng "can" đi kèm "able to".' },
   { regex: /\bdespite of\b/gi, fixed: 'despite / in spite of', type: 'Ngữ pháp', note: '"Despite" không đi với giới từ "of".' },
-  { regex: /\bin my opinion,\s*i think\b/gi, fixed: 'In my opinion, / From my perspective,', type: 'Ngữ pháp', note: 'Tránh lặp ý giữa "In my opinion" và "I think".' },
-  { regex: /\bmore easier\b/gi, fixed: 'far easier', type: 'Ngữ pháp', note: 'Tính từ ngắn dùng dạng so sánh hơn "easier", không thêm "more".' },
-  { regex: /\bmore better\b/gi, fixed: 'substantially better', type: 'Ngữ pháp', note: 'Không dùng "more" trước "better".' },
-  { regex: /\bnowadays,\s*more and more people\b/gi, fixed: 'In contemporary society, a growing proportion of individuals', type: 'Từ vựng', note: 'Tránh mở bài sáo rỗng "more and more people".' },
-  { regex: /\ba lot of\b/gi, fixed: 'a substantial number of / considerable', type: 'Từ vựng', note: 'Thay cụm văn nói "a lot of" bằng collocation học thuật.' },
-  { regex: /\bvery good\b/gi, fixed: 'exceptionally beneficial / highly advantageous', type: 'Từ vựng', note: 'Tránh dùng "very + tính từ đơn giản".' },
-  { regex: /\bvery bad\b/gi, fixed: 'severely detrimental / deeply concerning', type: 'Từ vựng', note: 'Nâng cấp sang tính từ & trạng từ học thuật C1.' },
-  { regex: /\bmany people\b/gi, fixed: 'a significant segment of the population', type: 'Từ vựng', note: 'Paraphrase học thuật tránh lặp "many people".' }
+  { regex: /\bin my opinion,\s*i think\b/gi, fixed: 'In my opinion,', type: 'Ngữ pháp', note: 'Tránh lặp ý giữa "In my opinion" và "I think".' },
+  { regex: /\bmore easier\b/gi, fixed: 'easier', type: 'Ngữ pháp', note: 'Tính từ ngắn dùng dạng so sánh hơn "easier", không thêm "more".' },
+  { regex: /\bmore better\b/gi, fixed: 'better', type: 'Ngữ pháp', note: 'Không dùng "more" trước "better".' },
+  { regex: /\busers in both genders\b/gi, fixed: 'users of both genders', type: 'Ngữ pháp', note: 'Sai giới từ: dùng "users of both genders".' },
+  { regex: /\b(people|children|women|men|females|males|students|users|citizens|individuals|workers)\s+(has|is|was|does)\b/gi, dynamicSv: true, type: 'Ngữ pháp', note: 'Lỗi hòa hợp chủ ngữ số nhiều và động từ (S-V agreement).' },
+  { regex: /\b([2-9]|[1-9]\d+)\s+(percentage point|percent point|year|month|week|day|hour|minute|student|country|city|category|activity|factor|reason|problem)\b/gi, dynamicPlural: true, type: 'Ngữ pháp', note: 'Danh từ đếm được đứng sau số >= 2 phải ở dạng số nhiều.' }
 ];
+
+function pluralizeBasicUnit(unit = '') {
+  const lower = String(unit || '').toLowerCase();
+  if (lower.endsWith('y') && !/[aeiou]y$/.test(lower)) return `${unit.slice(0, -1)}ies`;
+  return `${unit}s`;
+}
+
+function detectSentenceOfflineErrors(sentence = '') {
+  const issues = [];
+  const noteItems = [];
+  let highlightedOriginal = sentence;
+  let revised = sentence;
+
+  OFFLINE_WRITING_GRAMMAR_RULES.forEach(rule => {
+    const flags = rule.regex.flags.includes('g') ? rule.regex.flags : `${rule.regex.flags}g`;
+    const re = new RegExp(rule.regex.source, flags);
+    let m;
+    while ((m = re.exec(sentence)) !== null) {
+      const hit = m[0];
+      let rep = rule.fixed || hit;
+      if (rule.map) {
+        rep = rule.map[hit.toLowerCase()] || hit;
+      } else if (rule.dynamicSv) {
+        const subj = m[1];
+        const auxMap = { has: 'have', is: 'are', was: 'were', does: 'do' };
+        rep = `${subj} ${auxMap[m[2].toLowerCase()] || m[2]}`;
+      } else if (rule.dynamicPlural) {
+        rep = `${m[1]} ${pluralizeBasicUnit(m[2])}`;
+      }
+      const tag = rule.type === 'Chính tả' ? '[SP]' : '[GR]';
+      issues.push(`${tag} "${hit}" → "${rep}" (${rule.note})`);
+      noteItems.push({ wrong: hit, fixed: rep, type: rule.type, note: rule.note });
+      highlightedOriginal = highlightedOriginal.replace(hit, `**${hit}**`);
+      revised = revised.replace(hit, `**${rep}**`);
+    }
+  });
+
+  // Catch plural subject + singular -s verb (e.g. "females accounts" -> "females account")
+  const svVerbRe = /\b(females|males|women|men|people|children|students|users|citizens|individuals|workers|consumers|residents)\s+([a-z]{4,}s)\b/gi;
+  let svm;
+  while ((svm = svVerbRe.exec(sentence)) !== null) {
+    const subj = svm[1];
+    const verb = svm[2];
+    const vLower = verb.toLowerCase();
+    if (PLURAL_SV_SKIP_WORDS.has(vLower) || vLower.endsWith('ss') || vLower.endsWith('ous') || vLower.endsWith('is')) {
+      continue;
+    }
+    const baseVerb = vLower.endsWith('ies') ? `${verb.slice(0, -3)}y` : verb.slice(0, -1);
+    const hit = svm[0];
+    const rep = `${subj} ${baseVerb}`;
+    issues.push(`[GR] "${hit}" → "${rep}" (Lỗi hòa hợp chủ ngữ số nhiều và động từ: không thêm -s/-es.)`);
+    noteItems.push({ wrong: hit, fixed: rep, type: 'Ngữ pháp', note: 'Lỗi hòa hợp chủ ngữ số nhiều và động từ (S-V agreement).' });
+    highlightedOriginal = highlightedOriginal.replace(hit, `**${hit}**`);
+    revised = revised.replace(hit, `**${rep}**`);
+  }
+
+  if (/^[a-z]/.test(revised)) {
+    issues.push('[GR] Chữ cái đầu câu cần viết hoa.');
+    revised = revised.charAt(0).toUpperCase() + revised.slice(1);
+  }
+
+  return { issues, noteItems, highlightedOriginal, revised };
+}
 
 function extractSentencesForTable(text = '', taskLabel = 'Task 2') {
   const clean = String(text || '').trim();
-  if (!clean) return [];
+  if (!clean) return { rows: [], notes: [] };
   const rawSentences = clean.split(/(?<=[.!?])\s+|\n+/).map(s => s.trim()).filter(s => s.length >= 6);
-  return rawSentences.slice(0, 20).map((sentence, idx) => {
-    const issues = [];
-    let highlightedOriginal = sentence;
-    let revised = sentence;
-    OFFLINE_WRITING_GRAMMAR_RULES.forEach(rule => {
-      const m = sentence.match(rule.regex);
-      if (m) {
-        const hit = m[0];
-        const rep = rule.map ? (rule.map[hit.toLowerCase()] || hit) : rule.fixed;
-        const tag = rule.type === 'Từ vựng' ? '[LR]' : '[GR]';
-        issues.push(`${tag} "${hit}" → "${rep}" (${rule.note})`);
-        highlightedOriginal = highlightedOriginal.replace(hit, `**${hit}**`);
-        revised = revised.replace(rule.regex, `**${rep}**`);
-      }
-    });
-    if (/^[a-z]/.test(revised)) {
-      issues.push('[GR] Chữ cái đầu câu cần viết hoa.');
-      revised = revised.charAt(0).toUpperCase() + revised.slice(1);
-    }
-    const words = sentence.split(/\s+/).filter(Boolean).length;
-    if (words < 9 && issues.length === 0) {
-      issues.push('[GR] Câu đơn giản/ngắn (< 9 từ): nên ghép mệnh đề quan hệ hoặc trạng từ nối để tăng GRA.');
-    }
+  const allNotes = [];
+  const rows = rawSentences.slice(0, 30).map((sentence, idx) => {
+    const { issues, noteItems, highlightedOriginal, revised } = detectSentenceOfflineErrors(sentence);
+    allNotes.push(...noteItems);
     return {
       sentenceNumber: idx + 1,
       task: taskLabel,
       sentence: highlightedOriginal,
-      errorType: issues.length > 0 ? '[GR] / [LR]' : '[OK]',
-      errorDescription: issues.length > 0 ? issues.join(' ') : '[OK] No grammatical or lexical errors (minor stylistic upgrade optional).',
+      errorType: issues.length > 0 ? (issues.some(i => i.startsWith('[SP]')) ? '[SP] / [GR]' : '[GR]') : '[Dự phòng]',
+      errorDescription:
+        issues.length > 0
+          ? issues.join(' ')
+          : '[Chế độ dự phòng offline] Chưa bắt lỗi mẫu cơ bản — hãy kiểm tra Gemini API Key và bấm "Chấm Lại Bằng AI" để rà soát sâu từng lỗi chính tả & ngữ pháp.',
       correction: revised
     };
   });
+  return { rows, notes: allNotes };
 }
 
 export function simulateAIWritingGrading({ _task1Prompt, task1Text, _task2Prompt, task2Text }) {
@@ -2035,17 +2103,16 @@ export function simulateAIWritingGrading({ _task1Prompt, task1Text, _task2Prompt
   const w2Count = getWordCount(task2Text);
   const t1Str = String(task1Text || '');
   const t2Str = String(task2Text || '');
-  const combined = `${t1Str}\n${t2Str}`;
 
-  const spellingGrammarNotes = [];
-  OFFLINE_WRITING_GRAMMAR_RULES.forEach(rule => {
-    const matches = combined.match(rule.regex);
-    if (matches && matches.length > 0) {
-      const hit = matches[0];
-      const rep = rule.map ? (rule.map[hit.toLowerCase()] || hit) : rule.fixed;
-      spellingGrammarNotes.push({ wrong: hit, fixed: rep, type: rule.type, note: rule.note });
-    }
+  const t1Extracted = extractSentencesForTable(t1Str, 'Task 1');
+  const t2Extracted = extractSentencesForTable(t2Str, 'Task 2');
+  const sentenceAnalysis = [...t1Extracted.rows, ...t2Extracted.rows];
+  const dedupeNoteMap = new Map();
+  [...t1Extracted.notes, ...t2Extracted.notes].forEach(n => {
+    const k = `${n.wrong.toLowerCase()}->${n.fixed.toLowerCase()}`;
+    if (!dedupeNoteMap.has(k)) dedupeNoteMap.set(k, n);
   });
+  const spellingGrammarNotes = Array.from(dedupeNoteMap.values()).slice(0, 20);
 
   const t1BonusWords = ['illustrates', 'depicts', 'fluctuated', 'significant', 'proportion', 'upward', 'downward', 'respectively', 'overall', 'decade', 'gradually'];
   const t1HasKeywords = t1BonusWords.filter(w => t1Str.toLowerCase().includes(w)).length;
@@ -2105,38 +2172,13 @@ export function simulateAIWritingGrading({ _task1Prompt, task1Text, _task2Prompt
     });
   }
 
-  const sentenceAnalysis = [
-    ...extractSentencesForTable(t1Str, 'Task 1'),
-    ...extractSentencesForTable(t2Str, 'Task 2')
-  ];
-
-  const sentenceStructureUpgrades = sentenceAnalysis
-    .filter(s => s.sentence.split(/\s+/).length >= 5)
-    .slice(0, 3)
-    .map(s => ({
-      task: s.task,
-      original: s.sentence,
-      upgraded: `Not only does this trend demonstrate clear significance, but it also ensures ${s.correction.charAt(0).toLowerCase() + s.correction.slice(1)}`,
-      technique: 'Đảo ngữ nhấn mạnh (Not only... but also) + Mệnh đề phức'
-    }));
-
-  const vocabularyUpgrades = [
-    { basic: 'important / big problem', upgraded: 'paramount importance / pressing concern', collocation: 'pose a pressing challenge to', meaning: 'tầm quan trọng hàng đầu / vấn đề cấp bách' },
-    { basic: 'make better / help', upgraded: 'foster / facilitate / alleviate', collocation: 'alleviate the burden on', meaning: 'thúc đẩy / giảm bớt gánh nặng lên' },
-    { basic: 'many people / bad effect', upgraded: 'a substantial demographic / adverse repercussions', collocation: 'yield adverse repercussions for', meaning: 'nhiều người / gây hệ lụy tiêu cực cho' }
-  ];
-
   const basePayload = normalizeWritingAnalysisPayload(
     {
       task1Criteria: rawT1Crit,
       task2Criteria: rawT2Crit,
       spellingGrammarNotes,
       sentenceAnalysis,
-      sentenceStructureUpgrades,
-      taskLogicCritiques,
-      vocabularyUpgrades,
-      revisedTask1: w1Count > 0 ? `${t1Str.trim()}\n\n[Gợi ý chỉnh sửa tăng TA & CC]: Nhấn mạnh rõ câu Overview ("Overall, a pronounced upward/downward trajectory can be observed...") và nhóm số liệu đối chiếu theo tỷ trọng tương đối thay vì liệt kê tuần tự.` : '',
-      revisedTask2: w2Count > 0 ? `${t2Str.trim()}\n\n[Gợi ý nâng cấp TR & CC]: Cấu trúc bài rõ ràng gồm Introduction (Paraphrase + Thesis Statement), 2 Body Paragraphs theo mô hình PEEL với từ nối chuyển mạch tự nhiên ("Conversely,", "A compelling case can be made that..."), và Conclusion khẳng định lại quan điểm. Bật Google Gemini API Key trong Tài Khoản GV để AI viết lại toàn văn bản Band 8.5+ cho từng câu của bài này.` : ''
+      taskLogicCritiques
     },
     {
       w1Count,

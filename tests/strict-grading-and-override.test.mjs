@@ -283,6 +283,35 @@ test('VIỆC 2 — Writing strict prompt & programmatic guardrails enforce low c
     task2Text: bulletText
   });
   assert.ok(bulletRes.task2Band <= 4.5 && bulletRes.task2Criteria.cc <= 4);
+
+  // 6. Proofreading focus: removes revised essays / vocab bank / structure upgrades AND catches basic typos & S-V / plural slips
+  assert.doesNotMatch(promptText, /"revisedTask1"/);
+  assert.doesNotMatch(promptText, /"vocabularyUpgrades"/);
+  assert.doesNotMatch(promptText, /"sentenceStructureUpgrades"/);
+  assert.match(promptText, /ZERO-MISS SPELLING & GRAMMAR PROOFREADING/i);
+
+  const sampleEssayWithTypos =
+    'The given bar chart illustrates the porpotion of users in both genders aged 15 to 24 engaging in six online activities. ' +
+    'Overall, it is apparent that females accounts for the vast majority of those using e-mail. ' +
+    'Focusing first on e-mail activity, it stands out with the most subtantial users. ' +
+    'As for games, it exhibits a marginal discrepancy by 6 percentage point, whilst the equipvalent porpotion for online shopping trails behind.';
+  const proofRes = simulateAIWritingGrading({
+    _task1Prompt: 'Chart of online activities by gender.',
+    task1Text: sampleEssayWithTypos,
+    _task2Prompt: '',
+    task2Text: ''
+  });
+  assert.equal(proofRes.revisedTask1, '');
+  assert.equal(proofRes.revisedTask2, '');
+  assert.deepEqual(proofRes.vocabularyUpgrades, []);
+  assert.deepEqual(proofRes.sentenceStructureUpgrades, []);
+  const spottedWrongs = proofRes.spellingGrammarNotes.map(n => n.wrong.toLowerCase());
+  assert.ok(spottedWrongs.includes('porpotion'), 'Must catch typo porpotion');
+  assert.ok(spottedWrongs.includes('subtantial'), 'Must catch typo subtantial');
+  assert.ok(spottedWrongs.includes('equipvalent'), 'Must catch typo equipvalent');
+  assert.ok(spottedWrongs.includes('females accounts'), 'Must catch S-V error females accounts');
+  assert.ok(spottedWrongs.includes('6 percentage point'), 'Must catch plural unit error 6 percentage point');
+  assert.ok(spottedWrongs.includes('users in both genders'), 'Must catch preposition error users in both genders');
 });
 
 test('VIỆC 3 — Server E2E: TEACHER_OVERRIDE_ATTEMPT_SCORE updates 4 criteria + IELTS rounding, blocks students (403), notifies student, preserves AI original & keeps catalogVersion unchanged', async () => {

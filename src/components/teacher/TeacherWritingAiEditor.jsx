@@ -70,8 +70,6 @@ export default function TeacherWritingAiEditor({
   const spellingList = Array.isArray(draftAiDetails.spellingGrammarNotes) ? draftAiDetails.spellingGrammarNotes : [];
   const grSummaryList = Array.isArray(draftAiDetails.grErrorSummaryVi) ? draftAiDetails.grErrorSummaryVi : [];
   const logicList = Array.isArray(draftAiDetails.taskLogicCritiques) ? draftAiDetails.taskLogicCritiques : [];
-  const vocabList = Array.isArray(draftAiDetails.vocabularyUpgrades) ? draftAiDetails.vocabularyUpgrades : [];
-  const revBullets = Array.isArray(draftAiDetails.revisionKeyImprovementsVi) ? draftAiDetails.revisionKeyImprovementsVi : [];
   const totalErrorsCount = spellingList.length + grSummaryList.length;
 
   const updateCriterion = (taskField, key, rawVal) => {
@@ -162,8 +160,7 @@ export default function TeacherWritingAiEditor({
   const tabs = [
     { id: 'criteria', label: '4 Tiêu chí & Nhận xét' },
     { id: 'sentences', label: `Phân tích từng câu (${sentenceList.length})` },
-    { id: 'errors', label: `Lỗi & Tổng hợp [GR] (${totalErrorsCount})` },
-    { id: 'revision', label: 'Bài sửa Band 8.5+ & Từ vựng' }
+    { id: 'errors', label: `Lỗi Chính tả & Ngữ pháp (${totalErrorsCount})` }
   ];
 
   const inputClass =
@@ -763,116 +760,19 @@ export default function TeacherWritingAiEditor({
                 </div>
               )}
             </div>
-          </div>
-        )}
-
-        {/* TAB 4: REVISED ESSAYS, LOGIC & VOCAB */}
-        {activeTab === 'revision' && (
-          <div className="space-y-4">
-            {writingTaskScope !== 'task2' && (
-              <div className="space-y-1.5">
-                <label className="block text-xs font-extrabold text-[#0369A1] dark:text-[#38BDF8] uppercase">
-                  Bài Sửa Nâng Cấp Task 1 (Band 8.5+)
-                </label>
-                {mode === 'edit' ? (
-                  <textarea
-                    rows={5}
-                    value={draftAiDetails.revisedTask1 || ''}
-                    onChange={e => setDraftAiDetails(prev => ({ ...prev, revisedTask1: e.target.value }))}
-                    placeholder="Nhập hoặc chỉnh sửa bài sửa Task 1..."
-                    className={textareaClass}
-                  />
-                ) : (
-                  <div
-                    data-surface-panel="true"
-                    className="p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] text-xs sm:text-[13px] text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed"
-                  >
-                    {draftAiDetails.revisedTask1 || 'Chưa có bài sửa nâng cấp Task 1.'}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {writingTaskScope !== 'task1' && (
-              <div className="space-y-1.5">
-                <label className="block text-xs font-extrabold text-[#0369A1] dark:text-[#38BDF8] uppercase">
-                  Bài Sửa Nâng Cấp Task 2 (Band 8.5+)
-                </label>
-                {mode === 'edit' ? (
-                  <textarea
-                    rows={6}
-                    value={draftAiDetails.revisedTask2 || ''}
-                    onChange={e => setDraftAiDetails(prev => ({ ...prev, revisedTask2: e.target.value }))}
-                    placeholder="Nhập hoặc chỉnh sửa bài sửa Task 2..."
-                    className={textareaClass}
-                  />
-                ) : (
-                  <div
-                    data-surface-panel="true"
-                    className="p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] text-xs sm:text-[13px] text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed"
-                  >
-                    {draftAiDetails.revisedTask2 || 'Chưa có bài sửa nâng cấp Task 2.'}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="space-y-1.5">
-              <label className="block text-xs font-extrabold text-[#0F172A] dark:text-[#FAFAFA] uppercase">
-                Điểm Nâng Cấp Chính (TA/TR &amp; Coherence/Cohesion)
-              </label>
-              {mode === 'edit' ? (
-                <textarea
-                  rows={3}
-                  value={revBullets.join('\n')}
-                  onChange={e =>
-                    setDraftAiDetails(prev => ({
-                      ...prev,
-                      revisionKeyImprovementsVi: e.target.value.split('\n').map(s => s.trim()).filter(Boolean)
-                    }))
-                  }
-                  placeholder="Mỗi dòng 1 ý giải thích điểm nâng cấp..."
-                  className={textareaClass}
-                />
-              ) : revBullets.length > 0 ? (
-                <ul className="list-disc pl-5 space-y-1 text-xs sm:text-[13px] text-[#334155] dark:text-[#D4D4D8] leading-relaxed">
-                  {revBullets.map((b, i) => <li key={i}>{b}</li>)}
-                </ul>
-              ) : (
-                <p className="text-xs text-[#64748B] dark:text-[#A1A1AA] italic">Chưa có ghi chú điểm nâng cấp.</p>
-              )}
-            </div>
-
-            {/* Summary counts of Logic & Vocab upgrades */}
-            {(logicList.length > 0 || vocabList.length > 0) && (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-[#E2E8F0] dark:border-[#27272A]">
-                {logicList.length > 0 && (
-                  <div data-surface-panel="true" className="p-3.5 rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50/40 dark:bg-amber-950/15 space-y-1.5 text-xs">
-                    <span className="font-extrabold text-amber-800 dark:text-amber-300 block tabular-nums">
-                      Lỗi Tư Duy Đề &amp; Lập Luận ({logicList.length})
-                    </span>
-                    {logicList.map((c, i) => (
-                      <div key={i} className="pb-1.5 border-b last:border-b-0 border-amber-200/60 dark:border-amber-500/20">
-                        <p className="font-semibold text-[#0F172A] dark:text-[#FAFAFA] max-w-none">{c.issue}</p>
-                        {c.suggestion && <p className="text-emerald-700 dark:text-emerald-400 max-w-none">→ {c.suggestion}</p>}
-                      </div>
-                    ))}
-                  </div>
-                )}
-                {vocabList.length > 0 && (
-                  <div data-surface-panel="true" className="p-3.5 rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/40 dark:bg-emerald-950/15 space-y-1.5 text-xs">
-                    <span className="font-extrabold text-emerald-800 dark:text-emerald-400 block tabular-nums">
-                      Nâng Cấp Từ Vựng &amp; Collocation ({vocabList.length})
-                    </span>
-                    {vocabList.slice(0, 8).map((v, i) => (
-                      <div key={i} className="pb-1 border-b last:border-b-0 border-emerald-200/60 dark:border-emerald-500/20">
-                        <span className="line-through text-[#64748B] dark:text-[#A1A1AA]">{v.basic}</span> →{' '}
-                        <strong className="text-emerald-700 dark:text-emerald-400">{v.upgraded}</strong>
-                        {v.collocation ? <span className="text-[#0369A1] dark:text-[#38BDF8]"> ({v.collocation})</span> : null}
-                      </div>
-                    ))}
-                  </div>
-                )}
+            {logicList.length > 0 && (
+              <div className="space-y-2 pt-3 border-t border-[#E2E8F0] dark:border-[#27272A]">
+                <div data-surface-panel="true" className="p-3.5 rounded-lg border border-amber-200 dark:border-amber-500/30 bg-amber-50/40 dark:bg-amber-950/15 space-y-1.5 text-xs">
+                  <span className="font-extrabold text-amber-800 dark:text-amber-300 block tabular-nums">
+                    Lỗi Tư Duy Đề &amp; Lập Luận ({logicList.length})
+                  </span>
+                  {logicList.map((c, i) => (
+                    <div key={i} className="pb-1.5 border-b last:border-b-0 border-amber-200/60 dark:border-amber-500/20">
+                      <p className="font-semibold text-[#0F172A] dark:text-[#FAFAFA] max-w-none">{c.issue}</p>
+                      {c.suggestion && <p className="text-emerald-700 dark:text-emerald-400 max-w-none">→ {c.suggestion}</p>}
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
           </div>
