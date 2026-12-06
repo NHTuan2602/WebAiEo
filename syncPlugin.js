@@ -2087,6 +2087,22 @@ function classifyActionBroadcast(type, payload, viewer, store) {
     };
   }
 
+  if (type === 'TEACHER_OVERRIDE_ATTEMPT_SCORE') {
+    const attemptId = String(payload?.attemptId || '').trim();
+    const targetAtt = attemptId ? (store.attempts || []).find(a => a?.id === attemptId) : null;
+    const studentUname = String(targetAtt?.studentId || targetAtt?.studentUsername || payload?.studentId || '').trim();
+    return {
+      catalogChanged: false,
+      gameChanged: false,
+      responseScope: 'live',
+      scopes: ['attempts', 'notifications'],
+      broadcastAll: false,
+      includeStaff: true,
+      targetUsernames: Array.from(new Set([studentUname, viewer?.username].filter(Boolean))),
+      isStaffActor: true
+    };
+  }
+
   if (type === 'UPSERT_ATTEMPT') {
     const isStaff = viewer?.role === 'teacher' || Boolean(viewer?.isSuperAdmin);
     const studentUname = String(payload?.attempt?.studentId || payload?.attempt?.studentUsername || viewer?.username || '').trim();
@@ -6015,6 +6031,21 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
       return { allowed: true };
     }
 
+    case 'TEACHER_OVERRIDE_ATTEMPT_SCORE': {
+      if (!isTeacher && !viewer?.isSuperAdmin) {
+        return {
+          allowed: false,
+          status: 403,
+          error: 'Chỉ Giáo viên / Quản trị viên mới được phép điều chỉnh điểm Speaking & Writing.'
+        };
+      }
+      const attemptId = String(payload?.attemptId || '').trim();
+      if (!attemptId) {
+        return { allowed: false, status: 400, error: 'Thiếu mã bài làm cần điều chỉnh điểm.' };
+      }
+      return { allowed: true };
+    }
+
     case 'UPSERT_ATTEMPT': {
       const att = payload?.attempt;
       if (!att?.id) return { allowed: false, status: 400, error: 'Thiếu thông tin bài làm.' };
@@ -8557,6 +8588,304 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       break;
     }
 
+    case 'TEACHER_OVERRIDE_ATTEMPT_SCORE': {
+      const isStaffActor = viewer?.role === 'teacher' || Boolean(viewer?.isSuperAdmin);
+      if (!isStaffActor) break;
+      const attemptId = String(payload?.attemptId || '').trim();
+      if (!attemptId) break;
+      const list = Array.isArray(store.attempts) ? store.attempts : [];
+      const existingIdx = list.findIndex(a => a?.id === attemptId);
+      if (existingIdx < 0) break;
+      const existing = list[existingIdx];
+      const nowMs = Date.now();
+
+      const roundHalfIelts = val => {
+        const num = Number(val);
+        if (!Number.isFinite(num) || num <= 0) return 0;
+        const clamped = Math.max(0, Math.min(9.0, num));
+        return Math.round(clamped * 2 + 1e-9) / 2;
+      };
+      const hasExplicitNumber = val => val !== null && val !== undefined && val !== '' && Number.isFinite(Number(val));
+
+      // Preserve original AI evaluation snapshot on first override so AI vs Teacher comparison is never lost
+      const aiOriginalScores = existing.aiOriginalScores || {
+        overallBand: existing.overallBand ?? null,
+        speaking: existing.scores?.speaking
+          ? {
+              band: existing.scores.speaking.band ?? null,
+              criteria: existing.scores.speaking.criteria ? { ...existing.scores.speaking.criteria } : null
+            }
+          : null,
+        writing: existing.scores?.writing
+          ? {
+              task1Band: existing.scores.writing.task1Band ?? null,
+              task2Band: existing.scores.writing.task2Band ?? null,
+              overallBand: existing.scores.writing.overallBand ?? null,
+              task1Criteria: existing.aiDetails?.task1Criteria
+                ? {
+                    ta: existing.aiDetails.task1Criteria.ta,
+                    cc: existing.aiDetails.task1Criteria.cc,
+                    lr: existing.aiDetails.task1Criteria.lr,
+                    gra: existing.aiDetails.task1Criteria.gra
+                  }
+                : null,
+              task2Criteria: existing.aiDetails?.task2Criteria
+                ? {
+                    tr: existing.aiDetails.task2Criteria.tr,
+                    cc: existing.aiDetails.task2Criteria.cc,
+                    lr: existing.aiDetails.task2Criteria.lr,
+                    gra: existing.aiDetails.task2Criteria.gra
+                  }
+                : null
+            }
+          : null,
+        capturedAtMs: nowMs
+      };
+
+      const nextScores = { ...(existing.scores || {}) };
+      let nextSpeakingAiDetails = existing.speakingAiDetails ? { ...existing.speakingAiDetails } : existing.speakingAiDetails;
+      let nextAiDetails = existing.aiDetails ? { ...existing.aiDetails } : existing.aiDetails;
+      const prevOverride = existing.teacherOverride && typeof existing.teacherOverride === 'object' ? existing.teacherOverride : {};
+      const nextOverride = {
+        ...prevOverride,
+        updatedAtMs: nowMs,
+        updatedAt: formatViDateTimeServer(nowMs),
+        updatedBy: viewer?.username || 'teacher',
+        updatedByName: viewer?.name || viewer?.username || 'Giáo viên'
+      };
+
+      const spPayload = payload?.speaking && typeof payload.speaking === 'object' ? payload.speaking : null;
+      if (spPayload) {
+        const rawC = spPayload.criteria && typeof spPayload.criteria === 'object' ? spPayload.criteria : {};
+        const prevC = existing.scores?.speaking?.criteria || {};
+        const fc = roundHalfIelts(hasExplicitNumber(rawC.fc) ? rawC.fc : (prevC.fc ?? 0));
+        const lr = roundHalfIelts(hasExplicitNumber(rawC.lr) ? rawC.lr : (prevC.lr ?? 0));
+        const gra = roundHalfIelts(hasExplicitNumber(rawC.gra) ? rawC.gra : (prevC.gra ?? 0));
+        const pr = roundHalfIelts(hasExplicitNumber(rawC.pr) ? rawC.pr : (prevC.pr ?? 0));
+        const autoSpeakingBand = roundHalfIelts((fc + lr + gra + pr) / 4);
+        const manualSpeakingUsed = Boolean(spPayload.useManualOverall) && hasExplicitNumber(spPayload.manualOverall);
+        const finalSpeakingBand = manualSpeakingUsed
+          ? roundHalfIelts(spPayload.manualOverall)
+          : (hasExplicitNumber(spPayload.overallBand) && !Object.keys(rawC).length
+              ? roundHalfIelts(spPayload.overallBand)
+              : autoSpeakingBand);
+
+        nextScores.speaking = {
+          ...(nextScores.speaking || {}),
+          band: finalSpeakingBand,
+          criteria: { fc, lr, gra, pr }
+        };
+        nextSpeakingAiDetails = {
+          ...(nextSpeakingAiDetails || {}),
+          criteria: { fc, lr, gra, pr }
+        };
+        nextOverride.speaking = {
+          criteria: { fc, lr, gra, pr },
+          autoBand: autoSpeakingBand,
+          overallBand: finalSpeakingBand,
+          manualOverall: manualSpeakingUsed ? finalSpeakingBand : null,
+          aiOriginalBand: aiOriginalScores.speaking?.band ?? null,
+          aiOriginalCriteria: aiOriginalScores.speaking?.criteria || null
+        };
+      }
+
+      const wrPayload = payload?.writing && typeof payload.writing === 'object' ? payload.writing : null;
+      if (wrPayload) {
+        const writingScope = String(wrPayload.writingTaskScope || existing.writingTaskScope || 'both');
+        const rawT1C = wrPayload.task1Criteria && typeof wrPayload.task1Criteria === 'object' ? wrPayload.task1Criteria : null;
+        const rawT2C = wrPayload.task2Criteria && typeof wrPayload.task2Criteria === 'object' ? wrPayload.task2Criteria : null;
+
+        let t1Crit = existing.scores?.writing?.task1Criteria || (existing.aiDetails?.task1Criteria ? {
+          ta: existing.aiDetails.task1Criteria.ta,
+          cc: existing.aiDetails.task1Criteria.cc,
+          lr: existing.aiDetails.task1Criteria.lr,
+          gra: existing.aiDetails.task1Criteria.gra
+        } : null);
+        let t1Band = existing.scores?.writing?.task1Band ?? null;
+        if (writingScope !== 'task2') {
+          if (rawT1C) {
+            t1Crit = {
+              ta: roundHalfIelts(rawT1C.ta ?? 0),
+              cc: roundHalfIelts(rawT1C.cc ?? 0),
+              lr: roundHalfIelts(rawT1C.lr ?? 0),
+              gra: roundHalfIelts(rawT1C.gra ?? 0)
+            };
+            t1Band = hasExplicitNumber(wrPayload.task1ManualBand)
+              ? roundHalfIelts(wrPayload.task1ManualBand)
+              : roundHalfIelts((t1Crit.ta + t1Crit.cc + t1Crit.lr + t1Crit.gra) / 4);
+          } else if (hasExplicitNumber(wrPayload.task1Band)) {
+            t1Band = roundHalfIelts(wrPayload.task1Band);
+          }
+        } else {
+          t1Band = null;
+          t1Crit = null;
+        }
+
+        let t2Crit = existing.scores?.writing?.task2Criteria || (existing.aiDetails?.task2Criteria ? {
+          tr: existing.aiDetails.task2Criteria.tr,
+          cc: existing.aiDetails.task2Criteria.cc,
+          lr: existing.aiDetails.task2Criteria.lr,
+          gra: existing.aiDetails.task2Criteria.gra
+        } : null);
+        let t2Band = existing.scores?.writing?.task2Band ?? null;
+        if (writingScope !== 'task1') {
+          if (rawT2C) {
+            t2Crit = {
+              tr: roundHalfIelts(rawT2C.tr ?? 0),
+              cc: roundHalfIelts(rawT2C.cc ?? 0),
+              lr: roundHalfIelts(rawT2C.lr ?? 0),
+              gra: roundHalfIelts(rawT2C.gra ?? 0)
+            };
+            t2Band = hasExplicitNumber(wrPayload.task2ManualBand)
+              ? roundHalfIelts(wrPayload.task2ManualBand)
+              : roundHalfIelts((t2Crit.tr + t2Crit.cc + t2Crit.lr + t2Crit.gra) / 4);
+          } else if (hasExplicitNumber(wrPayload.task2Band)) {
+            t2Band = roundHalfIelts(wrPayload.task2Band);
+          }
+        } else {
+          t2Band = null;
+          t2Crit = null;
+        }
+
+        const autoWritingBand =
+          writingScope === 'task1'
+            ? roundHalfIelts(t1Band ?? 0)
+            : writingScope === 'task2'
+            ? roundHalfIelts(t2Band ?? 0)
+            : roundHalfIelts(((Number(t2Band) || 0) * 2 + (Number(t1Band) || 0)) / 3);
+        const manualWritingUsed = Boolean(wrPayload.useManualOverall) && hasExplicitNumber(wrPayload.manualOverall);
+        const finalWritingBand = manualWritingUsed
+          ? roundHalfIelts(wrPayload.manualOverall)
+          : autoWritingBand;
+
+        nextScores.writing = {
+          ...(nextScores.writing || {}),
+          task1Band: t1Band,
+          task2Band: t2Band,
+          overallBand: finalWritingBand,
+          ...(t1Crit ? { task1Criteria: t1Crit } : {}),
+          ...(t2Crit ? { task2Criteria: t2Crit } : {})
+        };
+
+        if (nextAiDetails && typeof nextAiDetails === 'object') {
+          nextAiDetails = {
+            ...nextAiDetails,
+            task1Band: t1Band ?? 0,
+            task2Band: t2Band ?? 0,
+            overallBand: finalWritingBand,
+            ...(t1Crit
+              ? {
+                  task1Criteria: {
+                    ...(nextAiDetails.task1Criteria || {}),
+                    ...t1Crit
+                  }
+                }
+              : {}),
+            ...(t2Crit
+              ? {
+                  task2Criteria: {
+                    ...(nextAiDetails.task2Criteria || {}),
+                    ...t2Crit
+                  }
+                }
+              : {})
+          };
+        }
+
+        nextOverride.writing = {
+          writingTaskScope: writingScope,
+          task1Criteria: t1Crit,
+          task2Criteria: t2Crit,
+          task1Band: t1Band,
+          task2Band: t2Band,
+          autoBand: autoWritingBand,
+          overallBand: finalWritingBand,
+          manualOverall: manualWritingUsed ? finalWritingBand : null,
+          aiOriginalBand: aiOriginalScores.writing?.overallBand ?? null,
+          aiOriginalTask1Band: aiOriginalScores.writing?.task1Band ?? null,
+          aiOriginalTask2Band: aiOriginalScores.writing?.task2Band ?? null
+        };
+      }
+
+      const teacherNote = String(payload?.teacherNote ?? payload?.note ?? '').trim().slice(0, 3000);
+      nextOverride.note = teacherNote;
+
+      // Recompute overall band across active skills on this attempt
+      const isSingleSkill = existing.testMode === 'single_skill' && Boolean(existing.focusSkill);
+      let nextOverall = existing.overallBand ?? 0;
+      if (hasExplicitNumber(payload?.overallBandOverride)) {
+        nextOverall = roundHalfIelts(payload.overallBandOverride);
+      } else if (isSingleSkill) {
+        if (existing.focusSkill === 'speaking') nextOverall = nextScores.speaking?.band ?? 0;
+        else if (existing.focusSkill === 'writing') nextOverall = nextScores.writing?.overallBand ?? 0;
+        else if (existing.focusSkill === 'listening') nextOverall = nextScores.listening?.band ?? 0;
+        else if (existing.focusSkill === 'reading') nextOverall = nextScores.reading?.band ?? 0;
+      } else {
+        const skillBands = [];
+        if (typeof nextScores.listening?.band === 'number' && (Number(nextScores.listening?.total) > 0 || nextScores.listening.band > 0)) {
+          skillBands.push(nextScores.listening.band);
+        }
+        if (typeof nextScores.reading?.band === 'number' && (Number(nextScores.reading?.total) > 0 || nextScores.reading.band > 0)) {
+          skillBands.push(nextScores.reading.band);
+        }
+        if (typeof nextScores.writing?.overallBand === 'number') {
+          skillBands.push(nextScores.writing.overallBand);
+        }
+        if (typeof nextScores.speaking?.band === 'number' && ((Array.isArray(existing.speakingRecordings) && existing.speakingRecordings.length > 0) || nextScores.speaking.band > 0)) {
+          skillBands.push(nextScores.speaking.band);
+        }
+        if (skillBands.length > 0) {
+          nextOverall = roundHalfIelts(skillBands.reduce((s, b) => s + b, 0) / skillBands.length);
+        }
+      }
+
+      const publishToStudent = payload?.publishToStudent !== false;
+      const updatedAttempt = {
+        ...existing,
+        aiOriginalScores,
+        teacherOverride: nextOverride,
+        teacherOverrideNote: teacherNote,
+        teacherGraded: publishToStudent ? true : Boolean(existing.teacherGraded),
+        scores: nextScores,
+        ...(nextSpeakingAiDetails ? { speakingAiDetails: nextSpeakingAiDetails } : {}),
+        ...(nextAiDetails ? { aiDetails: nextAiDetails } : {}),
+        overallBand: nextOverall
+      };
+
+      store.attempts = list.map((a, i) => (i === existingIdx ? updatedAttempt : a));
+      changed = true;
+
+      const changedParts = [];
+      if (nextOverride.speaking) changedParts.push(`Speaking ${nextOverride.speaking.overallBand}`);
+      if (nextOverride.writing) changedParts.push(`Writing ${nextOverride.writing.overallBand}`);
+      appendAdminAuditLog(store, viewer, {
+        action: 'TEACHER_OVERRIDE_ATTEMPT_SCORE',
+        category: 'attempt',
+        targetId: existing.id,
+        targetLabel: `${existing.studentName || existing.studentId} — ${existing.testTitle || 'Bài thi'}`,
+        summary: `Giáo viên điều chỉnh điểm (${changedParts.join(', ') || 'Overall'} → Band ${nextOverall})`,
+        detail: teacherNote ? `Nhận xét GV: ${teacherNote.slice(0, 260)}` : `Điểm AI gốc: ${aiOriginalScores.overallBand ?? '-'}`
+      });
+
+      if (updatedAttempt.teacherGraded && existing.studentId && existing.studentId !== viewer?.username) {
+        const linkedPublicTest = (store.tests || []).find(
+          t => t?.id === existing.testId && (t.visibility || 'public') !== 'private'
+        );
+        appendStoreNotification(
+          store,
+          {
+            title: `Giáo viên đã điều chỉnh điểm: ${existing.testTitle || 'Bài thi IELTS'}`,
+            message: `Giáo viên ${viewer?.name || viewer?.username || ''} đã cập nhật điểm bài thi (${changedParts.join(' · ') || `Band ${nextOverall}`}, Overall ${nextOverall}).${teacherNote ? ' Có nhận xét bổ sung từ giáo viên.' : ''}`,
+            type: 'announcement',
+            testId: linkedPublicTest ? existing.testId : '',
+            targetUsernames: [existing.studentId]
+          },
+          viewer
+        );
+      }
+      break;
+    }
+
     case 'UPSERT_ATTEMPT': {
       let attempt = payload.attempt;
       if (!attempt?.id) break;
@@ -10976,6 +11305,7 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
     return simulateAISpeakingGrading({ testTitle, partMode, recordings: preparedRecordings });
   }
 
+  const hasAnyAudioBinary = preparedRecordings.some(r => r.hasAudioBinary);
   const promptText = buildSpeakingExaminerPrompt({
     testTitle,
     partMode,
@@ -10985,7 +11315,7 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
   const { parsed, usedModel } = await callGeminiServerJson({
     apiKey,
     requestParts,
-    temperature: 0.2,
+    temperature: 0.12,
     maxOutputTokens: AI_TASK_MAX_TOKENS.grade_speaking,
     taskType: 'grade_speaking',
     expectJson: true,
@@ -10996,7 +11326,7 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
     parsed,
     recordings: preparedRecordings,
     usedModel,
-    gradedMode: 'gemini_audio'
+    gradedMode: hasAnyAudioBinary ? 'gemini_audio' : 'gemini_transcript_only'
   });
 }
 
@@ -11032,6 +11362,7 @@ const IMMEDIATE_PERSIST_ACTIONS = new Set([
   'SET_HIDDEN_PRESET_VOCAB_KEYS',
   'UPSERT_SPEAKING_FORECAST',
   'UPSERT_ATTEMPT',
+  'TEACHER_OVERRIDE_ATTEMPT_SCORE',
   'ADMIN_GRANT_GACHA_WISHES',
   'ADMIN_SET_GACHA_BANNER_CONFIG',
   'DELETE_TEST',
@@ -13919,14 +14250,22 @@ export function attachSyncMiddleware(
             const { parsed, usedModel } = await callGeminiServerJson({
               apiKey: effectiveKey,
               requestParts: [{ text: promptText }],
-              temperature: 0.15,
+              temperature: 0.12,
               maxOutputTokens: AI_TASK_MAX_TOKENS.grade_writing,
               taskType: 'grade_writing',
               expectJson: true,
               store,
               actorUsername: viewer.username
             });
-            evaluation = normalizeWritingAnalysisPayload(parsed, { w1Count, w2Count, usedModel });
+            evaluation = normalizeWritingAnalysisPayload(parsed, {
+              w1Count,
+              w2Count,
+              task1Text,
+              task2Text,
+              task1Prompt,
+              task2Prompt,
+              usedModel
+            });
           } catch (geminiErr) {
             warning = geminiErr?.message || 'AI Writing grading failed, fallback used';
           }
@@ -14270,7 +14609,16 @@ export function attachSyncMiddleware(
             actionSnapshot.patchedTests = [patched];
           }
         }
-        sendJsonResponse(res, 200, { ok: true, snapshot: actionSnapshot }, req);
+        sendJsonResponse(
+          res,
+          200,
+          {
+            ok: true,
+            changedScopes: broadcastMeta.scopes || ['live'],
+            snapshot: actionSnapshot
+          },
+          req
+        );
       } catch (err) {
         res.statusCode = 400;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');

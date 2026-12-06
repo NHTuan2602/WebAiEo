@@ -23,8 +23,7 @@ import {
   calculateWritingBand,
   countExtensionCheatSignals,
   getWordCount,
-  roundIeltsBand,
-  roundWholeBand
+  roundIeltsBand
 } from '../../utils/examHelpers';
 import { createEditableAiDetailsSnapshot } from '../../utils/writingHighlight';
 import {
@@ -44,12 +43,6 @@ function sanitizeBandInput(val) {
   return roundIeltsBand(Math.max(0, Math.min(9.0, parsed)));
 }
 
-function sanitizeWholeBandInput(val) {
-  const parsed = parseFloat(val);
-  if (!Number.isFinite(parsed)) return 0;
-  return roundWholeBand(Math.max(0, Math.min(9, parsed)));
-}
-
 function sanitizeRawCount(val, total) {
   const parsed = parseInt(val, 10);
   if (!Number.isFinite(parsed)) return 0;
@@ -65,6 +58,7 @@ export default function TeacherGradingModal({
   isGradingAI,
   recalculateObjectiveScores,
   saveTeacherGrading,
+  saveTeacherScoreOverride = null,
   setGradingAttempt,
   setGradingScores
 }) {
@@ -350,15 +344,42 @@ export default function TeacherGradingModal({
     (showListeningBlock && lTotal > 0 && previewLBand !== expectedLBand) ||
     (showReadingBlock && rTotal > 0 && previewRBand !== expectedRBand);
 
+  const spFcClean = sanitizeBandInput(gradingScores.speakingFc);
+  const spLrClean = sanitizeBandInput(gradingScores.speakingLr);
+  const spGraClean = sanitizeBandInput(gradingScores.speakingGra);
+  const spPrClean = sanitizeBandInput(gradingScores.speakingPr);
+  const autoSpeakingFromCriteria = roundIeltsBand((spFcClean + spLrClean + spGraClean + spPrClean) / 4);
+  const previewSpeaking = gradingScores.speakingUseManualOverall
+    ? sanitizeBandInput(gradingScores.speakingManualOverall)
+    : autoSpeakingFromCriteria;
+
+  const t1TaClean = sanitizeBandInput(gradingScores.t1Ta);
+  const t1CcClean = sanitizeBandInput(gradingScores.t1Cc);
+  const t1LrClean = sanitizeBandInput(gradingScores.t1Lr);
+  const t1GraClean = sanitizeBandInput(gradingScores.t1Gra);
+  const autoT1FromCriteria = roundIeltsBand((t1TaClean + t1CcClean + t1LrClean + t1GraClean) / 4);
+
+  const t2TrClean = sanitizeBandInput(gradingScores.t2Tr);
+  const t2CcClean = sanitizeBandInput(gradingScores.t2Cc);
+  const t2LrClean = sanitizeBandInput(gradingScores.t2Lr);
+  const t2GraClean = sanitizeBandInput(gradingScores.t2Gra);
+  const autoT2FromCriteria = roundIeltsBand((t2TrClean + t2CcClean + t2LrClean + t2GraClean) / 4);
+
   const previewT1 = sanitizeBandInput(gradingScores.task1Band);
   const previewT2 = sanitizeBandInput(gradingScores.task2Band);
-  const previewWriting =
+  const autoWritingFromTasks =
     writingTaskScope === 'task1'
-      ? previewT1
+      ? autoT1FromCriteria
       : writingTaskScope === 'task2'
-      ? previewT2
-      : calculateWritingBand(previewT1, previewT2);
-  const previewSpeaking = sanitizeWholeBandInput(gradingScores.speakingBand);
+      ? autoT2FromCriteria
+      : roundIeltsBand((autoT2FromCriteria * 2 + autoT1FromCriteria) / 3);
+  const previewWriting = gradingScores.writingUseManualOverall
+    ? sanitizeBandInput(gradingScores.writingManualOverall)
+    : writingTaskScope === 'task1'
+    ? previewT1
+    : writingTaskScope === 'task2'
+    ? previewT2
+    : calculateWritingBand(previewT1, previewT2);
 
   const previewSkills = [];
   if (showListeningBlock && (lTotal > 0 || focusSkill === 'listening')) previewSkills.push(previewLBand);
@@ -366,6 +387,47 @@ export default function TeacherGradingModal({
   if (showWritingBlock) previewSkills.push(previewWriting);
   if (isSpeakingAttempt) previewSkills.push(previewSpeaking);
   const previewOverall = calculateOverallIeltsBand(previewSkills);
+
+  const handleSpeakingCriterionChange = (key, rawVal) => {
+    setGradingScores(prev => {
+      const next = { ...prev, [key]: rawVal };
+      const fc = sanitizeBandInput(next.speakingFc);
+      const lr = sanitizeBandInput(next.speakingLr);
+      const gra = sanitizeBandInput(next.speakingGra);
+      const pr = sanitizeBandInput(next.speakingPr);
+      const autoBand = roundIeltsBand((fc + lr + gra + pr) / 4);
+      return {
+        ...next,
+        speakingBand: next.speakingUseManualOverall ? next.speakingManualOverall : autoBand
+      };
+    });
+  };
+
+  const handleWritingCriterionChange = (taskNum, key, rawVal) => {
+    setGradingScores(prev => {
+      const next = { ...prev, [key]: rawVal };
+      if (taskNum === 1) {
+        const autoT1 = roundIeltsBand(
+          (sanitizeBandInput(next.t1Ta) +
+            sanitizeBandInput(next.t1Cc) +
+            sanitizeBandInput(next.t1Lr) +
+            sanitizeBandInput(next.t1Gra)) /
+            4
+        );
+        next.task1Band = autoT1;
+      } else {
+        const autoT2 = roundIeltsBand(
+          (sanitizeBandInput(next.t2Tr) +
+            sanitizeBandInput(next.t2Cc) +
+            sanitizeBandInput(next.t2Lr) +
+            sanitizeBandInput(next.t2Gra)) /
+            4
+        );
+        next.task2Band = autoT2;
+      }
+      return next;
+    });
+  };
 
   const handleObjectiveRawChange = (skill, total, rawInput) => {
     if (rawInput === '') {
@@ -381,10 +443,10 @@ export default function TeacherGradingModal({
     }));
   };
 
-  const handleBandBlur = (field, integerOnly = false) => {
+  const handleBandBlur = (field) => {
     setGradingScores(prev => ({
       ...prev,
-      [field]: integerOnly ? sanitizeWholeBandInput(prev[field]) : sanitizeBandInput(prev[field])
+      [field]: sanitizeBandInput(prev[field])
     }));
   };
 
@@ -629,34 +691,85 @@ export default function TeacherGradingModal({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-              {[
-                { key: 'speakingFc', label: 'Fluency (FC)' },
-                { key: 'speakingLr', label: 'Lexical (LR)' },
-                { key: 'speakingGra', label: 'Grammar (GRA)' },
-                { key: 'speakingPr', label: 'Pronun (PR)' },
-                { key: 'speakingBand', label: 'Speaking Overall' }
-              ].map(f => (
-                <div key={f.key} className="min-w-0">
-                  <label className="block text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] mb-1 truncate">
-                    {f.label}
+            <div className="bg-white dark:bg-[#18181B] border border-sky-200 dark:border-sky-800/60 rounded-lg p-3.5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-bold text-[#0369A1] dark:text-[#38BDF8]">
+                    Giáo viên điều chỉnh điểm Speaking (0.0 – 9.0, bước nhảy 0.5)
+                  </p>
+                  <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
+                    Tự động tính tổng 4 tiêu chí theo chuẩn làm tròn IELTS (0.25 → 0.5, 0.75 → 1.0) hoặc nhập tay điểm tổng.
+                  </p>
+                </div>
+                {gradingAttempt.aiOriginalScores?.speaking && (
+                  <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA] tabular-nums">
+                    AI gốc: Band {gradingAttempt.aiOriginalScores.speaking.band ?? '-'}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                {[
+                  { key: 'speakingFc', label: 'Fluency (FC)' },
+                  { key: 'speakingLr', label: 'Lexical (LR)' },
+                  { key: 'speakingGra', label: 'Grammar (GRA)' },
+                  { key: 'speakingPr', label: 'Pronun (PR)' }
+                ].map(f => (
+                  <div key={f.key} className="min-w-0">
+                    <label className="block text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] mb-1 truncate">
+                      {f.label}
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="9"
+                      value={gradingScores[f.key] ?? 0}
+                      onChange={e => handleSpeakingCriterionChange(f.key, e.target.value)}
+                      onBlur={() => handleBandBlur(f.key, false)}
+                      className="w-full min-w-0 px-3 py-2 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-md text-xs font-bold tabular-nums text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+                    />
+                  </div>
+                ))}
+                <div className="min-w-0">
+                  <label className="block text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8] mb-1 truncate">
+                    Speaking Tổng ({gradingScores.speakingUseManualOverall ? 'Nhập tay' : 'Tự tính'})
                   </label>
                   <input
                     type="number"
-                    step="1"
+                    step="0.5"
                     min="0"
                     max="9"
-                    value={gradingScores[f.key] ?? 0}
-                    onChange={e => setGradingScores(prev => ({ ...prev, [f.key]: e.target.value }))}
-                    onBlur={() => handleBandBlur(f.key, true)}
-                    className={`w-full min-w-0 px-3 py-2 bg-white dark:bg-[#18181B] border rounded-md text-xs font-bold tabular-nums focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8] ${
-                      f.key === 'speakingBand'
-                        ? 'border-[#0369A1] dark:border-[#38BDF8] text-[#0369A1] dark:text-[#38BDF8]'
-                        : 'border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA]'
-                    }`}
+                    disabled={!gradingScores.speakingUseManualOverall}
+                    value={gradingScores.speakingUseManualOverall ? (gradingScores.speakingManualOverall ?? autoSpeakingFromCriteria) : autoSpeakingFromCriteria}
+                    onChange={e =>
+                      setGradingScores(prev => ({
+                        ...prev,
+                        speakingManualOverall: e.target.value,
+                        speakingBand: e.target.value
+                      }))
+                    }
+                    onBlur={() => handleBandBlur('speakingManualOverall', false)}
+                    className="w-full min-w-0 px-3 py-2 bg-white dark:bg-[#09090B] disabled:bg-sky-50/70 dark:disabled:bg-sky-950/25 border border-[#0369A1] dark:border-[#38BDF8] rounded-md text-xs font-bold tabular-nums text-[#0369A1] dark:text-[#38BDF8] focus:outline-none"
                   />
                 </div>
-              ))}
+              </div>
+
+              <label className="inline-flex items-center gap-2 text-xs text-[#475569] dark:text-[#A1A1AA] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={Boolean(gradingScores.speakingUseManualOverall)}
+                  onChange={e =>
+                    setGradingScores(prev => ({
+                      ...prev,
+                      speakingUseManualOverall: e.target.checked,
+                      speakingManualOverall: e.target.checked ? autoSpeakingFromCriteria : prev.speakingManualOverall
+                    }))
+                  }
+                  className="rounded border-slate-300 text-[#0369A1] focus:ring-[#0369A1]"
+                />
+                <span>Cho phép nhập tay điểm tổng Speaking (mặc định tự làm tròn từ 4 tiêu chí: {autoSpeakingFromCriteria})</span>
+              </label>
             </div>
 
             <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
@@ -740,38 +853,143 @@ export default function TeacherGradingModal({
             </div>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
-            {writingTaskScope !== 'task2' && (
-            <div className="min-w-0">
-              <label className="block text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] mb-1">Task 1 Band Score</label>
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                max="9"
-                value={gradingScores.task1Band}
-                onChange={e => setGradingScores(prev => ({ ...prev, task1Band: e.target.value }))}
-                onBlur={() => handleBandBlur('task1Band')}
-                className="w-full min-w-0 px-3 py-2 bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-md text-xs font-bold tabular-nums text-[#0F172A] dark:text-[#FAFAFA] focus:border-[#0369A1] dark:focus:border-[#38BDF8] focus:outline-none"
-              />
+          <div className="bg-white dark:bg-[#18181B] border border-sky-200 dark:border-sky-800/60 rounded-lg p-3.5 space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-[#0369A1] dark:text-[#38BDF8]">
+                  Giáo viên điều chỉnh điểm Writing theo 4 tiêu chí (0.0 – 9.0, bước nhảy 0.5)
+                </p>
+                <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
+                  Sửa trực tiếp 4 tiêu chí (TA/TR · CC · LR · GRA) để tự tính Band chuẩn IELTS (0.25 → 0.5, 0.75 → 1.0) hoặc nhập tay điểm tổng.
+                </p>
+              </div>
+              {gradingAttempt.aiOriginalScores?.writing && (
+                <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA] tabular-nums">
+                  AI gốc: Band {gradingAttempt.aiOriginalScores.writing.overallBand ?? '-'}
+                </span>
+              )}
             </div>
+
+            {writingTaskScope !== 'task2' && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
+                  <span>Task 1 — 4 Tiêu Chí</span>
+                  <span className="text-[#0369A1] dark:text-[#38BDF8] tabular-nums">Task 1 Tự tính: {autoT1FromCriteria}</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {[
+                    { key: 't1Ta', label: 'TA (Task Ach.)' },
+                    { key: 't1Cc', label: 'CC (Coherence)' },
+                    { key: 't1Lr', label: 'LR (Lexical)' },
+                    { key: 't1Gra', label: 'GRA (Grammar)' }
+                  ].map(f => (
+                    <div key={f.key} className="min-w-0">
+                      <label className="block text-[11px] font-semibold text-[#475569] dark:text-[#A1A1AA] mb-1 truncate">{f.label}</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        max="9"
+                        value={gradingScores[f.key] ?? 0}
+                        onChange={e => handleWritingCriterionChange(1, f.key, e.target.value)}
+                        onBlur={() => handleBandBlur(f.key)}
+                        className="w-full min-w-0 px-2.5 py-1.5 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-md text-xs font-bold tabular-nums text-[#0F172A] dark:text-[#FAFAFA]"
+                      />
+                    </div>
+                  ))}
+                  <div className="min-w-0">
+                    <label className="block text-[11px] font-semibold text-[#0369A1] dark:text-[#38BDF8] mb-1 truncate">Task 1 Band</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="9"
+                      value={gradingScores.task1Band}
+                      onChange={e => setGradingScores(prev => ({ ...prev, task1Band: e.target.value }))}
+                      onBlur={() => handleBandBlur('task1Band')}
+                      className="w-full min-w-0 px-2.5 py-1.5 bg-white dark:bg-[#09090B] border border-[#0369A1]/60 dark:border-[#38BDF8]/60 rounded-md text-xs font-bold tabular-nums text-[#0369A1] dark:text-[#38BDF8]"
+                    />
+                  </div>
+                </div>
+              </div>
             )}
 
             {writingTaskScope !== 'task1' && (
-            <div className="min-w-0">
-              <label className="block text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] mb-1">Task 2 Band Score</label>
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                max="9"
-                value={gradingScores.task2Band}
-                onChange={e => setGradingScores(prev => ({ ...prev, task2Band: e.target.value }))}
-                onBlur={() => handleBandBlur('task2Band')}
-                className="w-full min-w-0 px-3 py-2 bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-md text-xs font-bold tabular-nums text-[#0F172A] dark:text-[#FAFAFA] focus:border-[#0369A1] dark:focus:border-[#38BDF8] focus:outline-none"
-              />
-            </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]">
+                  <span>Task 2 — 4 Tiêu Chí</span>
+                  <span className="text-[#0369A1] dark:text-[#38BDF8] tabular-nums">Task 2 Tự tính: {autoT2FromCriteria}</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {[
+                    { key: 't2Tr', label: 'TR (Task Resp.)' },
+                    { key: 't2Cc', label: 'CC (Coherence)' },
+                    { key: 't2Lr', label: 'LR (Lexical)' },
+                    { key: 't2Gra', label: 'GRA (Grammar)' }
+                  ].map(f => (
+                    <div key={f.key} className="min-w-0">
+                      <label className="block text-[11px] font-semibold text-[#475569] dark:text-[#A1A1AA] mb-1 truncate">{f.label}</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="0"
+                        max="9"
+                        value={gradingScores[f.key] ?? 0}
+                        onChange={e => handleWritingCriterionChange(2, f.key, e.target.value)}
+                        onBlur={() => handleBandBlur(f.key)}
+                        className="w-full min-w-0 px-2.5 py-1.5 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-md text-xs font-bold tabular-nums text-[#0F172A] dark:text-[#FAFAFA]"
+                      />
+                    </div>
+                  ))}
+                  <div className="min-w-0">
+                    <label className="block text-[11px] font-semibold text-[#0369A1] dark:text-[#38BDF8] mb-1 truncate">Task 2 Band</label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="9"
+                      value={gradingScores.task2Band}
+                      onChange={e => setGradingScores(prev => ({ ...prev, task2Band: e.target.value }))}
+                      onBlur={() => handleBandBlur('task2Band')}
+                      className="w-full min-w-0 px-2.5 py-1.5 bg-white dark:bg-[#09090B] border border-[#0369A1]/60 dark:border-[#38BDF8]/60 rounded-md text-xs font-bold tabular-nums text-[#0369A1] dark:text-[#38BDF8]"
+                    />
+                  </div>
+                </div>
+              </div>
             )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 border-t border-[#E2E8F0] dark:border-[#27272A]">
+              <label className="inline-flex items-center gap-2 text-xs text-[#475569] dark:text-[#A1A1AA] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={Boolean(gradingScores.writingUseManualOverall)}
+                  onChange={e =>
+                    setGradingScores(prev => ({
+                      ...prev,
+                      writingUseManualOverall: e.target.checked,
+                      writingManualOverall: e.target.checked ? autoWritingFromTasks : prev.writingManualOverall
+                    }))
+                  }
+                  className="rounded border-slate-300 text-[#0369A1] focus:ring-[#0369A1]"
+                />
+                <span>Nhập tay điểm tổng Writing (tự tính chuẩn IELTS: {autoWritingFromTasks})</span>
+              </label>
+              {gradingScores.writingUseManualOverall && (
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8]">Writing Tổng:</span>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    max="9"
+                    value={gradingScores.writingManualOverall ?? autoWritingFromTasks}
+                    onChange={e => setGradingScores(prev => ({ ...prev, writingManualOverall: e.target.value }))}
+                    onBlur={() => handleBandBlur('writingManualOverall')}
+                    className="w-20 px-2.5 py-1 bg-white dark:bg-[#09090B] border border-[#0369A1] dark:border-[#38BDF8] rounded-md text-xs font-bold tabular-nums text-[#0369A1] dark:text-[#38BDF8]"
+                  />
+                </div>
+              )}
+            </div>
           </div>
           </>
           )}
@@ -883,7 +1101,45 @@ export default function TeacherGradingModal({
               </div>
             </div>
 
-            <label className="block text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] mb-1">Nhận Xét &amp; Ghi Chú Chung Của Giáo Viên</label>
+            {(isSpeakingAttempt || showWritingBlock) && (
+              <div className="bg-emerald-50/70 dark:bg-emerald-950/20 border border-emerald-200 dark:border-emerald-800/60 rounded-lg p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-bold text-emerald-900 dark:text-emerald-300">
+                      Nhận xét bổ sung của Giáo viên (Hiển thị tách biệt với nhận xét AI)
+                    </label>
+                    <p className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80">
+                      Lưu điểm điều chỉnh sẽ cập nhật ngay Hồ sơ học sinh, Bảng điểm lớp, Ma Trận Hạn Nộp và báo nhẹ cho học sinh (giữ nguyên điểm AI gốc để đối chiếu).
+                    </p>
+                  </div>
+                  {saveTeacherScoreOverride && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        saveTeacherScoreOverride({
+                          includeSpeaking: isSpeakingAttempt,
+                          includeWriting: showWritingBlock,
+                          writingTaskScope,
+                          publishToStudent: true
+                        })
+                      }
+                      className="px-3.5 py-2 text-xs font-bold bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white rounded-md transition-colors flex items-center gap-1.5 shrink-0"
+                    >
+                      <Save className="w-3.5 h-3.5" /> Lưu điểm điều chỉnh
+                    </button>
+                  )}
+                </div>
+                <textarea
+                  rows={3}
+                  placeholder="Nhập nhận xét bổ sung riêng của giáo viên (ví dụ: lý do nâng/hạ band từng tiêu chí, góp ý trọng tâm)..."
+                  value={gradingScores.teacherOverrideNote || ''}
+                  onChange={e => setGradingScores(prev => ({ ...prev, teacherOverrideNote: e.target.value }))}
+                  className="w-full p-2.5 bg-white dark:bg-[#18181B] text-[#0F172A] dark:text-[#FAFAFA] border border-emerald-300 dark:border-emerald-800 rounded-md text-xs focus:border-emerald-600 focus:outline-none font-sans"
+                />
+              </div>
+            )}
+
+            <label className="block text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] mb-1">Nhận Xét &amp; Ghi Chú Chung (AI / Giáo Viên)</label>
             <textarea
               rows={4}
               placeholder="Viết nhận xét chi tiết cho học sinh..."

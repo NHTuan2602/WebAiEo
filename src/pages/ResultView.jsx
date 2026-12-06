@@ -971,6 +971,11 @@ export default function ResultView({
                       ? (attempt.teacherGraded ? 'Đã duyệt Speaking (GV)' : 'Chấm Nháp Speaking (Chỉ GV thấy)')
                       : 'Ms. Như Đã Duyệt Điểm'}
                   </span>
+                  {attempt.teacherOverride?.speaking && (
+                    <span className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold px-2.5 py-0.5 rounded-md">
+                      GV đã điều chỉnh{isTeacher && attempt.aiOriginalScores?.speaking?.band !== undefined && attempt.aiOriginalScores?.speaking?.band !== null ? ` (AI gốc: ${attempt.aiOriginalScores.speaking.band})` : ''}
+                    </span>
+                  )}
                 </div>
                 <h2 className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-base">
                   Bảng Điểm Chi Tiết 4 Tiêu Chí IELTS Speaking
@@ -1022,6 +1027,30 @@ export default function ResultView({
               ))}
             </div>
 
+            {attempt.speakingAiDetails?.audioMissingNote && (
+              <div className="p-3 rounded-lg bg-amber-50/80 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200">
+                {attempt.speakingAiDetails.audioMissingNote}
+              </div>
+            )}
+
+            {attempt.speakingAiDetails?.criteriaEvidence && Object.values(attempt.speakingAiDetails.criteriaEvidence).some(Boolean) && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
+                {[
+                  { key: 'fc', label: 'Trích dẫn trừ điểm FC' },
+                  { key: 'lr', label: 'Trích dẫn trừ điểm LR' },
+                  { key: 'gra', label: 'Trích dẫn trừ điểm GRA' },
+                  { key: 'pr', label: 'Trích dẫn trừ điểm PR' }
+                ]
+                  .filter(item => Boolean(attempt.speakingAiDetails.criteriaEvidence?.[item.key]))
+                  .map(item => (
+                    <div key={item.key} className="p-3 rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A]">
+                      <p className="font-bold text-[#0F172A] dark:text-[#FAFAFA] mb-1">{item.label}</p>
+                      <p className="text-[#475569] dark:text-[#A1A1AA] leading-relaxed">{attempt.speakingAiDetails.criteriaEvidence[item.key]}</p>
+                    </div>
+                  ))}
+              </div>
+            )}
+
             {(attempt.speakingAiDetails?.strengths?.length > 0 || attempt.speakingAiDetails?.improvements?.length > 0) && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 {attempt.speakingAiDetails?.strengths?.length > 0 && (
@@ -1054,6 +1083,11 @@ export default function ResultView({
                   <span className="bg-[#F0F9FF] dark:bg-sky-950/40 border border-[#BAE6FD] dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8] text-xs font-semibold uppercase px-2.5 py-0.5 rounded-md">
                     AI Examiner (GV)
                   </span>
+                  {attempt.teacherOverride?.writing && (
+                    <span className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold px-2.5 py-0.5 rounded-md">
+                      GV đã điều chỉnh{attempt.aiOriginalScores?.writing?.overallBand !== undefined && attempt.aiOriginalScores?.writing?.overallBand !== null ? ` (AI gốc: ${attempt.aiOriginalScores.writing.overallBand})` : ''}
+                    </span>
+                  )}
                   <h2 className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-base">Công Cụ Chấm &amp; Chỉnh Sửa Điểm (L · R · W)</h2>
                 </div>
                 <p className="text-xs text-[#475569] dark:text-[#A1A1AA] max-w-xl leading-relaxed">
@@ -1165,11 +1199,33 @@ export default function ResultView({
           </div>
         ))}
 
-        {/* Feedback */}
+        {/* Separate Teacher Override Supplementary Feedback */}
+        {(attempt.teacherOverride?.note || attempt.teacherOverrideNote) && canShowApprovedScores && (
+          <div className="bg-emerald-50/80 dark:bg-emerald-950/25 rounded-lg p-4 sm:p-5 border border-emerald-300 dark:border-emerald-800/70 mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <h2 className="font-bold text-emerald-900 dark:text-emerald-300 text-sm flex items-center gap-2">
+                <CheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400" /> Nhận Xét Bổ Sung Của Giáo Viên
+              </h2>
+              {attempt.teacherOverride?.updatedAt && (
+                <span className="text-[11px] font-semibold text-emerald-800/80 dark:text-emerald-300/80">
+                  {attempt.teacherOverride.updatedByName ? `${attempt.teacherOverride.updatedByName} · ` : ''}{attempt.teacherOverride.updatedAt}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-emerald-950 dark:text-emerald-100 leading-relaxed whitespace-pre-line font-medium">
+              {attempt.teacherOverride?.note || attempt.teacherOverrideNote}
+            </p>
+          </div>
+        )}
+
+        {/* AI / General Feedback */}
         {attempt.teacherFeedback && canShowApprovedScores && (
           <div className="bg-amber-50/70 dark:bg-amber-950/20 rounded-lg p-4 sm:p-5 border border-amber-200 dark:border-amber-800/60 mb-6">
             <h2 className="font-bold text-amber-900 dark:text-amber-300 text-sm mb-1.5 flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-amber-600 dark:text-amber-400" /> Nhận Xét Từ Ms. Như
+              <MessageSquare className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+              {attempt.teacherOverride?.note || attempt.teacherOverrideNote
+                ? 'Nhận Xét AI / Tổng Hợp Bài Làm'
+                : 'Nhận Xét Từ Ms. Như'}
             </h2>
             <p className="text-xs text-amber-950 dark:text-amber-100 leading-relaxed whitespace-pre-line font-medium">
               {attempt.teacherFeedback}

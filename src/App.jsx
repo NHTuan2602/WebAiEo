@@ -5711,8 +5711,13 @@ export default function App() {
         speakingRecordings: refreshedRecordings,
         speakingAiDetails: {
           criteria,
+          criteriaEvidence: evaluation?.criteriaEvidence || {},
           strengths: evaluation?.strengths || [],
           improvements: evaluation?.improvements || [],
+          strictCapApplied: Boolean(evaluation?.strictCapApplied),
+          strictCapReason: evaluation?.strictCapReason || '',
+          hasAudioBinary: evaluation?.hasAudioBinary,
+          audioMissingNote: evaluation?.audioMissingNote || '',
           _usedModel: evaluation?._usedModel || 'speaking-ai',
           _gradedMode: evaluation?._gradedMode || 'fallback',
           _fallbackReason: evaluation?._fallbackReason || ''
@@ -5813,7 +5818,7 @@ export default function App() {
   };
 
   const openTeacherGradingModal = (att) => {
-    if (!att || currentUser?.role !== 'teacher') return;
+    if (!att || (currentUser?.role !== 'teacher' && !currentUser?.isSuperAdmin)) return;
     const w1Empty = getWordCount(att.answers?.w1) === 0;
     const w2Empty = getWordCount(att.answers?.w2) === 0;
     const lRaw = Number.isFinite(Number(att.scores?.listening?.raw)) ? Number(att.scores.listening.raw) : 0;
@@ -5823,7 +5828,12 @@ export default function App() {
     const rTotal = Number.isFinite(Number(att.scores?.reading?.total)) ? Number(att.scores.reading.total) : 0;
     const rBand = att.scores?.reading?.band ?? calculateAutoBand(rRaw, rTotal, 'reading');
     const spBand = att.scores?.speaking?.band ?? (att.focusSkill === 'speaking' ? (att.overallBand ?? 0) : 0);
-    const spCrit = att.scores?.speaking?.criteria || {};
+    const spCrit = att.teacherOverride?.speaking?.criteria || att.scores?.speaking?.criteria || {};
+    const t1BandInit = att.scores?.writing?.task1Band ?? (w1Empty ? 0 : 5.5);
+    const t2BandInit = att.scores?.writing?.task2Band ?? (w2Empty ? 0 : 5.5);
+    const t1Crit = att.teacherOverride?.writing?.task1Criteria || att.scores?.writing?.task1Criteria || att.aiDetails?.task1Criteria || {};
+    const t2Crit = att.teacherOverride?.writing?.task2Criteria || att.scores?.writing?.task2Criteria || att.aiDetails?.task2Criteria || {};
+    const wrOverallInit = att.scores?.writing?.overallBand ?? calculateWritingBand(t1BandInit, t2BandInit);
 
     setGradingAttempt(att);
     setGradingScores({
@@ -5831,13 +5841,26 @@ export default function App() {
       listeningBand: lBand,
       readingRaw: rRaw,
       readingBand: rBand,
-      task1Band: att.scores?.writing?.task1Band ?? (w1Empty ? 0 : 6.0),
-      task2Band: att.scores?.writing?.task2Band ?? (w2Empty ? 0 : 6.5),
+      task1Band: t1BandInit,
+      task2Band: t2BandInit,
+      t1Ta: t1Crit.ta ?? t1BandInit,
+      t1Cc: t1Crit.cc ?? t1BandInit,
+      t1Lr: t1Crit.lr ?? t1BandInit,
+      t1Gra: t1Crit.gra ?? t1BandInit,
+      t2Tr: t2Crit.tr ?? t2BandInit,
+      t2Cc: t2Crit.cc ?? t2BandInit,
+      t2Lr: t2Crit.lr ?? t2BandInit,
+      t2Gra: t2Crit.gra ?? t2BandInit,
+      writingUseManualOverall: Boolean(att.teacherOverride?.writing?.manualOverall !== null && att.teacherOverride?.writing?.manualOverall !== undefined),
+      writingManualOverall: att.teacherOverride?.writing?.manualOverall ?? wrOverallInit,
       speakingFc: spCrit.fc ?? spBand,
       speakingLr: spCrit.lr ?? spBand,
       speakingGra: spCrit.gra ?? spBand,
       speakingPr: spCrit.pr ?? spBand,
       speakingBand: spBand,
+      speakingUseManualOverall: Boolean(att.teacherOverride?.speaking?.manualOverall !== null && att.teacherOverride?.speaking?.manualOverall !== undefined),
+      speakingManualOverall: att.teacherOverride?.speaking?.manualOverall ?? spBand,
+      teacherOverrideNote: att.teacherOverride?.note ?? att.teacherOverrideNote ?? '',
       feedback: att.teacherFeedback || ''
     });
   };
@@ -5917,6 +5940,15 @@ export default function App() {
         ...prev,
         task1Band: aiResult.task1Band,
         task2Band: aiResult.task2Band,
+        t1Ta: aiResult.task1Criteria?.ta ?? aiResult.task1Band,
+        t1Cc: aiResult.task1Criteria?.cc ?? aiResult.task1Band,
+        t1Lr: aiResult.task1Criteria?.lr ?? aiResult.task1Band,
+        t1Gra: aiResult.task1Criteria?.gra ?? aiResult.task1Band,
+        t2Tr: aiResult.task2Criteria?.tr ?? aiResult.task2Band,
+        t2Cc: aiResult.task2Criteria?.cc ?? aiResult.task2Band,
+        t2Lr: aiResult.task2Criteria?.lr ?? aiResult.task2Band,
+        t2Gra: aiResult.task2Criteria?.gra ?? aiResult.task2Band,
+        writingManualOverall: aiResult.overallBand,
         feedback: aiResult.feedback
       }));
       showToast(`Đã điền gợi ý điểm & bảng phân tích chi tiết từ ${aiResult._engineLabel}!`);
@@ -5926,6 +5958,81 @@ export default function App() {
       setIsGradingAI(false);
       setAiGradingStep('');
     }
+  };
+
+  const saveTeacherScoreOverride = async ({
+    includeSpeaking = false,
+    includeWriting = false,
+    writingTaskScope = 'both',
+    publishToStudent = true
+  } = {}) => {
+    if (!gradingAttempt || (currentUser?.role !== 'teacher' && !currentUser?.isSuperAdmin)) return;
+    const payload = {
+      attemptId: gradingAttempt.id,
+      studentId: gradingAttempt.studentId || '',
+      teacherNote: String(gradingScores.teacherOverrideNote || '').trim(),
+      publishToStudent: Boolean(publishToStudent)
+    };
+
+    if (includeSpeaking) {
+      const fc = sanitizeBandScore(gradingScores.speakingFc);
+      const lr = sanitizeBandScore(gradingScores.speakingLr);
+      const gra = sanitizeBandScore(gradingScores.speakingGra);
+      const pr = sanitizeBandScore(gradingScores.speakingPr);
+      const useManual = Boolean(gradingScores.speakingUseManualOverall);
+      const manualVal = sanitizeBandScore(gradingScores.speakingManualOverall);
+      payload.speaking = {
+        criteria: { fc, lr, gra, pr },
+        useManualOverall: useManual,
+        manualOverall: useManual ? manualVal : null
+      };
+    }
+
+    if (includeWriting) {
+      const useManualWr = Boolean(gradingScores.writingUseManualOverall);
+      const manualWrVal = sanitizeBandScore(gradingScores.writingManualOverall);
+      payload.writing = {
+        writingTaskScope,
+        ...(writingTaskScope !== 'task2'
+          ? {
+              task1Criteria: {
+                ta: sanitizeBandScore(gradingScores.t1Ta),
+                cc: sanitizeBandScore(gradingScores.t1Cc),
+                lr: sanitizeBandScore(gradingScores.t1Lr),
+                gra: sanitizeBandScore(gradingScores.t1Gra)
+              }
+            }
+          : {}),
+        ...(writingTaskScope !== 'task1'
+          ? {
+              task2Criteria: {
+                tr: sanitizeBandScore(gradingScores.t2Tr),
+                cc: sanitizeBandScore(gradingScores.t2Cc),
+                lr: sanitizeBandScore(gradingScores.t2Lr),
+                gra: sanitizeBandScore(gradingScores.t2Gra)
+              }
+            }
+          : {}),
+        useManualOverall: useManualWr,
+        manualOverall: useManualWr ? manualWrVal : null
+      };
+    }
+
+    const res = await dispatchSyncAction('TEACHER_OVERRIDE_ATTEMPT_SCORE', payload);
+    if (res && res.ok === false) {
+      showToast(res.error || 'Không thể lưu điểm điều chỉnh.', 'error');
+      return;
+    }
+    const updatedFromServer = Array.isArray(res?.snapshot?.attempts)
+      ? res.snapshot.attempts.find(a => a?.id === gradingAttempt.id)
+      : null;
+    if (updatedFromServer) {
+      setAttempts(prev => prev.map(att => (att.id === gradingAttempt.id ? updatedFromServer : att)));
+    }
+    setGradingAttempt(null);
+    showToast(
+      `Đã lưu điểm điều chỉnh (Band ${updatedFromServer?.overallBand ?? '-'}) & gửi thông báo nhẹ tới học sinh!`
+    );
   };
 
   const saveTeacherGrading = ({
@@ -5983,11 +6090,14 @@ export default function App() {
 
     let updatedAttemptObj;
     if (isSingleSpeakingAttempt) {
-      const spFc = roundWholeBand(gradingScores.speakingFc);
-      const spLr = roundWholeBand(gradingScores.speakingLr);
-      const spGra = roundWholeBand(gradingScores.speakingGra);
-      const spPr = roundWholeBand(gradingScores.speakingPr);
-      const spBand = roundWholeBand(gradingScores.speakingBand || (spFc + spLr + spGra + spPr) / 4);
+      const spFc = sanitizeBandScore(gradingScores.speakingFc);
+      const spLr = sanitizeBandScore(gradingScores.speakingLr);
+      const spGra = sanitizeBandScore(gradingScores.speakingGra);
+      const spPr = sanitizeBandScore(gradingScores.speakingPr);
+      const spAuto = roundIeltsBand((spFc + spLr + spGra + spPr) / 4);
+      const spBand = gradingScores.speakingUseManualOverall
+        ? sanitizeBandScore(gradingScores.speakingManualOverall)
+        : spAuto;
       const nextCrit = {
         fc: spFc,
         lr: spLr,
@@ -6006,17 +6116,19 @@ export default function App() {
           criteria: nextCrit
         },
         overallBand: spBand,
+        teacherOverrideNote: String(gradingScores.teacherOverrideNote || '').trim(),
         teacherFeedback: gradingScores.feedback
       };
     } else if (includeWriting && !(gradingAttempt.testMode === 'single_skill' && gradingAttempt.focusSkill !== 'writing')) {
       const t1 = sanitizeBandScore(gradingScores.task1Band);
       const t2 = sanitizeBandScore(gradingScores.task2Band);
-      const writingOverall =
-        writingScope === 'task1'
-          ? t1
-          : writingScope === 'task2'
-          ? t2
-          : calculateWritingBand(t1, t2);
+      const writingOverall = gradingScores.writingUseManualOverall
+        ? sanitizeBandScore(gradingScores.writingManualOverall)
+        : writingScope === 'task1'
+        ? t1
+        : writingScope === 'task2'
+        ? t2
+        : calculateWritingBand(t1, t2);
       const nextScores = {
         ...baseScores,
         writing: {
@@ -6026,11 +6138,14 @@ export default function App() {
         }
       };
       if (hasIntegratedSpeaking) {
-        const spFc = roundWholeBand(gradingScores.speakingFc);
-        const spLr = roundWholeBand(gradingScores.speakingLr);
-        const spGra = roundWholeBand(gradingScores.speakingGra);
-        const spPr = roundWholeBand(gradingScores.speakingPr);
-        const spBand = roundWholeBand(gradingScores.speakingBand || (spFc + spLr + spGra + spPr) / 4);
+        const spFc = sanitizeBandScore(gradingScores.speakingFc);
+        const spLr = sanitizeBandScore(gradingScores.speakingLr);
+        const spGra = sanitizeBandScore(gradingScores.speakingGra);
+        const spPr = sanitizeBandScore(gradingScores.speakingPr);
+        const spAuto = roundIeltsBand((spFc + spLr + spGra + spPr) / 4);
+        const spBand = gradingScores.speakingUseManualOverall
+          ? sanitizeBandScore(gradingScores.speakingManualOverall)
+          : spAuto;
         nextScores.speaking = {
           band: spBand,
           criteria: { fc: spFc, lr: spLr, gra: spGra, pr: spPr }
@@ -9724,6 +9839,7 @@ export default function App() {
         paymentConfig={paymentConfig}
         recalculateObjectiveScores={recalculateObjectiveScores}
         saveTeacherGrading={saveTeacherGrading}
+        saveTeacherScoreOverride={saveTeacherScoreOverride}
         setAddStudentMode={setAddStudentMode}
         setAiApiKey={setAiApiKey}
         setApiTestState={setApiTestState}

@@ -82,6 +82,7 @@ export default function GlobalModals({
   paymentConfig = null,
   recalculateObjectiveScores,
   saveTeacherGrading,
+  saveTeacherScoreOverride = null,
   setAddStudentMode,
   setAiApiKey,
   setApiTestState,
@@ -1211,7 +1212,7 @@ export default function GlobalModals({
     )}
 
     {/* Teacher Grading Modal (Listening, Reading, Writing & Speaking) */}
-    {currentUser?.role === 'teacher' && (
+    {(currentUser?.role === 'teacher' || currentUser?.isSuperAdmin) && (
       <TeacherGradingModal
         aiGradingStep={aiGradingStep}
         gradingAttempt={gradingAttempt}
@@ -1221,6 +1222,7 @@ export default function GlobalModals({
         isGradingAI={isGradingAI}
         recalculateObjectiveScores={recalculateObjectiveScores}
         saveTeacherGrading={saveTeacherGrading}
+        saveTeacherScoreOverride={saveTeacherScoreOverride}
         setGradingAttempt={setGradingAttempt}
         setGradingScores={setGradingScores}
       />
