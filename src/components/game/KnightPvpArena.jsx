@@ -3249,9 +3249,19 @@ export default function KnightPvpArena({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               {top3Rows.map((entry, idx) => {
                 const tier = getKnightPvpRankTier(entry.rp);
-                const skin = resolveSkinObj(entry.skinId);
-                const rankMedals = ['🥇 TOP 1', '🥈 TOP 2', '🥉 TOP 3'];
                 const isMe = String(entry.username || '').toLowerCase() === vLower;
+                const entryUser =
+                  usersDb?.[entry.username] ||
+                  Object.values(usersDb || {}).find(
+                    u => u && String(u.username || '').toLowerCase() === String(entry.username || '').toLowerCase()
+                  );
+                const effectiveSkinId = isMe
+                  ? equippedHeroId
+                  : (entryUser?.knightRpgProfile?.equippedSkin ||
+                      entryUser?.knightRpgProfile?.equippedCharacterId ||
+                      entry.skinId);
+                const skin = resolveSkinObj(effectiveSkinId);
+                const rankMedals = ['🥇 TOP 1', '🥈 TOP 2', '🥉 TOP 3'];
                 return (
                   <div
                     key={entry.id || entry.username}
@@ -3294,8 +3304,18 @@ export default function KnightPvpArena({
               <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
                 {restRows.map((entry, i) => {
                   const tier = getKnightPvpRankTier(entry.rp);
-                  const skin = resolveSkinObj(entry.skinId);
                   const isMe = String(entry.username || '').toLowerCase() === vLower;
+                  const entryUser =
+                    usersDb?.[entry.username] ||
+                    Object.values(usersDb || {}).find(
+                      u => u && String(u.username || '').toLowerCase() === String(entry.username || '').toLowerCase()
+                    );
+                  const effectiveSkinId = isMe
+                    ? equippedHeroId
+                    : (entryUser?.knightRpgProfile?.equippedSkin ||
+                        entryUser?.knightRpgProfile?.equippedCharacterId ||
+                        entry.skinId);
+                  const skin = resolveSkinObj(effectiveSkinId);
                   return (
                     <div
                       key={entry.id || entry.username}

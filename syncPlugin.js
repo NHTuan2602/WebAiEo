@@ -131,6 +131,7 @@ import {
   KNIGHT_CHARACTER_SKINS,
   getVietnamMondayWeekState,
   isAdminOnlyKnightSkin,
+  isAdminUnlockAllHeroesUser,
   normalizeKnightGachaConfig,
   normalizeKnightRpgProfile,
   pickNextWeeklyLimitedHero
@@ -230,9 +231,14 @@ function sanitizeClientKnightRpgUpdate(
   { isSuperAdmin = false, isTeacher = false, allowMatchLoot = false, allowGoldGain = false } = {}
 ) {
   const nowMs = Date.now();
-  const prev = normalizeKnightRpgProfile(prevRpgRaw || {}, nowMs);
-  const next = normalizeKnightRpgProfile({ ...(prevRpgRaw || {}), ...(incomingRpgRaw || {}) }, nowMs);
-  if (isSuperAdmin) {
+  const unlockAll = Boolean(isSuperAdmin || isAdminUnlockAllHeroesUser(userRecord?.username, userRecord));
+  const prev = normalizeKnightRpgProfile(prevRpgRaw || {}, nowMs, { unlockAllHeroes: unlockAll });
+  const next = normalizeKnightRpgProfile(
+    { ...(prevRpgRaw || {}), ...(incomingRpgRaw || {}) },
+    nowMs,
+    { unlockAllHeroes: unlockAll }
+  );
+  if (unlockAll) {
     return next;
   }
 
@@ -4767,6 +4773,29 @@ function pruneStaleKnightPvpRuntime(store, nowMs = Date.now()) {
   }
 }
 
+function syncEquippedSkinToPvpLeaderboard(store, username, skinId) {
+  if (!store || !username || !skinId) return;
+  const uLower = String(username).trim().toLowerCase();
+  if (Array.isArray(store.knightPvpLeaderboard)) {
+    store.knightPvpLeaderboard = store.knightPvpLeaderboard.map(entry =>
+      entry && String(entry.username || '').trim().toLowerCase() === uLower
+        ? { ...entry, skinId }
+        : entry
+    );
+  }
+}
+
+function resolveLiveLeaderboardSkinId(store, entry) {
+  if (!entry?.username || !store?.users) return entry?.skinId || 'knight_arthur';
+  const uKey = findUserKeyInStore(store, entry.username);
+  const uRec = uKey ? store.users[uKey] : null;
+  const liveSkin =
+    uRec?.knightRpgProfile?.equippedSkin ||
+    uRec?.knightRpgProfile?.equippedCharacterId ||
+    '';
+  return liveSkin || entry.skinId || 'knight_arthur';
+}
+
 function syncUserEquippedHeroForPvp(store, username, requestedSkinId = '', isSuperAdmin = false) {
   const cleanSkin = String(requestedSkinId || '').trim();
   if (!cleanSkin) return;
@@ -4775,23 +4804,28 @@ function syncUserEquippedHeroForPvp(store, username, requestedSkinId = '', isSup
   const uKey = findUserKeyInStore(store, username);
   const userRec = uKey ? store.users?.[uKey] : null;
   if (!uKey || !userRec || userRec.isGuest) return;
-  const rpg = normalizeKnightRpgProfile(userRec.knightRpgProfile || {});
-  const allowed = isSuperAdmin || cleanSkin === 'knight_arthur' || rpg.unlockedSkins.includes(cleanSkin);
+  const unlockAll = Boolean(isSuperAdmin || isAdminUnlockAllHeroesUser(userRec.username || uKey, userRec));
+  if (validSkin.adminOnly && !unlockAll) return;
+  const rpg = normalizeKnightRpgProfile(userRec.knightRpgProfile || {}, Date.now(), { unlockAllHeroes: unlockAll });
+  const allowed = unlockAll || cleanSkin === 'knight_arthur' || rpg.unlockedSkins.includes(cleanSkin);
   if (!allowed) return;
   if (rpg.equippedSkin !== cleanSkin) {
     store.users[uKey] = {
       ...userRec,
       knightRpgProfile: {
         ...rpg,
-        equippedSkin: cleanSkin
+        equippedSkin: cleanSkin,
+        equippedCharacterId: cleanSkin
       }
     };
   }
+  syncEquippedSkinToPvpLeaderboard(store, userRec.username || uKey, cleanSkin);
 }
 
 function buildFighterSlotFromUser(userRecord, fallbackUsername = '', store = null) {
   const uname = String(userRecord?.username || fallbackUsername || 'player');
-  const rpg = normalizeKnightRpgProfile(userRecord?.knightRpgProfile || {});
+  const unlockAll = isAdminUnlockAllHeroesUser(uname, userRecord);
+  const rpg = normalizeKnightRpgProfile(userRecord?.knightRpgProfile || {}, Date.now(), { unlockAllHeroes: unlockAll });
   const pvp = normalizeKnightPvpProfile(userRecord?.knightPvpProfile || {});
   const tier = getKnightPvpRankTier(pvp.rp);
   let titleBadge = null;
@@ -4873,7 +4907,8 @@ function settleKnightPvpRankedRewards(
   }
 
   const goldGain = didWin ? tierBefore.goldWin + (isDemonTiebreaker ? 80 : 0) : 45;
-  const prevRpg = normalizeKnightRpgProfile(userRec.knightRpgProfile || {}, nowMs);
+  const unlockAll = isAdminUnlockAllHeroesUser(userRec.username || uKey, userRec);
+  const prevRpg = normalizeKnightRpgProfile(userRec.knightRpgProfile || {}, nowMs, { unlockAllHeroes: unlockAll });
   const nextRpg = {
     ...prevRpg,
     gold: Math.max(0, (Number(prevRpg.gold) || 0) + goldGain)
@@ -4984,7 +5019,8 @@ function buildKnightPvpRealtimeForViewer(store, viewer, nowMs = Date.now()) {
   const vKeySelf = findUserKeyInStore(store, viewer.username) || viewer.username;
   const selfRec = store.users?.[vKeySelf] || viewer;
   const selfPvp = normalizeKnightPvpProfile(selfRec?.knightPvpProfile || {});
-  const selfRpg = normalizeKnightRpgProfile(selfRec?.knightRpgProfile || {}, nowMs);
+  const selfUnlockAll = Boolean(viewer?.isSuperAdmin || isAdminUnlockAllHeroesUser(viewer?.username, selfRec || viewer));
+  const selfRpg = normalizeKnightRpgProfile(selfRec?.knightRpgProfile || {}, nowMs, { unlockAllHeroes: selfUnlockAll });
 
   return {
     inQueue: Boolean(qEntry),
@@ -5161,9 +5197,9 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
         ? {
             rooms: sanitizedRooms,
             gamePracticeLeaderboard: Array.isArray(store.gamePracticeLeaderboard) ? store.gamePracticeLeaderboard : [],
-            knightPvpLeaderboard: (Array.isArray(store.knightPvpLeaderboard) ? store.knightPvpLeaderboard : []).filter(
-              e => viewer.isSuperAdmin || e?.username !== SUPER_ADMIN_USERNAME
-            ),
+            knightPvpLeaderboard: (Array.isArray(store.knightPvpLeaderboard) ? store.knightPvpLeaderboard : [])
+              .filter(e => viewer.isSuperAdmin || e?.username !== SUPER_ADMIN_USERNAME)
+              .map(e => ({ ...e, skinId: resolveLiveLeaderboardSkinId(store, e) })),
             knightPvpRealtime: buildKnightPvpRealtimeForViewer(store, viewer, nowMs),
             dailyRankTitles: globalDailyRankTitles
           }
@@ -5436,13 +5472,14 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
             })
             .map(entry => {
               const uLower = String(entry.username).trim().toLowerCase();
+              const liveSkinId = resolveLiveLeaderboardSkinId(store, entry);
               const canReveal =
                 uLower === viewerLower ||
                 sameClassPeerSet.has(uLower) ||
                 store.users?.[entry.username]?.role === 'teacher';
               return canReveal
-                ? entry
-                : { ...entry, name: `Đấu Sĩ #${String(entry.username).slice(0, 3).toUpperCase()}` };
+                ? { ...entry, skinId: liveSkinId }
+                : { ...entry, skinId: liveSkinId, name: `Đấu Sĩ #${String(entry.username).slice(0, 3).toUpperCase()}` };
             }),
           knightPvpRealtime: buildKnightPvpRealtimeForViewer(store, viewer, nowMs),
           dailyRankTitles: studentDailyRankTitles
@@ -9226,20 +9263,26 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         const uKey = findUserKeyInStore(store, viewer.username) || viewer.username;
         if (store.users?.[uKey]) {
           const prevUserRec = store.users[uKey];
+          const updatedRpgProfile = sanitizeClientKnightRpgUpdate(
+            prevUserRec.knightRpgProfile,
+            payload.knightRpgProfile,
+            prevUserRec,
+            {
+              isSuperAdmin: isViewerSuperAdmin,
+              isTeacher: isViewerTeacher,
+              allowMatchLoot: Boolean(payload?.gameCompleted),
+              allowGoldGain: isViewerTeacher
+            }
+          );
           store.users[uKey] = {
             ...prevUserRec,
-            knightRpgProfile: sanitizeClientKnightRpgUpdate(
-              prevUserRec.knightRpgProfile,
-              payload.knightRpgProfile,
-              prevUserRec,
-              {
-                isSuperAdmin: isViewerSuperAdmin,
-                isTeacher: isViewerTeacher,
-                allowMatchLoot: Boolean(payload?.gameCompleted),
-                allowGoldGain: isViewerTeacher
-              }
-            )
+            knightRpgProfile: updatedRpgProfile
           };
+          syncEquippedSkinToPvpLeaderboard(
+            store,
+            prevUserRec.username || uKey,
+            updatedRpgProfile.equippedSkin || 'knight_arthur'
+          );
           changed = true;
         }
       }

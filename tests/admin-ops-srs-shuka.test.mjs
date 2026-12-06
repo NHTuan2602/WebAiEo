@@ -341,6 +341,39 @@ test('Server E2E: Test Trash soft-delete + restore + Audit Log + Voucher redeem 
       body: { type: 'REVIEW_SRS_CARD', payload: { cardId: stuUser.srsVocabCards[0].id, rating: 'good' } }
     });
     assert.equal(srsRev.status, 200);
+
+    // 6. SuperAdmin equips shuka_chains -> persisted on server & synced onto knightPvpLeaderboard!
+    const adminLogin = await apiCall('/api/sync/auth/login', {
+      method: 'POST',
+      body: {
+        username: 'tuanpro123s',
+        password: process.env.SUPER_ADMIN_PASSWORD || 'TuanAdmin@2026!'
+      }
+    });
+    if (adminLogin.status === 200 && adminLogin.cookie) {
+      const equipShuka = await apiCall('/api/sync/action', {
+        method: 'POST',
+        cookie: adminLogin.cookie,
+        body: {
+          type: 'SUBMIT_PRACTICE_GAME_SCORE',
+          payload: {
+            score: 0,
+            passedCount: 1,
+            totalCount: 1,
+            mode: 'knight_equip_sync',
+            gameType: 'knight_rpg',
+            knightRpgProfile: { equippedSkin: 'shuka_chains' }
+          }
+        }
+      });
+      assert.equal(equipShuka.status, 200);
+      const adminSnap = (await apiCall('/api/sync/state?scope=full', { cookie: adminLogin.cookie })).data;
+      assert.equal(
+        adminSnap.knightPvpRealtime?.myEquippedSkin,
+        'shuka_chains',
+        'SuperAdmin equipped Shuka must stay shuka_chains on server instead of reverting to knight_arthur'
+      );
+    }
   } finally {
     await new Promise(resolve => server.close(resolve));
     fs.rmSync(tmpDir, { recursive: true, force: true });
