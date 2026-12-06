@@ -10,8 +10,10 @@ import {
   simulateAISpeakingGrading
 } from '../src/utils/speakingAiEngine.js';
 import {
+  AI_TASK_MAX_TOKENS,
   buildWritingGradingPrompt,
   normalizeWritingAnalysisPayload,
+  resolveTaskMaxOutputTokens,
   simulateAIWritingGrading
 } from '../src/utils/geminiGrader.js';
 import { createProductionServer } from '../server.js';
@@ -551,6 +553,46 @@ test('VIỆC 3 — Server E2E: TEACHER_OVERRIDE_ATTEMPT_SCORE updates 4 criteria
     assert.equal(attWr.aiOriginalScores.writing.overallBand, 6.5);
     assert.equal(attWr.aiDetails.feedback, 'Nhận xét gốc của AI Writing.');
     assert.equal(attWr.teacherOverrideNote, 'Task 1 thiếu Overview rõ, Task 2 cần dẫn chứng sâu hơn.');
+
+    // 5. LỖI 1 regression: Teacher edits 4 Task 1 criteria from AI 5/5/5/5 -> 7/7/6/5 (avg 6.25 -> 6.5),
+    //    saves & reloads fresh state from server -> 4 criteria MUST remain 7/7/6/5 and total 6.5 (never reset to 5/5/5/5)
+    const wrOverride2 = await apiCall('/api/sync/action', {
+      method: 'POST',
+      cookie: teacherCookie,
+      body: {
+        type: 'TEACHER_OVERRIDE_ATTEMPT_SCORE',
+        payload: {
+          attemptId: 'att_wr_1',
+          writing: {
+            writingTaskScope: 'task1',
+            task1Criteria: { ta: 7, cc: 7, lr: 6, gra: 5 },
+            useManualOverall: false
+          },
+          teacherNote: 'Điều chỉnh 4 tiêu chí Task 1 lên 7/7/6/5.'
+        }
+      }
+    });
+    assert.equal(wrOverride2.status, 200);
+    const reloadedState = await apiCall('/api/sync/state?scope=live', { cookie: teacherCookie });
+    const reloadedWr = reloadedState.json.attempts.find(a => a.id === 'att_wr_1');
+    assert.deepEqual(reloadedWr.teacherOverride.writing.task1Criteria, { ta: 7, cc: 7, lr: 6, gra: 5 });
+    assert.deepEqual(reloadedWr.scores.writing.task1Criteria, { ta: 7, cc: 7, lr: 6, gra: 5 });
+    assert.equal(reloadedWr.aiDetails.task1Criteria.ta, 7);
+    assert.equal(reloadedWr.aiDetails.task1Criteria.cc, 7);
+    assert.equal(reloadedWr.aiDetails.task1Criteria.lr, 6);
+    assert.equal(reloadedWr.aiDetails.task1Criteria.gra, 5);
+    assert.equal(reloadedWr.scores.writing.task1Band, 6.5);
+    assert.equal(reloadedWr.overallBand, 6.5);
+    // And verify persisted JSON on disk also keeps all 4 criteria intact
+    const persistedDisk = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
+    const diskWr = persistedDisk.attempts.find(a => a.id === 'att_wr_1');
+    assert.deepEqual(diskWr.teacherOverride.writing.task1Criteria, { ta: 7, cc: 7, lr: 6, gra: 5 });
+
+    // 6. LỖI 2 regression: max_tokens for Writing & Speaking MUST be >= 6000 (8192) and never clamped by stale 2500 request
+    assert.ok(AI_TASK_MAX_TOKENS.grade_writing >= 6000, `Expected grade_writing >= 6000, got ${AI_TASK_MAX_TOKENS.grade_writing}`);
+    assert.ok(AI_TASK_MAX_TOKENS.grade_speaking >= 6000, `Expected grade_speaking >= 6000, got ${AI_TASK_MAX_TOKENS.grade_speaking}`);
+    assert.equal(resolveTaskMaxOutputTokens('grade_writing', 2500), AI_TASK_MAX_TOKENS.grade_writing);
+    assert.equal(resolveTaskMaxOutputTokens('grade_speaking', 2500), AI_TASK_MAX_TOKENS.grade_speaking);
   } finally {
     await new Promise(resolve => server.close(resolve));
     fs.rmSync(tmpDir, { recursive: true, force: true });

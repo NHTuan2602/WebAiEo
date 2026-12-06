@@ -9207,7 +9207,16 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
       const idx = store.attempts.findIndex(a => a.id === attempt.id);
       if (idx >= 0) {
-        store.attempts[idx] = attempt;
+        const prevExisting = store.attempts[idx];
+        store.attempts[idx] = {
+          ...attempt,
+          ...(prevExisting?.aiOriginalScores && !attempt.aiOriginalScores
+            ? { aiOriginalScores: prevExisting.aiOriginalScores }
+            : {}),
+          ...(prevExisting?.teacherOverride && !attempt.teacherOverride
+            ? { teacherOverride: prevExisting.teacherOverride }
+            : {})
+        };
       } else {
         store.attempts = [attempt, ...store.attempts];
         // Mock Test 100k is per-attempt: consume the test ticket on submit so the next retry requires a new credit/ticket
@@ -11228,6 +11237,59 @@ async function callOpenRouterServerJson({
         console.warn(
           `[AI Parse Error] provider=openrouter model=${resolvedModel} task=${taskType} finish_reason=${finishReason || 'unknown'} max_tokens=${effectiveMaxTokens} completion_tokens=${completionTokens} tail="${tailPreview}"`
         );
+        // Lightweight 1-shot compact retry when truncated by length before falling back to next model / offline
+        if (finishReason === 'length' && (taskType === 'grade_writing' || taskType === 'grade_speaking')) {
+          try {
+            const compactNote =
+              '\n\n[CRITICAL COMPACT JSON RETRY]: Previous response was truncated (finish_reason=length). Return COMPLETE, strictly valid JSON right now. Keep every comment/note ultra-concise (1 short sentence max) and prioritize the most important errors so JSON closes cleanly.';
+            const compactContent = Array.isArray(content)
+              ? [...content, { type: 'text', text: compactNote }]
+              : `${String(content || '')}${compactNote}`;
+            const retryPayload = {
+              model: modelId,
+              messages: [{ role: 'user', content: compactContent }],
+              temperature: Math.min(0.12, temperature),
+              max_tokens: effectiveMaxTokens,
+              ...(reqOpts.useJsonFormat ? { response_format: { type: 'json_object' } } : {})
+            };
+            const retryRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${cleanKey}`,
+                'HTTP-Referer': 'https://luyenthiieltsnhatrang.up.railway.app',
+                'X-Title': 'Luyen Thi IELTS Nha Trang - IELTS with Ms. Nhu'
+              },
+              body: JSON.stringify(retryPayload),
+              signal: AbortSignal.timeout(90_000)
+            });
+            if (retryRes.ok) {
+              const retryData = await retryRes.json();
+              const retryRaw = retryData?.choices?.[0]?.message?.content;
+              const retryText = typeof retryRaw === 'string'
+                ? retryRaw.trim()
+                : Array.isArray(retryRaw)
+                ? retryRaw.map(b => (typeof b === 'string' ? b : b?.text || '')).join('\n').trim()
+                : '';
+              const retryFinish = String(retryData?.choices?.[0]?.finish_reason || '');
+              const retryParsed = safeParseServerAiJson(retryText);
+              const retryUsage = recordServerAiUsage(store, {
+                taskType,
+                provider: 'openrouter',
+                model: String(retryData?.model || modelId),
+                username: actorUsername,
+                prompt_tokens: retryData?.usage?.prompt_tokens || 0,
+                completion_tokens: Number(retryData?.usage?.completion_tokens) || 0,
+                total_tokens: retryData?.usage?.total_tokens || 0
+              });
+              if (retryParsed && retryFinish !== 'length') {
+                return { parsed: retryParsed, text: retryText, usedModel: String(retryData?.model || modelId), usage: retryUsage };
+              }
+            }
+          } catch {
+            // Fall through to primaryErr & next model
+          }
+        }
         primaryErr = new Error(
           finishReason === 'length'
             ? `OpenRouter (${resolvedModel}) bị cắt cụt JSON (finish_reason=length, max_tokens=${effectiveMaxTokens}, completion_tokens=${completionTokens}).`

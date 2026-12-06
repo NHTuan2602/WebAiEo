@@ -5827,13 +5827,13 @@ export default function App() {
     const rRaw = Number.isFinite(Number(att.scores?.reading?.raw)) ? Number(att.scores.reading.raw) : 0;
     const rTotal = Number.isFinite(Number(att.scores?.reading?.total)) ? Number(att.scores.reading.total) : 0;
     const rBand = att.scores?.reading?.band ?? calculateAutoBand(rRaw, rTotal, 'reading');
-    const spBand = att.scores?.speaking?.band ?? (att.focusSkill === 'speaking' ? (att.overallBand ?? 0) : 0);
-    const spCrit = att.teacherOverride?.speaking?.criteria || att.scores?.speaking?.criteria || {};
-    const t1BandInit = att.scores?.writing?.task1Band ?? (w1Empty ? 0 : 5.5);
-    const t2BandInit = att.scores?.writing?.task2Band ?? (w2Empty ? 0 : 5.5);
+    const spBand = att.teacherOverride?.speaking?.overallBand ?? att.scores?.speaking?.band ?? (att.focusSkill === 'speaking' ? (att.overallBand ?? 0) : 0);
+    const spCrit = att.teacherOverride?.speaking?.criteria || att.scores?.speaking?.criteria || att.speakingAiDetails?.criteria || {};
     const t1Crit = att.teacherOverride?.writing?.task1Criteria || att.scores?.writing?.task1Criteria || att.aiDetails?.task1Criteria || {};
     const t2Crit = att.teacherOverride?.writing?.task2Criteria || att.scores?.writing?.task2Criteria || att.aiDetails?.task2Criteria || {};
-    const wrOverallInit = att.scores?.writing?.overallBand ?? calculateWritingBand(t1BandInit, t2BandInit);
+    const t1BandInit = att.teacherOverride?.writing?.task1Band ?? att.scores?.writing?.task1Band ?? (w1Empty ? 0 : 5.5);
+    const t2BandInit = att.teacherOverride?.writing?.task2Band ?? att.scores?.writing?.task2Band ?? (w2Empty ? 0 : 5.5);
+    const wrOverallInit = att.teacherOverride?.writing?.overallBand ?? att.scores?.writing?.overallBand ?? calculateWritingBand(t1BandInit, t2BandInit);
 
     setGradingAttempt(att);
     setGradingScores({
@@ -6041,7 +6041,7 @@ export default function App() {
     editedAiDetails = undefined,
     inlineAnnotations = undefined
   } = {}) => {
-    if (!gradingAttempt || currentUser?.role !== 'teacher') return;
+    if (!gradingAttempt || (currentUser?.role !== 'teacher' && !currentUser?.isSuperAdmin)) return;
 
     const lTotal = Number(gradingAttempt.scores?.listening?.total) || 0;
     const rawLRaw = parseInt(gradingScores.listeningRaw, 10);
@@ -6087,6 +6087,41 @@ export default function App() {
     const shouldPublish = Boolean(publishToStudent);
     const nextTeacherGraded = shouldPublish ? true : Boolean(gradingAttempt.teacherGraded);
     const baseAiDetails = editedAiDetails !== undefined ? editedAiDetails : gradingAttempt.aiDetails;
+    const nowMs = Date.now();
+    const teacherOverrideNoteClean = String(gradingScores.teacherOverrideNote || '').trim();
+    const preservedAiOriginal = gradingAttempt.aiOriginalScores || {
+      overallBand: gradingAttempt.overallBand ?? null,
+      speaking: gradingAttempt.scores?.speaking
+        ? {
+            band: gradingAttempt.scores.speaking.band ?? null,
+            criteria: gradingAttempt.scores.speaking.criteria ? { ...gradingAttempt.scores.speaking.criteria } : null
+          }
+        : null,
+      writing: gradingAttempt.scores?.writing
+        ? {
+            task1Band: gradingAttempt.scores.writing.task1Band ?? null,
+            task2Band: gradingAttempt.scores.writing.task2Band ?? null,
+            overallBand: gradingAttempt.scores.writing.overallBand ?? null,
+            task1Criteria: gradingAttempt.aiDetails?.task1Criteria
+              ? {
+                  ta: gradingAttempt.aiDetails.task1Criteria.ta,
+                  cc: gradingAttempt.aiDetails.task1Criteria.cc,
+                  lr: gradingAttempt.aiDetails.task1Criteria.lr,
+                  gra: gradingAttempt.aiDetails.task1Criteria.gra
+                }
+              : null,
+            task2Criteria: gradingAttempt.aiDetails?.task2Criteria
+              ? {
+                  tr: gradingAttempt.aiDetails.task2Criteria.tr,
+                  cc: gradingAttempt.aiDetails.task2Criteria.cc,
+                  lr: gradingAttempt.aiDetails.task2Criteria.lr,
+                  gra: gradingAttempt.aiDetails.task2Criteria.gra
+                }
+              : null
+          }
+        : null,
+      capturedAtMs: nowMs
+    };
 
     let updatedAttemptObj;
     if (isSingleSpeakingAttempt) {
@@ -6095,7 +6130,8 @@ export default function App() {
       const spGra = sanitizeBandScore(gradingScores.speakingGra);
       const spPr = sanitizeBandScore(gradingScores.speakingPr);
       const spAuto = roundIeltsBand((spFc + spLr + spGra + spPr) / 4);
-      const spBand = gradingScores.speakingUseManualOverall
+      const spManualUsed = Boolean(gradingScores.speakingUseManualOverall);
+      const spBand = spManualUsed
         ? sanitizeBandScore(gradingScores.speakingManualOverall)
         : spAuto;
       const nextCrit = {
@@ -6104,8 +6140,26 @@ export default function App() {
         gra: spGra,
         pr: spPr
       };
+      const nextTeacherOverride = {
+        ...(gradingAttempt.teacherOverride || {}),
+        speaking: {
+          criteria: nextCrit,
+          autoBand: spAuto,
+          overallBand: spBand,
+          manualOverall: spManualUsed ? spBand : null,
+          aiOriginalBand: preservedAiOriginal.speaking?.band ?? null,
+          aiOriginalCriteria: preservedAiOriginal.speaking?.criteria || null
+        },
+        note: teacherOverrideNoteClean,
+        updatedAtMs: nowMs,
+        updatedBy: currentUser?.username || 'teacher',
+        updatedByName: currentUser?.name || currentUser?.username || 'Giáo viên'
+      };
       updatedAttemptObj = {
         ...gradingAttempt,
+        aiOriginalScores: preservedAiOriginal,
+        teacherOverride: nextTeacherOverride,
+        teacherOverrideNote: teacherOverrideNoteClean,
         teacherGraded: nextTeacherGraded,
         scores: {
           ...baseScores,
@@ -6116,54 +6170,124 @@ export default function App() {
           criteria: nextCrit
         },
         overallBand: spBand,
-        teacherOverrideNote: String(gradingScores.teacherOverrideNote || '').trim(),
         teacherFeedback: gradingScores.feedback
       };
     } else if (includeWriting && !(gradingAttempt.testMode === 'single_skill' && gradingAttempt.focusSkill !== 'writing')) {
-      const t1 = sanitizeBandScore(gradingScores.task1Band);
-      const t2 = sanitizeBandScore(gradingScores.task2Band);
-      const writingOverall = gradingScores.writingUseManualOverall
+      const t1Crit = writingScope === 'task2'
+        ? null
+        : {
+            ta: sanitizeBandScore(gradingScores.t1Ta),
+            cc: sanitizeBandScore(gradingScores.t1Cc),
+            lr: sanitizeBandScore(gradingScores.t1Lr),
+            gra: sanitizeBandScore(gradingScores.t1Gra)
+          };
+      const t2Crit = writingScope === 'task1'
+        ? null
+        : {
+            tr: sanitizeBandScore(gradingScores.t2Tr),
+            cc: sanitizeBandScore(gradingScores.t2Cc),
+            lr: sanitizeBandScore(gradingScores.t2Lr),
+            gra: sanitizeBandScore(gradingScores.t2Gra)
+          };
+      const t1 = writingScope === 'task2' ? null : sanitizeBandScore(gradingScores.task1Band);
+      const t2 = writingScope === 'task1' ? null : sanitizeBandScore(gradingScores.task2Band);
+      const autoWrBand =
+        writingScope === 'task1'
+          ? (t1 ?? 0)
+          : writingScope === 'task2'
+          ? (t2 ?? 0)
+          : roundIeltsBand(((t2 ?? 0) * 2 + (t1 ?? 0)) / 3);
+      const wrManualUsed = Boolean(gradingScores.writingUseManualOverall);
+      const writingOverall = wrManualUsed
         ? sanitizeBandScore(gradingScores.writingManualOverall)
-        : writingScope === 'task1'
-        ? t1
-        : writingScope === 'task2'
-        ? t2
-        : calculateWritingBand(t1, t2);
+        : autoWrBand;
       const nextScores = {
         ...baseScores,
         writing: {
-          task1Band: writingScope === 'task2' ? null : t1,
-          task2Band: writingScope === 'task1' ? null : t2,
-          overallBand: writingOverall
+          task1Band: t1,
+          task2Band: t2,
+          overallBand: writingOverall,
+          ...(t1Crit ? { task1Criteria: t1Crit } : {}),
+          ...(t2Crit ? { task2Criteria: t2Crit } : {})
         }
       };
+      let nextSpeakingOverride = gradingAttempt.teacherOverride?.speaking || undefined;
       if (hasIntegratedSpeaking) {
         const spFc = sanitizeBandScore(gradingScores.speakingFc);
         const spLr = sanitizeBandScore(gradingScores.speakingLr);
         const spGra = sanitizeBandScore(gradingScores.speakingGra);
         const spPr = sanitizeBandScore(gradingScores.speakingPr);
         const spAuto = roundIeltsBand((spFc + spLr + spGra + spPr) / 4);
-        const spBand = gradingScores.speakingUseManualOverall
+        const spManualUsed = Boolean(gradingScores.speakingUseManualOverall);
+        const spBand = spManualUsed
           ? sanitizeBandScore(gradingScores.speakingManualOverall)
           : spAuto;
         nextScores.speaking = {
           band: spBand,
           criteria: { fc: spFc, lr: spLr, gra: spGra, pr: spPr }
         };
+        nextSpeakingOverride = {
+          criteria: { fc: spFc, lr: spLr, gra: spGra, pr: spPr },
+          autoBand: spAuto,
+          overallBand: spBand,
+          manualOverall: spManualUsed ? spBand : null,
+          aiOriginalBand: preservedAiOriginal.speaking?.band ?? null,
+          aiOriginalCriteria: preservedAiOriginal.speaking?.criteria || null
+        };
       }
+      const nextTeacherOverride = {
+        ...(gradingAttempt.teacherOverride || {}),
+        ...(nextSpeakingOverride ? { speaking: nextSpeakingOverride } : {}),
+        writing: {
+          writingTaskScope: writingScope,
+          task1Criteria: t1Crit,
+          task2Criteria: t2Crit,
+          task1Band: t1,
+          task2Band: t2,
+          autoBand: autoWrBand,
+          overallBand: writingOverall,
+          manualOverall: wrManualUsed ? writingOverall : null,
+          aiOriginalBand: preservedAiOriginal.writing?.overallBand ?? null,
+          aiOriginalTask1Band: preservedAiOriginal.writing?.task1Band ?? null,
+          aiOriginalTask2Band: preservedAiOriginal.writing?.task2Band ?? null
+        },
+        note: teacherOverrideNoteClean,
+        updatedAtMs: nowMs,
+        updatedBy: currentUser?.username || 'teacher',
+        updatedByName: currentUser?.name || currentUser?.username || 'Giáo viên'
+      };
       const syncedAiDetails =
         baseAiDetails && typeof baseAiDetails === 'object'
           ? {
               ...baseAiDetails,
-              task1Band: writingScope === 'task2' ? 0 : t1,
-              task2Band: writingScope === 'task1' ? 0 : t2,
+              task1Band: t1 ?? 0,
+              task2Band: t2 ?? 0,
               overallBand: writingOverall,
+              ...(t1Crit
+                ? {
+                    task1Criteria: {
+                      ...(baseAiDetails.task1Criteria || {}),
+                      ...t1Crit
+                    }
+                  }
+                : {}),
+              ...(t2Crit
+                ? {
+                    task2Criteria: {
+                      ...(baseAiDetails.task2Criteria || {}),
+                      ...t2Crit
+                    }
+                  }
+                : {}),
               feedback: gradingScores.feedback || baseAiDetails.feedback || ''
             }
           : baseAiDetails;
       const finalOverall = computeAttemptFinalOverall(nextScores, writingOverall, gradingAttempt);
       updatedAttemptObj = {
         ...gradingAttempt,
+        aiOriginalScores: preservedAiOriginal,
+        teacherOverride: nextTeacherOverride,
+        teacherOverrideNote: teacherOverrideNoteClean,
         teacherGraded: nextTeacherGraded,
         ...(syncedAiDetails ? { aiGraded: true, aiDetails: syncedAiDetails } : {}),
         scores: nextScores,

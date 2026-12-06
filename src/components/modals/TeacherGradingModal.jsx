@@ -73,14 +73,37 @@ export default function TeacherGradingModal({
       setInlineSelectionDraft(null);
       return;
     }
-    setDraftAiDetails(
-      gradingAttempt.aiDetails ? createEditableAiDetailsSnapshot(gradingAttempt.aiDetails) : null
-    );
+    const baseSnapshot = gradingAttempt.aiDetails
+      ? createEditableAiDetailsSnapshot(gradingAttempt.aiDetails)
+      : null;
+    const overrideWr = gradingAttempt.teacherOverride?.writing;
+    const mergedSnapshot = baseSnapshot
+      ? {
+          ...baseSnapshot,
+          ...(overrideWr?.task1Criteria
+            ? {
+                task1Criteria: {
+                  ...(baseSnapshot.task1Criteria || {}),
+                  ...overrideWr.task1Criteria
+                }
+              }
+            : {}),
+          ...(overrideWr?.task2Criteria
+            ? {
+                task2Criteria: {
+                  ...(baseSnapshot.task2Criteria || {}),
+                  ...overrideWr.task2Criteria
+                }
+              }
+            : {})
+        }
+      : null;
+    setDraftAiDetails(mergedSnapshot);
     setDraftInlineAnnotations(
       Array.isArray(gradingAttempt.inlineAnnotations) ? gradingAttempt.inlineAnnotations : []
     );
     setInlineSelectionDraft(null);
-  }, [gradingAttempt?.id, gradingAttempt?.aiDetails]);
+  }, [gradingAttempt?.id, gradingAttempt?.aiDetails, gradingAttempt?.teacherOverride]);
 
   const [draftInlineAnnotations, setDraftInlineAnnotations] = useState([]);
   const [inlineSelectionDraft, setInlineSelectionDraft] = useState(null);
@@ -404,6 +427,19 @@ export default function TeacherGradingModal({
   };
 
   const handleWritingCriterionChange = (taskNum, key, rawVal) => {
+    const critFieldMap = {
+      t1Ta: 'ta',
+      t1Cc: 'cc',
+      t1Lr: 'lr',
+      t1Gra: 'gra',
+      t2Tr: 'tr',
+      t2Cc: 'cc',
+      t2Lr: 'lr',
+      t2Gra: 'gra'
+    };
+    const critKey = critFieldMap[key];
+    const cleanVal = sanitizeBandInput(rawVal);
+
     setGradingScores(prev => {
       const next = { ...prev, [key]: rawVal };
       if (taskNum === 1) {
@@ -427,6 +463,20 @@ export default function TeacherGradingModal({
       }
       return next;
     });
+
+    if (critKey) {
+      const taskField = taskNum === 1 ? 'task1Criteria' : 'task2Criteria';
+      setDraftAiDetails(prev => {
+        if (!prev || typeof prev !== 'object') return prev;
+        return {
+          ...prev,
+          [taskField]: {
+            ...(prev[taskField] || {}),
+            [critKey]: cleanVal
+          }
+        };
+      });
+    }
   };
 
   const handleObjectiveRawChange = (skill, total, rawInput) => {
@@ -1124,8 +1174,9 @@ export default function TeacherGradingModal({
                         })
                       }
                       className="px-3.5 py-2 text-xs font-bold bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white rounded-md transition-colors flex items-center gap-1.5 shrink-0"
+                      title="Lưu nhanh riêng 4 tiêu chí + điểm tổng Speaking/Writing & nhận xét bổ sung (nút Cập Nhật ở dưới cũng tự động lưu đầy đủ 4 tiêu chí này)"
                     >
-                      <Save className="w-3.5 h-3.5" /> Lưu điểm điều chỉnh
+                      <Save className="w-3.5 h-3.5" /> Lưu nhanh điểm điều chỉnh
                     </button>
                   )}
                 </div>
