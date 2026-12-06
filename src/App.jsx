@@ -65,6 +65,7 @@ import {
   getObjectiveAnswerMaxScore,
   getObjectiveAnswerScore,
   getQuestionCorrectAnswers,
+  matchChoiceOption,
   buildRoomInviteLink,
   parseBulkStudentsText,
   parseRawVocabText,
@@ -6225,6 +6226,30 @@ export default function App() {
       const cfg = normalizeExamConfig(cloned);
       const tracks = getListeningTracks(cloned.listening);
       const passages = getReadingPassages(cloned.reading);
+      const ensureUniqueQuestionIdsAndCleanOptions = (list = [], prefix = 'q') => {
+        const seenIds = new Set();
+        return (Array.isArray(list) ? list : []).map((q, idx) => {
+          if (!q || typeof q !== 'object') return q;
+          let safeId = String(q.id || '').trim();
+          if (!safeId || seenIds.has(safeId)) {
+            safeId = `${prefix}_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
+          }
+          seenIds.add(safeId);
+          const cleanOpts = Array.isArray(q.options)
+            ? q.options.map(opt => String(opt ?? '').replace(/\u00a0/g, ' ').trim())
+            : [];
+          const matchedSingle =
+            cleanOpts.length > 0 && q.correctAnswer
+              ? (matchChoiceOption(q.correctAnswer, cleanOpts) || String(q.correctAnswer).replace(/\u00a0/g, ' ').trim())
+              : q.correctAnswer;
+          return {
+            ...q,
+            id: safeId,
+            ...(Array.isArray(q.options) ? { options: cleanOpts } : {}),
+            ...(matchedSingle !== undefined ? { correctAnswer: matchedSingle } : {})
+          };
+        });
+      };
       setTestForm({
         ...cloned,
         visibility: cfg.visibility,
@@ -6251,8 +6276,8 @@ export default function App() {
           imageFileName: tracks[0]?.imageFileName || '',
           contextText: tracks[0]?.contextText || '',
           transcript: tracks[0]?.transcript || '',
-          questions: [],
           ...(cloned.listening || {}),
+          questions: ensureUniqueQuestionIdsAndCleanOptions(cloned.listening?.questions || [], 'lq'),
           tracks
         },
         reading: {
@@ -6260,8 +6285,8 @@ export default function App() {
           passageText: passages[0]?.passageText || '',
           imageUrl: passages[0]?.imageUrl || '',
           imageFileName: passages[0]?.imageFileName || '',
-          questions: [],
           ...(cloned.reading || {}),
+          questions: ensureUniqueQuestionIdsAndCleanOptions(cloned.reading?.questions || [], 'rq'),
           passages
         },
         writing: {
@@ -6611,20 +6636,40 @@ export default function App() {
               requiredSelections: q.type === 'mcq' ? Math.max(1, correctAnswers.length) : 1
             };
           }
+          if (field === 'correctAnswer') {
+            const cleanVal = typeof value === 'string' ? value.replace(/\u00a0/g, ' ').trim() : value;
+            if (q.type !== 'mcq') {
+              const nextQ = { ...q, correctAnswer: cleanVal };
+              delete nextQ.correctAnswers;
+              return nextQ;
+            }
+            return { ...q, correctAnswer: cleanVal };
+          }
           if (field === 'options') {
             const previousCorrectAnswers = getQuestionCorrectAnswers(q);
-            const getOptionCode = option =>
-              String(option || '').trim().match(/^([ivxlcdm]+|[a-z])(?:\s*[.):\-–]\s+|\s*$)/i)?.[1]?.toLowerCase() || '';
             const nextCorrectAnswers = previousCorrectAnswers
-              .map(answer => value.find(option =>
-                option === answer || (getOptionCode(answer) && getOptionCode(answer) === getOptionCode(option))
-              ))
+              .map(answer => {
+                if (value.includes(answer)) return answer;
+                const canonical = matchChoiceOption(answer, value);
+                if (canonical) {
+                  const normC = canonical.replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+                  const hit = value.find(
+                    opt => String(opt ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase() === normC
+                  );
+                  if (hit !== undefined) return hit;
+                }
+                return '';
+              })
               .filter(Boolean);
             return {
               ...q,
               options: value,
-              correctAnswers: q.type === 'mcq' ? nextCorrectAnswers : [],
-              requiredSelections: q.type === 'mcq' ? Math.max(1, nextCorrectAnswers.length) : 1,
+              ...(q.type === 'mcq'
+                ? {
+                    correctAnswers: nextCorrectAnswers,
+                    requiredSelections: Math.max(1, nextCorrectAnswers.length)
+                  }
+                : { correctAnswers: [] }),
               correctAnswer: nextCorrectAnswers[0] || ''
             };
           }
@@ -6644,20 +6689,24 @@ export default function App() {
           const oldOpt = q.options[optIdx];
           const updatedOpts = [...q.options];
           updatedOpts[optIdx] = newValue;
-          const getOptionCode = option =>
-            String(option || '').trim().match(/^([ivxlcdm]+|[a-z])(?:\s*[.):\-–]\s+|\s*$)/i)?.[1]?.toLowerCase() || '';
+          const normStr = s => String(s ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+          const oldCanonical = matchChoiceOption(q.correctAnswer, q.options);
+          const isOldSelectedSingle =
+            normStr(q.correctAnswer) === normStr(oldOpt) ||
+            (oldCanonical && normStr(oldCanonical) === normStr(oldOpt));
           const existingCorrectAnswers = q.type === 'mcq' ? getQuestionCorrectAnswers(q) : [];
-          const updatedCorrectAnswers = existingCorrectAnswers.map(answer =>
-            answer === oldOpt || (getOptionCode(answer) && getOptionCode(answer) === getOptionCode(oldOpt))
+          const updatedCorrectAnswers = existingCorrectAnswers.map(answer => {
+            const ansCanonical = matchChoiceOption(answer, q.options);
+            return normStr(answer) === normStr(oldOpt) || (ansCanonical && normStr(ansCanonical) === normStr(oldOpt))
               ? newValue
-              : answer
-          );
+              : answer;
+          });
           const updatedCorrect = q.type === 'mcq'
             ? updatedCorrectAnswers[0] || ''
-            : q.correctAnswer === oldOpt
+            : isOldSelectedSingle
             ? newValue
             : q.correctAnswer;
-          return {
+          const nextQ = {
             ...q,
             options: updatedOpts,
             correctAnswer: updatedCorrect,
@@ -6668,6 +6717,8 @@ export default function App() {
                 }
               : {})
           };
+          if (q.type !== 'mcq') delete nextQ.correctAnswers;
+          return nextQ;
         })
       }
     }));
@@ -6683,7 +6734,7 @@ export default function App() {
     }));
   };
 
-  const handleSaveTestBuilder = () => {
+  const handleSaveTestBuilder = async () => {
     if (saveBuilderLockRef.current) return;
     if (!testForm.title.trim()) {
       setBuilderTab('general');
@@ -6704,6 +6755,48 @@ export default function App() {
     }
     saveBuilderLockRef.current = true;
     try {
+    const cleanSavedQuestions = (list = [], prefix = 'q') => {
+      const seenIds = new Set();
+      return (Array.isArray(list) ? list : []).map((q, idx) => {
+        if (!q || typeof q !== 'object') return q;
+        let safeId = String(q.id || '').trim();
+        if (!safeId || seenIds.has(safeId)) {
+          safeId = `${prefix}_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
+        }
+        seenIds.add(safeId);
+        const cleanOpts = Array.isArray(q.options)
+          ? q.options.map(opt => String(opt ?? '').replace(/\u00a0/g, ' ').trim()).filter(Boolean)
+          : [];
+        const rawAns = String(q.correctAnswer ?? '').replace(/\u00a0/g, ' ').trim();
+        const canonicalSingle = cleanOpts.length > 0 && rawAns
+          ? (matchChoiceOption(rawAns, cleanOpts) || rawAns)
+          : rawAns;
+        const nextQ = {
+          ...q,
+          id: safeId,
+          options: cleanOpts,
+          correctAnswer: canonicalSingle
+        };
+        if (q.type === 'mcq' && Array.isArray(q.correctAnswers)) {
+          nextQ.correctAnswers = Array.from(
+            new Set(
+              q.correctAnswers
+                .map(a => {
+                  const cleanA = String(a ?? '').replace(/\u00a0/g, ' ').trim();
+                  return cleanOpts.length > 0 && cleanA ? (matchChoiceOption(cleanA, cleanOpts) || cleanA) : cleanA;
+                })
+                .filter(Boolean)
+            )
+          );
+          if (!nextQ.correctAnswer && nextQ.correctAnswers[0]) {
+            nextQ.correctAnswer = nextQ.correctAnswers[0];
+          }
+        } else if (q.type !== 'mcq') {
+          delete nextQ.correctAnswers;
+        }
+        return nextQ;
+      });
+    };
     const tracks = getListeningTracks(testForm.listening).map(tr => ({
       ...tr,
       clozeText: sortClozeTextSectionsByBlankNumber(tr.clozeText || '')
@@ -6738,7 +6831,7 @@ export default function App() {
         });
       }
     });
-    syncedListeningQs = sortQuestionsByScopeAndNumber(syncedListeningQs, 'trackIdx');
+    syncedListeningQs = cleanSavedQuestions(sortQuestionsByScopeAndNumber(syncedListeningQs, 'trackIdx'), 'lq');
 
     let syncedReadingQs = Array.isArray(testForm.reading?.questions) ? [...testForm.reading.questions] : [];
     passages.forEach((ps, idx) => {
@@ -6752,7 +6845,7 @@ export default function App() {
         });
       }
     });
-    syncedReadingQs = sortQuestionsByScopeAndNumber(syncedReadingQs, 'passageIdx');
+    syncedReadingQs = cleanSavedQuestions(sortQuestionsByScopeAndNumber(syncedReadingQs, 'passageIdx'), 'rq');
 
     const rawSp = normalizeSpeakingSection(testForm.speaking);
     const mergedSpeakingPass =
@@ -6834,6 +6927,11 @@ export default function App() {
     };
     const existingIndex = tests.findIndex(t => t.id === normalizedTest.id);
     const itemNoun = cfg.testMode === 'single_skill' ? 'bài tập' : 'đề thi';
+    const snap = await dispatchSyncAction('UPSERT_TEST', { test: normalizedTest });
+    if (!snap && lastSyncRejectionStatusRef.current > 0) {
+      showToast(`Chưa lưu được ${itemNoun} lên máy chủ (mã ${lastSyncRejectionStatusRef.current}). Bản nháp vẫn được giữ nguyên để bạn thử lưu lại!`, 'error');
+      return;
+    }
     if (existingIndex >= 0) {
       const updated = [...tests];
       updated[existingIndex] = normalizedTest;
@@ -6843,7 +6941,6 @@ export default function App() {
       setTests([...tests, normalizedTest]);
       showToast(`Đã tạo mới ${itemNoun} "${normalizedTest.title}" thành công!`);
     }
-    dispatchSyncAction('UPSERT_TEST', { test: normalizedTest });
     clearBuilderDraft(currentUser?.username);
     setEditingTest(null);
     setTeacherHubTab(cfg.testMode === 'single_skill' ? 'skill_exercises' : 'tests');

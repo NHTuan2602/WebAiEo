@@ -749,7 +749,9 @@ Write ONE WORD AND/OR A NUMBER for each answer.
       const targetType = sourceQ.type;
       const isMapLike = targetType === 'map_diagram' || targetType === 'diagram_label';
       const targetScope = sourceQ[scopeField];
-      const nextOpts = [...effectiveSourceOpts];
+      const nextOpts = effectiveSourceOpts
+        .map(o => String(o ?? '').replace(/\u00a0/g, ' ').trim())
+        .filter(Boolean);
       const lastLetter = nextOpts[nextOpts.length - 1] || 'I';
       const rawInst = sourceQ.instruction || '';
       const nextInstruction =

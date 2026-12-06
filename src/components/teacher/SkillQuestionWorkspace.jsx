@@ -714,9 +714,30 @@ function QuestionCardItem({
               ))}
             </div>
           </div>
-        ) : optionList.length > 0 ? (
+        ) : optionList.length > 0 ? (() => {
+          const resolveExactSelectValue = () => {
+            const rawVal = String(q.correctAnswer ?? '');
+            if (!rawVal.trim()) return '';
+            if (optionList.includes(rawVal)) return rawVal;
+            const normTarget = (matchChoiceOption(rawVal, optionList) || rawVal)
+              .replace(/\u00a0/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim()
+              .toLowerCase();
+            const matchedRawOpt = optionList.find(
+              opt =>
+                String(opt ?? '')
+                  .replace(/\u00a0/g, ' ')
+                  .replace(/\s+/g, ' ')
+                  .trim()
+                  .toLowerCase() === normTarget
+            );
+            return matchedRawOpt !== undefined ? matchedRawOpt : '';
+          };
+          const selectVal = resolveExactSelectValue();
+          return (
           <select
-            value={matchChoiceOption(q.correctAnswer, optionList) || q.correctAnswer || ''}
+            value={selectVal}
             onChange={e => onUpdateQuestion(q.id, 'correctAnswer', e.target.value)}
             className="w-full sm:w-80 px-3 py-2 bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-500/40 rounded-xl text-xs font-extrabold text-emerald-900 dark:text-emerald-200"
           >
@@ -727,7 +748,8 @@ function QuestionCardItem({
               </option>
             ))}
           </select>
-        ) : (
+          );
+        })() : (
           <div>
             <input
               type="text"

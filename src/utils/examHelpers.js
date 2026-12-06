@@ -190,10 +190,11 @@ const ROMAN_CODE_PATTERN = '(?:xii|xi|ix|x|viii|vii|vi|iv|v|iii|ii|i)';
 
 export function extractLeadingOptionCode(val = '', { allowSpaceSeparated = false } = {}) {
   const str = String(val || '')
+    .replace(/\u00a0/g, ' ')
     .trim()
     .replace(/^\(\s*([A-Za-z]+)\s*\)(?=\s|$|[.):\-–])/, '$1');
   if (!str) return '';
-  const punctuated = str.match(new RegExp(`^(${ROMAN_CODE_PATTERN}|[A-Za-z])(?:\\s*[.):\\-–]\\s+|\\s*$)`, 'i'));
+  const punctuated = str.match(new RegExp(`^(${ROMAN_CODE_PATTERN}|[A-Za-z])(?:\\s*[.):\\-–](?:\\s+|$)|\\s*$)`, 'i'));
   if (punctuated) return punctuated[1].toLowerCase();
   if (allowSpaceSeparated) {
     // IELTS word-box style: "A drawings", "D original plans", "ii The history..."
@@ -205,9 +206,11 @@ export function extractLeadingOptionCode(val = '', { allowSpaceSeparated = false
 
 export function stripLeadingOptionCode(val = '', { allowSpaceSeparated = false } = {}) {
   const str = String(val || '')
+    .replace(/\u00a0/g, ' ')
     .trim()
     .replace(/^\(\s*([A-Za-z]+)\s*\)(?=\s|$|[.):\-–])/, '$1');
   if (!str) return '';
+  if (new RegExp(`^(?:${ROMAN_CODE_PATTERN}|[A-Za-z])\\s*[.):\\-–]?$`, 'i').test(str)) return '';
   const punctuated = str.match(new RegExp(`^(?:${ROMAN_CODE_PATTERN}|[A-Za-z])\\s*[.):\\-–]\\s*(.+)$`, 'i'));
   if (punctuated) return punctuated[1].trim();
   if (allowSpaceSeparated) {
@@ -237,11 +240,12 @@ export function optionsUseSpaceSeparatedCodes(options = []) {
  */
 export function matchChoiceOption(rawValue, options = []) {
   const raw = String(rawValue ?? '')
+    .replace(/\u00a0/g, ' ')
     .trim()
     .replace(/^\(\s*([A-Za-z]+)\s*\)$/, '$1');
   if (!raw || !Array.isArray(options) || options.length === 0) return '';
   const normalizedRaw = raw.replace(/\s+/g, ' ').toLowerCase();
-  const cleanOptions = options.map(opt => String(opt || '').trim()).filter(Boolean);
+  const cleanOptions = options.map(opt => String(opt || '').replace(/\u00a0/g, ' ').trim()).filter(Boolean);
 
   const exact = cleanOptions.find(opt => opt.replace(/\s+/g, ' ').toLowerCase() === normalizedRaw);
   if (exact) return exact;
@@ -292,6 +296,15 @@ export function matchChoiceOption(rawValue, options = []) {
     return optBody && optBody === normalizedRaw;
   });
   if (bodyMatches.length === 1) return bodyMatches[0];
+
+  // Fallback for single-letter/roman code (e.g. "H", "H.", "(H)" -> "H Mesopotamia") even when <75% of options have codes
+  if (rawCode && !rawBody) {
+    const letterPrefixMatches = cleanOptions.filter(opt => {
+      const optCode = extractLeadingOptionCode(opt, { allowSpaceSeparated: true });
+      return optCode === rawCode;
+    });
+    if (letterPrefixMatches.length === 1) return letterPrefixMatches[0];
+  }
 
   return '';
 }
