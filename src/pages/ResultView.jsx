@@ -24,10 +24,12 @@ import {
 } from '../utils/teacherGradingSnippets';
 import { formatInlineBlankPlaceholders } from '../utils/clozeHelpers';
 import {
+  getDailyReadingRawStats,
   getObjectiveAnswerMaxScore,
   getObjectiveAnswerScore,
   getQuestionCorrectAnswers,
-  getWordCount
+  getWordCount,
+  isDailyReadingRawOnlyAttempt
 } from '../utils/examHelpers';
 import {
   dedupeCrossScopeGhostQuestions,
@@ -392,15 +394,26 @@ export default function ResultView({
 
           <div className="bg-[#0F172A] dark:bg-[#09090B] text-white rounded-lg p-4 text-center w-full md:w-auto md:min-w-[185px] border border-slate-800 dark:border-[#27272A]">
             <p className="text-xs text-slate-300 dark:text-[#A1A1AA] uppercase tracking-wider font-semibold">
-              {isSingleSkill && (focusSkill === 'reading' || focusSkill === 'listening')
-                ? `BAND ${focusSkill.toUpperCase()}`
+              {isDailyReadingRawOnlyAttempt(attempt)
+                ? 'KẾT QUẢ DAILY READING'
+                : isSingleSkill && focusSkill === 'listening'
+                ? 'BAND LISTENING'
                 : 'BAND TỔNG OVERALL'}
             </p>
             {(() => {
+              if (isDailyReadingRawOnlyAttempt(attempt)) {
+                const dr = getDailyReadingRawStats(attempt);
+                return (
+                  <div className="mt-1 space-y-0.5">
+                    <p className="font-bold text-3xl sm:text-4xl text-[#38BDF8] tabular-nums">{dr.shortLabel}</p>
+                    <p className="text-xs font-semibold text-slate-300 tabular-nums">
+                      {dr.pct}% chính xác · không quy Band
+                    </p>
+                  </div>
+                );
+              }
               const singleObjBand =
-                isSingleSkill && focusSkill === 'reading'
-                  ? (attempt.scores?.reading?.band ?? attempt.overallBand)
-                  : isSingleSkill && focusSkill === 'listening'
+                isSingleSkill && focusSkill === 'listening'
                   ? (attempt.scores?.listening?.band ?? attempt.overallBand)
                   : null;
               if (singleObjBand !== null && singleObjBand !== undefined) {
@@ -631,9 +644,15 @@ export default function ResultView({
                 </div>
                 <div>
                   {canShowObjectiveScores ? (
-                    <span className="text-2xl font-bold tabular-nums text-[#0369A1] dark:text-[#38BDF8]">
-                      {attempt.scores?.reading?.band ?? 0}
-                    </span>
+                    isDailyReadingRawOnlyAttempt(attempt) ? (
+                      <span className="text-2xl font-bold tabular-nums text-[#0369A1] dark:text-[#38BDF8]">
+                        {getDailyReadingRawStats(attempt).label}
+                      </span>
+                    ) : (
+                      <span className="text-2xl font-bold tabular-nums text-[#0369A1] dark:text-[#38BDF8]">
+                        {attempt.scores?.reading?.band ?? 0}
+                      </span>
+                    )
                   ) : (
                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 text-xs font-semibold whitespace-nowrap">
                       Chờ duyệt
@@ -643,7 +662,9 @@ export default function ResultView({
               </div>
               <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed tabular-nums">
                 {canShowObjectiveScores
-                  ? <>Đúng: <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{attempt.scores?.reading?.raw || 0}</span> / {attempt.scores?.reading?.total || 0} câu</>
+                  ? isDailyReadingRawOnlyAttempt(attempt)
+                    ? <>Chính xác: <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{getDailyReadingRawStats(attempt).pct}%</span> (Bài lẻ không quy đổi Band)</>
+                    : <>Đúng: <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{attempt.scores?.reading?.raw || 0}</span> / {attempt.scores?.reading?.total || 0} câu</>
                   : 'Ms. Như đang check và sẽ trả kết quả'}
               </p>
             </div>
@@ -753,13 +774,39 @@ export default function ResultView({
 
         {/* TEST RANKING LEADERBOARD (BXH ĐIỂM SAU KHI HOÀN THÀNH) */}
         {(() => {
+          const isRawDailyReadingTest = isDailyReadingRawOnlyAttempt(attempt);
           const sameTestAttempts = attempts.filter(
-            a => a && a.testId === attempt.testId && (isTeacher || Boolean(a.teacherGraded))
+            a => a && a.testId === attempt.testId && (isTeacher || isRawDailyReadingTest || Boolean(a.teacherGraded))
           );
           const bestByStudent = new Map();
           sameTestAttempts.forEach(a => {
             const stuKey = a.studentId || a.studentUsername || a.studentName;
             if (!stuKey) return;
+            const dur = Number(a.durationSeconds) || 999999;
+            if (isRawDailyReadingTest) {
+              const dr = getDailyReadingRawStats(a);
+              if (dr.total <= 0) return;
+              const prev = bestByStudent.get(stuKey);
+              const isBetter =
+                !prev ||
+                dr.pct > prev.pct ||
+                (dr.pct === prev.pct && dr.raw > prev.raw) ||
+                (dr.pct === prev.pct && dr.raw === prev.raw && dur < prev.durationSeconds);
+              if (isBetter) {
+                bestByStudent.set(stuKey, {
+                  studentId: stuKey,
+                  studentName: a.studentName || stuKey,
+                  raw: dr.raw,
+                  total: dr.total,
+                  pct: dr.pct,
+                  scoreText: dr.fullLabel,
+                  durationSeconds: Number(a.durationSeconds) || 0,
+                  submittedAt: a.submittedAt || '',
+                  isCurrentUser: stuKey === (attempt.studentId || currentUser?.username)
+                });
+              }
+              return;
+            }
             const bandScore =
               typeof a.overallBand === 'number'
                 ? a.overallBand
@@ -774,20 +821,22 @@ export default function ResultView({
                 : null;
             if (bandScore === null) return;
             const prev = bestByStudent.get(stuKey);
-            const dur = Number(a.durationSeconds) || 999999;
             if (!prev || bandScore > prev.band || (bandScore === prev.band && dur < prev.durationSeconds)) {
               bestByStudent.set(stuKey, {
                 studentId: stuKey,
                 studentName: a.studentName || stuKey,
                 band: bandScore,
+                scoreText: `Band ${bandScore}`,
                 durationSeconds: Number(a.durationSeconds) || 0,
                 submittedAt: a.submittedAt || '',
                 isCurrentUser: stuKey === (attempt.studentId || currentUser?.username)
               });
             }
           });
-          const rankedList = Array.from(bestByStudent.values()).sort(
-            (a, b) => b.band - a.band || (a.durationSeconds || 999999) - (b.durationSeconds || 999999)
+          const rankedList = Array.from(bestByStudent.values()).sort((a, b) =>
+            isRawDailyReadingTest
+              ? b.pct - a.pct || b.raw - a.raw || (a.durationSeconds || 999999) - (b.durationSeconds || 999999)
+              : b.band - a.band || (a.durationSeconds || 999999) - (b.durationSeconds || 999999)
           );
           if (rankedList.length === 0) return null;
           const myRank = rankedList.findIndex(r => r.studentId === (attempt.studentId || currentUser?.username)) + 1;
@@ -796,7 +845,7 @@ export default function ResultView({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
                   <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-                  Bảng Xếp Hạng Điểm Bài Thi Này ({rankedList.length} thí sinh)
+                  Bảng Xếp Hạng {isRawDailyReadingTest ? 'Số Câu Đúng' : 'Điểm'} Bài Thi Này ({rankedList.length} thí sinh)
                 </h2>
                 {myRank > 0 && (
                   <span className="px-2.5 py-1 rounded-md bg-[#F0F9FF] dark:bg-sky-950/40 border border-[#BAE6FD] dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8] text-xs font-bold tabular-nums">
@@ -812,7 +861,7 @@ export default function ResultView({
                   name: row.studentName,
                   isMe: row.isCurrentUser,
                   subtitle: row.durationSeconds > 0 ? formatDurationVi(row.durationSeconds) : row.submittedAt,
-                  scoreText: `Band ${row.band}`
+                  scoreText: row.scoreText
                 }))}
               />
             </div>

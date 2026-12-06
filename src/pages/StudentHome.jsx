@@ -176,7 +176,7 @@ export default function StudentHome({
   const MOCK_TESTS_PER_PAGE = 9;
   const paginatedExamSlice = paginateItems(filteredTests, examPage, MOCK_TESTS_PER_PAGE);
   const gradedBands = studentAttempts
-    .filter(a => isTeacher || a.teacherGraded)
+    .filter(a => a.testMode !== 'single_skill' && (isTeacher || a.teacherGraded))
     .map(a => a.overallBand)
     .filter(b => typeof b === 'number' && b >= 0);
   const bestOverallBand = gradedBands.length > 0 ? Math.max(...gradedBands) : null;

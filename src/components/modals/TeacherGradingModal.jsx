@@ -23,6 +23,7 @@ import {
   calculateWritingBand,
   countExtensionCheatSignals,
   getWordCount,
+  isDailyReadingRawOnlyAttempt,
   roundIeltsBand
 } from '../../utils/examHelpers';
 import { createEditableAiDetailsSnapshot } from '../../utils/writingHighlight';
@@ -682,10 +683,12 @@ export default function TeacherGradingModal({
                   <BookOpen className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" /> Reading
                 </span>
                 <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] tabular-nums">
-                  Thang chuẩn: {expectedRBand} ({rRawClean}/{rTotal} câu)
+                  {isDailyReadingRawOnlyAttempt(gradingAttempt)
+                    ? `Bài lẻ Daily Reading · ${rRawClean}/${rTotal} câu (${rTotal > 0 ? Math.round((rRawClean / rTotal) * 100) : 0}% · không quy Band)`
+                    : `Thang chuẩn: ${expectedRBand} (${rRawClean}/${rTotal} câu)`}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className={`grid ${isDailyReadingRawOnlyAttempt(gradingAttempt) ? 'grid-cols-1' : 'grid-cols-2'} gap-3`}>
                 <div className="min-w-0">
                   <label className="block text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] mb-1">
                     Số câu đúng (/ {rTotal})
@@ -701,21 +704,23 @@ export default function TeacherGradingModal({
                     className="w-full min-w-0 px-3 py-2 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-md text-xs font-bold tabular-nums text-[#0F172A] dark:text-[#FAFAFA] focus:border-[#0369A1] dark:focus:border-[#38BDF8] focus:outline-none"
                   />
                 </div>
-                <div className="min-w-0">
-                  <label className="block text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] mb-1">
-                    Reading Band (0 - 9.0)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    max="9"
-                    step="0.5"
-                    value={gradingScores.readingBand}
-                    onChange={e => setGradingScores(prev => ({ ...prev, readingBand: e.target.value }))}
-                    onBlur={() => handleBandBlur('readingBand')}
-                    className="w-full min-w-0 px-3 py-2 bg-white dark:bg-[#09090B] border border-[#0369A1]/50 dark:border-[#38BDF8]/40 rounded-md text-xs font-bold tabular-nums text-[#0369A1] dark:text-[#38BDF8] focus:border-[#0369A1] dark:focus:border-[#38BDF8] focus:outline-none"
-                  />
-                </div>
+                {!isDailyReadingRawOnlyAttempt(gradingAttempt) && (
+                  <div className="min-w-0">
+                    <label className="block text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] mb-1">
+                      Reading Band (0 - 9.0)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      max="9"
+                      step="0.5"
+                      value={gradingScores.readingBand}
+                      onChange={e => setGradingScores(prev => ({ ...prev, readingBand: e.target.value }))}
+                      onBlur={() => handleBandBlur('readingBand')}
+                      className="w-full min-w-0 px-3 py-2 bg-white dark:bg-[#09090B] border border-[#0369A1]/50 dark:border-[#38BDF8]/40 rounded-md text-xs font-bold tabular-nums text-[#0369A1] dark:text-[#38BDF8] focus:border-[#0369A1] dark:focus:border-[#38BDF8] focus:outline-none"
+                    />
+                  </div>
+                )}
               </div>
             </div>
             )}
@@ -1229,7 +1234,10 @@ export default function TeacherGradingModal({
             )}
             {showReadingBlock && (
               <span className="px-2.5 py-1 rounded-md bg-slate-800 dark:bg-[#18181B] border border-slate-700 dark:border-[#27272A] font-semibold">
-                Reading: <strong className="text-[#38BDF8]">{previewRBand}</strong>
+                Reading:{' '}
+                <strong className="text-[#38BDF8]">
+                  {isDailyReadingRawOnlyAttempt(gradingAttempt) ? `${rRawClean}/${rTotal} câu` : previewRBand}
+                </strong>
               </span>
             )}
             {showWritingBlock && (
@@ -1244,10 +1252,21 @@ export default function TeacherGradingModal({
             )}
           </div>
           <div className="text-xs font-bold flex items-center gap-2 shrink-0">
-            <span className="text-slate-300 dark:text-[#A1A1AA] uppercase tracking-wider">Band Overall Dự Kiến:</span>
-            <span className="text-lg font-bold tabular-nums text-[#38BDF8] bg-slate-800 dark:bg-[#18181B] px-3 py-0.5 rounded-md border border-[#38BDF8]/40">
-              {previewOverall}
-            </span>
+            {isDailyReadingRawOnlyAttempt(gradingAttempt) ? (
+              <>
+                <span className="text-slate-300 dark:text-[#A1A1AA] uppercase tracking-wider">Kết Quả Daily Reading:</span>
+                <span className="text-base font-bold tabular-nums text-[#38BDF8] bg-slate-800 dark:bg-[#18181B] px-3 py-0.5 rounded-md border border-[#38BDF8]/40">
+                  {rRawClean}/{rTotal} câu ({rTotal > 0 ? Math.round((rRawClean / rTotal) * 100) : 0}%)
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="text-slate-300 dark:text-[#A1A1AA] uppercase tracking-wider">Band Overall Dự Kiến:</span>
+                <span className="text-lg font-bold tabular-nums text-[#38BDF8] bg-slate-800 dark:bg-[#18181B] px-3 py-0.5 rounded-md border border-[#38BDF8]/40">
+                  {previewOverall}
+                </span>
+              </>
+            )}
           </div>
         </div>
         </div>

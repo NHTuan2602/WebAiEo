@@ -30,6 +30,7 @@ import {
   MapPin,
   MessageCircle,
   MessageSquare,
+  Mic,
   Palette,
   PenTool,
   Phone,
@@ -54,7 +55,14 @@ import {
 } from 'lucide-react';
 import { BRAND_INFO } from '../constants/brandInfo';
 import { canViewerSeeMember, formatDurationVi, normalizeExamConfig } from '../constants/seedData';
-import { countExtensionCheatSignals, getRiskAssessment, readImageFileAsDataUrl } from '../utils/examHelpers';
+import {
+  computeStudentProfileStats,
+  countExtensionCheatSignals,
+  getDailyReadingRawStats,
+  getRiskAssessment,
+  isDailyReadingRawOnlyAttempt,
+  readImageFileAsDataUrl
+} from '../utils/examHelpers';
 import ImageCropperModal from '../components/modals/ImageCropperModal';
 import {
   AIEO_VIP_PRICE_VND,
@@ -362,64 +370,26 @@ export default function StudentProfile({
 
   const studentAttempts = attempts.filter(a => a.studentId === activeUsername);
 
-  // Sort chronologically ascending (oldest to newest) for progression calculations
-  const chronologicalAttempts = [...studentAttempts].reverse();
-  const totalAttempts = studentAttempts.length;
-  const approvedStudentAttempts = studentAttempts.filter(isAttemptApprovedForViewer);
-  const gradedOverallBands = approvedStudentAttempts.map(a => a.overallBand).filter(b => typeof b === 'number');
-  const highestBand = gradedOverallBands.length > 0 ? Math.max(...gradedOverallBands) : null;
-  const latestAttempt = approvedStudentAttempts[0] || studentAttempts[0];
-  const firstAttempt = [...approvedStudentAttempts].reverse()[0] || chronologicalAttempts[0];
-  const bandGrowth = (typeof latestAttempt?.overallBand === 'number' && typeof firstAttempt?.overallBand === 'number' && approvedStudentAttempts.length > 1)
-    ? (latestAttempt.overallBand - firstAttempt.overallBand).toFixed(1)
-    : null;
+  // Tách bạch hoàn toàn Thực Chiến / Mock Test (Band chuẩn IELTS) khỏi Daily Zone
+  const profileStats = computeStudentProfileStats(studentAttempts, { isTeacherViewer });
+  const mockStats = profileStats.mockTest;
+  const dailyStats = profileStats.dailyZone;
 
-  // Calculate each skill average ONLY across approved attempts that actually include that skill
-  // (single-skill Writing/Speaking exercises must NEVER dilute Listening/Reading averages to 0.0!)
-  const gradedListeningAttempts = studentAttempts.filter(
-    a => (a.testMode !== 'single_skill' || a.focusSkill === 'listening') && typeof a.scores?.listening?.band === 'number'
-  );
-  const avgListening = gradedListeningAttempts.length > 0
-    ? (gradedListeningAttempts.reduce((acc, a) => acc + a.scores.listening.band, 0) / gradedListeningAttempts.length).toFixed(1)
-    : null;
-  const gradedReadingAttempts = studentAttempts.filter(
-    a => (a.testMode !== 'single_skill' || a.focusSkill === 'reading') && typeof a.scores?.reading?.band === 'number'
-  );
-  const avgReading = gradedReadingAttempts.length > 0
-    ? (gradedReadingAttempts.reduce((acc, a) => acc + a.scores.reading.band, 0) / gradedReadingAttempts.length).toFixed(1)
-    : null;
-  const gradedWritingAttempts = approvedStudentAttempts.filter(
-    a => (a.testMode !== 'single_skill' || a.focusSkill === 'writing') && typeof a.scores?.writing?.overallBand === 'number'
-  );
-  const avgWriting = gradedWritingAttempts.length > 0
-    ? (gradedWritingAttempts.reduce((acc, a) => acc + a.scores.writing.overallBand, 0) / gradedWritingAttempts.length).toFixed(1)
-    : null;
-  const gradedSpeakingAttempts = approvedStudentAttempts.filter(
-    a => (a.testMode !== 'single_skill' || a.focusSkill === 'speaking') && typeof a.scores?.speaking?.band === 'number'
-  );
-  const avgSpeaking = gradedSpeakingAttempts.length > 0
-    ? (gradedSpeakingAttempts.reduce((acc, a) => acc + a.scores.speaking.band, 0) / gradedSpeakingAttempts.length).toFixed(1)
-    : null;
-
-  const approvedFullExamBands = approvedStudentAttempts
-    .filter(a => a.testMode !== 'single_skill' && typeof a.overallBand === 'number')
-    .map(a => a.overallBand);
-  const availableSkillAvgNumbers = [avgListening, avgReading, avgWriting, avgSpeaking]
-    .filter(v => v !== null)
-    .map(Number);
-  const overallAvg = approvedFullExamBands.length > 0
-    ? (approvedFullExamBands.reduce((acc, b) => acc + b, 0) / approvedFullExamBands.length).toFixed(1)
-    : availableSkillAvgNumbers.length > 0
-      ? (availableSkillAvgNumbers.reduce((acc, b) => acc + b, 0) / availableSkillAvgNumbers.length).toFixed(1)
-      : gradedOverallBands.length > 0
-        ? (gradedOverallBands.reduce((acc, b) => acc + b, 0) / gradedOverallBands.length).toFixed(1)
-        : null;
+  const totalAttempts = mockStats.totalAttempts;
+  const approvedMockCount = mockStats.approvedCount;
+  const highestBand = mockStats.highestBand;
+  const bandGrowth = mockStats.bandGrowth;
+  const avgListening = mockStats.avgListening;
+  const avgReading = mockStats.avgReading;
+  const avgWriting = mockStats.avgWriting;
+  const avgSpeaking = mockStats.avgSpeaking;
+  const overallAvg = mockStats.overallAvg;
 
   const totalTabSwitches = isTeacherViewer
     ? studentAttempts.reduce((acc, a) => acc + (a.tabSwitchCount || 0), 0)
     : 0;
-  const avgTabSwitches = isTeacherViewer && totalAttempts > 0
-    ? (totalTabSwitches / totalAttempts).toFixed(1)
+  const avgTabSwitches = isTeacherViewer && studentAttempts.length > 0
+    ? (totalTabSwitches / studentAttempts.length).toFixed(1)
     : 0;
 
   // Room score for this member
@@ -2483,63 +2453,164 @@ export default function StudentProfile({
         </>
       ) : (
         <>
-          {/* 4 Summary Metric Cards (Compact Metrics Strip) */}
-          <div className="overflow-hidden rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#E2E8F0] dark:bg-[#27272A] grid grid-cols-2 sm:grid-cols-4 gap-px mb-6">
-            <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
-              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
-                <History className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Số Lần Thi
-              </p>
-              <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
-                {totalAttempts} <span className="text-xs font-normal text-[#475569] dark:text-[#A1A1AA]">lần</span>
-              </p>
+          {/* KHU VỰC 1: THỰC CHIẾN & MOCK TEST (Tính Band chuẩn IELTS) */}
+          <div className="mb-6 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-1.5">
+                <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                Thực Chiến &amp; Mock Test (Band Chuẩn IELTS)
+              </h2>
+              <span className="text-[11px] font-medium text-[#475569] dark:text-[#A1A1AA]">
+                Chỉ tính các bài thi Thực Chiến / Mock Test · không gộp bài lẻ Daily Zone
+              </span>
             </div>
-
-            <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
-              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
-                <Award className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Band Cao Nhất
-              </p>
-              <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{highestBand ?? '-'}</p>
-            </div>
-
-            <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
-              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
-                <BarChart2 className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Overall TB
-              </p>
-              <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{overallAvg ?? '-'}</p>
-              {approvedStudentAttempts.length > 0 && (
-                <span className="text-xs block font-medium text-[#475569] dark:text-[#A1A1AA] tabular-nums">
-                  L {avgListening ?? '-'} · R {avgReading ?? '-'} · W {avgWriting ?? '-'} · S {avgSpeaking ?? '-'}
-                </span>
-              )}
-            </div>
-
-            {isTeacherViewer ? (
+            <div className="overflow-hidden rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#E2E8F0] dark:bg-[#27272A] grid grid-cols-2 sm:grid-cols-4 gap-px">
               <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
                 <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
-                  <ShieldAlert className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Chuyển Tab
-                </p>
-                <p className={`text-xl font-bold ${avgTabSwitches <= 1 ? 'text-[#0F172A] dark:text-[#FAFAFA]' : 'text-amber-600 dark:text-amber-400'}`}>
-                  {avgTabSwitches <= 1 ? 'An toàn' : 'Cần chú ý'}
-                </p>
-                <span className="text-xs block text-[#475569] dark:text-[#A1A1AA] tabular-nums">TB {avgTabSwitches} lần/bài</span>
-              </div>
-            ) : (
-              <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
-                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
-                  <Target className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Mục Tiêu Band
+                  <History className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Số Lần Thi
                 </p>
                 <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
-                  Band {student.targetBand || '8.0'}
+                  {totalAttempts} <span className="text-xs font-normal text-[#475569] dark:text-[#A1A1AA]">bài Mock</span>
                 </p>
-                <span className="text-xs block text-[#475569] dark:text-[#A1A1AA]">
-                  {highestBand && highestBand >= (student.targetBand || 8.0)
-                    ? 'Đã chạm mốc mục tiêu'
-                    : highestBand
-                      ? `Cần thêm ${((student.targetBand || 8.0) - highestBand).toFixed(1)} Band`
-                      : 'Chưa có bài chấm'}
+                {dailyStats.totalAttempts > 0 && (
+                  <span className="text-[11px] block text-[#64748B] dark:text-[#A1A1AA] tabular-nums">
+                    + {dailyStats.totalAttempts} bài Daily Zone bên dưới
+                  </span>
+                )}
+              </div>
+
+              <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
+                  <Award className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Band Cao Nhất
+                </p>
+                <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{highestBand ?? '-'}</p>
+                <span className="text-[11px] block text-[#64748B] dark:text-[#A1A1AA]">
+                  {highestBand !== null ? 'Từ bài Mock Test đã duyệt' : 'Chưa có bài Mock Test'}
                 </span>
               </div>
-            )}
+
+              <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
+                  <BarChart2 className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Overall TB
+                </p>
+                <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{overallAvg ?? '-'}</p>
+                {totalAttempts > 0 && (
+                  <span className="text-xs block font-medium text-[#475569] dark:text-[#A1A1AA] tabular-nums">
+                    L {avgListening ?? '-'} · R {avgReading ?? '-'} · W {avgWriting ?? '-'} · S {avgSpeaking ?? '-'}
+                  </span>
+                )}
+              </div>
+
+              {isTeacherViewer ? (
+                <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
+                    <ShieldAlert className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Chuyển Tab
+                  </p>
+                  <p className={`text-xl font-bold ${avgTabSwitches <= 1 ? 'text-[#0F172A] dark:text-[#FAFAFA]' : 'text-amber-600 dark:text-amber-400'}`}>
+                    {avgTabSwitches <= 1 ? 'An toàn' : 'Cần chú ý'}
+                  </p>
+                  <span className="text-xs block text-[#475569] dark:text-[#A1A1AA] tabular-nums">TB {avgTabSwitches} lần/bài</span>
+                </div>
+              ) : (
+                <div className="bg-white dark:bg-[#18181B] p-4 space-y-1">
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold uppercase flex items-center gap-1.5">
+                    <Target className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Mục Tiêu Band
+                  </p>
+                  <p className="text-2xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
+                    Band {student.targetBand || '8.0'}
+                  </p>
+                  <span className="text-xs block text-[#475569] dark:text-[#A1A1AA]">
+                    {highestBand !== null && highestBand >= (student.targetBand || 8.0)
+                      ? 'Đã chạm mốc mục tiêu'
+                      : highestBand !== null
+                        ? `Cần thêm ${((student.targetBand || 8.0) - highestBand).toFixed(1)} Band`
+                        : 'Chưa có bài Mock Test'}
+                  </span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* KHU VỰC 2: LUYỆN TẬP DAILY ZONE (Tách riêng theo từng kỹ năng) */}
+          <div className={`${profileCardCls} p-4 sm:p-5 mb-6`}>
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0] dark:border-[#27272A]">
+              <h2 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                Luyện Tập Daily Zone
+                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60 tabular-nums">
+                  {dailyStats.totalAttempts} bài
+                </span>
+              </h2>
+              <span className="text-[11px] font-medium text-[#475569] dark:text-[#A1A1AA]">
+                Daily Reading tính theo số câu đúng (không quy Band) · Listening full 40 câu &amp; W/S tính Band
+              </span>
+            </div>
+
+            <div className="mt-3.5 overflow-hidden rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#E2E8F0] dark:bg-[#27272A] grid grid-cols-2 sm:grid-cols-4 gap-px">
+              {/* Daily Reading — Raw Score ONLY */}
+              <div className="bg-white dark:bg-[#18181B] p-3.5 space-y-1">
+                <p className="text-xs font-semibold uppercase text-[#475569] dark:text-[#A1A1AA] flex items-center gap-1.5">
+                  <BookOpen className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Daily Reading
+                </p>
+                <p className="text-xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
+                  {dailyStats.reading.bestShortLabel ? `${dailyStats.reading.bestShortLabel} câu` : '-'}
+                </p>
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] tabular-nums">
+                  {dailyStats.reading.count > 0
+                    ? `TB ${dailyStats.reading.avgPct ?? 0}% (${dailyStats.reading.totalRaw}/${dailyStats.reading.totalPossible}) · ${dailyStats.reading.count} bài`
+                    : 'Chưa làm bài nào'}
+                </p>
+              </div>
+
+              {/* Daily Listening — Full 40q Band */}
+              <div className="bg-white dark:bg-[#18181B] p-3.5 space-y-1">
+                <p className="text-xs font-semibold uppercase text-[#475569] dark:text-[#A1A1AA] flex items-center gap-1.5">
+                  <Headphones className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Daily Listening
+                </p>
+                <p className="text-xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
+                  {dailyStats.listening.avgBand !== null ? `Band ${dailyStats.listening.avgBand}` : '-'}
+                </p>
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] tabular-nums">
+                  {dailyStats.listening.count > 0
+                    ? `Cao nhất: ${dailyStats.listening.bestBand ?? '-'} · ${dailyStats.listening.count} bài`
+                    : 'Chưa làm bài nào'}
+                </p>
+              </div>
+
+              {/* Daily Writing — Band */}
+              <div className="bg-white dark:bg-[#18181B] p-3.5 space-y-1">
+                <p className="text-xs font-semibold uppercase text-[#475569] dark:text-[#A1A1AA] flex items-center gap-1.5">
+                  <PenTool className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> Daily Writing
+                </p>
+                <p className="text-xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
+                  {dailyStats.writing.avgBand !== null ? `Band ${dailyStats.writing.avgBand}` : '-'}
+                </p>
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] tabular-nums">
+                  {dailyStats.writing.gradedCount > 0
+                    ? `Cao nhất: ${dailyStats.writing.bestBand ?? '-'} · ${dailyStats.writing.count} bài`
+                    : dailyStats.writing.count > 0
+                      ? `${dailyStats.writing.count} bài (đang chờ duyệt)`
+                      : 'Chưa làm bài nào'}
+                </p>
+              </div>
+
+              {/* Daily Speaking — Band */}
+              <div className="bg-white dark:bg-[#18181B] p-3.5 space-y-1">
+                <p className="text-xs font-semibold uppercase text-[#475569] dark:text-[#A1A1AA] flex items-center gap-1.5">
+                  <Mic className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" /> Daily Speaking
+                </p>
+                <p className="text-xl font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
+                  {dailyStats.speaking.avgBand !== null ? `Band ${dailyStats.speaking.avgBand}` : '-'}
+                </p>
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] tabular-nums">
+                  {dailyStats.speaking.gradedCount > 0
+                    ? `Cao nhất: ${dailyStats.speaking.bestBand ?? '-'} · ${dailyStats.speaking.count} bài`
+                    : dailyStats.speaking.count > 0
+                      ? `${dailyStats.speaking.count} bài (đang chờ duyệt)`
+                      : 'Chưa làm bài nào'}
+                </p>
+              </div>
+            </div>
           </div>
 
           {/* Mục Tiêu & Tiến Độ Từng Kỹ Năng (Overall col-span-2 on Mobile + 2x2 L/R/W/S, 5 cols on Desktop) */}
@@ -2547,7 +2618,7 @@ export default function StudentProfile({
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E2E8F0] dark:border-[#27272A]">
               <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
                 <Target className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
-                Mục Tiêu &amp; Tiến Độ Từng Kỹ Năng
+                Mục Tiêu &amp; Tiến Độ Từng Kỹ Năng (Thực Chiến)
               </h2>
               {canEditTargetInfo && (
                 <button
@@ -2578,7 +2649,7 @@ export default function StudentProfile({
                   key: 'overall',
                   label: 'Band Overall',
                   actual: overallAvg,
-                  count: approvedStudentAttempts.length,
+                  count: approvedMockCount,
                   target: student.targetBand ?? 7.5,
                   spanCls: 'col-span-2 sm:col-span-1'
                 },
@@ -2586,7 +2657,7 @@ export default function StudentProfile({
                   key: 'listening',
                   label: 'Listening',
                   actual: avgListening,
-                  count: gradedListeningAttempts.length,
+                  count: mockStats.listeningCount,
                   target: student.targetListening ?? student.targetBand ?? 7.5,
                   spanCls: ''
                 },
@@ -2594,7 +2665,7 @@ export default function StudentProfile({
                   key: 'reading',
                   label: 'Reading',
                   actual: avgReading,
-                  count: gradedReadingAttempts.length,
+                  count: mockStats.readingCount,
                   target: student.targetReading ?? student.targetBand ?? 7.5,
                   spanCls: ''
                 },
@@ -2602,7 +2673,7 @@ export default function StudentProfile({
                   key: 'writing',
                   label: 'Writing',
                   actual: avgWriting,
-                  count: gradedWritingAttempts.length,
+                  count: mockStats.writingCount,
                   target: student.targetWriting ?? student.targetBand ?? 7.5,
                   spanCls: ''
                 },
@@ -2610,7 +2681,7 @@ export default function StudentProfile({
                   key: 'speaking',
                   label: 'Speaking',
                   actual: avgSpeaking,
-                  count: gradedSpeakingAttempts.length,
+                  count: mockStats.speakingCount,
                   target: student.targetSpeaking ?? student.targetBand ?? 7.5,
                   spanCls: ''
                 }
@@ -3206,10 +3277,22 @@ export default function StudentProfile({
                       </td>
                       <td className="px-3 sm:px-4 py-3.5 text-center tabular-nums">
                         {showRowScores ? (
-                          <>
-                            <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{att.scores?.reading?.band ?? '-'}</span>
-                            <span className="text-xs text-[#475569] dark:text-[#A1A1AA] block font-normal">({att.scores?.reading?.raw || 0}/{att.scores?.reading?.total || 0})</span>
-                          </>
+                          isDailyReadingRawOnlyAttempt(att) ? (
+                            (() => {
+                              const dr = getDailyReadingRawStats(att);
+                              return (
+                                <>
+                                  <span className="font-bold text-[#0369A1] dark:text-[#38BDF8]">{dr.label}</span>
+                                  <span className="text-xs text-[#475569] dark:text-[#A1A1AA] block font-normal">({dr.pct}%)</span>
+                                </>
+                              );
+                            })()
+                          ) : (
+                            <>
+                              <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{att.scores?.reading?.band ?? '-'}</span>
+                              <span className="text-xs text-[#475569] dark:text-[#A1A1AA] block font-normal">({att.scores?.reading?.raw || 0}/{att.scores?.reading?.total || 0})</span>
+                            </>
+                          )
                         ) : (
                           <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">Đang check</span>
                         )}
@@ -3233,9 +3316,15 @@ export default function StudentProfile({
                         )}
                       </td>
                       <td className="px-3 sm:px-4 py-3.5 text-center">
-                        <span className={`font-bold bg-[#F8FAFC] dark:bg-[#09090B] px-2.5 py-1 rounded-md border border-[#E2E8F0] dark:border-[#27272A] tabular-nums ${showRowScores && typeof att.overallBand === 'number' ? 'text-sm text-[#0F172A] dark:text-[#FAFAFA]' : 'text-xs text-amber-700 dark:text-amber-400'}`}>
-                          {showRowScores ? (att.overallBand ?? 'Ms. Như đang check') : 'Ms. Như đang check'}
-                        </span>
+                        {isDailyReadingRawOnlyAttempt(att) ? (
+                          <span className="font-bold bg-sky-50 dark:bg-sky-950/40 px-2.5 py-1 rounded-md border border-sky-200 dark:border-sky-800/60 tabular-nums text-xs text-[#0369A1] dark:text-[#38BDF8]">
+                            {getDailyReadingRawStats(att).label}
+                          </span>
+                        ) : (
+                          <span className={`font-bold bg-[#F8FAFC] dark:bg-[#09090B] px-2.5 py-1 rounded-md border border-[#E2E8F0] dark:border-[#27272A] tabular-nums ${showRowScores && typeof att.overallBand === 'number' ? 'text-sm text-[#0F172A] dark:text-[#FAFAFA]' : 'text-xs text-amber-700 dark:text-amber-400'}`}>
+                            {showRowScores ? (att.overallBand ?? 'Ms. Như đang check') : 'Ms. Như đang check'}
+                          </span>
+                        )}
                       </td>
                       {isTeacherViewer && risk && (
                         <td className="px-3 sm:px-4 py-3.5 text-center">

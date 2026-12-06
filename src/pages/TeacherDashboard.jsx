@@ -93,7 +93,14 @@ import {
   resolveEffectiveUserAvatarUrl,
   resolveVisibleTitleBadge
 } from '../constants/profileCustomization';
-import { countExtensionCheatSignals, exportAttemptsToCsv, getRiskAssessment, normalizeRoomObject } from '../utils/examHelpers';
+import {
+  countExtensionCheatSignals,
+  exportAttemptsToCsv,
+  getDailyReadingRawStats,
+  getRiskAssessment,
+  isDailyReadingRawOnlyAttempt,
+  normalizeRoomObject
+} from '../utils/examHelpers';
 import AnimalPilotAvatar from '../components/common/AnimalPilotAvatar';
 import ListPaginationBar, { paginateItems } from '../components/common/ListPaginationBar';
 import UserAvatarBadge from '../components/common/UserAvatarBadge';
@@ -2222,16 +2229,34 @@ export default function TeacherDashboard({
                                 </div>
                               </td>
                               <td className="px-3 py-3 text-center whitespace-nowrap">
-                                <div className="text-base font-bold text-[#0369A1] dark:text-[#38BDF8] tabular-nums leading-tight">
-                                  {att.overallBand ?? '-'}
-                                </div>
-                                <div className="text-xs font-medium text-[#475569] dark:text-[#A1A1AA] mt-0.5 tabular-nums whitespace-nowrap">
-                                  {att.testMode === 'single_skill' && att.focusSkill === 'speaking'
-                                    ? `Speaking ${att.scores?.speaking?.band ?? att.overallBand ?? '-'}`
-                                    : att.testMode === 'single_skill'
-                                    ? `${(att.focusSkill || '').toUpperCase()} ${att.overallBand ?? '-'}`
-                                    : `L ${att.scores?.listening?.band ?? '-'} · R ${att.scores?.reading?.band ?? '-'} · W ${att.scores?.writing?.overallBand ?? '-'}${att.scores?.speaking ? ` · S ${att.scores?.speaking?.band ?? '-'}` : ''}`}
-                                </div>
+                                {isDailyReadingRawOnlyAttempt(att) ? (
+                                  (() => {
+                                    const dr = getDailyReadingRawStats(att);
+                                    return (
+                                      <>
+                                        <div className="text-sm font-bold text-[#0369A1] dark:text-[#38BDF8] tabular-nums leading-tight">
+                                          {dr.label}
+                                        </div>
+                                        <div className="text-xs font-medium text-[#475569] dark:text-[#A1A1AA] mt-0.5 tabular-nums whitespace-nowrap">
+                                          DAILY READING · {dr.pct}%
+                                        </div>
+                                      </>
+                                    );
+                                  })()
+                                ) : (
+                                  <>
+                                    <div className="text-base font-bold text-[#0369A1] dark:text-[#38BDF8] tabular-nums leading-tight">
+                                      {att.overallBand ?? '-'}
+                                    </div>
+                                    <div className="text-xs font-medium text-[#475569] dark:text-[#A1A1AA] mt-0.5 tabular-nums whitespace-nowrap">
+                                      {att.testMode === 'single_skill' && att.focusSkill === 'speaking'
+                                        ? `Speaking ${att.scores?.speaking?.band ?? att.overallBand ?? '-'}`
+                                        : att.testMode === 'single_skill'
+                                        ? `${(att.focusSkill || '').toUpperCase()} ${att.overallBand ?? '-'}`
+                                        : `L ${att.scores?.listening?.band ?? '-'} · R ${att.scores?.reading?.band ?? '-'} · W ${att.scores?.writing?.overallBand ?? '-'}${att.scores?.speaking ? ` · S ${att.scores?.speaking?.band ?? '-'}` : ''}`}
+                                    </div>
+                                  </>
+                                )}
                               </td>
                               <td className="px-3.5 py-3 text-right whitespace-nowrap">
                                 <div className="inline-flex items-center gap-1.5 whitespace-nowrap">

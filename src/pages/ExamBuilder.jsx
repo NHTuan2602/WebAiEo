@@ -639,6 +639,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
           t => !['#thithật', '#cópass', '#teamsắpthi', '#speakingdaily'].includes(t.toLowerCase())
         );
         const nextTags = normalizeTestHashtags(['#DailyZone', ...baseTags]);
+        const isWritingSingle = isSingle && prev.focusSkill === 'writing';
         return {
           ...prev,
           visibility: 'public',
@@ -649,7 +650,9 @@ Write ONE WORD AND/OR A NUMBER for each answer.
           maxAttempts: isSingle ? 0 : 1,
           sequentialMode: !isSingle,
           allowEarlyNextSection: true,
-          antiCheatEnabled: false,
+          antiCheatEnabled: isWritingSingle,
+          antiCheatExplicitlyDisabled: false,
+          allowInternalCopyPaste: isWritingSingle ? false : true,
           allowViewAnswers: true,
           maxAudioPlays: 3,
           sectionDurations: { listening: 30, reading: 60, writing: 60, speaking: 14 },
@@ -668,12 +671,16 @@ Write ONE WORD AND/OR A NUMBER for each answer.
       });
       showToast?.('Đã áp dụng chế độ: Luyện Tập Miễn Phí (Gắn #LuyệnTậpTựDo · làm nhiều lần, mở đáp án).');
     } else {
-      setTestForm(prev => ({
-        ...prev,
-        visibility: 'private',
-        examPurpose: 'draft',
-        antiCheatEnabled: false
-      }));
+      setTestForm(prev => {
+        const isWritingSingle = prev.testMode === 'single_skill' && prev.focusSkill === 'writing';
+        return {
+          ...prev,
+          visibility: 'private',
+          examPurpose: 'draft',
+          antiCheatEnabled: isWritingSingle,
+          ...(isWritingSingle ? { allowInternalCopyPaste: false, antiCheatExplicitlyDisabled: false } : {})
+        };
+      });
       showToast?.('Đã đặt về Nháp Chỉ Mình Tôi (học sinh chưa nhìn thấy đề này).', 'info');
     }
   };
@@ -1991,7 +1998,9 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                         priceVnd: 0,
                         maxAttempts: 0,
                         allowViewAnswers: true,
-                        antiCheatEnabled: false
+                        antiCheatEnabled: item.skill === 'writing',
+                        antiCheatExplicitlyDisabled: false,
+                        allowInternalCopyPaste: item.skill === 'writing' ? false : true
                       }))
                     }
                     className={`px-3 py-1.5 rounded-md text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${
@@ -3141,7 +3150,13 @@ Write ONE WORD AND/OR A NUMBER for each answer.
 
                 <button
                   type="button"
-                  onClick={() => setTestForm(prev => ({ ...prev, antiCheatEnabled: !cfg.antiCheatEnabled }))}
+                  onClick={() =>
+                    setTestForm(prev => ({
+                      ...prev,
+                      antiCheatEnabled: !cfg.antiCheatEnabled,
+                      antiCheatExplicitlyDisabled: cfg.antiCheatEnabled
+                    }))
+                  }
                   className={`px-3.5 py-2 rounded-md text-xs font-bold inline-flex items-center gap-1.5 transition-colors shrink-0 ${
                     cfg.antiCheatEnabled
                       ? 'bg-rose-600 hover:bg-rose-700 text-white'
@@ -3166,7 +3181,13 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                     <input
                       type="checkbox"
                       checked={cfg.allowInternalCopyPaste}
-                      onChange={e => setTestForm(prev => ({ ...prev, allowInternalCopyPaste: e.target.checked }))}
+                      onChange={e =>
+                        setTestForm(prev => ({
+                          ...prev,
+                          allowInternalCopyPaste: e.target.checked,
+                          allowInternalCopyPasteExplicit: true
+                        }))
+                      }
                       className="mt-0.5 w-4 h-4 accent-[#0369A1] dark:accent-[#38BDF8] rounded shrink-0"
                     />
                     <span className="text-xs text-[#334155] dark:text-[#D4D4D8] leading-snug">

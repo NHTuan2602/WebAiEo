@@ -2666,19 +2666,22 @@ export function computeStudentStats(username, attempts = [], roomsDb = {}, user 
   const approvedChronoBands = [];
 
   userAttempts.forEach((a, idx) => {
+    const isDailyReadingRawOnly = a.testMode === 'single_skill' && a.focusSkill === 'reading';
     if (a.testMode === 'single_skill') {
       dailyZoneCount += 1;
     }
 
     const isApprovedBand =
-      a.teacherGraded !== false ||
-      (a.testMode === 'single_skill' && (a.focusSkill === 'listening' || a.focusSkill === 'reading'));
-    const rawOverall =
-      typeof a.overallBand === 'number'
-        ? Number(a.overallBand)
-        : a.testMode === 'single_skill' && a.focusSkill === 'speaking' && typeof a.scores?.speaking?.band === 'number'
-        ? Number(a.scores.speaking.band)
-        : NaN;
+      !isDailyReadingRawOnly &&
+      (a.teacherGraded !== false ||
+        (a.testMode === 'single_skill' && a.focusSkill === 'listening'));
+    const rawOverall = isDailyReadingRawOnly
+      ? NaN
+      : typeof a.overallBand === 'number'
+      ? Number(a.overallBand)
+      : a.testMode === 'single_skill' && a.focusSkill === 'speaking' && typeof a.scores?.speaking?.band === 'number'
+      ? Number(a.scores.speaking.band)
+      : NaN;
     const val = isApprovedBand && Number.isFinite(rawOverall) ? rawOverall : NaN;
 
     if (!Number.isNaN(val)) {
@@ -2698,7 +2701,7 @@ export function computeStudentStats(username, attempts = [], roomsDb = {}, user 
     }
 
     const lBand = Number(a.scores?.listening?.band);
-    const rBand = Number(a.scores?.reading?.band);
+    const rBand = isDailyReadingRawOnly ? NaN : Number(a.scores?.reading?.band);
     const wBand = Number(a.scores?.writing?.overallBand);
     const sBand = Number(a.scores?.speaking?.band);
 

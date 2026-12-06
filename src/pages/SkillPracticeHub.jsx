@@ -64,7 +64,11 @@ import {
   normalizeExamConfig,
   normalizeSpeakingSection
 } from '../constants/seedData';
-import { getQuestionTypeMeta } from '../utils/examHelpers';
+import {
+  getDailyReadingRawStats,
+  getQuestionTypeMeta,
+  isDailyReadingRawOnlyAttempt
+} from '../utils/examHelpers';
 import { countExamQuestionSlots } from '../utils/examUiHelpers';
 import { getDailyFolderName } from '../utils/dailyFolderProgress';
 import { verifySpeakingRoomPassword } from '../utils/speakingApi';
@@ -407,40 +411,88 @@ export default function SkillPracticeHub({
   ];
 
   const renderSingleSkillLeaderboard = (skillFilter = 'all') => {
+    const isReadingRawMode = skillFilter === 'reading';
     const relevantAttempts = attempts.filter(a => {
       if (!a || a.testMode !== 'single_skill') return false;
       const sk = a.focusSkill || '';
-      if (!['reading', 'listening', 'writing'].includes(sk)) return false;
+      if (isReadingRawMode) {
+        return sk === 'reading' && (Number(a.scores?.reading?.total) || 0) > 0;
+      }
+      // For 'all' (Band ranking), exclude raw-only Daily Reading so Band BXH only compares Band-scored skills
+      if (!['listening', 'writing'].includes(sk)) return false;
       if (sk === 'writing' && !a.teacherGraded) return false;
       if (skillFilter !== 'all' && sk !== skillFilter) return false;
       return typeof a.overallBand === 'number' && a.overallBand >= 0;
     });
+
     const playerBestMap = new Map();
-    relevantAttempts.forEach(a => {
-      const uname = a.studentId || a.studentUsername || a.studentName;
-      if (!uname) return;
-      const prev = playerBestMap.get(uname) || {
-        username: uname,
-        name: a.studentName || uname,
-        bestBand: 0,
-        totalBand: 0,
-        count: 0,
-        bestTestTitle: a.testTitle || '',
-        latestDuration: Number(a.durationSeconds) || 0
-      };
-      const band = Number(a.overallBand) || 0;
-      const isBetter = band > prev.bestBand || (band === prev.bestBand && (Number(a.durationSeconds) || 999999) < (prev.latestDuration || 999999));
-      playerBestMap.set(uname, {
-        ...prev,
-        count: prev.count + 1,
-        totalBand: prev.totalBand + band,
-        bestBand: Math.max(prev.bestBand, band),
-        bestTestTitle: isBetter ? (a.testTitle || prev.bestTestTitle) : prev.bestTestTitle,
-        latestDuration: isBetter ? (Number(a.durationSeconds) || 0) : prev.latestDuration
+    if (isReadingRawMode) {
+      relevantAttempts.forEach(a => {
+        const uname = a.studentId || a.studentUsername || a.studentName;
+        if (!uname) return;
+        const dr = getDailyReadingRawStats(a);
+        const dur = Number(a.durationSeconds) || 999999;
+        const prev = playerBestMap.get(uname) || {
+          username: uname,
+          name: a.studentName || uname,
+          bestRaw: -1,
+          bestTotal: 0,
+          bestPct: -1,
+          totalRaw: 0,
+          totalPossible: 0,
+          count: 0,
+          bestTestTitle: a.testTitle || '',
+          latestDuration: 999999
+        };
+        const isBetter =
+          dr.pct > prev.bestPct ||
+          (dr.pct === prev.bestPct && dr.raw > prev.bestRaw) ||
+          (dr.pct === prev.bestPct && dr.raw === prev.bestRaw && dur < prev.latestDuration);
+        playerBestMap.set(uname, {
+          ...prev,
+          count: prev.count + 1,
+          totalRaw: prev.totalRaw + dr.raw,
+          totalPossible: prev.totalPossible + dr.total,
+          bestRaw: isBetter ? dr.raw : prev.bestRaw,
+          bestTotal: isBetter ? dr.total : prev.bestTotal,
+          bestPct: isBetter ? dr.pct : prev.bestPct,
+          bestTestTitle: isBetter ? (a.testTitle || prev.bestTestTitle) : prev.bestTestTitle,
+          latestDuration: isBetter ? dur : prev.latestDuration
+        });
       });
-    });
-    const ranked = Array.from(playerBestMap.values()).sort(
-      (a, b) => b.bestBand - a.bestBand || (b.totalBand / b.count) - (a.totalBand / a.count)
+    } else {
+      relevantAttempts.forEach(a => {
+        const uname = a.studentId || a.studentUsername || a.studentName;
+        if (!uname) return;
+        const prev = playerBestMap.get(uname) || {
+          username: uname,
+          name: a.studentName || uname,
+          bestBand: 0,
+          totalBand: 0,
+          count: 0,
+          bestTestTitle: a.testTitle || '',
+          latestDuration: Number(a.durationSeconds) || 0
+        };
+        const band = Number(a.overallBand) || 0;
+        const isBetter = band > prev.bestBand || (band === prev.bestBand && (Number(a.durationSeconds) || 999999) < (prev.latestDuration || 999999));
+        playerBestMap.set(uname, {
+          ...prev,
+          count: prev.count + 1,
+          totalBand: prev.totalBand + band,
+          bestBand: Math.max(prev.bestBand, band),
+          bestTestTitle: isBetter ? (a.testTitle || prev.bestTestTitle) : prev.bestTestTitle,
+          latestDuration: isBetter ? (Number(a.durationSeconds) || 0) : prev.latestDuration
+        });
+      });
+    }
+
+    const ranked = Array.from(playerBestMap.values()).sort((a, b) =>
+      isReadingRawMode
+        ? b.bestPct - a.bestPct ||
+          b.bestRaw - a.bestRaw ||
+          (b.totalPossible > 0 ? b.totalRaw / b.totalPossible : 0) - (a.totalPossible > 0 ? a.totalRaw / a.totalPossible : 0) ||
+          a.latestDuration - b.latestDuration
+        : b.bestBand - a.bestBand || (b.totalBand / b.count) - (a.totalBand / a.count)
     );
 
     return (
@@ -448,7 +500,11 @@ export default function SkillPracticeHub({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
             <Trophy className="w-4 h-4 text-amber-500 shrink-0" />
-            <span>BXH Ranking Điểm - Zone Đề Thi Lẻ ({skillFilter === 'all' ? 'Đọc · Nghe · Viết' : skillFilter.toUpperCase()})</span>
+            <span>
+              {isReadingRawMode
+                ? 'BXH Daily Reading (Số Câu Đúng · Không Quy Band)'
+                : `BXH Ranking Điểm - Zone Đề Thi Lẻ (${skillFilter === 'all' ? 'Nghe · Viết' : skillFilter.toUpperCase()})`}
+            </span>
           </h2>
           <span className="text-xs font-medium px-2.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 tabular-nums">
             {ranked.length} thí sinh
@@ -463,8 +519,19 @@ export default function SkillPracticeHub({
           <VerticalPodiumLeaderboard
             accentTheme="teal"
             items={ranked.slice(0, 10).map(row => {
-              const avgBand = Math.round(((row.totalBand / row.count) + 1e-9) * 2) / 2;
               const rowUserObj = usersDb?.[row.username] || (row.username === currentUser?.username ? currentUser : null);
+              if (isReadingRawMode) {
+                const avgPct = row.totalPossible > 0 ? Math.round((row.totalRaw / row.totalPossible) * 100) : 0;
+                return {
+                  key: row.username,
+                  userObj: rowUserObj,
+                  name: row.name,
+                  isMe: row.username === currentUser?.username,
+                  subtitle: `${row.count} bài • TB ${avgPct}% (${row.totalRaw}/${row.totalPossible}) • ${row.bestTestTitle}`,
+                  scoreText: `${row.bestRaw}/${row.bestTotal} câu (${row.bestPct}%)`
+                };
+              }
+              const avgBand = Math.round(((row.totalBand / row.count) + 1e-9) * 2) / 2;
               return {
                 key: row.username,
                 userObj: rowUserObj,
@@ -737,10 +804,20 @@ export default function SkillPracticeHub({
                     const schedule = evaluateTestSchedule(cfg, serverNowMs);
                     const myTestAttempts = myAttempts.filter(a => a.testId === test.id);
                     const usedCount = myTestAttempts.length;
-                    const myBest = myTestAttempts
-                      .map(a => a.overallBand)
-                      .filter(b => typeof b === 'number')
-                      .reduce((max, b) => Math.max(max, b), 0);
+                    const myBestReading = sk === 'reading'
+                      ? myTestAttempts.reduce((best, a) => {
+                          const dr = getDailyReadingRawStats(a);
+                          if (dr.total <= 0) return best;
+                          if (!best || dr.pct > best.pct || (dr.pct === best.pct && dr.raw > best.raw)) return dr;
+                          return best;
+                        }, null)
+                      : null;
+                    const myBest = sk === 'reading'
+                      ? 0
+                      : myTestAttempts
+                          .map(a => a.overallBand)
+                          .filter(b => typeof b === 'number')
+                          .reduce((max, b) => Math.max(max, b), 0);
                     const isExhausted = cfg.maxAttempts > 0 && usedCount >= cfg.maxAttempts;
                     const isLocked = isExhausted || (!isTeacher && schedule.lockedBySchedule);
                     const hasExamPass = Boolean(cfg.hasExamPassword || cfg.examPassword);
@@ -787,11 +864,15 @@ export default function SkillPracticeHub({
                               )}
                             </div>
                             <div className="flex items-center gap-1.5">
-                              {myBest > 0 && (
+                              {sk === 'reading' && myBestReading ? (
+                                <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 tabular-nums">
+                                  {myBestReading.label} ({myBestReading.pct}%)
+                                </span>
+                              ) : myBest > 0 ? (
                                 <span className="text-xs font-semibold px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 tabular-nums">
                                   Band {myBest}
                                 </span>
-                              )}
+                              ) : null}
                               <span className="text-xs font-medium px-2 py-0.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border border-[#E2E8F0] dark:border-[#27272A] tabular-nums">
                                 {cfg.maxAttempts === 0 ? `${usedCount} lượt` : `${usedCount}/${cfg.maxAttempts} lượt`}
                               </span>
@@ -2538,7 +2619,12 @@ export default function SkillPracticeHub({
                             {latestMyAttempt && (
                               <div className="flex flex-wrap items-center gap-2 text-[11px]">
                                 <span className="font-semibold text-[#0369A1] dark:text-[#38BDF8] tabular-nums">
-                                  {latestScoreObj && latestScoreObj.total > 0
+                                  {isDailyReadingRawOnlyAttempt(latestMyAttempt) || actualSkill === 'reading'
+                                    ? (() => {
+                                        const dr = getDailyReadingRawStats(latestMyAttempt);
+                                        return `Lần #${usedCount}: ${dr.fullLabel} · ${formatDurationVi(latestMyAttempt.durationSeconds)}`;
+                                      })()
+                                    : latestScoreObj && latestScoreObj.total > 0
                                     ? `Lần #${usedCount}: Band ${latestScoreObj.band ?? latestMyAttempt.overallBand ?? 0} (${latestScoreObj.raw}/${latestScoreObj.total}) · ${formatDurationVi(latestMyAttempt.durationSeconds)}`
                                     : latestMyAttempt.teacherGraded
                                     ? `Lần #${usedCount}: Band ${latestMyAttempt.overallBand} · ${formatDurationVi(latestMyAttempt.durationSeconds)}`

@@ -89,6 +89,232 @@ export function calculateOverallIeltsBand(skillBands = []) {
   return roundIeltsBand(avg);
 }
 
+/**
+ * Returns true for Daily Reading / single-skill Reading exercises (single passage ~13-14 questions
+ * or any partial Reading test < 40 questions in Daily Zone).
+ * These MUST NEVER be converted to an IELTS 0-9.0 Band — always show raw "X/Y câu".
+ */
+export function isDailyReadingRawOnlyAttempt(att) {
+  if (!att || typeof att !== 'object') return false;
+  if (att.testMode === 'single_skill' && att.focusSkill === 'reading') return true;
+  if (att.examCategory === 'daily_zone' && att.focusSkill === 'reading') return true;
+  return false;
+}
+
+/**
+ * Returns true if a test object is a Daily Zone Reading exercise (never converted to Band).
+ */
+export function isDailyReadingRawOnlyTest(test) {
+  if (!test || typeof test !== 'object') return false;
+  if (test.testMode === 'single_skill' && test.focusSkill === 'reading') return true;
+  if (test.examCategory === 'daily_zone' && test.focusSkill === 'reading') return true;
+  return false;
+}
+
+/**
+ * Extracts normalized raw accuracy stats for a Daily Reading attempt.
+ */
+export function getDailyReadingRawStats(att) {
+  const raw = Math.max(0, Number(att?.scores?.reading?.raw) || 0);
+  const total = Math.max(0, Number(att?.scores?.reading?.total) || 0);
+  const clampedRaw = total > 0 ? Math.min(raw, total) : raw;
+  const pct = total > 0 ? Math.round((clampedRaw / total) * 100) : 0;
+  const shortLabel = total > 0 ? `${clampedRaw}/${total}` : '0/0';
+  const label = total > 0 ? `${clampedRaw}/${total} câu` : '0/0 câu';
+  const fullLabel = total > 0 ? `${clampedRaw}/${total} câu (${pct}%)` : '0/0 câu';
+  return { raw: clampedRaw, total, pct, shortLabel, label, fullLabel };
+}
+
+/**
+ * Computes separated student profile analytics:
+ * 1) `mockTest`: strictly Thực Chiến / Mock Test (`testMode !== 'single_skill'`) — standard IELTS Band metrics
+ *    (Số lần thi, Band cao nhất, Overall TB, L · R · W · S, Mục tiêu Band).
+ * 2) `dailyZone`: strictly Luyện Tập Daily Zone (`testMode === 'single_skill'`) — per-skill metrics:
+ *    - `reading`: raw score ONLY (`X/Y câu`, `%` average, best raw score) — NEVER converted to Band.
+ *    - `listening`: full 40-question test — keeps standard Band.
+ *    - `writing` & `speaking`: keeps standard Band (respecting teacher approval visibility).
+ */
+export function computeStudentProfileStats(studentAttempts = [], { isTeacherViewer = false } = {}) {
+  const safeAttempts = Array.isArray(studentAttempts) ? studentAttempts.filter(Boolean) : [];
+  const isApproved = (att) => {
+    if (!att) return false;
+    if (isTeacherViewer) return true;
+    if (att.teacherGraded) return true;
+    return att.testMode === 'single_skill' && (att.focusSkill === 'listening' || att.focusSkill === 'reading');
+  };
+
+  // --- 1. THỰC CHIẾN / MOCK TEST (strictly full-exam attempts) ---
+  const mockAttempts = safeAttempts.filter(a => a.testMode !== 'single_skill');
+  const approvedMockAttempts = mockAttempts.filter(isApproved);
+  const gradedMockOverallBands = approvedMockAttempts
+    .map(a => a.overallBand)
+    .filter(b => typeof b === 'number' && Number.isFinite(b));
+  const mockHighestBand = gradedMockOverallBands.length > 0 ? Math.max(...gradedMockOverallBands) : null;
+
+  const mockLatestApproved = approvedMockAttempts[0] || null;
+  const mockFirstApproved = approvedMockAttempts.length > 0 ? approvedMockAttempts[approvedMockAttempts.length - 1] : null;
+  const mockBandGrowth =
+    typeof mockLatestApproved?.overallBand === 'number' &&
+    typeof mockFirstApproved?.overallBand === 'number' &&
+    approvedMockAttempts.length > 1
+      ? (mockLatestApproved.overallBand - mockFirstApproved.overallBand).toFixed(1)
+      : null;
+
+  const mockListeningAttempts = mockAttempts.filter(
+    a => typeof a.scores?.listening?.band === 'number' && Number.isFinite(a.scores.listening.band)
+  );
+  const avgListening =
+    mockListeningAttempts.length > 0
+      ? (mockListeningAttempts.reduce((acc, a) => acc + a.scores.listening.band, 0) / mockListeningAttempts.length).toFixed(1)
+      : null;
+
+  const mockReadingAttempts = mockAttempts.filter(
+    a => typeof a.scores?.reading?.band === 'number' && Number.isFinite(a.scores.reading.band)
+  );
+  const avgReading =
+    mockReadingAttempts.length > 0
+      ? (mockReadingAttempts.reduce((acc, a) => acc + a.scores.reading.band, 0) / mockReadingAttempts.length).toFixed(1)
+      : null;
+
+  const mockWritingAttempts = approvedMockAttempts.filter(
+    a => typeof a.scores?.writing?.overallBand === 'number' && Number.isFinite(a.scores.writing.overallBand)
+  );
+  const avgWriting =
+    mockWritingAttempts.length > 0
+      ? (mockWritingAttempts.reduce((acc, a) => acc + a.scores.writing.overallBand, 0) / mockWritingAttempts.length).toFixed(1)
+      : null;
+
+  const mockSpeakingAttempts = approvedMockAttempts.filter(
+    a => typeof a.scores?.speaking?.band === 'number' && Number.isFinite(a.scores.speaking.band)
+  );
+  const avgSpeaking =
+    mockSpeakingAttempts.length > 0
+      ? (mockSpeakingAttempts.reduce((acc, a) => acc + a.scores.speaking.band, 0) / mockSpeakingAttempts.length).toFixed(1)
+      : null;
+
+  const mockSkillAvgNums = [avgListening, avgReading, avgWriting, avgSpeaking]
+    .filter(v => v !== null)
+    .map(Number);
+
+  const mockOverallAvg =
+    gradedMockOverallBands.length > 0
+      ? (gradedMockOverallBands.reduce((acc, b) => acc + b, 0) / gradedMockOverallBands.length).toFixed(1)
+      : mockSkillAvgNums.length > 0
+      ? (mockSkillAvgNums.reduce((acc, b) => acc + b, 0) / mockSkillAvgNums.length).toFixed(1)
+      : null;
+
+  // --- 2. LUYỆN TẬP DAILY ZONE (strictly single_skill attempts) ---
+  const dailyAttempts = safeAttempts.filter(a => a.testMode === 'single_skill');
+
+  // Daily Reading: RAW SCORE ONLY (X/Y câu, % accuracy) — NEVER Band
+  const dailyReadingAttempts = dailyAttempts.filter(a => a.focusSkill === 'reading');
+  let dailyReadingTotalRaw = 0;
+  let dailyReadingTotalPossible = 0;
+  let bestDailyReading = null;
+  dailyReadingAttempts.forEach(a => {
+    const st = getDailyReadingRawStats(a);
+    dailyReadingTotalRaw += st.raw;
+    dailyReadingTotalPossible += st.total;
+    if (
+      !bestDailyReading ||
+      st.pct > bestDailyReading.pct ||
+      (st.pct === bestDailyReading.pct && st.raw > bestDailyReading.raw)
+    ) {
+      bestDailyReading = { ...st, testTitle: a.testTitle || '' };
+    }
+  });
+  const dailyReadingAvgPct =
+    dailyReadingTotalPossible > 0
+      ? Math.round((dailyReadingTotalRaw / dailyReadingTotalPossible) * 100)
+      : null;
+
+  // Daily Listening (full 40-question test -> keeps standard Band)
+  const dailyListeningAttempts = dailyAttempts.filter(a => a.focusSkill === 'listening');
+  const dailyListeningBands = dailyListeningAttempts
+    .map(a => (typeof a.scores?.listening?.band === 'number' ? a.scores.listening.band : a.overallBand))
+    .filter(b => typeof b === 'number' && Number.isFinite(b));
+  const dailyListeningAvgBand =
+    dailyListeningBands.length > 0
+      ? (dailyListeningBands.reduce((s, b) => s + b, 0) / dailyListeningBands.length).toFixed(1)
+      : null;
+  const dailyListeningBestBand = dailyListeningBands.length > 0 ? Math.max(...dailyListeningBands) : null;
+
+  // Daily Writing (keeps standard Band for approved attempts)
+  const dailyWritingAttempts = dailyAttempts.filter(a => a.focusSkill === 'writing');
+  const dailyWritingApproved = dailyWritingAttempts.filter(isApproved);
+  const dailyWritingBands = dailyWritingApproved
+    .map(a => (typeof a.scores?.writing?.overallBand === 'number' ? a.scores.writing.overallBand : a.overallBand))
+    .filter(b => typeof b === 'number' && Number.isFinite(b));
+  const dailyWritingAvgBand =
+    dailyWritingBands.length > 0
+      ? (dailyWritingBands.reduce((s, b) => s + b, 0) / dailyWritingBands.length).toFixed(1)
+      : null;
+  const dailyWritingBestBand = dailyWritingBands.length > 0 ? Math.max(...dailyWritingBands) : null;
+
+  // Daily Speaking (keeps standard Band for approved attempts)
+  const dailySpeakingAttempts = dailyAttempts.filter(a => a.focusSkill === 'speaking');
+  const dailySpeakingApproved = dailySpeakingAttempts.filter(isApproved);
+  const dailySpeakingBands = dailySpeakingApproved
+    .map(a => (typeof a.scores?.speaking?.band === 'number' ? a.scores.speaking.band : a.overallBand))
+    .filter(b => typeof b === 'number' && Number.isFinite(b));
+  const dailySpeakingAvgBand =
+    dailySpeakingBands.length > 0
+      ? (dailySpeakingBands.reduce((s, b) => s + b, 0) / dailySpeakingBands.length).toFixed(1)
+      : null;
+  const dailySpeakingBestBand = dailySpeakingBands.length > 0 ? Math.max(...dailySpeakingBands) : null;
+
+  return {
+    allAttemptsCount: safeAttempts.length,
+    mockTest: {
+      totalAttempts: mockAttempts.length,
+      approvedCount: approvedMockAttempts.length,
+      highestBand: mockHighestBand,
+      overallAvg: mockOverallAvg,
+      bandGrowth: mockBandGrowth,
+      avgListening,
+      avgReading,
+      avgWriting,
+      avgSpeaking,
+      listeningCount: mockListeningAttempts.length,
+      readingCount: mockReadingAttempts.length,
+      writingCount: mockWritingAttempts.length,
+      speakingCount: mockSpeakingAttempts.length
+    },
+    dailyZone: {
+      totalAttempts: dailyAttempts.length,
+      reading: {
+        count: dailyReadingAttempts.length,
+        totalRaw: dailyReadingTotalRaw,
+        totalPossible: dailyReadingTotalPossible,
+        avgPct: dailyReadingAvgPct,
+        bestRaw: bestDailyReading ? bestDailyReading.raw : null,
+        bestTotal: bestDailyReading ? bestDailyReading.total : null,
+        bestPct: bestDailyReading ? bestDailyReading.pct : null,
+        bestLabel: bestDailyReading ? bestDailyReading.label : null,
+        bestShortLabel: bestDailyReading ? bestDailyReading.shortLabel : null
+      },
+      listening: {
+        count: dailyListeningAttempts.length,
+        gradedCount: dailyListeningBands.length,
+        avgBand: dailyListeningAvgBand,
+        bestBand: dailyListeningBestBand
+      },
+      writing: {
+        count: dailyWritingAttempts.length,
+        gradedCount: dailyWritingBands.length,
+        avgBand: dailyWritingAvgBand,
+        bestBand: dailyWritingBestBand
+      },
+      speaking: {
+        count: dailySpeakingAttempts.length,
+        gradedCount: dailySpeakingBands.length,
+        avgBand: dailySpeakingAvgBand,
+        bestBand: dailySpeakingBestBand
+      }
+    }
+  };
+}
+
 export function countExtensionCheatSignals(antiCheatLogs = []) {
   if (!Array.isArray(antiCheatLogs)) return 0;
   return antiCheatLogs.filter(l => l?.category === 'extension' || l?.severity === 'high').length;
@@ -498,11 +724,13 @@ export function exportAttemptsToCsv(attemptRows = []) {
   const lines = [
     headers.map(csvEscape).join(','),
     ...attemptRows.map(att => {
+      const isDailyReading = isDailyReadingRawOnlyAttempt(att);
+      const dailyReadingStats = isDailyReading ? getDailyReadingRawStats(att) : null;
       const lBand = att.scores?.listening?.band ?? '-';
-      const rBand = att.scores?.reading?.band ?? '-';
+      const rBand = isDailyReading ? dailyReadingStats.fullLabel : (att.scores?.reading?.band ?? '-');
       const wBand = att.scores?.writing?.overallBand ?? '-';
       const sBand = att.scores?.speaking?.band ?? '-';
-      const overall = att.overallBand ?? '-';
+      const overall = isDailyReading ? dailyReadingStats.label : (att.overallBand ?? '-');
       const modeTag = att.testMode === 'single_skill' ? `Bài tập ${(att.focusSkill || '').toUpperCase()}` : 'Đề Thi IELTS';
       const statusLabel = att.teacherGraded ? (att.aiGraded ? 'AI Đã Chấm' : 'GV Đã Chấm') : 'Chờ Chấm';
       const timelinessLabel = att.timelinessStatus === 'late'

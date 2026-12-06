@@ -1564,6 +1564,7 @@ function evaluateObjectiveScoresForAttempt(test, answers = {}) {
     };
   }
 
+  const isDailyReading = cfgMode === 'single_skill' && focusSkill === 'reading';
   if (cfgMode !== 'single_skill' || focusSkill === 'reading') {
     const qs = dedupeCrossScopeGhostQuestions(
       Array.isArray(test.reading?.questions) ? test.reading.questions : [],
@@ -1574,14 +1575,18 @@ function evaluateObjectiveScoresForAttempt(test, answers = {}) {
     scores.reading = {
       raw,
       total,
-      band: calculateAutoBandServer(raw, total, 'reading')
+      band: isDailyReading ? null : calculateAutoBandServer(raw, total, 'reading')
     };
   }
 
   let overallBand = null;
   let teacherGraded = false;
-  if (cfgMode === 'single_skill' && (focusSkill === 'listening' || focusSkill === 'reading')) {
-    overallBand = scores[focusSkill]?.band ?? 0;
+  if (cfgMode === 'single_skill' && focusSkill === 'listening') {
+    overallBand = scores.listening?.band ?? 0;
+    teacherGraded = true;
+  } else if (isDailyReading) {
+    // Daily Reading (bài lẻ 1 passage) KHÔNG quy đổi sang Band — chỉ lưu raw/total câu
+    overallBand = null;
     teacherGraded = true;
   } else if (cfgMode !== 'single_skill') {
     teacherGraded = false;
@@ -1675,10 +1680,22 @@ function reconcileAttemptObjectiveScores(attempt, test, { onlyWhenStaleRepair = 
 
   let nextOverallBand = attempt.overallBand;
   let nextTeacherGraded = Boolean(attempt.teacherGraded);
-  if (cfgMode === 'single_skill' && (focusSkill === 'listening' || focusSkill === 'reading')) {
-    const skillBand = nextScores[focusSkill]?.band ?? 0;
+  if (cfgMode === 'single_skill' && focusSkill === 'listening') {
+    const skillBand = nextScores.listening?.band ?? 0;
     if (!onlyWhenStaleRepair || scoresChanged || nextOverallBand !== skillBand || !nextTeacherGraded) {
       nextOverallBand = skillBand;
+      nextTeacherGraded = true;
+    }
+  } else if (cfgMode === 'single_skill' && focusSkill === 'reading') {
+    if (nextScores.reading && nextScores.reading.band !== null) {
+      nextScores.reading = {
+        ...nextScores.reading,
+        band: null
+      };
+      scoresChanged = true;
+    }
+    if (!onlyWhenStaleRepair || scoresChanged || nextOverallBand !== null || !nextTeacherGraded) {
+      nextOverallBand = null;
       nextTeacherGraded = true;
     }
   } else if (cfgMode !== 'single_skill' && nextTeacherGraded && scoresChanged) {
@@ -3648,6 +3665,46 @@ function reconcileAllTestsScopedClozeInStore(store) {
   return anyChanged;
 }
 
+export function enforceDailyWritingAntiCheatOnTest(test) {
+  if (!test || typeof test !== 'object') return { test, changed: false };
+  const isSingleWriting =
+    test.testMode === 'single_skill' &&
+    (test.focusSkill === 'writing' ||
+      (!test.focusSkill && Array.isArray(test.sectionOrder) && test.sectionOrder.length === 1 && test.sectionOrder[0] === 'writing'));
+  if (!isSingleWriting) return { test, changed: false };
+  // Respect explicit teacher opt-out only if teacher intentionally toggled off after migration
+  if (test.antiCheatExplicitlyDisabled === true) {
+    return { test, changed: false };
+  }
+  const desiredAllowInternal =
+    test.allowInternalCopyPasteExplicit === true ? Boolean(test.allowInternalCopyPaste) : false;
+  if (test.antiCheatEnabled === true && test.allowInternalCopyPaste === desiredAllowInternal) {
+    return { test, changed: false };
+  }
+  return {
+    test: {
+      ...test,
+      antiCheatEnabled: true,
+      allowInternalCopyPaste: desiredAllowInternal
+    },
+    changed: true
+  };
+}
+
+export function reconcileDailyWritingAntiCheatInStore(store) {
+  if (!store || !Array.isArray(store.tests)) return false;
+  let anyChanged = false;
+  const nextTests = store.tests.map(t => {
+    const res = enforceDailyWritingAntiCheatOnTest(t);
+    if (res.changed) anyChanged = true;
+    return res.test;
+  });
+  if (anyChanged) {
+    store.tests = nextTests;
+  }
+  return anyChanged;
+}
+
 /**
  * Create a sync store optionally backed by a JSON file on disk (debounced writes).
  * Keeps existing in-memory behavior when `persistFile` is empty.
@@ -3714,11 +3771,12 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
 
   const mediaMigratedOnBoot = externalizeStoreMedia(store);
   const testsClozeRepairedOnBoot = reconcileAllTestsScopedClozeInStore(store);
+  const dailyWritingAntiCheatMigratedOnBoot = reconcileDailyWritingAntiCheatInStore(store);
   const attemptsRepairedOnBoot = reconcileAllStaleAttemptsInStore(store);
   const mondayResetOnBoot = ensureWeeklyMondayReset(store, bootTimestamp);
-  if (testsClozeRepairedOnBoot || attemptsRepairedOnBoot || mondayResetOnBoot) {
+  if (testsClozeRepairedOnBoot || dailyWritingAntiCheatMigratedOnBoot || attemptsRepairedOnBoot || mondayResetOnBoot) {
     store.version += 1;
-    if (testsClozeRepairedOnBoot) {
+    if (testsClozeRepairedOnBoot || dailyWritingAntiCheatMigratedOnBoot) {
       store.catalogVersion = (Number(store.catalogVersion) || 1) + 1;
     }
   }
@@ -3840,8 +3898,13 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
         applyParsedStoreSnapshot(store, parsed);
         ensureProtectedAccounts(store);
         externalizeStoreMedia(store);
-        if (reconcileAllStaleAttemptsInStore(store)) {
+        const dwMigrated = reconcileDailyWritingAntiCheatInStore(store);
+        const staleRepaired = reconcileAllStaleAttemptsInStore(store);
+        if (dwMigrated || staleRepaired) {
           store.version += 1;
+          if (dwMigrated) {
+            store.catalogVersion = (Number(store.catalogVersion) || 1) + 1;
+          }
         }
         return true;
       }
@@ -7666,7 +7729,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         openAt,
         dueAt
       }).test;
-      const test = reconcileTestScopedClozeAndQuestions(externalizedTest).test;
+      const test = enforceDailyWritingAntiCheatOnTest(reconcileTestScopedClozeAndQuestions(externalizedTest).test).test;
       const idx = store.tests.findIndex(t => t.id === test.id);
       const prevTest = idx >= 0 ? store.tests[idx] : null;
       const wasPublicBefore = prevTest ? (prevTest.visibility || 'public') !== 'private' : false;
@@ -7723,13 +7786,15 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         const openAt = parseScheduleTimestampServer(sanitizedBaseTest.openAt);
         const dueAt = parseScheduleTimestampServer(sanitizedBaseTest.dueAt);
         const assignedClassIds = normalizeClassIdList(sanitizedBaseTest.assignedClassIds);
-        const test = externalizeTestMedia(store, {
-          ...sanitizedBaseTest,
-          assignedClassIds,
-          scheduleMode,
-          openAt,
-          dueAt
-        }).test;
+        const test = enforceDailyWritingAntiCheatOnTest(
+          externalizeTestMedia(store, {
+            ...sanitizedBaseTest,
+            assignedClassIds,
+            scheduleMode,
+            openAt,
+            dueAt
+          }).test
+        ).test;
 
         const found = existingById.get(test.id);
         if (found) {
@@ -8980,7 +9045,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         if (existing.focusSkill === 'speaking') nextOverall = nextScores.speaking?.band ?? 0;
         else if (existing.focusSkill === 'writing') nextOverall = nextScores.writing?.overallBand ?? 0;
         else if (existing.focusSkill === 'listening') nextOverall = nextScores.listening?.band ?? 0;
-        else if (existing.focusSkill === 'reading') nextOverall = nextScores.reading?.band ?? 0;
+        else if (existing.focusSkill === 'reading') nextOverall = null;
       } else {
         const skillBands = [];
         if (typeof nextScores.listening?.band === 'number' && (Number(nextScores.listening?.total) > 0 || nextScores.listening.band > 0)) {

@@ -889,6 +889,16 @@ export const normalizeExamConfig = (test) => {
     writingTaskScope = 'both';
   }
 
+  const isDailyWriting = testMode === 'single_skill' && focusSkill === 'writing';
+  const antiCheatEnabled = isDailyWriting
+    ? test?.antiCheatExplicitlyDisabled !== true
+    : test?.antiCheatEnabled !== false;
+  const allowInternalCopyPaste = isDailyWriting
+    ? test?.allowInternalCopyPasteExplicit === true
+      ? Boolean(test?.allowInternalCopyPaste)
+      : false
+    : test?.allowInternalCopyPaste !== false;
+
   return {
     testMode,
     focusSkill,
@@ -905,8 +915,8 @@ export const normalizeExamConfig = (test) => {
     hasExamPassword,
     examPurpose,
     hashtags,
-    antiCheatEnabled: test?.antiCheatEnabled !== false,
-    allowInternalCopyPaste: test?.allowInternalCopyPaste !== false,
+    antiCheatEnabled,
+    allowInternalCopyPaste,
     assignedClassIds,
     scheduleMode,
     openAt,
@@ -914,6 +924,12 @@ export const normalizeExamConfig = (test) => {
     order,
     durations
   };
+};
+
+export const isDailyWritingTest = (test) => {
+  if (!test || typeof test !== 'object') return false;
+  const cfg = normalizeExamConfig(test);
+  return cfg.testMode === 'single_skill' && cfg.focusSkill === 'writing';
 };
 
 export const getEffectiveTestHashtags = (test) => {
@@ -1356,7 +1372,8 @@ export const createEmptySingleSkillTestForm = (skill = 'speaking', subOpts = {})
     maxAttempts: 0,
     sequentialMode: false,
     allowEarlyNextSection: true,
-    antiCheatEnabled: false,
+    antiCheatEnabled: safeSkill === 'writing',
+    allowInternalCopyPaste: safeSkill === 'writing' ? false : true,
     allowViewAnswers: true,
     sectionOrder: [safeSkill],
     sectionDurations: { ...DEFAULT_SECTION_DURATIONS }

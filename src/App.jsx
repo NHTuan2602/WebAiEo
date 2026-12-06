@@ -615,7 +615,11 @@ export default function App() {
     const nextEnabled = !cfg.antiCheatEnabled;
     updateTestQuickConfig(
       testId,
-      t => ({ ...t, antiCheatEnabled: nextEnabled }),
+      t => ({
+        ...t,
+        antiCheatEnabled: nextEnabled,
+        antiCheatExplicitlyDisabled: !nextEnabled
+      }),
       nextEnabled
         ? `Đã BẬT chống gian lận cho "${target.title}" (Đếm tab, khóa chuột phải & quét extension).`
         : `Đã TẮT chống gian lận cho "${target.title}" (Học sinh làm bài tự do).`
@@ -5194,12 +5198,13 @@ export default function App() {
     });
     const readingTotal = rQuestions.reduce((total, q) => total + getObjectiveAnswerMaxScore(q), 0);
 
+    const isDailyReadingSubmit = cfg.testMode === 'single_skill' && cfg.focusSkill === 'reading';
     const lBand = calculateAutoBand(listeningRaw, listeningTotal, 'listening');
-    const rBand = calculateAutoBand(readingRaw, readingTotal, 'reading');
+    const rBand = isDailyReadingSubmit ? null : calculateAutoBand(readingRaw, readingTotal, 'reading');
     const isSingleObjective =
       cfg.testMode === 'single_skill' && (cfg.focusSkill === 'listening' || cfg.focusSkill === 'reading');
     const singleObjectiveBand =
-      cfg.focusSkill === 'listening' ? lBand : cfg.focusSkill === 'reading' ? rBand : null;
+      cfg.focusSkill === 'listening' ? lBand : null;
 
     const activeSkillTotalSecs = (cfg.durations[activeExamState.skill] || 15) * 60;
     const totalAllocatedSecs = (cfg.order || [activeExamState.skill]).reduce(
@@ -5581,7 +5586,7 @@ export default function App() {
     const isSingle = attemptRef?.testMode === 'single_skill' && attemptRef?.focusSkill;
     if (isSingle) {
       if (attemptRef.focusSkill === 'listening') return Number(attemptScores?.listening?.band) || 0;
-      if (attemptRef.focusSkill === 'reading') return Number(attemptScores?.reading?.band) || 0;
+      if (attemptRef.focusSkill === 'reading') return null;
       if (attemptRef.focusSkill === 'writing') return writingOverall;
       if (attemptRef.focusSkill === 'speaking') return Number(attemptScores?.speaking?.band) || 0;
     }
@@ -5900,20 +5905,23 @@ export default function App() {
     const cleanRRaw = Number.isFinite(nextRRaw)
       ? Math.max(0, rTotal > 0 ? Math.min(rTotal, Math.round(nextRRaw)) : Math.round(nextRRaw))
       : 0;
+    const isDailyReadingRecalc =
+      gradingAttempt.testMode === 'single_skill' && gradingAttempt.focusSkill === 'reading';
     const nextLBand = calculateAutoBand(cleanLRaw, lTotal, 'listening');
-    const nextRBand = calculateAutoBand(cleanRRaw, rTotal, 'reading');
+    const nextRBand = isDailyReadingRecalc ? null : calculateAutoBand(cleanRRaw, rTotal, 'reading');
 
     setGradingScores(prev => ({
       ...prev,
       listeningRaw: cleanLRaw,
       listeningBand: nextLBand,
       readingRaw: cleanRRaw,
-      readingBand: nextRBand
+      readingBand: isDailyReadingRecalc ? '' : nextRBand
     }));
     if (gradingAttempt.testMode === 'single_skill' && gradingAttempt.focusSkill === 'listening') {
       showToast(`Đã quy đổi chuẩn IELTS: Listening ${nextLBand} (${cleanLRaw}/${lTotal})`);
-    } else if (gradingAttempt.testMode === 'single_skill' && gradingAttempt.focusSkill === 'reading') {
-      showToast(`Đã quy đổi chuẩn IELTS: Reading ${nextRBand} (${cleanRRaw}/${rTotal})`);
+    } else if (isDailyReadingRecalc) {
+      const pct = rTotal > 0 ? Math.round((cleanRRaw / rTotal) * 100) : 0;
+      showToast(`Đã tính điểm Daily Reading: ${cleanRRaw}/${rTotal} câu (${pct}% · không quy Band)`);
     } else {
       showToast(`Đã quy đổi chuẩn IELTS: Listening ${nextLBand} (${cleanLRaw}/${lTotal}) • Reading ${nextRBand} (${cleanRRaw}/${rTotal})`);
     }
@@ -6057,6 +6065,8 @@ export default function App() {
       : (gradingAttempt.scores?.reading?.raw || 0);
     const rBand = sanitizeBandScore(gradingScores.readingBand);
 
+    const isDailyReadingGrading =
+      gradingAttempt.testMode === 'single_skill' && gradingAttempt.focusSkill === 'reading';
     const baseScores = {
       ...gradingAttempt.scores,
       listening: {
@@ -6069,7 +6079,7 @@ export default function App() {
         ...(gradingAttempt.scores?.reading || {}),
         raw: cleanRRaw,
         total: rTotal,
-        band: gradingAttempt.testMode === 'single_skill' && gradingAttempt.focusSkill !== 'reading' ? null : rBand
+        band: isDailyReadingGrading || (gradingAttempt.testMode === 'single_skill' && gradingAttempt.focusSkill !== 'reading') ? null : rBand
       }
     };
 
@@ -6364,7 +6374,8 @@ export default function App() {
     } else if (gradingAttempt.testMode === 'single_skill' && gradingAttempt.focusSkill === 'listening') {
       showToast(`Đã lưu điểm Daily Listening: Band ${updatedAttemptObj.overallBand} (${cleanLRaw}/${lTotal} câu)!`);
     } else if (gradingAttempt.testMode === 'single_skill' && gradingAttempt.focusSkill === 'reading') {
-      showToast(`Đã lưu điểm Daily Reading: Band ${updatedAttemptObj.overallBand} (${cleanRRaw}/${rTotal} câu)!`);
+      const pct = rTotal > 0 ? Math.round((cleanRRaw / rTotal) * 100) : 0;
+      showToast(`Đã lưu điểm Daily Reading: ${cleanRRaw}/${rTotal} câu (${pct}%)!`);
     } else if (gradingAttempt.testMode === 'single_skill' && gradingAttempt.focusSkill === 'writing') {
       showToast(
         `Đã duyệt & trả điểm Daily Writing: Band ${updatedAttemptObj.overallBand}!`
