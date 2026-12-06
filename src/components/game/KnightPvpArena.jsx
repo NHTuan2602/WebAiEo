@@ -3071,9 +3071,6 @@ export default function KnightPvpArena({
               <span className="px-3 py-1.5 rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-400/30">
                 ❄️ Sai: Đóng băng 3s
               </span>
-              <span className="px-3 py-1.5 rounded-xl bg-violet-500/15 text-violet-300 border border-violet-400/30">
-                🚫 Cấm 1/6 chủ đề • Random ZingSpeed
-              </span>
               <span className="px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-400/30">
                 🌩️ Quá 10s: Thiên phạt -1 ❤️ cả 2
               </span>
