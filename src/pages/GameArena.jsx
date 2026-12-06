@@ -58,6 +58,7 @@ import {
 import {
   GAME_TEAM_META,
   LOBBY_CHAT_RESET_MS,
+  buildSpaceShooterLeaderboardRows,
   computeRoomTeamStandings,
   getActiveTeamIds,
   getSpeedAdjustedTimeLimit,
@@ -348,70 +349,17 @@ export default function GameArena({
   }
 
   // Dedicated Space Shooter Score Leaderboard (resets every Monday 00:00 Vietnam time)
+  // Includes BOTH students and teachers so teachers can self-practice & race the top leaderboard together!
   const spaceShooterLeaderboardRows = (() => {
     const { weekStartMs } = getVietnamMondayWeekState(Date.now());
-    const byUser = new Map();
-    const upsertSpaceRow = (unameRaw, candidate) => {
-      const cleanUname = String(unameRaw || '').trim();
-      if (!cleanUname) return;
-      const key = cleanUname.toLowerCase();
-      const userObj =
-        usersDb?.[cleanUname] ||
-        Object.values(usersDb || {}).find(
-          u => u && String(u.username || '').toLowerCase() === key
-        );
-      if (userObj?.role === 'teacher') return;
-      const nextScore = Math.max(0, Math.floor(Number(candidate.score) || 0));
-      if (nextScore <= 0) return;
-      const existing = byUser.get(key);
-      if (!existing || nextScore > existing.score) {
-        byUser.set(key, {
-          username: userObj?.username || cleanUname,
-          name: userObj?.name || candidate.name || cleanUname,
-          userObj: userObj || { username: cleanUname, name: candidate.name || cleanUname },
-          score: nextScore,
-          accuracyPct: candidate.accuracyPct ?? existing?.accuracyPct ?? 100,
-          topicLabel: candidate.topicLabel || existing?.topicLabel || 'Đấu Trường Phi Thuyền'
-        });
-      }
-    };
-
-    (Array.isArray(gamePracticeLeaderboard) ? gamePracticeLeaderboard : []).forEach(row => {
-      if (!row?.username) return;
-      if (Number(row.updatedAtMs) > 0 && Number(row.updatedAtMs) < weekStartMs) return;
-      const isKnight =
-        row.gameType === 'knight_rpg' ||
-        String(row.mode || '').toLowerCase().startsWith('knight');
-      if (isKnight) return;
-      const best = Math.max(Number(row.score) || 0, Number(row.lastScore) || 0);
-      upsertSpaceRow(row.username, {
-        name: row.name,
-        score: best,
-        accuracyPct: row.accuracyPct ?? 100,
-        topicLabel: row.topicLabel || 'Tự Luyện Phi Thuyền'
-      });
+    return buildSpaceShooterLeaderboardRows({
+      gamePracticeLeaderboard,
+      roomsDb,
+      usersDb,
+      weekStartMs,
+      currentUser,
+      limit: 10
     });
-
-    Object.values(roomsDb || {}).forEach(rObj => {
-      if (!rObj || rObj.gameType === 'knight_rpg') return;
-      const roomTs = Number(rObj.finishedAtMs || rObj.updatedAtMs || rObj.lastUpdatedAt) || 0;
-      const roomLabel = rObj.name || `Phòng #${rObj.pin || ''}`;
-      Object.entries(rObj.players || {}).forEach(([pKey, pVal]) => {
-        if (!pVal || pVal.role === 'teacher') return;
-        const pTs = Number(pVal.updatedAtMs || pVal.finishedAtMs || roomTs) || 0;
-        if (pTs > 0 && pTs < weekStartMs) return;
-        upsertSpaceRow(pVal.username || pKey, {
-          name: pVal.name || pKey,
-          score: Number(pVal.score) || 0,
-          accuracyPct: pVal.accuracyPct ?? 100,
-          topicLabel: roomLabel
-        });
-      });
-    });
-
-    return Array.from(byUser.values())
-      .sort((a, b) => b.score - a.score || (b.accuracyPct || 0) - (a.accuracyPct || 0))
-      .slice(0, 10);
   })();
 
   const renderSpaceShooterLeaderboardCard = (testId = 'space-lobby-leaderboard', compact = false) => (
@@ -427,7 +375,7 @@ export default function GameArena({
           <span>BXH Phi Thuyền Vũ Trụ ({spaceShooterLeaderboardRows.length})</span>
         </h3>
         <span className="text-[11px] text-[#475569] dark:text-[#A1A1AA] font-medium">
-          Reset 00:00 Thứ 2 hàng tuần
+          GV &amp; HS đua top chung · Reset 00:00 Thứ 2
         </span>
       </div>
       {spaceShooterLeaderboardRows.length === 0 ? (
@@ -445,6 +393,11 @@ export default function GameArena({
             isMe:
               String(row.username || '').toLowerCase() ===
               String(currentUser?.username || '').toLowerCase(),
+            extraBadges: row.isTeacher ? (
+              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700/60 shrink-0">
+                <Crown className="w-2.5 h-2.5" /> GV
+              </span>
+            ) : null,
             subtitle: `${row.topicLabel} • ${row.accuracyPct ?? 100}% đúng`,
             scoreText: `${Number(row.score || 0).toLocaleString('vi-VN')}đ`
           }))}
@@ -854,15 +807,40 @@ export default function GameArena({
                 </div>
               </div>
 
-              <button
-                type="button"
-                data-testid="select-space-shooter-game-btn"
-                onClick={() => setArenaGameMode('space_shooter')}
-                className="w-full py-2.5 px-4 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
-              >
-                <Rocket className="w-4 h-4" />
-                <span>Vào Đấu Trường Phi Thuyền →</span>
-              </button>
+              <div className={isTeacher ? 'grid grid-cols-1 sm:grid-cols-2 gap-2' : ''}>
+                <button
+                  type="button"
+                  data-testid="select-space-shooter-game-btn"
+                  onClick={() => {
+                    if (isTeacher) {
+                      setEntryZone('live');
+                      setGameSubState('LOBBY');
+                      if (gameRuntimeRef?.current) gameRuntimeRef.current.subState = 'LOBBY';
+                    }
+                    setArenaGameMode('space_shooter');
+                  }}
+                  className="w-full py-2.5 px-4 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Rocket className="w-4 h-4" />
+                  <span>{isTeacher ? 'Quản Lý Phòng Live' : 'Vào Đấu Trường Phi Thuyền →'}</span>
+                </button>
+                {isTeacher && (
+                  <button
+                    type="button"
+                    data-testid="hub-teacher-space-practice-btn"
+                    onClick={() => {
+                      setEntryZone('practice');
+                      setGameSubState('JOIN');
+                      if (gameRuntimeRef?.current) gameRuntimeRef.current.subState = 'JOIN';
+                      setArenaGameMode('space_shooter');
+                    }}
+                    className="w-full py-2.5 px-4 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Trophy className="w-4 h-4" />
+                    <span>Tự Luyện &amp; Đua Top →</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* GAME CARD 2: KNIGHT & DRAGON RPG QUEST */}
@@ -942,8 +920,8 @@ export default function GameArena({
     );
   }
 
-  // 1. JOIN ROOM SCREEN (Students must enter Teacher's Room PIN & Password)
-  if (gameSubState === 'JOIN' && !isTeacher) {
+  // 1. JOIN / SELF-PRACTICE SCREEN (Students enter Room PIN or Self-Practice; Teachers enter Self-Practice to race BXH)
+  if (gameSubState === 'JOIN' && (!isTeacher || entryZone === 'practice')) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] flex flex-col justify-between p-4 sm:p-6 transition-colors duration-200">
         <div className="max-w-5xl w-full mx-auto flex items-center justify-between gap-2 flex-wrap">
@@ -1009,11 +987,17 @@ export default function GameArena({
             </button>
           </div>
 
-          {/* 2-Zone Selector: Live (Teacher Approval) vs Open Self-Practice + BXH */}
+          {/* 2-Zone Selector: Live Room vs Open Self-Practice + BXH (works for both Students and Teachers!) */}
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A]">
             <button
               type="button"
-              onClick={() => setEntryZone('live')}
+              onClick={() => {
+                setEntryZone('live');
+                if (isTeacher) {
+                  setGameSubState('LOBBY');
+                  if (gameRuntimeRef?.current) gameRuntimeRef.current.subState = 'LOBBY';
+                }
+              }}
               className={`px-3.5 py-2.5 rounded-md text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
                 entryZone === 'live'
                   ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white'
@@ -1021,7 +1005,7 @@ export default function GameArena({
               }`}
             >
               <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>Zone Thực Chiến Live (GV Duyệt)</span>
+              <span>{isTeacher ? 'Quản Lý Phòng Live (Host)' : 'Zone Thực Chiến Live (GV Duyệt)'}</span>
             </button>
             <button
               type="button"
@@ -1033,7 +1017,7 @@ export default function GameArena({
               }`}
             >
               <Rocket className="w-4 h-4 shrink-0" />
-              <span>Zone Tự Luyện Tập (BXH)</span>
+              <span>{isTeacher ? 'Tự Luyện & Đua Top (GV + HS)' : 'Zone Tự Luyện Tập (BXH)'}</span>
             </button>
           </div>
 
@@ -1098,12 +1082,22 @@ export default function GameArena({
             <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-5 sm:p-6 space-y-4">
               <div className="text-center space-y-1">
                 <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#FAFAFA]">
-                  Luyện Tập Game 14 Kho Từ &amp; Câu Hỏi
+                  {isTeacher
+                    ? 'Khu Tự Luyện Phi Thuyền — Đua Top Cùng Học Sinh'
+                    : 'Luyện Tập Game 14 Kho Từ & Câu Hỏi'}
                 </h1>
                 <p className="text-xs text-[#475569] dark:text-[#A1A1AA] max-w-lg mx-auto">
-                  Chọn kho từ, số lượng từ hoặc chọn trực tiếp các câu muốn luyện.
+                  {isTeacher
+                    ? 'Chọn phi công, kho từ vựng và đấu đủ 4 vòng để ghi điểm trực tiếp lên BXH Phi Thuyền Vũ Trụ cùng học sinh.'
+                    : 'Chọn kho từ, số lượng từ hoặc chọn trực tiếp các câu muốn luyện.'}
                 </p>
               </div>
+
+              {isTeacher && (
+                <div className="bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-3.5">
+                  {renderPilotCustomizer(true)}
+                </div>
+              )}
 
               {(() => {
                 const isCustomTopic = String(practiceTopicId).startsWith('custom:');
@@ -1693,26 +1687,41 @@ export default function GameArena({
                   <Edit className="w-3.5 h-3.5" /> Soạn / Sửa Bộ Câu Hỏi ({roomVocabCount})
                 </button>
                 {isTeacher && (
-                  !hasStudentsInLobby ? (
+                  <>
                     <button
-                      onClick={() => jumpToGameSandboxRound(1)}
-                      className="px-3 py-1.5 rounded-md bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] transition-colors hidden sm:inline-flex items-center gap-1"
-                      title="Chỉ khả dụng khi phòng chưa có học sinh"
+                      type="button"
+                      data-testid="teacher-open-space-practice-btn"
+                      onClick={() => {
+                        setEntryZone('practice');
+                        setGameSubState('JOIN');
+                        if (gameRuntimeRef?.current) gameRuntimeRef.current.subState = 'JOIN';
+                      }}
+                      className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
+                      title="Vào Khu Tự Luyện Phi Thuyền để đua top BXH cùng học sinh"
                     >
-                      Chơi Thử GV
+                      <Rocket className="w-3.5 h-3.5" /> Tự Luyện &amp; Đua Top
                     </button>
-                  ) : room.status === 'PLAYING' ? (
-                    <button
-                      onClick={() => setGameSubState('HOST_SPECTATE')}
-                      className="px-3 py-1.5 rounded-md bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] transition-colors inline-flex items-center gap-1"
-                    >
-                      <Trophy className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Bảng Đua Top
-                    </button>
-                  ) : (
-                    <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]">
-                      <Trophy className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Giám Sát Đua Top
-                    </span>
-                  )
+                    {!hasStudentsInLobby ? (
+                      <button
+                        onClick={() => jumpToGameSandboxRound(1)}
+                        className="px-3 py-1.5 rounded-md bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] transition-colors hidden sm:inline-flex items-center gap-1"
+                        title="Chỉ khả dụng khi phòng chưa có học sinh"
+                      >
+                        Chơi Thử GV
+                      </button>
+                    ) : room.status === 'PLAYING' ? (
+                      <button
+                        onClick={() => setGameSubState('HOST_SPECTATE')}
+                        className="px-3 py-1.5 rounded-md bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] transition-colors inline-flex items-center gap-1"
+                      >
+                        <Trophy className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Bảng Đua Top
+                      </button>
+                    ) : (
+                      <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]">
+                        <Trophy className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Giám Sát Đua Top
+                      </span>
+                    )}
+                  </>
                 )}
               </>
             )}
@@ -3143,8 +3152,8 @@ export default function GameArena({
           )}
         </div>
 
-        {/* Teacher Sandbox Controls (4 Rounds) */}
-        {isTeacher && (
+        {/* Teacher Sandbox Controls (4 Rounds — hidden during ranked Self-Practice runs) */}
+        {isTeacher && !isPracticeGameSession && (
           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
             <span className="text-[#475569] dark:text-slate-400 font-bold hidden sm:inline">GV Sandbox:</span>
             <button
@@ -3624,14 +3633,23 @@ export default function GameArena({
                       items={(spaceShooterLeaderboardRows.length > 0
                         ? spaceShooterLeaderboardRows
                         : gamePracticeLeaderboard.slice(0, 10)
-                      ).map((st, sIdx) => ({
-                        key: st.id || st.username || String(sIdx),
-                        userObj: st.userObj || usersDb[st.username] || st,
-                        name: st.name || st.username,
-                        isMe: st.username === currentUser?.username,
-                        subtitle: st.topicLabel || 'Tự Luyện Tập',
-                        scoreText: `${Number(st.score || 0).toLocaleString('vi-VN')}đ`
-                      }))}
+                      ).map((st, sIdx) => {
+                        const rowUserObj = st.userObj || usersDb[st.username] || st;
+                        const rowIsTeacher = Boolean(st.isTeacher || rowUserObj?.role === 'teacher');
+                        return {
+                          key: st.id || st.username || String(sIdx),
+                          userObj: rowUserObj,
+                          name: st.name || st.username,
+                          isMe: st.username === currentUser?.username,
+                          extraBadges: rowIsTeacher ? (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700/60 shrink-0">
+                              <Crown className="w-2.5 h-2.5" /> GV
+                            </span>
+                          ) : null,
+                          subtitle: st.topicLabel || 'Tự Luyện Tập',
+                          scoreText: `${Number(st.score || 0).toLocaleString('vi-VN')}đ`
+                        };
+                      })}
                     />
                   </div>
                 )
@@ -3759,6 +3777,19 @@ export default function GameArena({
                     >
                       <RefreshCw className="w-4 h-4" /> Về Khu Luyện Tập &amp; Xem BXH
                     </button>
+                    {isTeacher && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEntryZone('live');
+                          setGameSubState('LOBBY');
+                          gameRuntimeRef.current.subState = 'LOBBY';
+                        }}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm px-4 py-2 rounded-md transition-colors flex items-center gap-2"
+                      >
+                        <Users className="w-4 h-4" /> Về Quản Lý Phòng Live
+                      </button>
+                    )}
                   </>
                 ) : isRoomHost ? (
                   <>
@@ -3805,7 +3836,7 @@ export default function GameArena({
         <div className="max-w-4xl mx-auto px-4 py-2 flex items-center justify-between text-xs sm:text-xs text-[#475569] dark:text-slate-400 gap-2 flex-wrap">
           <span className="truncate">
             {isPracticeGameSession
-              ? `Top Tự Luyện: ${gamePracticeLeaderboard.slice(0, 3).map((p, i) => `${i + 1}. ${p.name} (${p.score}đ)`).join(' • ') || 'Chưa có kỷ lục'}`
+              ? `Top Phi Thuyền: ${(spaceShooterLeaderboardRows.length > 0 ? spaceShooterLeaderboardRows : gamePracticeLeaderboard).slice(0, 3).map((p, i) => `${i + 1}. ${p.name} (${p.score}đ)`).join(' • ') || 'Chưa có kỷ lục'}`
               : `Top: ${leaderboardPlayers.slice(0, 3).map((p, i) => `${i + 1}. ${p.name} (${p.score}đ)`).join(' • ') || 'Chưa có điểm'}`}
           </span>
           <span className="font-mono text-[#007A7A] dark:text-cyan-400">

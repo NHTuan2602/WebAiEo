@@ -7586,19 +7586,66 @@ export default function App() {
   const submitPracticeGameScore = (scoreVal, passedWords, totalWords) => {
     if (!currentUser?.username) return;
     const meta = gameRuntimeRef.current.practiceMeta || practiceTopicMeta || { topicId: 'core', topicLabel: 'IELTS Core Academic', mode: 'full_4' };
+    const cleanScore = Math.max(0, Math.round(Number(scoreVal) || 0));
+    const cleanPassed = Math.max(0, Math.round(Number(passedWords) || 0));
+    const cleanTotal = Math.max(1, Math.round(Number(totalWords) || 1));
+    const modeStr = meta.singleRoundOnly ? `round_${gameRuntimeRef.current.round}` : 'full_4';
+    const topicIdStr = meta.topicId || 'core';
+    const topicLabelStr = meta.topicLabel || 'IELTS Core Academic';
+    const accuracyPct = Math.min(100, Math.max(0, Math.round((cleanPassed / cleanTotal) * 100)));
+    const nowMs = Date.now();
+
+    if (cleanScore > 0) {
+      setGamePracticeLeaderboard(prev => {
+        const list = Array.isArray(prev) ? [...prev] : [];
+        const existingIdx = list.findIndex(
+          e =>
+            e?.username === currentUser.username &&
+            e.topicId === topicIdStr &&
+            e.mode === modeStr &&
+            (e.gameType || 'space_shooter') === 'space_shooter'
+        );
+        const bestScore = existingIdx >= 0 ? Math.max(Number(list[existingIdx].score) || 0, cleanScore) : cleanScore;
+        const bestAccuracy =
+          existingIdx >= 0
+            ? (cleanScore >= (Number(list[existingIdx].score) || 0) ? accuracyPct : list[existingIdx].accuracyPct)
+            : accuracyPct;
+        const nextEntry = {
+          id: existingIdx >= 0 ? list[existingIdx].id : `gpr_${currentUser.username}_space_shooter_${topicIdStr}_${modeStr}`,
+          username: currentUser.username,
+          name: currentUser.name || currentUser.username,
+          role: currentUser.role || 'student',
+          gameType: 'space_shooter',
+          topicId: topicIdStr,
+          topicLabel: topicLabelStr,
+          mode: modeStr,
+          score: bestScore,
+          lastScore: cleanScore,
+          passedCount: cleanPassed,
+          totalCount: cleanTotal,
+          accuracyPct: bestAccuracy,
+          updatedAtMs: nowMs
+        };
+        if (existingIdx >= 0) list[existingIdx] = nextEntry;
+        else list.push(nextEntry);
+        list.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0) || (Number(b.updatedAtMs) || 0) - (Number(a.updatedAtMs) || 0));
+        return list.slice(0, 250);
+      });
+    }
+
     if (claimStarterGiftOptimisticallyIfEligible()) {
       setSpaceStarterGiftUnlocked(true);
       showToast('🎁 Quà Tân Thủ: Hoàn thành ván game đầu tiên — Tặng +10 Lượt Quay Gacha miễn phí!', 'success');
     }
     dispatchSyncAction('SUBMIT_PRACTICE_GAME_SCORE', {
       username: currentUser.username,
-      matchId: gameRuntimeRef.current.matchId || `space_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-      topicId: meta.topicId || 'core',
-      topicLabel: meta.topicLabel || 'IELTS Core Academic',
-      mode: meta.singleRoundOnly ? `round_${gameRuntimeRef.current.round}` : 'full_4',
-      score: scoreVal,
-      passedCount: passedWords,
-      totalCount: Math.max(1, totalWords),
+      matchId: gameRuntimeRef.current.matchId || `space_${nowMs}_${Math.random().toString(36).slice(2, 7)}`,
+      topicId: topicIdStr,
+      topicLabel: topicLabelStr,
+      mode: modeStr,
+      score: cleanScore,
+      passedCount: cleanPassed,
+      totalCount: cleanTotal,
       gameCompleted: true
     });
   };

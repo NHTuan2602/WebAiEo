@@ -346,6 +346,91 @@ export function getSpeedAdjustedTimeLimit(roundNum, speedMode = 'normal') {
   return Math.max(8, base + offset);
 }
 
+/**
+ * Builds the weekly Space Shooter leaderboard combining BOTH students and teachers
+ * (from solo self-practice runs and live room matches), excluding Knight RPG entries.
+ */
+export function buildSpaceShooterLeaderboardRows({
+  gamePracticeLeaderboard = [],
+  roomsDb = {},
+  usersDb = {},
+  weekStartMs = 0,
+  currentUser = null,
+  limit = 10
+} = {}) {
+  const byUser = new Map();
+  const upsertSpaceRow = (unameRaw, candidate) => {
+    const cleanUname = String(unameRaw || '').trim();
+    if (!cleanUname) return;
+    const key = cleanUname.toLowerCase();
+    const userObj =
+      usersDb?.[cleanUname] ||
+      Object.values(usersDb || {}).find(
+        u => u && String(u.username || '').toLowerCase() === key
+      ) ||
+      (currentUser?.username && String(currentUser.username).toLowerCase() === key ? currentUser : null);
+    const nextScore = Math.max(0, Math.floor(Number(candidate.score) || 0));
+    if (nextScore <= 0) return;
+    const isTeacherUser = Boolean(userObj?.role === 'teacher' || candidate.role === 'teacher');
+    const existing = byUser.get(key);
+    if (!existing || nextScore > existing.score) {
+      byUser.set(key, {
+        username: userObj?.username || cleanUname,
+        name: userObj?.name || candidate.name || cleanUname,
+        role: isTeacherUser ? 'teacher' : 'student',
+        isTeacher: isTeacherUser,
+        userObj: userObj || {
+          username: cleanUname,
+          name: candidate.name || cleanUname,
+          ...(isTeacherUser ? { role: 'teacher' } : {})
+        },
+        score: nextScore,
+        accuracyPct: candidate.accuracyPct ?? existing?.accuracyPct ?? 100,
+        topicLabel: candidate.topicLabel || existing?.topicLabel || 'Đấu Trường Phi Thuyền'
+      });
+    }
+  };
+
+  (Array.isArray(gamePracticeLeaderboard) ? gamePracticeLeaderboard : []).forEach(row => {
+    if (!row?.username) return;
+    if (weekStartMs > 0 && Number(row.updatedAtMs) > 0 && Number(row.updatedAtMs) < weekStartMs) return;
+    const isKnight =
+      row.gameType === 'knight_rpg' ||
+      String(row.mode || '').toLowerCase().startsWith('knight');
+    if (isKnight) return;
+    const best = Math.max(Number(row.score) || 0, Number(row.lastScore) || 0);
+    upsertSpaceRow(row.username, {
+      name: row.name,
+      role: row.role,
+      score: best,
+      accuracyPct: row.accuracyPct ?? 100,
+      topicLabel: row.topicLabel || 'Tự Luyện Phi Thuyền'
+    });
+  });
+
+  Object.values(roomsDb || {}).forEach(rObj => {
+    if (!rObj || rObj.gameType === 'knight_rpg') return;
+    const roomTs = Number(rObj.finishedAtMs || rObj.updatedAtMs || rObj.lastUpdatedAt) || 0;
+    const roomLabel = rObj.name || `Phòng #${rObj.pin || ''}`;
+    Object.entries(rObj.players || {}).forEach(([pKey, pVal]) => {
+      if (!pVal) return;
+      const pTs = Number(pVal.updatedAtMs || pVal.finishedAtMs || roomTs) || 0;
+      if (weekStartMs > 0 && pTs > 0 && pTs < weekStartMs) return;
+      upsertSpaceRow(pVal.username || pKey, {
+        name: pVal.name || pKey,
+        role: pVal.role,
+        score: Number(pVal.score) || 0,
+        accuracyPct: pVal.accuracyPct ?? 100,
+        topicLabel: roomLabel
+      });
+    });
+  });
+
+  return Array.from(byUser.values())
+    .sort((a, b) => b.score - a.score || (b.accuracyPct || 0) - (a.accuracyPct || 0))
+    .slice(0, Math.max(1, Number(limit) || 10));
+}
+
 // Canonical Reading (11 IELTS formats) & Listening (6 IELTS formats) question catalog
 export const READING_QUESTION_TYPES = [
   { id: 'mcq', label: '1. Multiple Choice (Trắc nghiệm ABCD)', shortLabel: 'Multiple Choice', answerKind: 'choice', defaultOptions: ['A. Đáp án A', 'B. Đáp án B', 'C. Đáp án C', 'D. Đáp án D'] },
