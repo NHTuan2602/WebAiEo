@@ -5295,6 +5295,26 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
     };
   };
 
+  const buildPublicLeaderboardProfile = (entry, revealedName) => {
+    const uKey = findUserKeyInStore(store, entry?.username) || entry?.username;
+    const u = uKey ? store.users?.[uKey] : null;
+    if (!u) return { username: entry?.username || '', name: revealedName || entry?.username || '' };
+    return {
+      username: u.username,
+      name: revealedName || u.name || u.username,
+      role: u.role || 'student',
+      isSuperAdmin: Boolean(u.isSuperAdmin || u.username === SUPER_ADMIN_USERNAME),
+      avatarUrl: u.avatarUrl || '',
+      avatarFrame: u.avatarFrame || '',
+      avatarFrameId: u.avatarFrameId || '',
+      vipNameColor: u.vipNameColor || '',
+      vipNeonCoverEnabled: Boolean(u.vipNeonCoverEnabled),
+      subscriptionTier: u.subscriptionTier || '',
+      subscriptionExpiresAt: u.subscriptionExpiresAt || null,
+      showExamTierBadge: u.showExamTierBadge
+    };
+  };
+
   if (viewer.role === 'teacher') {
     const sanitizedRooms = {};
     if (includeGame) {
@@ -5321,7 +5341,11 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
             gamePracticeLeaderboard: Array.isArray(store.gamePracticeLeaderboard) ? store.gamePracticeLeaderboard : [],
             knightPvpLeaderboard: (Array.isArray(store.knightPvpLeaderboard) ? store.knightPvpLeaderboard : [])
               .filter(e => Boolean(e?.username))
-              .map(e => ({ ...e, skinId: resolveLiveLeaderboardSkinId(store, e) })),
+              .map(e => ({
+                ...e,
+                skinId: resolveLiveLeaderboardSkinId(store, e),
+                publicProfile: buildPublicLeaderboardProfile(e, e.name || e.username)
+              })),
             knightPvpRealtime: buildKnightPvpRealtimeForViewer(store, viewer, nowMs),
             dailyRankTitles: globalDailyRankTitles
           }
@@ -5597,7 +5621,11 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
                 entry.username === SUPER_ADMIN_USERNAME ||
                 store.users?.[entry.username]?.role === 'teacher';
               return canReveal
-                ? { ...entry, skinId: liveSkinId }
+                ? {
+                    ...entry,
+                    skinId: liveSkinId,
+                    publicProfile: buildPublicLeaderboardProfile(entry, entry.name || entry.username)
+                  }
                 : { ...entry, skinId: liveSkinId, name: `Đấu Sĩ #${String(entry.username).slice(0, 3).toUpperCase()}` };
             }),
           knightPvpRealtime: buildKnightPvpRealtimeForViewer(store, viewer, nowMs),

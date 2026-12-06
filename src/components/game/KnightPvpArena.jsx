@@ -3351,10 +3351,11 @@ export default function KnightPvpArena({
               const skin = resolveSkinObj(effectiveSkinId);
               const resolvedUserObj = entryUser
                 ? { ...entryUser, name: entry.name || entryUser.name || entry.username }
+                : entry.publicProfile
+                ? { ...entry.publicProfile, name: entry.name || entry.publicProfile.name || entry.username }
                 : {
                     username: entry.username,
-                    name: entry.name || entry.username,
-                    avatarUrl: skin?.spriteUrl || ''
+                    name: entry.name || entry.username
                   };
               return {
                 key: entry.id || entry.username,
