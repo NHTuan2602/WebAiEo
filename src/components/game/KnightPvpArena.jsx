@@ -34,6 +34,7 @@ import {
   getEffectiveDailyReputationRecovered,
   getKnightPvpRankProgress,
   getKnightPvpRankTier,
+  getVietnamQuarterSeasonState,
   hasKnightPvpClinchedWin,
   hashDeterministicSeed,
   normalizeKnightPvpProfile
@@ -3319,21 +3320,25 @@ export default function KnightPvpArena({
         data-testid="knight-pvp-leaderboard"
         className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 space-y-2.5 shadow-sm"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
-            <Trophy className="w-4 h-4 shrink-0" />
-            <span>BXH ĐỐI KHÁNG 1 VS 1 ({knightPvpLeaderboard.length})</span>
-          </h3>
-          <span className="text-[11px] text-[#475569] dark:text-[#A1A1AA] font-medium">
-            Reset 00:00 Thứ 2 hàng tuần
-          </span>
-        </div>
+        {(() => {
+          const pvpSeason = getVietnamQuarterSeasonState();
+          return (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                  <Trophy className="w-4 h-4 shrink-0" />
+                  <span>BXH ĐỐI KHÁNG 1 VS 1 ({knightPvpLeaderboard.length})</span>
+                </h3>
+                <span className="text-[11px] text-[#475569] dark:text-[#A1A1AA] font-medium">
+                  Mùa {pvpSeason.seasonLabel} ({pvpSeason.seasonRangeText}) · Reset đầu mỗi quý (4 quý/năm · {pvpSeason.nextResetDateText})
+                </span>
+              </div>
 
-        {knightPvpLeaderboard.length === 0 ? (
-          <p className="py-4 text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
-            Chưa có kỷ lục tuần này — Ghép trận ngay để mở BXH!
-          </p>
-        ) : (
+              {knightPvpLeaderboard.length === 0 ? (
+                <p className="py-4 text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
+                  Chưa có kỷ lục {pvpSeason.seasonLabel} — Ghép trận ngay để mở BXH!
+                </p>
+              ) : (
           <VerticalPodiumLeaderboard
             items={knightPvpLeaderboard.map(entry => {
               const tier = getKnightPvpRankTier(entry.rp);
@@ -3368,6 +3373,9 @@ export default function KnightPvpArena({
             })}
           />
         )}
+            </>
+          );
+        })()}
       </div>
 
       {/* ARENA MATCH-FOUND READY-CHECK OVERLAY */}

@@ -167,6 +167,7 @@ import {
   buildKnightPvpTopicCatalog,
   createKnightPvpTopicDraft,
   getKnightPvpRankTier,
+  getVietnamQuarterSeasonState,
   hasKnightPvpClinchedWin,
   normalizeKnightPvpProfile,
   pickDemonRouletteSector,
@@ -2202,6 +2203,8 @@ function createInitialStore(audioDir = '', mediaDir = '') {
     customTitles: [],
     gamePracticeLeaderboard: [],
     knightPvpLeaderboard: [],
+    knightPvpSeasonKey: '',
+    archivedKnightPvpSeasons: [],
     archivedPrevWeekGameEntries: [],
     knightGachaConfig: normalizeKnightGachaConfig({}),
     adminFeedbacks: [],
@@ -3301,6 +3304,14 @@ function applyParsedStoreSnapshot(store, parsed) {
       .filter(e => e && e.username && Number.isFinite(Number(e.rp)))
       .slice(0, 250);
   }
+  if (typeof parsed.knightPvpSeasonKey === 'string' && /^\d{4}-Q[1-4]$/.test(parsed.knightPvpSeasonKey.trim())) {
+    store.knightPvpSeasonKey = parsed.knightPvpSeasonKey.trim();
+  }
+  if (Array.isArray(parsed.archivedKnightPvpSeasons)) {
+    store.archivedKnightPvpSeasons = parsed.archivedKnightPvpSeasons
+      .filter(s => s && typeof s === 'object' && s.seasonKey)
+      .slice(0, 24);
+  }
   if (Array.isArray(parsed.archivedPrevWeekGameEntries)) {
     store.archivedPrevWeekGameEntries = parsed.archivedPrevWeekGameEntries
       .filter(e => e && e.username && Number.isFinite(Number(e.score)))
@@ -3774,10 +3785,26 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
   const dailyWritingAntiCheatMigratedOnBoot = reconcileDailyWritingAntiCheatInStore(store);
   const attemptsRepairedOnBoot = reconcileAllStaleAttemptsInStore(store);
   const mondayResetOnBoot = ensureWeeklyMondayReset(store, bootTimestamp);
-  if (testsClozeRepairedOnBoot || dailyWritingAntiCheatMigratedOnBoot || attemptsRepairedOnBoot || mondayResetOnBoot) {
+  const pvpRebackedOnBoot = rebackKnightPvpLeaderboardInStore(store, {
+    nowMs: bootTimestamp,
+    backupFile
+  });
+  const pvpQuarterResetOnBoot = ensureQuarterlyPvpSeasonReset(store, bootTimestamp);
+  if (
+    testsClozeRepairedOnBoot ||
+    dailyWritingAntiCheatMigratedOnBoot ||
+    attemptsRepairedOnBoot ||
+    mondayResetOnBoot ||
+    pvpRebackedOnBoot ||
+    pvpQuarterResetOnBoot
+  ) {
     store.version += 1;
     if (testsClozeRepairedOnBoot || dailyWritingAntiCheatMigratedOnBoot) {
       store.catalogVersion = (Number(store.catalogVersion) || 1) + 1;
+    }
+    if (pvpRebackedOnBoot || pvpQuarterResetOnBoot) {
+      store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+      store.gameVersion = (Number(store.gameVersion) || 1) + 1;
     }
   }
 
@@ -3851,8 +3878,21 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
     }
   };
 
-  // Persist protected default accounts, _authSecret, migrated media & repaired objective scores immediately on boot
-  if (persistFile && (!hadExistingFile || (loadedFromDisk && (protectedChanged || seedInitializedOnBoot || seedMergedOnBoot || mediaMigratedOnBoot || testsClozeRepairedOnBoot || attemptsRepairedOnBoot)))) {
+  // Persist protected default accounts, _authSecret, migrated media, rebacked PvP ranks & repaired objective scores immediately on boot
+  if (
+    persistFile &&
+    (!hadExistingFile ||
+      (loadedFromDisk &&
+        (protectedChanged ||
+          seedInitializedOnBoot ||
+          seedMergedOnBoot ||
+          mediaMigratedOnBoot ||
+          testsClozeRepairedOnBoot ||
+          dailyWritingAntiCheatMigratedOnBoot ||
+          attemptsRepairedOnBoot ||
+          pvpRebackedOnBoot ||
+          pvpQuarterResetOnBoot)))
+  ) {
     if (mediaMigratedOnBoot) {
       console.log('[LexiPrep Sync] Migrated inline Base64 media to cached /api/sync/media/ files.');
     }
@@ -3900,10 +3940,16 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
         externalizeStoreMedia(store);
         const dwMigrated = reconcileDailyWritingAntiCheatInStore(store);
         const staleRepaired = reconcileAllStaleAttemptsInStore(store);
-        if (dwMigrated || staleRepaired) {
+        const pvpRebacked = rebackKnightPvpLeaderboardInStore(store, { nowMs: Date.now(), backupFile });
+        const pvpQuarterRolled = ensureQuarterlyPvpSeasonReset(store, Date.now());
+        if (dwMigrated || staleRepaired || pvpRebacked || pvpQuarterRolled) {
           store.version += 1;
           if (dwMigrated) {
             store.catalogVersion = (Number(store.catalogVersion) || 1) + 1;
+          }
+          if (pvpRebacked || pvpQuarterRolled) {
+            store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+            store.gameVersion = (Number(store.gameVersion) || 1) + 1;
           }
         }
         return true;
@@ -4901,7 +4947,8 @@ function ensureWeeklyMondayReset(store, nowMs = Date.now()) {
     });
   }
   store.gamePracticeLeaderboard = [];
-  store.knightPvpLeaderboard = [];
+  // NOTE: Knight 1v1 PvP Rank resets QUARTERLY (4 seasons/year: Q1/Q2/Q3/Q4),
+  // NOT on Monday weekly resets — handled independently by ensureQuarterlyPvpSeasonReset().
 
   if (store.users && typeof store.users === 'object') {
     Object.keys(store.users).forEach(uKey => {
@@ -4925,22 +4972,11 @@ function ensureWeeklyMondayReset(store, nowMs = Date.now()) {
           bestScoreWeekKey: weekKey
         };
       }
-      let nextPvp = u.knightPvpProfile;
-      if (nextPvp && typeof nextPvp === 'object') {
-        const normPvp = normalizeKnightPvpProfile(nextPvp);
-        nextPvp = {
-          ...normPvp,
-          peakRp: Math.max(normPvp.peakRp, normPvp.rp),
-          rp: 0,
-          winStreak: 0
-        };
-      }
       store.users[uKey] = {
         ...u,
         allTimeBestGameScore: nextAllTimeGame,
         hasAllTimeGamePerfectRun: nextHasPerfect,
-        ...(nextRpg ? { knightRpgProfile: nextRpg } : {}),
-        ...(nextPvp ? { knightPvpProfile: nextPvp } : {})
+        ...(nextRpg ? { knightRpgProfile: nextRpg } : {})
       };
     });
   }
@@ -4964,6 +5000,255 @@ function ensureWeeklyMondayReset(store, nowMs = Date.now()) {
   }
 
   store._localMutated = true;
+  return true;
+}
+
+/**
+ * One-time idempotent recovery ("reback") of Knight Dragon 1v1 PvP Rank data
+ * that was previously cleared by the old Monday weekly reset.
+ * Restores student RP + BXH rows from backup snapshot (if available) and from
+ * each user's preserved `knightPvpProfile` (`peakRp`, `wins`, `losses`, `matchesPlayed`),
+ * and binds the store to the current Vietnam calendar quarter (`YYYY-Q[1-4]`).
+ */
+export function rebackKnightPvpLeaderboardInStore(store, { nowMs = Date.now(), backupFile = '' } = {}) {
+  if (!store || typeof store !== 'object') return false;
+  if (!store.seededTags || typeof store.seededTags !== 'object') {
+    store.seededTags = {};
+  }
+  const { seasonKey } = getVietnamQuarterSeasonState(nowMs);
+  if (store.seededTags.knightPvpQuarterlyRebackV1) {
+    if (!store.knightPvpSeasonKey) {
+      store.knightPvpSeasonKey = seasonKey;
+      store._localMutated = true;
+      return true;
+    }
+    return false;
+  }
+
+  let bakLbByUser = new Map();
+  let bakUsersByLower = new Map();
+  if (backupFile && fs.existsSync(backupFile)) {
+    try {
+      const bakParsed = JSON.parse(fs.readFileSync(backupFile, 'utf8'));
+      if (Array.isArray(bakParsed?.knightPvpLeaderboard)) {
+        bakParsed.knightPvpLeaderboard.forEach(row => {
+          if (!row?.username) return;
+          bakLbByUser.set(String(row.username).trim().toLowerCase(), row);
+        });
+      }
+      if (bakParsed?.users && typeof bakParsed.users === 'object') {
+        Object.entries(bakParsed.users).forEach(([k, u]) => {
+          if (!u || typeof u !== 'object') return;
+          bakUsersByLower.set(String(u.username || k).trim().toLowerCase(), u);
+        });
+      }
+    } catch {
+      // Ignore corrupt backup file; fall back cleanly to live user profiles
+    }
+  }
+
+  const existingLb = Array.isArray(store.knightPvpLeaderboard) ? [...store.knightPvpLeaderboard] : [];
+  const lbByLower = new Map();
+  existingLb.forEach(entry => {
+    if (!entry?.username) return;
+    lbByLower.set(String(entry.username).trim().toLowerCase(), entry);
+  });
+
+  let restoredCount = 0;
+  if (store.users && typeof store.users === 'object') {
+    Object.entries(store.users).forEach(([uKey, userRec]) => {
+      if (!userRec || typeof userRec !== 'object') return;
+      const uname = String(userRec.username || uKey).trim();
+      if (!uname) return;
+      const uLower = uname.toLowerCase();
+
+      const livePvp = normalizeKnightPvpProfile(userRec.knightPvpProfile || {});
+      const bakUser = bakUsersByLower.get(uLower);
+      const bakPvp = bakUser?.knightPvpProfile ? normalizeKnightPvpProfile(bakUser.knightPvpProfile) : null;
+      const bakRow = bakLbByUser.get(uLower) || null;
+      const liveRow = lbByLower.get(uLower) || null;
+
+      const bakRp = Math.max(
+        Math.floor(Number(bakRow?.rp) || 0),
+        Math.floor(Number(bakPvp?.rp) || 0)
+      );
+      const liveRowRp = Math.floor(Number(liveRow?.rp) || 0);
+      // If user's RP was wiped to 0 by the old Monday reset while peakRp > 0, recover exact RP from .bak or peakRp
+      const candidateRestoredRp =
+        bakRp > 0
+          ? Math.max(livePvp.rp, liveRowRp, bakRp)
+          : livePvp.rp === 0 && livePvp.peakRp > 0
+          ? Math.max(liveRowRp, livePvp.peakRp)
+          : Math.max(livePvp.rp, liveRowRp);
+
+      const mergedWins = Math.max(livePvp.wins, Number(bakPvp?.wins) || 0, Number(bakRow?.wins) || 0, Number(liveRow?.wins) || 0);
+      const mergedLosses = Math.max(livePvp.losses, Number(bakPvp?.losses) || 0, Number(bakRow?.losses) || 0, Number(liveRow?.losses) || 0);
+      const mergedMatches = Math.max(livePvp.matchesPlayed, mergedWins + mergedLosses);
+      const mergedPeakRp = Math.max(livePvp.peakRp, candidateRestoredRp, Number(bakPvp?.peakRp) || 0, Number(bakRow?.peakRp) || 0);
+      const mergedWinStreak =
+        livePvp.winStreak > 0
+          ? livePvp.winStreak
+          : Math.max(Number(bakPvp?.winStreak) || 0, Number(bakRow?.winStreak) || 0);
+      const mergedBestStreak = Math.max(
+        livePvp.bestWinStreak,
+        mergedWinStreak,
+        Number(bakPvp?.bestWinStreak) || 0,
+        Number(bakRow?.bestWinStreak) || 0
+      );
+      const mergedDemonWins = Math.max(
+        livePvp.demonTiebreakerWins,
+        Number(bakPvp?.demonTiebreakerWins) || 0,
+        Number(bakRow?.demonTiebreakerWins) || 0
+      );
+
+      const hasRankHistory =
+        candidateRestoredRp > 0 ||
+        mergedPeakRp > 0 ||
+        mergedWins > 0 ||
+        mergedLosses > 0 ||
+        mergedMatches > 0;
+      if (!hasRankHistory) return;
+
+      const updatedPvp = normalizeKnightPvpProfile({
+        ...livePvp,
+        rp: candidateRestoredRp,
+        peakRp: mergedPeakRp,
+        wins: mergedWins,
+        losses: mergedLosses,
+        matchesPlayed: mergedMatches,
+        winStreak: mergedWinStreak,
+        bestWinStreak: mergedBestStreak,
+        demonTiebreakerWins: mergedDemonWins,
+        seasonKey
+      });
+      store.users[uKey] = {
+        ...userRec,
+        knightPvpProfile: updatedPvp
+      };
+
+      const tier = getKnightPvpRankTier(updatedPvp.rp);
+      const skinId =
+        userRec.knightRpgProfile?.equippedSkin ||
+        userRec.knightRpgProfile?.equippedCharacterId ||
+        liveRow?.skinId ||
+        bakRow?.skinId ||
+        'knight_arthur';
+      const rebuiltRow = {
+        id: liveRow?.id || bakRow?.id || `kpvp_${uname}`,
+        username: uname,
+        name: userRec.name || liveRow?.name || bakRow?.name || uname,
+        rp: updatedPvp.rp,
+        peakRp: updatedPvp.peakRp,
+        wins: updatedPvp.wins,
+        losses: updatedPvp.losses,
+        winStreak: updatedPvp.winStreak,
+        bestWinStreak: updatedPvp.bestWinStreak,
+        demonTiebreakerWins: updatedPvp.demonTiebreakerWins,
+        tierId: tier.id,
+        tierOrder: tier.tierOrder,
+        tierIcon: tier.icon,
+        tierLabel: tier.label,
+        skinId,
+        lastOpponent: String(liveRow?.lastOpponent || bakRow?.lastOpponent || '').slice(0, 60),
+        seasonKey,
+        updatedAtMs: Math.max(Number(liveRow?.updatedAtMs) || 0, Number(bakRow?.updatedAtMs) || 0, nowMs)
+      };
+      lbByLower.set(uLower, rebuiltRow);
+      restoredCount += 1;
+    });
+  }
+
+  // Also restore any backup leaderboard rows whose users weren't matched in store.users
+  bakLbByUser.forEach((bakRow, uLower) => {
+    if (lbByLower.has(uLower)) return;
+    const rpVal = Math.max(0, Math.floor(Number(bakRow.rp) || 0));
+    if (rpVal <= 0 && !(Number(bakRow.wins) > 0)) return;
+    const tier = getKnightPvpRankTier(rpVal);
+    lbByLower.set(uLower, {
+      ...bakRow,
+      rp: rpVal,
+      tierId: tier.id,
+      tierOrder: tier.tierOrder,
+      tierIcon: tier.icon,
+      tierLabel: tier.label,
+      seasonKey
+    });
+    restoredCount += 1;
+  });
+
+  const sortedLb = Array.from(lbByLower.values())
+    .sort(
+      (a, b) =>
+        (Number(b.rp) || 0) - (Number(a.rp) || 0) ||
+        (Number(b.wins) || 0) - (Number(a.wins) || 0) ||
+        (Number(b.peakRp) || 0) - (Number(a.peakRp) || 0) ||
+        (Number(b.updatedAtMs) || 0) - (Number(a.updatedAtMs) || 0)
+    )
+    .slice(0, 200);
+
+  store.knightPvpLeaderboard = sortedLb;
+  store.knightPvpSeasonKey = seasonKey;
+  store.seededTags.knightPvpQuarterlyRebackV1 = true;
+  store._localMutated = true;
+  if (restoredCount > 0) {
+    console.log(`[Knight PvP] Quarterly reback restored ${restoredCount} player rank record(s) for season ${seasonKey}.`);
+  }
+  return true;
+}
+
+/**
+ * Resets Knight Dragon 1v1 PvP Rank ONLY at the start of each Vietnam calendar quarter
+ * (4 quarters/year: Q1 Jan 1, Q2 Apr 1, Q3 Jul 1, Q4 Oct 1 at 00:00 VN time).
+ * Archives the completed quarter's leaderboard before starting the new season.
+ */
+export function ensureQuarterlyPvpSeasonReset(store, nowMs = Date.now()) {
+  if (!store || typeof store !== 'object') return false;
+  const { seasonKey } = getVietnamQuarterSeasonState(nowMs);
+  if (!store.knightPvpSeasonKey) {
+    store.knightPvpSeasonKey = seasonKey;
+    return false;
+  }
+  if (store.knightPvpSeasonKey === seasonKey) {
+    return false;
+  }
+
+  const endingSeasonKey = store.knightPvpSeasonKey;
+  const prevArchive = Array.isArray(store.archivedKnightPvpSeasons) ? store.archivedKnightPvpSeasons : [];
+  if (Array.isArray(store.knightPvpLeaderboard) && store.knightPvpLeaderboard.length > 0) {
+    const filteredArchive = prevArchive.filter(item => item?.seasonKey !== endingSeasonKey);
+    store.archivedKnightPvpSeasons = [
+      {
+        seasonKey: endingSeasonKey,
+        endedAtMs: nowMs,
+        leaderboard: store.knightPvpLeaderboard.slice(0, 200)
+      },
+      ...filteredArchive
+    ].slice(0, 24);
+  }
+
+  store.knightPvpLeaderboard = [];
+  store.knightPvpSeasonKey = seasonKey;
+
+  if (store.users && typeof store.users === 'object') {
+    Object.keys(store.users).forEach(uKey => {
+      const u = store.users[uKey];
+      if (!u || typeof u !== 'object' || !u.knightPvpProfile) return;
+      const normPvp = normalizeKnightPvpProfile(u.knightPvpProfile);
+      store.users[uKey] = {
+        ...u,
+        knightPvpProfile: {
+          ...normPvp,
+          peakRp: Math.max(normPvp.peakRp, normPvp.rp),
+          rp: 0,
+          winStreak: 0,
+          seasonKey
+        }
+      };
+    });
+  }
+
+  store._localMutated = true;
+  console.log(`[Knight PvP] Rolled PvP Rank season ${endingSeasonKey} -> ${seasonKey} (quarterly reset).`);
   return true;
 }
 
@@ -5224,7 +5509,9 @@ function settleKnightPvpRankedRewards(
     knightRpgProfile: nextRpg
   };
 
-  // Upsert weekly 1v1 PvP Leaderboard (resets every Monday 00:00 Vietnam time)
+  // Upsert quarterly 1v1 PvP Leaderboard (resets at start of each calendar quarter: Q1/Q2/Q3/Q4 VN time)
+  ensureQuarterlyPvpSeasonReset(store, nowMs);
+  const { seasonKey: activePvpSeasonKey } = getVietnamQuarterSeasonState(nowMs);
   const list = Array.isArray(store.knightPvpLeaderboard) ? [...store.knightPvpLeaderboard] : [];
   const existingIdx = list.findIndex(
     e => String(e?.username || '').toLowerCase() === String(userRec.username || uKey).toLowerCase()
@@ -5253,6 +5540,7 @@ function settleKnightPvpRankedRewards(
     tierLabel: nextTier.label,
     skinId: nextRpg.equippedSkin || 'knight_arthur',
     lastOpponent: String(opponentName || '').slice(0, 60),
+    seasonKey: activePvpSeasonKey,
     updatedAtMs: nowMs
   };
   if (existingIdx >= 0) list[existingIdx] = rowEntry;
@@ -5346,7 +5634,9 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
 
   const nowMs = Date.now();
   pruneExpiredStoreChats(store, nowMs);
-  if (ensureWeeklyMondayReset(store, nowMs)) {
+  const mondayRolledSnap = ensureWeeklyMondayReset(store, nowMs);
+  const pvpQuarterRolledSnap = ensureQuarterlyPvpSeasonReset(store, nowMs);
+  if (mondayRolledSnap || pvpQuarterRolledSnap) {
     store.version += 1;
     store.liveVersion = (Number(store.liveVersion) || 1) + 1;
     store.gameVersion = (Number(store.gameVersion) || 1) + 1;
@@ -11910,13 +12200,14 @@ export function attachSyncMiddleware(
     broadcastTimer.unref?.();
   };
 
-  // Sweep expired 10-minute room chats AND Monday 00:00 VN weekly game score & banner rollover
+  // Sweep expired 10-minute room chats, Monday 00:00 VN weekly game score rollover, and quarterly PvP rank season reset
   const chatSweepTimer = setInterval(() => {
     const nowMs = Date.now();
     const chatsPruned = pruneExpiredStoreChats(store, nowMs);
     const mondayRolled = ensureWeeklyMondayReset(store, nowMs);
-    if (chatsPruned || mondayRolled) {
-      if (mondayRolled) {
+    const pvpQuarterRolled = ensureQuarterlyPvpSeasonReset(store, nowMs);
+    if (chatsPruned || mondayRolled || pvpQuarterRolled) {
+      if (mondayRolled || pvpQuarterRolled) {
         store.version += 1;
         store.liveVersion = (Number(store.liveVersion) || 1) + 1;
         store.gameVersion = (Number(store.gameVersion) || 1) + 1;

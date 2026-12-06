@@ -411,6 +411,54 @@ export function pickDemonRouletteSector(seedStr = '') {
   };
 }
 
+const VN_QUARTER_UTC_OFFSET_MS = 7 * 60 * 60 * 1000;
+const VN_QUARTER_RANGE_LABELS = ['T1 – T3', 'T4 – T6', 'T7 – T9', 'T10 – T12'];
+
+/**
+ * Returns the current quarterly season in Vietnam time (UTC+7):
+ * 4 quarters per year:
+ * - Q1: Jan 1 – Mar 31 (resets Apr 1 00:00 VN)
+ * - Q2: Apr 1 – Jun 30 (resets Jul 1 00:00 VN)
+ * - Q3: Jul 1 – Sep 30 (resets Oct 1 00:00 VN)
+ * - Q4: Oct 1 – Dec 31 (resets Jan 1 00:00 VN)
+ */
+export function getVietnamQuarterSeasonState(nowMs = Date.now()) {
+  const safeNow = Number(nowMs) || Date.now();
+  const vnDate = new Date(safeNow + VN_QUARTER_UTC_OFFSET_MS);
+  const year = vnDate.getUTCFullYear();
+  const monthIdx = vnDate.getUTCMonth(); // 0..11
+  const quarter = Math.floor(monthIdx / 3) + 1; // 1..4
+  const startMonthIdx = (quarter - 1) * 3;
+  const endMonthIdx = startMonthIdx + 3; // 3, 6, 9, or 12 (Jan 1 next year)
+
+  const seasonStartVnMs = Date.UTC(year, startMonthIdx, 1, 0, 0, 0, 0);
+  const nextResetVnMs = Date.UTC(year, endMonthIdx, 1, 0, 0, 0, 0);
+  const seasonStartMs = seasonStartVnMs - VN_QUARTER_UTC_OFFSET_MS;
+  const nextResetMs = nextResetVnMs - VN_QUARTER_UTC_OFFSET_MS;
+
+  const nextYear = quarter === 4 ? year + 1 : year;
+  const nextMonth = quarter === 4 ? 1 : endMonthIdx + 1;
+  const nextResetDateText = `01/${String(nextMonth).padStart(2, '0')}/${nextYear}`;
+
+  const remainingMs = Math.max(1000, nextResetMs - safeNow);
+  const totalHours = Math.floor(remainingMs / (60 * 60 * 1000));
+  const days = Math.floor(totalHours / 24);
+  const hours = totalHours % 24;
+
+  return {
+    year,
+    quarter,
+    seasonKey: `${year}-Q${quarter}`,
+    seasonLabel: `Quý ${quarter}/${year}`,
+    seasonRangeText: VN_QUARTER_RANGE_LABELS[quarter - 1],
+    seasonStartMs,
+    nextResetMs,
+    nextResetDateText,
+    remainingMs,
+    countdownText: `${days} ngày ${hours} giờ`
+  };
+}
+
 export function normalizeKnightPvpProfile(raw = {}) {
   const obj = raw && typeof raw === 'object' ? raw : {};
   const rp = Math.max(0, Math.min(99999, Math.floor(Number(obj.rp) || 0)));
@@ -433,6 +481,8 @@ export function normalizeKnightPvpProfile(raw = {}) {
   );
   const rawDateKey = String(obj.reputationRecoveryDateKey || '').trim();
   const reputationRecoveryDateKey = /^\d{4}-\d{2}-\d{2}$/.test(rawDateKey) ? rawDateKey : '';
+  const rawSeasonKey = String(obj.seasonKey || '').trim();
+  const seasonKey = /^\d{4}-Q[1-4]$/.test(rawSeasonKey) ? rawSeasonKey : '';
   return {
     rp,
     peakRp,
@@ -444,7 +494,8 @@ export function normalizeKnightPvpProfile(raw = {}) {
     matchesPlayed,
     reputation,
     reputationRecoveredToday,
-    reputationRecoveryDateKey
+    reputationRecoveryDateKey,
+    ...(seasonKey ? { seasonKey } : {})
   };
 }
 
