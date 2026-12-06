@@ -894,8 +894,8 @@ export default function ExamMode({
 
       {/* Main Computer-Delivered Workspace (Full width left-aligned matching Real IELTS) */}
       <main className="flex-1 w-full px-4 sm:px-6 pt-3 pb-16 flex flex-col relative">
-        {/* Part / Passage / Task Banner Strip */}
-        <div className="rounded-[4px] border border-slate-200 dark:border-[#363636] bg-[#F1F5F9] dark:bg-[#242424] px-4 sm:px-5 py-2.5 mb-4 flex flex-wrap items-center justify-between gap-3">
+        {/* Part / Passage / Task Banner Strip (Sticky so Audio, Xem tất cả & Font Size stay accessible while scrolling) */}
+        <div className="sticky top-16 z-30 rounded-[4px] border border-slate-200 dark:border-[#363636] bg-[#F1F5F9]/95 dark:bg-[#242424]/95 backdrop-blur-md shadow-sm px-4 sm:px-5 py-2.5 mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-[14px] sm:text-[15px] font-bold uppercase tracking-wide text-[#111827] dark:text-white">
               {activePartObj?.label || (examState.skill === 'writing' ? `TASK ${activeWritingTask + 1}` : 'PART 1')}

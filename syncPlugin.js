@@ -5194,6 +5194,63 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
     }
   }
 
+  const testStatsById = new Map();
+  if (includeCatalog) {
+    const paidOrderKeysByTest = new Map();
+    const recordPaidOrder = (order) => {
+      if (!order || order.itemType !== 'test' || !order.itemId) return;
+      if (order.status && order.status !== 'paid') return;
+      const tid = String(order.itemId);
+      const dedupeKey = String(order.orderCode || order.id || `${order.username || ''}_${order.paidAt || order.createdAt || ''}`);
+      let set = paidOrderKeysByTest.get(tid);
+      if (!set) {
+        set = new Set();
+        paidOrderKeysByTest.set(tid, set);
+      }
+      set.add(dedupeKey);
+    };
+    (Array.isArray(store.paymentTransactions) ? store.paymentTransactions : []).forEach(recordPaidOrder);
+    (Array.isArray(store.paymentOrders) ? store.paymentOrders : []).forEach(recordPaidOrder);
+
+    const holderCountByTest = new Map();
+    Object.values(store.users || {}).forEach(u => {
+      if (!u || !Array.isArray(u.purchasedTestIds)) return;
+      u.purchasedTestIds.forEach(rawId => {
+        const tid = String(rawId || '');
+        if (!tid) return;
+        holderCountByTest.set(tid, (holderCountByTest.get(tid) || 0) + 1);
+      });
+    });
+
+    const attemptCountByTest = new Map();
+    (Array.isArray(store.attempts) ? store.attempts : []).forEach(a => {
+      const tid = a?.testId ? String(a.testId) : '';
+      if (!tid) return;
+      attemptCountByTest.set(tid, (attemptCountByTest.get(tid) || 0) + 1);
+    });
+
+    (Array.isArray(store.tests) ? store.tests : []).forEach(t => {
+      if (!t?.id) return;
+      const tid = String(t.id);
+      const paidCount = paidOrderKeysByTest.get(tid)?.size || 0;
+      const holderCount = holderCountByTest.get(tid) || 0;
+      testStatsById.set(tid, {
+        purchaseCount: Math.max(paidCount, holderCount),
+        attemptCount: attemptCountByTest.get(tid) || 0
+      });
+    });
+  }
+  const attachPublicTestStats = (t) => {
+    if (!t?.id) return t;
+    const st = testStatsById.get(String(t.id));
+    if (!st) return t;
+    return {
+      ...t,
+      purchaseCount: st.purchaseCount,
+      attemptCount: st.attemptCount
+    };
+  };
+
   if (viewer.role === 'teacher') {
     const sanitizedRooms = {};
     if (includeGame) {
@@ -5206,7 +5263,7 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
       ...(includeCatalog
         ? {
             classes: store.classes || {},
-            tests: store.tests || [],
+            tests: (store.tests || []).map(attachPublicTestStats),
             customVocabTopics: store.customVocabTopics || [],
             hiddenPresetVocabKeys: Array.isArray(store.hiddenPresetVocabKeys) ? store.hiddenPresetVocabKeys : [],
             dailyFolderLabels: store.dailyFolderLabels && typeof store.dailyFolderLabels === 'object' ? store.dailyFolderLabels : {},
@@ -5271,11 +5328,11 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
             const canSeeKeys = Boolean(t?.allowViewAnswers) && guestSubmittedIds.has(t.id);
             const safeTest = canSeeKeys ? { ...t } : stripAnswerKeysFromTest(t);
             const rawExamPass = String(safeTest?.examPassword || '').trim();
-            const sanitizedExamTest = {
+            const sanitizedExamTest = attachPublicTestStats({
               ...safeTest,
               examPassword: '',
               hasExamPassword: Boolean(safeTest?.hasExamPassword || rawExamPass.length > 0)
-            };
+            });
             if (sanitizedExamTest?.speaking && typeof sanitizedExamTest.speaking === 'object') {
               const rawPass = String(sanitizedExamTest.speaking.roomPassword || '').trim();
               return {
@@ -5365,11 +5422,11 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
         const canSeeKeys = Boolean(t?.allowViewAnswers) && submittedTestIds.has(t.id);
         const safeTest = canSeeKeys ? { ...t } : stripAnswerKeysFromTest(t);
         const rawExamPass = String(safeTest?.examPassword || '').trim();
-        const sanitizedExamTest = {
+        const sanitizedExamTest = attachPublicTestStats({
           ...safeTest,
           examPassword: '',
           hasExamPassword: Boolean(safeTest?.hasExamPassword || rawExamPass.length > 0)
-        };
+        });
         if (sanitizedExamTest?.speaking && typeof sanitizedExamTest.speaking === 'object') {
           const rawPass = String(sanitizedExamTest.speaking.roomPassword || '').trim();
           return {

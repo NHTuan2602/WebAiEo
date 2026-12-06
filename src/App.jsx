@@ -105,6 +105,7 @@ import {
 } from './utils/sessionPersistence';
 import { exitExamFullscreen, requestExamFullscreen, useExamAntiCheat } from './hooks/useExamAntiCheat';
 import Navbar from './components/common/Navbar';
+import BackToTopButton from './components/common/BackToTopButton';
 import ServerMaintenanceOverlay from './components/common/ServerMaintenanceOverlay';
 import GlobalModals from './components/modals/GlobalModals';
 import AccountSecurityModal from './components/modals/AccountSecurityModal';
@@ -9994,6 +9995,7 @@ export default function App() {
           }}
         />
       )}
+      <BackToTopButton view={view} />
     </div>
   );
 }

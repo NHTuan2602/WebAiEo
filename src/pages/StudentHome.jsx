@@ -72,9 +72,14 @@ export default function StudentHome({
   const [storefrontTab, setStorefrontTab] = useState('real_exam');
   const [examSearchQuery, setExamSearchQuery] = useState('');
   const [examStatusFilter, setExamStatusFilter] = useState('all'); // 'all' | 'todo' | 'done'
+  const [examSortBy, setExamSortBy] = useState('newest'); // 'newest' | 'oldest' | 'popular' | 'most_purchased'
+  const [examPage, setExamPage] = useState(1);
   const [redeemingTestId, setRedeemingTestId] = useState('');
   const [confirmRedeemTest, setConfirmRedeemTest] = useState(null);
   const [historyPage, setHistoryPage] = useState(1);
+  useEffect(() => {
+    setExamPage(1);
+  }, [storefrontTab, examSearchQuery, examStatusFilter, examSortBy]);
   const [nowMs, setNowMs] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 15_000);
@@ -119,7 +124,18 @@ export default function StudentHome({
   const normalizedExamSearch = normalizeSearchStr(examSearchQuery);
   const hasExamFilterActive = Boolean(normalizedExamSearch) || examStatusFilter !== 'all';
 
-  const filteredTests = matchedFocusedTest
+  const getTestTimestampMs = (t, fallbackIdx = 0) => {
+    const direct = Number(t?.createdAt || t?.updatedAt || 0);
+    if (Number.isFinite(direct) && direct > 0) return direct;
+    const idMatch = String(t?.id || '').match(/(\d{10,13})/);
+    if (idMatch) {
+      const parsed = Number(idMatch[1]);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    return fallbackIdx;
+  };
+
+  const filteredTestsBase = matchedFocusedTest
     ? [matchedFocusedTest]
     : tabBaseTests.filter(t => {
         const isDone = attemptedTestIdSet.has(t.id);
@@ -132,6 +148,33 @@ export default function StudentHome({
         const haystack = normalizeSearchStr(`${t.title || ''} ${t.description || ''} ${hashtags} ${classNames}`);
         return haystack.includes(normalizedExamSearch);
       });
+
+  const filteredTests = matchedFocusedTest
+    ? filteredTestsBase
+    : filteredTestsBase
+        .map((t, idx) => ({ t, idx }))
+        .sort((a, b) => {
+          if (examSortBy === 'oldest') {
+            return getTestTimestampMs(a.t, a.idx) - getTestTimestampMs(b.t, b.idx);
+          }
+          if (examSortBy === 'most_purchased') {
+            const diff = (Number(b.t?.purchaseCount) || 0) - (Number(a.t?.purchaseCount) || 0);
+            if (diff !== 0) return diff;
+            return (Number(b.t?.attemptCount) || 0) - (Number(a.t?.attemptCount) || 0);
+          }
+          if (examSortBy === 'popular') {
+            const scoreB = (Number(b.t?.attemptCount) || 0) + (Number(b.t?.purchaseCount) || 0);
+            const scoreA = (Number(a.t?.attemptCount) || 0) + (Number(a.t?.purchaseCount) || 0);
+            if (scoreB !== scoreA) return scoreB - scoreA;
+            return getTestTimestampMs(b.t, b.idx) - getTestTimestampMs(a.t, a.idx);
+          }
+          // Default: newest
+          return getTestTimestampMs(b.t, b.idx) - getTestTimestampMs(a.t, a.idx);
+        })
+        .map(item => item.t);
+
+  const MOCK_TESTS_PER_PAGE = 9;
+  const paginatedExamSlice = paginateItems(filteredTests, examPage, MOCK_TESTS_PER_PAGE);
   const gradedBands = studentAttempts
     .filter(a => isTeacher || a.teacherGraded)
     .map(a => a.overallBand)
@@ -534,6 +577,17 @@ export default function StudentHome({
               </div>
 
               <div className="flex flex-wrap items-center gap-2" data-testid="student-exam-status-filter">
+                <select
+                  value={examSortBy}
+                  onChange={e => setExamSortBy(e.target.value)}
+                  aria-label="Sắp xếp đề thi"
+                  className="px-2.5 py-1.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8] cursor-pointer"
+                >
+                  <option value="newest">Mới nhất</option>
+                  <option value="oldest">Cũ nhất</option>
+                  <option value="popular">Sử dụng nhiều nhất</option>
+                  <option value="most_purchased">Mua nhiều nhất</option>
+                </select>
                 <AppleSegmentedControl
                   items={[
                     { id: 'all', label: `Tất cả (${tabBaseTests.length})` },
@@ -651,16 +705,26 @@ export default function StudentHome({
               )}
             </div>
           ) : (
-            <div
-              key={storefrontTab}
-              className={`apple-tab-enter grid gap-4 ${matchedFocusedTest ? 'grid-cols-1 max-w-xl' : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'}`}
-              onAnimationEnd={e => {
-                if (e.currentTarget === e.target) {
-                  e.currentTarget.classList.remove('apple-tab-enter');
-                }
-              }}
-            >
-              {filteredTests.map(test => {
+            <div className="space-y-4">
+              {!matchedFocusedTest && paginatedExamSlice.totalPages > 1 && (
+                <ListPaginationBar
+                  currentPage={paginatedExamSlice.safePage}
+                  totalItems={paginatedExamSlice.totalItems}
+                  pageSize={MOCK_TESTS_PER_PAGE}
+                  onPageChange={setExamPage}
+                  itemLabel="đề thi"
+                />
+              )}
+              <div
+                key={`${storefrontTab}_${paginatedExamSlice.safePage}`}
+                className={`apple-tab-enter grid gap-4 ${matchedFocusedTest ? 'grid-cols-1 max-w-xl' : 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3'}`}
+                onAnimationEnd={e => {
+                  if (e.currentTarget === e.target) {
+                    e.currentTarget.classList.remove('apple-tab-enter');
+                  }
+                }}
+              >
+                {paginatedExamSlice.pageItems.map(test => {
                 const cfg = normalizeExamConfig(test);
                 const schedule = evaluateTestSchedule(cfg, serverNowMs);
                 const myTestAttempts = studentAttempts.filter(a => a.testId === test.id);
@@ -772,9 +836,14 @@ export default function StudentHome({
                         </p>
                       )}
 
-                      {((testPrice > 0) || hasExamPassword || (isTeacher && cfg.visibility === 'private') || assignedClassNames.length > 0 || (hasDraft && !isExhausted)) && (
-                        <div className="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#475569] dark:text-[#A1A1AA]">
+                      <div className="mb-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#475569] dark:text-[#A1A1AA]">
                           {testPrice > 0 && <span>{attemptSummaryText}</span>}
+                          <span className="inline-flex items-center gap-1 font-medium text-[#0369A1] dark:text-[#38BDF8] tabular-nums">
+                            <ShoppingBag className="w-3.5 h-3.5" /> {Number(test.purchaseCount) || 0} lượt mua
+                          </span>
+                          {Number(test.attemptCount) > 0 && (
+                            <span className="tabular-nums">· {Number(test.attemptCount)} lượt làm</span>
+                          )}
                           {hasExamPassword && (
                             <span className="inline-flex items-center gap-1 text-[#0F172A] dark:text-[#FAFAFA] font-medium">
                               <KeyRound className="w-3.5 h-3.5 text-[#475569] dark:text-[#A1A1AA]" /> Pass lớp
@@ -796,7 +865,6 @@ export default function StudentHome({
                             </span>
                           )}
                         </div>
-                      )}
                     </div>
 
                     <div className="mt-auto pt-3 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-3">
@@ -989,6 +1057,16 @@ export default function StudentHome({
                   </div>
                 );
               })}
+              </div>
+              {!matchedFocusedTest && paginatedExamSlice.totalPages > 1 && (
+                <ListPaginationBar
+                  currentPage={paginatedExamSlice.safePage}
+                  totalItems={paginatedExamSlice.totalItems}
+                  pageSize={MOCK_TESTS_PER_PAGE}
+                  onPageChange={setExamPage}
+                  itemLabel="đề thi"
+                />
+              )}
             </div>
           )}
         </section>

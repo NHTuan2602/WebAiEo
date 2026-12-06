@@ -40,6 +40,7 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
+  ShoppingBag,
   Target,
   Trash2,
   TrendingUp,
@@ -427,6 +428,12 @@ export default function StudentProfile({
 
   // Teacher portfolio stats
   const publicTests = tests.filter(t => normalizeExamConfig(t).visibility !== 'private');
+  const [publicTestsSearch, setPublicTestsSearch] = useState('');
+  const [publicTestsSort, setPublicTestsSort] = useState('newest');
+  const [publicTestsPage, setPublicTestsPage] = useState(1);
+  useEffect(() => {
+    setPublicTestsPage(1);
+  }, [publicTestsSearch, publicTestsSort]);
   const totalGradedByTeacher = attempts.filter(a => a.teacherGraded).length;
   const totalActiveRooms = Object.keys(roomsDb || {}).length;
 
@@ -2339,32 +2346,139 @@ export default function StudentProfile({
             </div>
             {publicTests.length === 0 ? (
               <p className="text-xs text-[#475569] dark:text-[#A1A1AA] text-center py-6">Hiện chưa có đề thi công khai nào.</p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {publicTests.map(t => (
-                  <div
-                    key={t.id}
-                    className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] p-4 flex flex-col justify-between gap-3"
-                  >
-                    <div>
-                      <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] line-clamp-2">{t.title}</p>
-                      <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 line-clamp-2">
-                        {t.description || 'Đề thi thử IELTS Full 4 kỹ năng.'}
-                      </p>
+            ) : (() => {
+              const normPubQuery = String(publicTestsSearch || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/g, 'd')
+                .replace(/Đ/g, 'd')
+                .toLowerCase()
+                .trim();
+              const getPubTs = (t, idx) => {
+                const direct = Number(t?.createdAt || t?.updatedAt || 0);
+                if (Number.isFinite(direct) && direct > 0) return direct;
+                const m = String(t?.id || '').match(/(\d{10,13})/);
+                if (m) {
+                  const n = Number(m[1]);
+                  if (Number.isFinite(n) && n > 0) return n;
+                }
+                return idx;
+              };
+              const filteredPubTests = publicTests
+                .filter(t => {
+                  if (!normPubQuery) return true;
+                  const hay = String(`${t.title || ''} ${t.description || ''}`)
+                    .normalize('NFD')
+                    .replace(/[\u0300-\u036f]/g, '')
+                    .replace(/đ/g, 'd')
+                    .replace(/Đ/g, 'd')
+                    .toLowerCase();
+                  return hay.includes(normPubQuery);
+                })
+                .map((t, idx) => ({ t, idx }))
+                .sort((a, b) => {
+                  if (publicTestsSort === 'oldest') return getPubTs(a.t, a.idx) - getPubTs(b.t, b.idx);
+                  if (publicTestsSort === 'most_purchased') {
+                    const diff = (Number(b.t?.purchaseCount) || 0) - (Number(a.t?.purchaseCount) || 0);
+                    if (diff !== 0) return diff;
+                    return (Number(b.t?.attemptCount) || 0) - (Number(a.t?.attemptCount) || 0);
+                  }
+                  if (publicTestsSort === 'popular') {
+                    const sb = (Number(b.t?.attemptCount) || 0) + (Number(b.t?.purchaseCount) || 0);
+                    const sa = (Number(a.t?.attemptCount) || 0) + (Number(a.t?.purchaseCount) || 0);
+                    if (sb !== sa) return sb - sa;
+                  }
+                  return getPubTs(b.t, b.idx) - getPubTs(a.t, a.idx);
+                })
+                .map(x => x.t);
+              const PUBLIC_TESTS_PER_PAGE = 9;
+              const pubSlice = paginateItems(filteredPubTests, publicTestsPage, PUBLIC_TESTS_PER_PAGE);
+
+              return (
+                <div className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="relative flex-1 sm:max-w-sm">
+                      <Search className="w-3.5 h-3.5 text-[#64748B] dark:text-[#71717A] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={publicTestsSearch}
+                        onChange={e => setPublicTestsSearch(e.target.value)}
+                        placeholder="Tìm kiếm đề thi theo tên hoặc mô tả..."
+                        className="w-full pl-8 pr-3 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
+                      />
                     </div>
-                    {startExam && (
-                      <button
-                        type="button"
-                        onClick={() => startExam(t.id)}
-                        className="w-full py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
-                      >
-                        <Play className="w-3.5 h-3.5 fill-white" /> Làm Đề Này
-                      </button>
-                    )}
+                    <select
+                      value={publicTestsSort}
+                      onChange={e => setPublicTestsSort(e.target.value)}
+                      aria-label="Sắp xếp đề thi đang phát hành"
+                      className="px-2.5 py-2 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8] cursor-pointer"
+                    >
+                      <option value="newest">Mới nhất</option>
+                      <option value="oldest">Cũ nhất</option>
+                      <option value="popular">Sử dụng nhiều nhất</option>
+                      <option value="most_purchased">Mua nhiều nhất</option>
+                    </select>
                   </div>
-                ))}
-              </div>
-            )}
+
+                  {filteredPubTests.length === 0 ? (
+                    <p className="text-xs text-[#475569] dark:text-[#A1A1AA] text-center py-6">
+                      Không tìm thấy đề thi nào khớp với &quot;{publicTestsSearch.trim()}&quot;.
+                    </p>
+                  ) : (
+                    <>
+                      {pubSlice.totalPages > 1 && (
+                        <ListPaginationBar
+                          currentPage={pubSlice.safePage}
+                          totalItems={pubSlice.totalItems}
+                          pageSize={PUBLIC_TESTS_PER_PAGE}
+                          onPageChange={setPublicTestsPage}
+                          itemLabel="đề thi"
+                        />
+                      )}
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                        {pubSlice.pageItems.map(t => (
+                          <div
+                            key={t.id}
+                            className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] p-4 flex flex-col justify-between gap-3"
+                          >
+                            <div>
+                              <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] line-clamp-2">{t.title}</p>
+                              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-1 line-clamp-2">
+                                {t.description || 'Đề thi thử IELTS Full 4 kỹ năng.'}
+                              </p>
+                              <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-[#475569] dark:text-[#A1A1AA] tabular-nums">
+                                <span className="inline-flex items-center gap-1 font-medium text-[#0369A1] dark:text-[#38BDF8]">
+                                  <ShoppingBag className="w-3 h-3" /> {Number(t.purchaseCount) || 0} lượt mua
+                                </span>
+                                {Number(t.attemptCount) > 0 && <span>· {Number(t.attemptCount)} lượt làm</span>}
+                              </div>
+                            </div>
+                            {startExam && (
+                              <button
+                                type="button"
+                                onClick={() => startExam(t.id)}
+                                className="w-full py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors flex items-center justify-center gap-1.5"
+                              >
+                                <Play className="w-3.5 h-3.5 fill-white" /> Làm Đề Này
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                      {pubSlice.totalPages > 1 && (
+                        <ListPaginationBar
+                          currentPage={pubSlice.safePage}
+                          totalItems={pubSlice.totalItems}
+                          pageSize={PUBLIC_TESTS_PER_PAGE}
+                          onPageChange={setPublicTestsPage}
+                          itemLabel="đề thi"
+                        />
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </>
       ) : (
