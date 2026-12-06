@@ -4760,6 +4760,51 @@ function advanceKnightPvpTopicDraftOnMatch(m, nowMs = Date.now()) {
   return true;
 }
 
+function startKnightPvpTopicBanOnMatch(store, m, nowMs = Date.now()) {
+  const fastTimers = process.env.KNIGHT_PVP_TEST_FAST_TIMERS === '1';
+  const catalog = buildKnightPvpTopicCatalog({
+    vocabPresets: VOCAB_PRESETS,
+    customVocabTopics: store.customVocabTopics || [],
+    hiddenPresetVocabKeys: store.hiddenPresetVocabKeys || []
+  });
+  m.status = 'TOPIC_BAN';
+  m.topicDraft = createKnightPvpTopicDraft({
+    catalog,
+    seed: m.seed || m.id,
+    nowMs,
+    isNpcOpponent: Boolean(m.p2?.isNpc),
+    banPhaseMs: fastTimers ? 250 : KNIGHT_PVP_BAN_PHASE_SEC * 1000,
+    spinDurationMs: fastTimers ? 120 : KNIGHT_PVP_ROULETTE_SPIN_MS,
+    revealDurationMs: fastTimers ? 150 : KNIGHT_PVP_TOPIC_REVEAL_SEC * 1000
+  });
+  m.p1.lives = KNIGHT_PVP_LIVES_PER_ROUND;
+  m.p2.lives = KNIGHT_PVP_LIVES_PER_ROUND;
+  m.p1.frozenUntilMs = 0;
+  m.p2.frozenUntilMs = 0;
+  m.updatedAtMs = nowMs;
+}
+
+function advanceKnightPvpReadyCheckOnMatch(store, m, nowMs = Date.now()) {
+  if (!m || m.status !== 'READY_CHECK') return false;
+  let mutated = false;
+  if (m.p2?.isNpc && !m.p2.accepted && nowMs >= (Number(m.npcAcceptAtMs) || 0)) {
+    m.p2.accepted = true;
+    m.updatedAtMs = nowMs;
+    mutated = true;
+    if (m.p1?.accepted) {
+      startKnightPvpTopicBanOnMatch(store, m, nowMs);
+      return true;
+    }
+  }
+  if (nowMs > (Number(m.readyDeadlineMs) || 0) + 2500) {
+    m.status = 'CANCELLED';
+    m.finishReason = 'Hết thời gian xác nhận vào trận.';
+    m.updatedAtMs = nowMs;
+    return true;
+  }
+  return mutated;
+}
+
 function pruneStaleKnightPvpRuntime(store, nowMs = Date.now()) {
   ensureKnightPvpMaps(store);
   for (const [unameLower, q] of store._knightPvpQueue.entries()) {
@@ -4772,10 +4817,8 @@ function pruneStaleKnightPvpRuntime(store, nowMs = Date.now()) {
       store._knightPvpMatches.delete(mId);
       continue;
     }
-    if (m.status === 'READY_CHECK' && nowMs > (Number(m.readyDeadlineMs) || 0) + 2500) {
-      m.status = 'CANCELLED';
-      m.finishReason = 'Hết thời gian xác nhận vào trận.';
-      m.updatedAtMs = nowMs;
+    if (m.status === 'READY_CHECK') {
+      advanceKnightPvpReadyCheckOnMatch(store, m, nowMs);
     }
     if (m.status === 'TOPIC_BAN') {
       advanceKnightPvpTopicDraftOnMatch(m, nowMs);
@@ -5044,6 +5087,7 @@ function buildKnightPvpRealtimeForViewer(store, viewer, nowMs = Date.now()) {
   const selfRpg = normalizeKnightRpgProfile(selfRec?.knightRpgProfile || {}, nowMs, { unlockAllHeroes: selfUnlockAll });
 
   return {
+    serverNowMs: nowMs,
     inQueue: Boolean(qEntry),
     queuedAt: qEntry ? Number(qEntry.queuedAt) || nowMs : 0,
     queueTopicId: qEntry?.topicId || 'core',
@@ -5276,7 +5320,7 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
             rooms: sanitizedRooms,
             gamePracticeLeaderboard: Array.isArray(store.gamePracticeLeaderboard) ? store.gamePracticeLeaderboard : [],
             knightPvpLeaderboard: (Array.isArray(store.knightPvpLeaderboard) ? store.knightPvpLeaderboard : [])
-              .filter(e => viewer.isSuperAdmin || e?.username !== SUPER_ADMIN_USERNAME)
+              .filter(e => Boolean(e?.username))
               .map(e => ({ ...e, skinId: resolveLiveLeaderboardSkinId(store, e) })),
             knightPvpRealtime: buildKnightPvpRealtimeForViewer(store, viewer, nowMs),
             dailyRankTitles: globalDailyRankTitles
@@ -5543,17 +5587,14 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
             return store.users?.[entry.username]?.role === 'teacher';
           }),
           knightPvpLeaderboard: (Array.isArray(store.knightPvpLeaderboard) ? store.knightPvpLeaderboard : [])
-            .filter(entry => {
-              if (!entry?.username) return false;
-              if (entry.username === SUPER_ADMIN_USERNAME) return false;
-              return true;
-            })
+            .filter(entry => Boolean(entry?.username))
             .map(entry => {
               const uLower = String(entry.username).trim().toLowerCase();
               const liveSkinId = resolveLiveLeaderboardSkinId(store, entry);
               const canReveal =
                 uLower === viewerLower ||
                 sameClassPeerSet.has(uLower) ||
+                entry.username === SUPER_ADMIN_USERNAME ||
                 store.users?.[entry.username]?.role === 'teacher';
               return canReveal
                 ? { ...entry, skinId: liveSkinId }
@@ -9466,14 +9507,25 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const topicLabel = String(payload?.topicLabel || 'IELTS Core Academic').trim().slice(0, 100) || 'IELTS Core Academic';
       const forceTie22Test = Boolean(isViewerSuperAdmin && payload?.forceTie22Test);
 
-      // Clear any finished/cancelled old match for this viewer before starting new search
+      // Clear any finished/cancelled old match for this viewer; if already in an active match, keep it (never overwrite with NPC!)
+      let existingActiveMatch = null;
       for (const [mId, m] of store._knightPvpMatches.entries()) {
         const isMine =
           String(m?.p1?.username || '').toLowerCase() === vLower ||
           (!m?.p2?.isNpc && String(m?.p2?.username || '').toLowerCase() === vLower);
-        if (isMine && (m.status === 'FINISHED' || m.status === 'CANCELLED')) {
+        if (!isMine) continue;
+        if (m.status === 'FINISHED' || m.status === 'CANCELLED') {
           store._knightPvpMatches.delete(mId);
+        } else if (m.status === 'READY_CHECK' || m.status === 'TOPIC_BAN' || m.status === 'PLAYING') {
+          existingActiveMatch = m;
         }
+      }
+      if (existingActiveMatch) {
+        store._knightPvpQueue.delete(vLower);
+        if (existingActiveMatch.status === 'READY_CHECK') {
+          advanceKnightPvpReadyCheckOnMatch(store, existingActiveMatch, nowMs);
+        }
+        break;
       }
 
       // Check if another real player is waiting in the matchmaking queue
@@ -9529,6 +9581,8 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         const matchId = `kpvpm_npc_${nowMs}_${crypto.randomBytes(4).toString('hex')}`;
         const seed = `${matchId}:seed`;
         const demonPick = pickDemonRouletteSector(seed);
+        const fastTimersNpc = process.env.KNIGHT_PVP_TEST_FAST_TIMERS === '1';
+        const npcAcceptDelayMs = fastTimersNpc ? 200 : 3800 + (nowMs % 500);
         store._knightPvpMatches.set(matchId, {
           id: matchId,
           mode: 'ranked_npc',
@@ -9540,6 +9594,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
           createdAt: nowMs,
           updatedAtMs: nowMs,
           readyDeadlineMs: nowMs + KNIGHT_PVP_READY_CHECK_SEC * 1000,
+          npcAcceptAtMs: nowMs + npcAcceptDelayMs,
           round: forceTie22Test ? 5 : 1,
           maxRounds: KNIGHT_PVP_TOTAL_ROUNDS,
           questionIdx: 0,
@@ -9565,7 +9620,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
             maxDelayMs: npcMeta.maxDelayMs,
             accuracy: npcMeta.accuracy,
             typingCps: npcMeta.typingCps,
-            accepted: true,
+            accepted: false,
             lives: KNIGHT_PVP_LIVES_PER_ROUND,
             roundsWon: forceTie22Test ? 2 : 0,
             hits: 0,
@@ -9803,27 +9858,11 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
       m[mySlotKey].accepted = true;
       m.updatedAtMs = nowMs;
+      if (m.p2?.isNpc && !m.p2.accepted && nowMs >= (Number(m.npcAcceptAtMs) || 0)) {
+        m.p2.accepted = true;
+      }
       if (m.p1?.accepted && m.p2?.accepted) {
-        const fastTimers = process.env.KNIGHT_PVP_TEST_FAST_TIMERS === '1';
-        const catalog = buildKnightPvpTopicCatalog({
-          vocabPresets: VOCAB_PRESETS,
-          customVocabTopics: store.customVocabTopics || [],
-          hiddenPresetVocabKeys: store.hiddenPresetVocabKeys || []
-        });
-        m.status = 'TOPIC_BAN';
-        m.topicDraft = createKnightPvpTopicDraft({
-          catalog,
-          seed: m.seed || m.id,
-          nowMs,
-          isNpcOpponent: Boolean(m.p2?.isNpc),
-          banPhaseMs: fastTimers ? 250 : KNIGHT_PVP_BAN_PHASE_SEC * 1000,
-          spinDurationMs: fastTimers ? 120 : KNIGHT_PVP_ROULETTE_SPIN_MS,
-          revealDurationMs: fastTimers ? 150 : KNIGHT_PVP_TOPIC_REVEAL_SEC * 1000
-        });
-        m.p1.lives = KNIGHT_PVP_LIVES_PER_ROUND;
-        m.p2.lives = KNIGHT_PVP_LIVES_PER_ROUND;
-        m.p1.frozenUntilMs = 0;
-        m.p2.frozenUntilMs = 0;
+        startKnightPvpTopicBanOnMatch(store, m, nowMs);
       }
       changed = true;
       break;
@@ -9877,13 +9916,19 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       ensureKnightPvpMaps(store);
       const matchId = String(payload?.matchId || '');
       const m = matchId ? store._knightPvpMatches.get(matchId) : null;
-      if (!m || m.status !== 'TOPIC_BAN' || !m.topicDraft) break;
+      if (!m || (m.status !== 'TOPIC_BAN' && m.status !== 'READY_CHECK')) break;
       const vLower = String(viewer.username).toLowerCase();
       const isParticipant =
         String(m.p1?.username || '').toLowerCase() === vLower ||
         (!m.p2?.isNpc && String(m.p2?.username || '').toLowerCase() === vLower);
       if (!isParticipant) break;
-      if (advanceKnightPvpTopicDraftOnMatch(m, nowMs)) {
+      if (m.status === 'READY_CHECK') {
+        if (advanceKnightPvpReadyCheckOnMatch(store, m, nowMs)) {
+          changed = true;
+        }
+        break;
+      }
+      if (m.topicDraft && advanceKnightPvpTopicDraftOnMatch(m, nowMs)) {
         changed = true;
       }
       break;

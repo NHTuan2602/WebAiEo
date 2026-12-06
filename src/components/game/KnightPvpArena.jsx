@@ -60,6 +60,9 @@ import {
   playKnightFinisherSfx,
   preloadKnightFinisherSfx
 } from '../../utils/knightFinisherSfx';
+import VerticalPodiumLeaderboard from '../common/VerticalPodiumLeaderboard';
+
+const NPC_COMBAT_STORAGE_PREFIX = 'ielts_knight_pvp_npc_combat_v1_';
 
 function skipNonAlphaIndex(word, startIdx = 0) {
   const upper = String(word || '').toUpperCase();
@@ -361,6 +364,16 @@ export default function KnightPvpArena({
   const serverMatch = knightPvpRealtime?.activeMatch || null;
   const isActivelyFighting = Boolean(serverMatch?.status === 'PLAYING' || Boolean(slowMoKo));
 
+  // Sync client clock to server clock so countdowns, 4s bot accept & topic roulette spin work even with PC clock skew
+  const serverClockOffsetRef = useRef(0);
+  if (typeof knightPvpRealtime?.serverNowMs === 'number' && Number.isFinite(knightPvpRealtime.serverNowMs)) {
+    const measured = knightPvpRealtime.serverNowMs - Date.now();
+    if (Math.abs(measured - serverClockOffsetRef.current) > 800 || serverClockOffsetRef.current === 0) {
+      serverClockOffsetRef.current = measured;
+    }
+  }
+  const serverNowTickMs = nowTickMs + serverClockOffsetRef.current;
+
   // Switch parent BGM between 'pvp_lobby' and high-energy 'pvp_battle'
   useEffect(() => {
     onPvpCombatStateChange?.(isActivelyFighting);
@@ -388,11 +401,12 @@ export default function KnightPvpArena({
     Boolean(slowMoKo)
   ]);
 
-  // Poll matchmaking queue -> seamlessly match opponent after 3.0s if queue empty
+  // Poll matchmaking queue -> seamlessly match opponent after 3.0s if queue empty (server-clock aligned!)
   useEffect(() => {
     if (!inQueue || serverMatch) return undefined;
     const pollId = setInterval(() => {
-      const waitedMs = Date.now() - (queuedAt || Date.now());
+      const serverNow = Date.now() + serverClockOffsetRef.current;
+      const waitedMs = queuedAt > 0 ? Math.max(0, serverNow - queuedAt) : 0;
       const curTopic = selectedTopicRef.current || { id: 'core', title: 'IELTS Core Academic' };
       dispatchActionRef.current?.('KNIGHT_PVP_FIND_MATCH', {
         topicId: curTopic.id,
@@ -411,11 +425,34 @@ export default function KnightPvpArena({
     }
   }, [serverMatch?.id, serverMatch?.status, bgmMuted]);
 
-  // Drive server-synced TOPIC_BAN transitions cleanly at exact deadlines (NPC ban, 5s ban deadline, 5s reveal end)
+  // Drive READY_CHECK transitions cleanly: 4s bot auto-accept & timeout cleanup (never frozen at 0s)
+  useEffect(() => {
+    if (!serverMatch || serverMatch.status !== 'READY_CHECK') return undefined;
+    const serverNow = Date.now() + serverClockOffsetRef.current;
+    const deadlineMs = (Number(serverMatch.readyDeadlineMs) || 0) + 2600;
+    const npcAcceptAtMs =
+      serverMatch.p2?.isNpc && !serverMatch.p2?.accepted ? Number(serverMatch.npcAcceptAtMs) || 0 : 0;
+    const targetMs = npcAcceptAtMs > 0 && npcAcceptAtMs < deadlineMs ? npcAcceptAtMs : deadlineMs;
+    if (!targetMs) return undefined;
+    const delayMs = Math.max(80, targetMs - serverNow + 120);
+    const timer = setTimeout(() => {
+      dispatchActionRef.current?.('KNIGHT_PVP_TICK_TOPIC_DRAFT', { matchId: serverMatch.id });
+    }, delayMs);
+    return () => clearTimeout(timer);
+  }, [
+    serverMatch?.id,
+    serverMatch?.status,
+    serverMatch?.p1?.accepted,
+    serverMatch?.p2?.accepted,
+    serverMatch?.npcAcceptAtMs,
+    serverMatch?.readyDeadlineMs
+  ]);
+
+  // Drive server-synced TOPIC_BAN transitions cleanly at exact server deadlines (NPC ban, 5s ban deadline, spin + reveal end)
   useEffect(() => {
     if (!serverMatch || serverMatch.status !== 'TOPIC_BAN' || !serverMatch.topicDraft) return undefined;
     const td = serverMatch.topicDraft;
-    const now = Date.now();
+    const serverNow = Date.now() + serverClockOffsetRef.current;
     let targetMs = 0;
 
     if (td.phase === 'BANNING') {
@@ -431,7 +468,7 @@ export default function KnightPvpArena({
     }
 
     if (!targetMs) return undefined;
-    const delayMs = Math.max(60, targetMs - now + 90);
+    const delayMs = Math.max(80, targetMs - serverNow + 120);
     const timer = setTimeout(() => {
       dispatchActionRef.current?.('KNIGHT_PVP_TICK_TOPIC_DRAFT', { matchId: serverMatch.id });
     }, delayMs);
@@ -601,12 +638,66 @@ export default function KnightPvpArena({
     return Math.round(base);
   };
 
+  // Persist active NPC combat progress so pressing F5 resumes from the exact current round/HP instead of restarting Round 1
+  useEffect(() => {
+    if (!npcCombat?.matchId) return;
+    try {
+      const key = `${NPC_COMBAT_STORAGE_PREFIX}${npcCombat.matchId}`;
+      if (npcCombat.finished) {
+        sessionStorage.removeItem(key);
+      } else {
+        sessionStorage.setItem(key, JSON.stringify({ ...npcCombat, savedAt: Date.now() }));
+      }
+    } catch {}
+  }, [npcCombat]);
+
   useEffect(() => {
     if (!serverMatch || serverMatch.mode !== 'ranked_npc') {
-      if (npcCombat) setNpcCombat(null);
+      if (npcCombat) {
+        try {
+          if (npcCombat.matchId) sessionStorage.removeItem(`${NPC_COMBAT_STORAGE_PREFIX}${npcCombat.matchId}`);
+        } catch {}
+        setNpcCombat(null);
+      }
+      return undefined;
+    }
+    if (serverMatch.status === 'FINISHED' || serverMatch.status === 'CANCELLED') {
+      try {
+        sessionStorage.removeItem(`${NPC_COMBAT_STORAGE_PREFIX}${serverMatch.id}`);
+      } catch {}
       return undefined;
     }
     if (serverMatch.status === 'PLAYING' && (!npcCombat || npcCombat.matchId !== serverMatch.id)) {
+      let restoredNpc = null;
+      try {
+        const rawSaved = sessionStorage.getItem(`${NPC_COMBAT_STORAGE_PREFIX}${serverMatch.id}`);
+        if (rawSaved) {
+          const parsed = JSON.parse(rawSaved);
+          if (parsed && parsed.matchId === serverMatch.id && !parsed.finished && Number(parsed.round) >= 1) {
+            restoredNpc = {
+              ...parsed,
+              p1FrozenUntilMs: 0,
+              p2FrozenUntilMs: 0,
+              roundEnding: false,
+              roundBanner: '',
+              npcNextActionAtMs: Date.now() + 2400
+            };
+          }
+        }
+      } catch {}
+
+      if (restoredNpc) {
+        countedRoundsRef.current = `${serverMatch.id}:${restoredNpc.round}`;
+        clearRoundCountdownTimers();
+        setCountdownStep('');
+        setSlowMoKo(null);
+        setQuestionDeadlineMs(0);
+        setNpcCombat(restoredNpc);
+        setTypedProgress(0);
+        setRound4Input('');
+        return undefined;
+      }
+
       const startTie22 = Boolean(serverMatch.forceTie22Test || serverMatch.round === 5);
       countedRoundsRef.current = '';
       clearRoundCountdownTimers();
@@ -2083,15 +2174,15 @@ export default function KnightPvpArena({
     });
   };
 
-  // ZingSpeed-style roulette highlight index during SPINNING -> REVEAL
+  // ZingSpeed-style roulette highlight index during SPINNING -> REVEAL (server-clock aligned!)
   const topicDraft = serverMatch?.status === 'TOPIC_BAN' ? serverMatch.topicDraft : null;
   const topicDraftLivePhase = useMemo(() => {
     if (!topicDraft) return '';
     if (topicDraft.phase === 'BANNING') return 'BANNING';
     const revealAt = Number(topicDraft.revealStartedAtMs) || 0;
-    if (nowTickMs < revealAt) return 'SPINNING';
+    if (serverNowTickMs < revealAt) return 'SPINNING';
     return 'REVEAL';
-  }, [topicDraft, nowTickMs]);
+  }, [topicDraft, serverNowTickMs]);
 
   const rouletteState = useMemo(() => {
     if (!topicDraft || topicDraftLivePhase === 'BANNING') {
@@ -2105,9 +2196,9 @@ export default function KnightPvpArena({
     if (topicDraftLivePhase === 'REVEAL' || remainingIds.length <= 1) {
       return { activeTopicId: winnerId, hopIndex: 999 };
     }
-    const spinStart = Number(topicDraft.spinStartedAtMs) || nowTickMs;
+    const spinStart = Number(topicDraft.spinStartedAtMs) || serverNowTickMs;
     const spinDur = Math.max(400, Number(topicDraft.spinDurationMs) || KNIGHT_PVP_ROULETTE_SPIN_MS);
-    const t = Math.max(0, Math.min(1, (nowTickMs - spinStart) / spinDur));
+    const t = Math.max(0, Math.min(1, (serverNowTickMs - spinStart) / spinDur));
     // Smooth cubic ease-out: jumps fast early, decelerates dramatically onto the exact winning card!
     const eased = 1 - Math.pow(1 - t, 2.6);
     const winnerIdx = Math.max(0, remainingIds.indexOf(winnerId));
@@ -2119,7 +2210,7 @@ export default function KnightPvpArena({
       activeTopicId: remainingIds[hopIndex % remainingIds.length] || winnerId,
       hopIndex
     };
-  }, [topicDraft, topicDraftLivePhase, nowTickMs]);
+  }, [topicDraft, topicDraftLivePhase, serverNowTickMs]);
 
   // Play crisp tick SFX on each ZingSpeed roulette hop + lock-in chime when revealing final topic!
   useEffect(() => {
@@ -2142,7 +2233,7 @@ export default function KnightPvpArena({
   }, [serverMatch?.id, serverMatch?.status, topicDraft, topicDraftLivePhase, rouletteState.hopIndex, bgmMuted]);
 
   const readyRemSec = serverMatch?.status === 'READY_CHECK'
-    ? Math.max(0, Math.min(KNIGHT_PVP_READY_CHECK_SEC, ((Number(serverMatch.readyDeadlineMs) || nowTickMs) - nowTickMs) / 1000))
+    ? Math.max(0, Math.min(KNIGHT_PVP_READY_CHECK_SEC, ((Number(serverMatch.readyDeadlineMs) || serverNowTickMs) - serverNowTickMs) / 1000))
     : 0;
   const readyPct = (readyRemSec / KNIGHT_PVP_READY_CHECK_SEC) * 100;
   const myAccepted = Boolean(serverMatch?.[mySlotKey]?.accepted);
@@ -2174,24 +2265,24 @@ export default function KnightPvpArena({
     const oppDecided = Boolean(topicDraft[`${oppSlotKey}Decided`]);
     const banRemSec = Math.max(
       0,
-      Math.min(KNIGHT_PVP_BAN_PHASE_SEC, Math.ceil(((Number(topicDraft.banDeadlineMs) || nowTickMs) - nowTickMs) / 1000))
+      Math.min(KNIGHT_PVP_BAN_PHASE_SEC, Math.ceil(((Number(topicDraft.banDeadlineMs) || serverNowTickMs) - serverNowTickMs) / 1000))
     );
     const banPct = Math.max(
       0,
-      Math.min(100, (((Number(topicDraft.banDeadlineMs) || nowTickMs) - nowTickMs) / (KNIGHT_PVP_BAN_PHASE_SEC * 1000)) * 100)
+      Math.min(100, (((Number(topicDraft.banDeadlineMs) || serverNowTickMs) - serverNowTickMs) / (KNIGHT_PVP_BAN_PHASE_SEC * 1000)) * 100)
     );
     const revealRemSec = Math.max(
       1,
       Math.min(
         KNIGHT_PVP_TOPIC_REVEAL_SEC,
-        Math.ceil(((Number(topicDraft.battleStartsAtMs) || nowTickMs) - nowTickMs) / 1000)
+        Math.ceil(((Number(topicDraft.battleStartsAtMs) || serverNowTickMs) - serverNowTickMs) / 1000)
       )
     );
     const revealPct = Math.max(
       0,
       Math.min(
         100,
-        (((Number(topicDraft.battleStartsAtMs) || nowTickMs) - nowTickMs) / (KNIGHT_PVP_TOPIC_REVEAL_SEC * 1000)) * 100
+        (((Number(topicDraft.battleStartsAtMs) || serverNowTickMs) - serverNowTickMs) / (KNIGHT_PVP_TOPIC_REVEAL_SEC * 1000)) * 100
       )
     );
     const remainingCount = Array.isArray(topicDraft.remainingTopicIds)
@@ -3223,125 +3314,58 @@ export default function KnightPvpArena({
         </div>
       </div>
 
-      {/* DEDICATED 1 VS 1 LEADERBOARD */}
+      {/* DEDICATED 1 VS 1 LEADERBOARD (Unified VerticalPodiumLeaderboard style matching Spaceship BXH) */}
       <div
         data-testid="knight-pvp-leaderboard"
-        className="vip-pvp-card rounded-3xl bg-white dark:bg-[#18181B] border border-zinc-200 dark:border-zinc-800 p-4 sm:p-5 space-y-3.5 shadow-sm"
+        className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4 space-y-2.5 shadow-sm"
       >
-        <div className="flex items-center justify-between gap-2 flex-wrap border-b border-zinc-200 dark:border-zinc-800 pb-2.5">
-          <div className="flex items-center gap-2">
-            <Trophy className="w-4 h-4 text-amber-500" />
-            <h3 className="text-sm font-black uppercase tracking-wide text-zinc-900 dark:text-white">
-              BXH ĐỐI KHÁNG 1 VS 1 ({knightPvpLeaderboard.length})
-            </h3>
-          </div>
-          <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
-            Reset 00:00 Thứ Hai
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+            <Trophy className="w-4 h-4 shrink-0" />
+            <span>BXH ĐỐI KHÁNG 1 VS 1 ({knightPvpLeaderboard.length})</span>
+          </h3>
+          <span className="text-[11px] text-[#475569] dark:text-[#A1A1AA] font-medium">
+            Reset 00:00 Thứ 2 hàng tuần
           </span>
         </div>
 
         {knightPvpLeaderboard.length === 0 ? (
-          <p className="py-5 text-center text-xs font-bold text-zinc-500 dark:text-zinc-400">
+          <p className="py-4 text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
             Chưa có kỷ lục tuần này — Ghép trận ngay để mở BXH!
           </p>
         ) : (
-          <div className="space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              {top3Rows.map((entry, idx) => {
-                const tier = getKnightPvpRankTier(entry.rp);
-                const isMe = String(entry.username || '').toLowerCase() === vLower;
-                const entryUser =
-                  usersDb?.[entry.username] ||
-                  Object.values(usersDb || {}).find(
-                    u => u && String(u.username || '').toLowerCase() === String(entry.username || '').toLowerCase()
-                  );
-                const effectiveSkinId = isMe
-                  ? equippedHeroId
-                  : (entryUser?.knightRpgProfile?.equippedSkin ||
-                      entryUser?.knightRpgProfile?.equippedCharacterId ||
-                      entry.skinId);
-                const skin = resolveSkinObj(effectiveSkinId);
-                const rankMedals = ['🥇 TOP 1', '🥈 TOP 2', '🥉 TOP 3'];
-                return (
-                  <div
-                    key={entry.id || entry.username}
-                    className={`vip-pvp-card rounded-2xl p-3 border flex items-center gap-3 ${
-                      idx === 0
-                        ? 'bg-amber-50/90 dark:bg-amber-500/10 border-amber-400'
-                        : 'bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800'
-                    }`}
-                  >
-                    <img src={skin.spriteUrl} alt={skin.name} className="w-11 h-11 object-contain shrink-0" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-black text-amber-700 dark:text-amber-300">
-                          {rankMedals[idx]}
-                        </span>
-                        {isMe && (
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-black">
-                            Bạn
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-sm font-black text-zinc-900 dark:text-white truncate">
-                        {entry.name || entry.username}
-                      </p>
-                      <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-                        <span className={`px-1.5 py-0.5 rounded border text-[10px] font-black ${tier.badgeClass}`}>
-                          {tier.icon} {tier.label}
-                        </span>
-                        <span className="text-xs font-bold text-zinc-500 tabular-nums">
-                          {entry.rp} RP • {entry.wins}T - {entry.losses}B
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+          <VerticalPodiumLeaderboard
+            items={knightPvpLeaderboard.map(entry => {
+              const tier = getKnightPvpRankTier(entry.rp);
+              const isMe = String(entry.username || '').toLowerCase() === vLower;
+              const entryUser =
+                usersDb?.[entry.username] ||
+                Object.values(usersDb || {}).find(
+                  u => u && String(u.username || '').toLowerCase() === String(entry.username || '').toLowerCase()
                 );
-              })}
-            </div>
-
-            {restRows.length > 0 && (
-              <div className="divide-y divide-zinc-200 dark:divide-zinc-800">
-                {restRows.map((entry, i) => {
-                  const tier = getKnightPvpRankTier(entry.rp);
-                  const isMe = String(entry.username || '').toLowerCase() === vLower;
-                  const entryUser =
-                    usersDb?.[entry.username] ||
-                    Object.values(usersDb || {}).find(
-                      u => u && String(u.username || '').toLowerCase() === String(entry.username || '').toLowerCase()
-                    );
-                  const effectiveSkinId = isMe
-                    ? equippedHeroId
-                    : (entryUser?.knightRpgProfile?.equippedSkin ||
-                        entryUser?.knightRpgProfile?.equippedCharacterId ||
-                        entry.skinId);
-                  const skin = resolveSkinObj(effectiveSkinId);
-                  return (
-                    <div
-                      key={entry.id || entry.username}
-                      className="py-2 px-2 flex items-center justify-between gap-3"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-6 text-xs font-black text-zinc-500 tabular-nums">#{i + 4}</span>
-                        <img src={skin.spriteUrl} alt={skin.name} className="w-7 h-7 object-contain shrink-0" />
-                        <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100 truncate">
-                          {entry.name || entry.username} {isMe ? '(Bạn)' : ''}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span className={`px-1.5 py-0.5 rounded border text-[10px] font-black ${tier.badgeClass}`}>
-                          {tier.icon} {tier.label}
-                        </span>
-                        <span className="text-xs font-black text-amber-600 dark:text-amber-300 tabular-nums">
-                          {entry.rp} RP
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+              const effectiveSkinId = isMe
+                ? equippedHeroId
+                : (entryUser?.knightRpgProfile?.equippedSkin ||
+                    entryUser?.knightRpgProfile?.equippedCharacterId ||
+                    entry.skinId);
+              const skin = resolveSkinObj(effectiveSkinId);
+              const resolvedUserObj = entryUser
+                ? { ...entryUser, name: entry.name || entryUser.name || entry.username }
+                : {
+                    username: entry.username,
+                    name: entry.name || entry.username,
+                    avatarUrl: skin?.spriteUrl || ''
+                  };
+              return {
+                key: entry.id || entry.username,
+                userObj: resolvedUserObj,
+                name: entry.name || entry.username,
+                isMe,
+                subtitle: `${tier.icon} ${tier.label} • ${entry.wins || 0}T - ${entry.losses || 0}B`,
+                scoreText: `${Number(entry.rp || 0).toLocaleString('vi-VN')} RP`
+              };
+            })}
+          />
         )}
       </div>
 
