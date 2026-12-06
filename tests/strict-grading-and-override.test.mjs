@@ -284,7 +284,8 @@ test('VIỆC 2 — Writing strict prompt & programmatic guardrails enforce low c
   });
   assert.ok(bulletRes.task2Band <= 4.5 && bulletRes.task2Criteria.cc <= 4);
 
-  // 6. Proofreading focus: removes revised essays / vocab bank / structure upgrades AND catches basic typos & S-V / plural slips
+  // 6. Proofreading focus: removes sentenceAnalysis / revised essays / vocab bank / structure upgrades AND catches basic typos & S-V / plural slips
+  assert.doesNotMatch(promptText, /"sentenceAnalysis"/);
   assert.doesNotMatch(promptText, /"revisedTask1"/);
   assert.doesNotMatch(promptText, /"vocabularyUpgrades"/);
   assert.doesNotMatch(promptText, /"sentenceStructureUpgrades"/);
@@ -292,8 +293,8 @@ test('VIỆC 2 — Writing strict prompt & programmatic guardrails enforce low c
 
   const sampleEssayWithTypos =
     'The given bar chart illustrates the porpotion of users in both genders aged 15 to 24 engaging in six online activities. ' +
-    'Overall, it is apparent that females accounts for the vast majority of those using e-mail. ' +
-    'Focusing first on e-mail activity, it stands out with the most subtantial users. ' +
+    'Overall, it is apparent that females accounts for the vast majority of those using e-mail, while both genders express a distaste for resreach and education. ' +
+    'Focusing first on e-mail activites, women and men stands out with the most subtantial users. ' +
     'As for games, it exhibits a marginal discrepancy by 6 percentage point, whilst the equipvalent porpotion for online shopping trails behind.';
   const proofRes = simulateAIWritingGrading({
     _task1Prompt: 'Chart of online activities by gender.',
@@ -301,15 +302,19 @@ test('VIỆC 2 — Writing strict prompt & programmatic guardrails enforce low c
     _task2Prompt: '',
     task2Text: ''
   });
+  assert.deepEqual(proofRes.sentenceAnalysis, []);
   assert.equal(proofRes.revisedTask1, '');
   assert.equal(proofRes.revisedTask2, '');
   assert.deepEqual(proofRes.vocabularyUpgrades, []);
   assert.deepEqual(proofRes.sentenceStructureUpgrades, []);
   const spottedWrongs = proofRes.spellingGrammarNotes.map(n => n.wrong.toLowerCase());
   assert.ok(spottedWrongs.includes('porpotion'), 'Must catch typo porpotion');
+  assert.ok(spottedWrongs.includes('resreach'), 'Must catch typo resreach');
+  assert.ok(spottedWrongs.includes('activites'), 'Must catch typo activites');
   assert.ok(spottedWrongs.includes('subtantial'), 'Must catch typo subtantial');
   assert.ok(spottedWrongs.includes('equipvalent'), 'Must catch typo equipvalent');
   assert.ok(spottedWrongs.includes('females accounts'), 'Must catch S-V error females accounts');
+  assert.ok(spottedWrongs.includes('men stands'), 'Must catch S-V error men stands');
   assert.ok(spottedWrongs.includes('6 percentage point'), 'Must catch plural unit error 6 percentage point');
   assert.ok(spottedWrongs.includes('users in both genders'), 'Must catch preposition error users in both genders');
 });

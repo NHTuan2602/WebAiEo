@@ -241,58 +241,6 @@ export default function ResultView({
         </div>
       )}
 
-      {/* Professional IELTS Examiner Sentence-by-Sentence Table */}
-      {Array.isArray(aiD.sentenceAnalysis) && aiD.sentenceAnalysis.length > 0 && (
-        <div data-surface-panel="true" className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg overflow-hidden">
-          <div className="px-4 py-3 bg-[#F8FAFC] dark:bg-[#09090B] border-b border-[#E2E8F0] dark:border-[#27272A] flex items-center justify-between gap-2">
-            <h4 className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] uppercase tracking-wide">
-              Bảng Phân Tích Từng Câu (Examiner Sentence Table)
-            </h4>
-            <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] tabular-nums">
-              {aiD.sentenceAnalysis.length} câu đã rà soát
-            </span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left border-collapse text-xs">
-              <thead>
-                <tr className="bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-b border-[#E2E8F0] dark:border-[#27272A]">
-                  <th className="py-2.5 px-2.5 font-bold w-10 text-center">#</th>
-                  <th className="py-2.5 px-3 font-bold w-[31%]">Sentence</th>
-                  <th className="py-2.5 px-3 font-bold w-[34%]">Grammatical or Vocabulary Error</th>
-                  <th className="py-2.5 px-3 font-bold w-[31%]">Correction</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#27272A]">
-                {aiD.sentenceAnalysis.map((row, idx) => (
-                  <tr key={idx} className="align-top hover:bg-[#F8FAFC] dark:hover:bg-[#09090B]/60">
-                    <td className="py-2.5 px-2.5 text-center font-bold text-[#475569] dark:text-[#A1A1AA] tabular-nums">
-                      {row.sentenceNumber ?? idx + 1}
-                    </td>
-                    <td className="py-2.5 px-3 text-[#0F172A] dark:text-[#FAFAFA] leading-relaxed">
-                      <span className="inline-block text-[11px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#F8FAFC] dark:bg-[#27272A] border border-[#E2E8F0] dark:border-zinc-700 text-[#475569] dark:text-[#A1A1AA] mr-1.5">
-                        {row.task || 'Essay'}
-                      </span>
-                      {renderHighlightedTokens(row.sentence, 'error')}
-                    </td>
-                    <td className="py-2.5 px-3 text-[#0F172A] dark:text-[#FAFAFA] leading-relaxed">
-                      {row.errorType && !String(row.errorDescription || '').includes('[GR]') && !String(row.errorDescription || '').includes('[LR]') && (
-                        <span className="block text-[11px] font-bold uppercase text-rose-700 dark:text-rose-300 mb-0.5">
-                          {row.errorType}
-                        </span>
-                      )}
-                      {renderHighlightedTokens(row.errorDescription, 'default')}
-                    </td>
-                    <td className="py-2.5 px-3 text-emerald-800 dark:text-emerald-300 font-medium leading-relaxed">
-                      {renderHighlightedTokens(row.correction, 'correction')}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
       {/* Task & Logic Flaws */}
       {Array.isArray(aiD.taskLogicCritiques) && aiD.taskLogicCritiques.length > 0 && (
         <div className="bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 rounded-lg p-4 space-y-2.5">

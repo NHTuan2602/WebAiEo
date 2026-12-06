@@ -10,8 +10,7 @@ import {
 } from 'lucide-react';
 import { roundDownIeltsHalfBand, roundWholeBand } from '../../utils/examHelpers';
 import {
-  createEditableAiDetailsSnapshot,
-  renderWritingHighlightedTokens
+  createEditableAiDetailsSnapshot
 } from '../../utils/writingHighlight';
 
 export default function TeacherWritingAiEditor({
@@ -38,9 +37,8 @@ export default function TeacherWritingAiEditor({
           <PenTool className="w-3.5 h-3.5" /> Chưa có bảng phân tích chi tiết AI Writing
         </div>
         <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mx-auto max-w-lg leading-relaxed">
-          Chạy AI để tạo bảng 4 tiêu chí, phân tích từng câu{' '}
-          <span className="font-bold text-rose-600 dark:text-rose-400">[GR]</span> /{' '}
-          <span className="font-bold text-amber-700 dark:text-amber-300">[LR]</span> và bài sửa Band 8.5+, hoặc tự nhập thủ công.
+          Chạy AI để chấm 4 tiêu chí và rà soát danh sách lỗi chính tả / ngữ pháp{' '}
+          <span className="font-bold text-rose-600 dark:text-rose-400">[SP / GR]</span>, hoặc tự nhập thủ công.
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
           <button
@@ -66,11 +64,10 @@ export default function TeacherWritingAiEditor({
     );
   }
 
-  const sentenceList = Array.isArray(draftAiDetails.sentenceAnalysis) ? draftAiDetails.sentenceAnalysis : [];
   const spellingList = Array.isArray(draftAiDetails.spellingGrammarNotes) ? draftAiDetails.spellingGrammarNotes : [];
   const grSummaryList = Array.isArray(draftAiDetails.grErrorSummaryVi) ? draftAiDetails.grErrorSummaryVi : [];
   const logicList = Array.isArray(draftAiDetails.taskLogicCritiques) ? draftAiDetails.taskLogicCritiques : [];
-  const totalErrorsCount = spellingList.length + grSummaryList.length;
+  const totalErrorsCount = spellingList.length;
 
   const updateCriterion = (taskField, key, rawVal) => {
     const isScore = key !== 'comment';
@@ -91,46 +88,6 @@ export default function TeacherWritingAiEditor({
         onSyncTaskBand(taskField === 'task1Criteria' ? 'task1Band' : 'task2Band', computedBand);
       }
       return { ...prev, [taskField]: nextTask };
-    });
-  };
-
-  const updateSentenceRow = (idx, field, val) => {
-    setDraftAiDetails(prev => {
-      if (!prev) return prev;
-      const next = [...(prev.sentenceAnalysis || [])];
-      next[idx] = { ...next[idx], [field]: val };
-      return { ...prev, sentenceAnalysis: next };
-    });
-  };
-
-  const addSentenceRow = () => {
-    setDraftAiDetails(prev => {
-      if (!prev) return prev;
-      const current = prev.sentenceAnalysis || [];
-      return {
-        ...prev,
-        sentenceAnalysis: [
-          ...current,
-          {
-            sentenceNumber: current.length + 1,
-            task: writingTaskScope === 'task1' ? 'Task 1' : 'Task 2',
-            sentence: '',
-            errorType: '[GR] / [LR]',
-            errorDescription: '[GR] ',
-            correction: ''
-          }
-        ]
-      };
-    });
-  };
-
-  const removeSentenceRow = (idx) => {
-    setDraftAiDetails(prev => {
-      if (!prev) return prev;
-      const next = (prev.sentenceAnalysis || [])
-        .filter((_, i) => i !== idx)
-        .map((row, i) => ({ ...row, sentenceNumber: i + 1 }));
-      return { ...prev, sentenceAnalysis: next };
     });
   };
 
@@ -159,7 +116,6 @@ export default function TeacherWritingAiEditor({
 
   const tabs = [
     { id: 'criteria', label: '4 Tiêu chí & Nhận xét' },
-    { id: 'sentences', label: `Phân tích từng câu (${sentenceList.length})` },
     { id: 'errors', label: `Lỗi Chính tả & Ngữ pháp (${totalErrorsCount})` }
   ];
 
@@ -418,133 +374,7 @@ export default function TeacherWritingAiEditor({
           </div>
         )}
 
-        {/* TAB 2: SENTENCE-BY-SENTENCE TABLE */}
-        {activeTab === 'sentences' && (
-          <div className="space-y-3 min-w-0">
-            {mode === 'preview' ? (
-              sentenceList.length === 0 ? (
-                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] italic py-4 text-center">
-                  Chưa có dòng phân tích câu nào. Chuyển sang chế độ <strong>Chỉnh sửa AI</strong> hoặc bấm <strong>AI Gợi Ý Chấm Điểm</strong>.
-                </p>
-              ) : (
-                <div className="overflow-x-auto rounded-lg border border-[#E2E8F0] dark:border-[#27272A] min-w-0">
-                  <table className="w-full min-w-[600px] text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-b border-[#E2E8F0] dark:border-[#27272A]">
-                        <th className="py-2.5 px-2.5 font-bold w-10 text-center">#</th>
-                        <th className="py-2.5 px-3 font-bold w-[31%]">Sentence</th>
-                        <th className="py-2.5 px-3 font-bold w-[34%]">Grammatical or Vocabulary Error</th>
-                        <th className="py-2.5 px-3 font-bold w-[31%]">Correction</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#E2E8F0] dark:divide-[#27272A]">
-                      {sentenceList.map((row, idx) => (
-                        <tr key={idx} className="align-top hover:bg-[#F8FAFC] dark:hover:bg-[#09090B]/60">
-                          <td className="py-2.5 px-2.5 text-center font-extrabold tabular-nums text-[#64748B] dark:text-[#A1A1AA]">
-                            {row.sentenceNumber ?? idx + 1}
-                          </td>
-                          <td className="py-2.5 px-3 text-[#0F172A] dark:text-[#FAFAFA] leading-relaxed">
-                            <span className="inline-block text-[11px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#27272A] text-[#475569] dark:text-[#D4D4D8] mr-1.5">
-                              {row.task || 'Essay'}
-                            </span>
-                            {renderWritingHighlightedTokens(row.sentence, 'error')}
-                          </td>
-                          <td className="py-2.5 px-3 text-[#334155] dark:text-[#D4D4D8] leading-relaxed">
-                            {renderWritingHighlightedTokens(row.errorDescription, 'default')}
-                          </td>
-                          <td className="py-2.5 px-3 text-emerald-800 dark:text-emerald-400 font-medium leading-relaxed">
-                            {renderWritingHighlightedTokens(row.correction, 'correction')}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )
-            ) : (
-              <div className="space-y-3">
-                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] max-w-none">
-                  Mẹo: Bọc từ sai hoặc từ sửa bằng <code>**từ**</code> để tô nổi, mở đầu lỗi bằng <code>[GR]</code>, <code>[LR]</code> hoặc <code>[OK]</code>.
-                </p>
-                {sentenceList.map((row, idx) => (
-                  <div
-                    key={idx}
-                    data-surface-panel="true"
-                    className="p-3.5 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-extrabold px-2 py-0.5 rounded-md bg-[#0F172A] dark:bg-[#27272A] text-white tabular-nums">
-                          #{row.sentenceNumber ?? idx + 1}
-                        </span>
-                        <select
-                          value={row.task || 'Task 2'}
-                          onChange={e => updateSentenceRow(idx, 'task', e.target.value)}
-                          className="px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] border border-[#CBD5E1] dark:border-[#27272A] text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]"
-                        >
-                          <option value="Task 1">Task 1</option>
-                          <option value="Task 2">Task 2</option>
-                        </select>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => removeSentenceRow(idx)}
-                        className="p-1.5 rounded-md text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/15 transition-colors"
-                        title="Xóa dòng câu này"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                      <div className="min-w-0">
-                        <label className="block text-[11px] font-bold text-[#475569] dark:text-[#A1A1AA] mb-1">
-                          Câu gốc (bọc **lỗi**)
-                        </label>
-                        <textarea
-                          rows={3}
-                          value={row.sentence || ''}
-                          onChange={e => updateSentenceRow(idx, 'sentence', e.target.value)}
-                          className={textareaClass}
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <label className="block text-[11px] font-bold text-rose-700 dark:text-rose-400 mb-1">
-                          Lỗi [GR] / [LR]
-                        </label>
-                        <textarea
-                          rows={3}
-                          value={row.errorDescription || ''}
-                          onChange={e => updateSentenceRow(idx, 'errorDescription', e.target.value)}
-                          className={textareaClass}
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <label className="block text-[11px] font-bold text-emerald-700 dark:text-emerald-400 mb-1">
-                          Câu sửa Band 8+ (bọc **sửa**)
-                        </label>
-                        <textarea
-                          rows={3}
-                          value={row.correction || ''}
-                          onChange={e => updateSentenceRow(idx, 'correction', e.target.value)}
-                          className={textareaClass}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                <button
-                  type="button"
-                  onClick={addSentenceRow}
-                  className="px-3.5 py-2 rounded-md text-xs font-bold bg-[#F0F9FF] dark:bg-[#0284C7]/20 hover:bg-[#E0F2FE] dark:hover:bg-[#0284C7]/30 text-[#0369A1] dark:text-[#38BDF8] border border-[#BAE6FD] dark:border-[#0284C7]/40 inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" /> Thêm dòng phân tích câu
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* TAB 3: SPELLING NOTES + VIETNAMESE [GR] SUMMARY */}
+        {/* TAB 2: SPELLING & GRAMMAR ERRORS LIST + SUMMARY */}
         {activeTab === 'errors' && (
           <div className="space-y-5">
             {/* Vietnamese [GR] Summary */}

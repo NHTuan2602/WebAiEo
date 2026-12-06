@@ -55,8 +55,8 @@ export const OPENROUTER_GRADING_MODELS = [
 export const AI_TASK_MAX_TOKENS = {
   verify_key: 64,
   parse_exam: 32768,
-  grade_writing: 2500,
-  grade_speaking: 2500
+  grade_writing: 6000,
+  grade_speaking: 6000
 };
 
 export const AI_MEDIA_LIMITS = {
@@ -1630,20 +1630,6 @@ export function normalizeWritingAnalysisPayload(
       ? 0
       : capHalfBand((t2Tr + t2Cc + t2Lr + t2Gra) / 4, t2Quality.overallCap);
 
-  const sentenceAnalysis = (Array.isArray(parsed?.sentenceAnalysis) ? parsed.sentenceAnalysis : [])
-    .filter(row => row && (row.sentence || row.original_sentence_highlighted || row.correction || row.corrected_sentence_highlighted))
-    .slice(0, 60)
-    .map((row, idx) => ({
-      sentenceNumber: Number.isFinite(Number(row.sentenceNumber ?? row.sentence_number))
-        ? Number(row.sentenceNumber ?? row.sentence_number)
-        : idx + 1,
-      task: String(row.task || 'Task 2').trim(),
-      sentence: String(row.sentence || row.original_sentence_highlighted || '').trim(),
-      errorType: String(row.errorType || 'Grammar & Vocabulary').trim(),
-      errorDescription: String(row.errorDescription || row.errors_tagged || row.error || '').trim(),
-      correction: String(row.correction || row.corrected_sentence_highlighted || '').trim()
-    }));
-
   const grErrorSummaryVi = (
     Array.isArray(parsed?.grErrorSummaryVi)
       ? parsed.grErrorSummaryVi
@@ -1664,12 +1650,13 @@ export function normalizeWritingAnalysisPayload(
 
   const spellingGrammarNotes = (Array.isArray(parsed?.spellingGrammarNotes) ? parsed.spellingGrammarNotes : [])
     .filter(item => item && (item.wrong || item.fixed))
-    .slice(0, 30)
+    .slice(0, 40)
     .map(item => ({
       wrong: String(item.wrong || '').trim(),
       fixed: String(item.fixed || '').trim(),
       type: String(item.type || 'Ngữ pháp').trim(),
-      note: String(item.note || '').trim()
+      note: String(item.note || '').trim(),
+      sentence: String(item.sentence || '').trim()
     }));
 
   const taskLogicCritiques = (Array.isArray(parsed?.taskLogicCritiques) ? parsed.taskLogicCritiques : [])
@@ -1739,7 +1726,7 @@ export function normalizeWritingAnalysisPayload(
           gra: t2Gra,
           comment: t2Comment
         },
-    sentenceAnalysis,
+    sentenceAnalysis: [],
     grErrorSummaryVi,
     revisionKeyImprovementsVi: [],
     spellingGrammarNotes,
@@ -1788,29 +1775,18 @@ STRICT RULES & MANDATORY CEILINGS:
    - Task Band ("task1Band", "task2Band") = average of that task's 4 integer criteria rounded DOWN to nearest 0.5 step.
    - Overall Writing Band = ((2 * task2Band + task1Band) / 3) rounded DOWN to nearest 0.5 step.
 
-3. SENTENCE-BY-SENTENCE PROOFREADING TABLE ("sentenceAnalysis" — HIGHEST PRIORITY, ZERO MISSED ERRORS):
-   - Split the ENTIRE submitted essay(s) into individual sentences in exact order (1, 2, 3...). NEVER skip or merge sentences.
-   - Inspect EVERY SINGLE WORD letter-by-letter before deciding whether a sentence is clean!
-   - NEVER mark a sentence "[OK]" if it contains even ONE spelling typo, S-V agreement error, missing plural -s, wrong preposition, missing article, or wrong word form!
-   - Check EVERY sentence systematically against this checklist:
-     * [SP] Spelling / Typo: check EVERY word letter-by-letter (e.g., "porpotion" -> "proportion", "subtantial" -> "substantial", "equipvalent" -> "equivalent", "goverment" -> "government"). Accept British OR American spelling consistently; flag misspellings or mixed UK/US style.
-     * [GR] Subject-Verb agreement: e.g., "females accounts" -> "females account", single category name "goods and services rank" -> "ranks", "people has" -> "people have".
-     * [GR] Singular/Plural & Countability: e.g., "6 percentage point" -> "6 percentage points", plural nouns after numbers > 1, uncountable nouns.
-     * [GR] Prepositions & Articles: e.g., "users in both genders" -> "users of both genders", "making up 38%" -> "at 38%", missing/wrong "a/an/the".
-     * [GR] Verb tense, word form (noun/verb/adj/adv, e.g. "games" vs "gaming"), run-on sentences / comma splices, stacked -ing participles, parallelism, punctuation.
-     * [LR] Only flag genuine word-choice / register / inaccurate-meaning errors (e.g., informal "express a dislike for" in Task 1 data report -> "engage the least in").
-   - "sentence": Copy the student's original sentence VERBATIM. Wrap EVERY erroneous word/phrase in **double asterisks** (e.g. "The given bar chart illustrates the **porpotion** of users **in** both genders..."). Do NOT silently fix errors in this field.
-   - "errorType": e.g. "[SP] + [GR]", "[GR]", "[SP]", "[GR] + [LR]", or "[OK]" ONLY when 100% error-free.
-   - "errorDescription": Explain EVERY spotted error clearly in Vietnamese with tags [SP], [GR], [LR] and exact "sai -> đúng" pairs.
-   - "correction": Fix ONLY the spelling, grammar, and inaccurate-word errors cleanly while keeping the student's meaning & sentence structure natural (wrap ONLY corrected parts in **double asterisks**).
+3. SPELLING & GRAMMAR ERROR LIST ("spellingGrammarNotes" — HIGHEST PRIORITY, ZERO MISSED ERRORS):
+   - Do NOT output a full sentence-by-sentence table and do NOT list correct sentences!
+   - Inspect EVERY SINGLE WORD letter-by-letter across the entire essay, and output ONLY the concrete errors found into "spellingGrammarNotes":
+     * "Chính tả": EVERY spelling typo (e.g., "porpotion" -> "proportion", "resreach" -> "research", "activites" -> "activities", "subtantial" -> "substantial", "equipvalent" -> "equivalent").
+     * "Ngữ pháp": EVERY grammar error — Subject-Verb agreement ("females accounts" -> "females account", "men stands" -> "men stand", "men ranks" -> "men rank"), passive/verb form ("are took part in" -> "are taken part in / are mainly used by"), singular/plural after numbers or "most" ("the most favourite activities" -> "the most favourite activity", "2 percentage point" -> "2 percentage points"), wrong prepositions ("in both genders" -> "of both genders"), missing/wrong articles (a/an/the), wrong word form, run-on / comma splice.
+     * "Dùng từ": ONLY genuine wrong/informal word choice (e.g., "express a distaste/dislike for" in Task 1 data report -> "engage the least in").
+   - For each error object include: "wrong" (exact wrong word/phrase verbatim), "fixed" (clean natural fix), "type" ("Chính tả" | "Ngữ pháp" | "Dùng từ"), "note" (concise Vietnamese explanation).
 
-4. SPELLING & GRAMMAR QUICK LIST ("spellingGrammarNotes"):
-   - List EVERY concrete spelling typo and basic grammar slip found across the essay ("wrong", "fixed", "type": "Chính tả" | "Ngữ pháp" | "Dùng từ", "note" in Vietnamese). Do NOT miss a single typo!
+4. VIETNAMESE [GR] / [SP] ERROR SUMMARY ("grErrorSummaryVi"):
+   - Group the errors from "spellingGrammarNotes" into concise Vietnamese categories (e.g., "Lỗi chính tả", "Hòa hợp chủ-vị (S-V)", "Số ít / số nhiều", "Dạng động từ / Bị động", "Sai giới từ & mạo từ"), with short rule explanation and verbatim "sai -> đúng" examples.
 
-5. VIETNAMESE [GR] / [SP] ERROR SUMMARY ("grErrorSummaryVi"):
-   - Aggregate EVERY [SP] and [GR] error found across "sentenceAnalysis" into clear Vietnamese groups (e.g., "Lỗi chính tả (Spelling)", "Hòa hợp chủ-vị (S-V agreement)", "Số ít / số nhiều sau số đếm", "Sai giới từ & mạo từ"), with exact sentence numbers (#), brief rule explanation, and verbatim "sai -> đúng" examples.
-
-6. TASK LOGIC CHECK ("taskLogicCritiques"):
+5. TASK LOGIC CHECK ("taskLogicCritiques"):
    - Flag ONLY real TA/TR flaws (e.g., missing Overview, wrong figures, unanswered prompt parts). Keep empty array if none.
 
 <task1_prompt>${task1Prompt || 'No prompt specified'}</task1_prompt>
@@ -1861,24 +1837,20 @@ Return ONLY strictly valid JSON without markdown code fences or prose:
       "fixed": "proportion",
       "type": "Chính tả",
       "note": "Sai chính tả từ 'proportion'."
-    }
-  ],
-  "sentenceAnalysis": [
+    },
     {
-      "sentenceNumber": 1,
-      "task": "Task 1",
-      "sentence": "The given bar chart illustrates the **porpotion** of users **in** both genders aged 15 to 24.",
-      "errorType": "[SP] + [GR]",
-      "errorDescription": "[SP] Sai chính tả: 'porpotion' -> 'proportion'. [GR] Sai giới từ: 'users in both genders' -> 'users of both genders'.",
-      "correction": "The given bar chart illustrates the **proportion** of users **of** both genders aged 15 to 24."
+      "wrong": "females accounts",
+      "fixed": "females account",
+      "type": "Ngữ pháp",
+      "note": "Chủ ngữ số nhiều 'females' đi với động từ nguyên mẫu 'account'."
     }
   ],
   "grErrorSummaryVi": [
     {
       "categoryVi": "Lỗi chính tả (Spelling)",
-      "sentenceNumbers": [1, 5, 8],
+      "sentenceNumbers": [1, 4],
       "explanationVi": "Cần kiểm tra lại chính tả các từ học thuật phổ biến trước khi nộp bài.",
-      "examples": ["porpotion -> proportion", "subtantial -> substantial", "equipvalent -> equivalent"]
+      "examples": ["porpotion -> proportion", "subtantial -> substantial"]
     }
   ],
   "taskLogicCritiques": [
@@ -1960,6 +1932,10 @@ const OFFLINE_TYPO_MAP = {
   equipvalent: 'equivalent',
   equivelent: 'equivalent',
   equivilent: 'equivalent',
+  resreach: 'research',
+  reseach: 'research',
+  activites: 'activities',
+  actvities: 'activities',
   persentage: 'percentage',
   precentage: 'percentage',
   accomodation: 'accommodation',
@@ -2106,13 +2082,32 @@ export function simulateAIWritingGrading({ _task1Prompt, task1Text, _task2Prompt
 
   const t1Extracted = extractSentencesForTable(t1Str, 'Task 1');
   const t2Extracted = extractSentencesForTable(t2Str, 'Task 2');
-  const sentenceAnalysis = [...t1Extracted.rows, ...t2Extracted.rows];
   const dedupeNoteMap = new Map();
   [...t1Extracted.notes, ...t2Extracted.notes].forEach(n => {
     const k = `${n.wrong.toLowerCase()}->${n.fixed.toLowerCase()}`;
     if (!dedupeNoteMap.has(k)) dedupeNoteMap.set(k, n);
   });
-  const spellingGrammarNotes = Array.from(dedupeNoteMap.values()).slice(0, 20);
+  const spellingGrammarNotes = Array.from(dedupeNoteMap.values()).slice(0, 30);
+
+  const grErrorSummaryVi = [];
+  const spExamples = spellingGrammarNotes.filter(n => n.type === 'Chính tả').map(n => `${n.wrong} -> ${n.fixed}`);
+  if (spExamples.length > 0) {
+    grErrorSummaryVi.push({
+      categoryVi: 'Lỗi chính tả (Spelling)',
+      sentenceNumbers: [],
+      explanationVi: 'Kiểm tra kỹ chính tả từng từ trước khi nộp bài.',
+      examples: spExamples.slice(0, 6)
+    });
+  }
+  const grExamples = spellingGrammarNotes.filter(n => n.type !== 'Chính tả').map(n => `${n.wrong} -> ${n.fixed}`);
+  if (grExamples.length > 0) {
+    grErrorSummaryVi.push({
+      categoryVi: 'Lỗi ngữ pháp cơ bản (S-V / Số nhiều / Giới từ)',
+      sentenceNumbers: [],
+      explanationVi: 'Chú ý hòa hợp chủ-vị, số nhiều sau số đếm và giới từ.',
+      examples: grExamples.slice(0, 6)
+    });
+  }
 
   const t1BonusWords = ['illustrates', 'depicts', 'fluctuated', 'significant', 'proportion', 'upward', 'downward', 'respectively', 'overall', 'decade', 'gradually'];
   const t1HasKeywords = t1BonusWords.filter(w => t1Str.toLowerCase().includes(w)).length;
@@ -2177,7 +2172,7 @@ export function simulateAIWritingGrading({ _task1Prompt, task1Text, _task2Prompt
       task1Criteria: rawT1Crit,
       task2Criteria: rawT2Crit,
       spellingGrammarNotes,
-      sentenceAnalysis,
+      grErrorSummaryVi,
       taskLogicCritiques
     },
     {
