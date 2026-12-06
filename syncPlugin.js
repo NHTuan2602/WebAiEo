@@ -58,6 +58,9 @@ import {
   reconcileScopedClozeAndQuestions
 } from './src/utils/examUiHelpers.js';
 import {
+  computeAttemptQuestionTypeBreakdown
+} from './src/utils/studentWeaknessAnalytics.js';
+import {
   buildOtpEmailContent,
   formatMailTransportError,
   getEffectiveMailConfig,
@@ -1390,10 +1393,35 @@ function stripSpeakingRecordingEvaluationFields(rec) {
   };
 }
 
-function sanitizeAttemptForStudentViewer(att) {
+const ATTEMPT_QTYPE_BREAKDOWN_CACHE = new WeakMap();
+
+function resolveAttemptQuestionTypeBreakdownCached(att, testById = null) {
+  if (!att || typeof att !== 'object') return null;
+  const test = testById && att.testId ? testById.get(att.testId) : null;
+  if (!test) {
+    return att.questionTypeBreakdown && typeof att.questionTypeBreakdown === 'object'
+      ? att.questionTypeBreakdown
+      : null;
+  }
+  const stamp = `${test.id || ''}:${test.updatedAt || ''}:${test.listening?.questions?.length || 0}:${test.reading?.questions?.length || 0}`;
+  const cached = ATTEMPT_QTYPE_BREAKDOWN_CACHE.get(att);
+  if (cached && cached.stamp === stamp) {
+    return cached.value;
+  }
+  const computed = computeAttemptQuestionTypeBreakdown(test, att);
+  const value = computed || (att.questionTypeBreakdown && typeof att.questionTypeBreakdown === 'object' ? att.questionTypeBreakdown : null);
+  ATTEMPT_QTYPE_BREAKDOWN_CACHE.set(att, { stamp, value });
+  return value;
+}
+
+function sanitizeAttemptForStudentViewer(att, testById = null) {
   if (!att || typeof att !== 'object') return att;
+  const qTypeBreakdown = resolveAttemptQuestionTypeBreakdownCached(att, testById);
   if (isAttemptApprovedForStudentViewer(att)) {
-    const clean = { ...att };
+    const clean = {
+      ...att,
+      ...(qTypeBreakdown ? { questionTypeBreakdown: qTypeBreakdown } : {})
+    };
     delete clean.aiDraftBand;
     delete clean.aiDraftFeedback;
     return clean;
@@ -1413,6 +1441,7 @@ function sanitizeAttemptForStudentViewer(att) {
     : att.speakingRecordings;
   const result = {
     ...att,
+    ...(qTypeBreakdown ? { questionTypeBreakdown: qTypeBreakdown } : {}),
     teacherGraded: false,
     aiGraded: false,
     overallBand: null,
@@ -1427,9 +1456,10 @@ function sanitizeAttemptForStudentViewer(att) {
   return result;
 }
 
-function sanitizeAttemptForPeer(att) {
+function sanitizeAttemptForPeer(att, testById = null) {
   if (!att || typeof att !== 'object') return att;
   const approved = isAttemptApprovedForStudentViewer(att);
+  const qTypeBreakdown = approved ? resolveAttemptQuestionTypeBreakdownCached(att, testById) : null;
   return {
     id: att.id,
     testId: att.testId,
@@ -1449,7 +1479,8 @@ function sanitizeAttemptForPeer(att) {
     teacherGraded: Boolean(att.teacherGraded),
     aiGraded: approved ? Boolean(att.aiGraded) : false,
     overallBand: approved ? (att.overallBand ?? null) : null,
-    scores: approved ? (att.scores || {}) : {}
+    scores: approved ? (att.scores || {}) : {},
+    ...(qTypeBreakdown ? { questionTypeBreakdown: qTypeBreakdown } : {})
   };
 }
 
@@ -1517,7 +1548,13 @@ function evaluateObjectiveScoresForAttempt(test, answers = {}) {
     overallBand = null;
   }
 
-  return { scores, overallBand, teacherGraded, roundIeltsBandServer };
+  const questionTypeBreakdown = computeAttemptQuestionTypeBreakdown(test, {
+    testMode: cfgMode,
+    focusSkill,
+    answers
+  });
+
+  return { scores, overallBand, teacherGraded, questionTypeBreakdown, roundIeltsBandServer };
 }
 
 function hasAnyObjectiveAnswersMap(answers = {}) {
@@ -1628,7 +1665,8 @@ function reconcileAttemptObjectiveScores(attempt, test, { onlyWhenStaleRepair = 
       ...attempt,
       scores: nextScores,
       overallBand: nextOverallBand,
-      teacherGraded: nextTeacherGraded
+      teacherGraded: nextTeacherGraded,
+      ...(evalRes.questionTypeBreakdown ? { questionTypeBreakdown: evalRes.questionTypeBreakdown } : {})
     },
     changed: true
   };
@@ -5048,11 +5086,15 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
   }
 
   // Strict Guest view: ONLY public Thực Chiến & Mock Test exams + own attempts; hide Daily, Forecast, Game, Classes, Peers, Titles
+  const storeTestById = includeLive
+    ? new Map((store.tests || []).filter(t => t?.id).map(t => [t.id, t]))
+    : null;
+
   if (viewer.isGuest) {
     const myGuestAttempts = includeLive || includeCatalog
       ? (store.attempts || [])
           .filter(a => a && (a.studentId === viewer.username || a.studentUsername === viewer.username))
-          .map(att => sanitizeAttemptForStudentViewer(att))
+          .map(att => sanitizeAttemptForStudentViewer(att, storeTestById))
       : [];
     const guestSubmittedIds = new Set(myGuestAttempts.map(a => a.testId).filter(Boolean));
     const guestTests = includeCatalog
@@ -5193,7 +5235,9 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
         })
         .map(att => {
           const isMine = att.studentId === viewer.username || att.studentUsername === viewer.username;
-          return isMine ? sanitizeAttemptForStudentViewer(att) : sanitizeAttemptForPeer(att);
+          return isMine
+            ? sanitizeAttemptForStudentViewer(att, storeTestById)
+            : sanitizeAttemptForPeer(att, storeTestById);
         })
     : [];
 
@@ -8213,6 +8257,9 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
           durationSeconds: rawDuration,
           ...timeliness,
           scores: sanitizedScores,
+          ...(serverObjEval?.questionTypeBreakdown
+            ? { questionTypeBreakdown: serverObjEval.questionTypeBreakdown }
+            : {}),
           overallBand: finalOverallBand,
           teacherGraded: finalTeacherGraded,
           aiGraded: finalAiGraded,

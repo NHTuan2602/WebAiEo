@@ -91,6 +91,7 @@ import ExamTierGuideModal from '../components/common/ExamTierGuideModal';
 import ListPaginationBar, { paginateItems } from '../components/common/ListPaginationBar';
 import UserAvatarBadge from '../components/common/UserAvatarBadge';
 import VipMemberName from '../components/common/VipMemberName';
+import StudentQuestionTypeWeaknessCard from '../components/profile/StudentQuestionTypeWeaknessCard';
 
 export default function StudentProfile({
   adminFeedbacks = [],
@@ -2527,6 +2528,21 @@ export default function StudentProfile({
               })}
             </div>
           </div>
+
+          {/* Phân Tích Điểm Yếu Theo Từng Dạng Câu Hỏi IELTS (Reading & Listening) */}
+          <StudentQuestionTypeWeaknessCard
+            key={activeUsername}
+            attempts={studentAttempts}
+            tests={tests}
+            canInspectAttemptDetails={canInspectAttemptDetails}
+            onInspectAttempt={(attemptId) => {
+              setSelectedAttemptId(attemptId);
+              setPreviousView('STUDENT_PROFILE');
+              setView('RESULT_VIEW');
+            }}
+            serverClockOffsetMs={serverClockOffsetMs}
+            cardClassName={profileCardCls}
+          />
 
       {/* Gói Thành Viên 1 Tháng & Tùy Chỉnh IELTS VIP */}
       {(isSelf || isViewerSuperAdmin) && (
