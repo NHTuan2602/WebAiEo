@@ -809,6 +809,8 @@ export default function StudentProfile({
     'bg-white dark:bg-[#18181B] rounded-lg border border-[#E2E8F0] dark:border-[#27272A]';
   const profileActionBtnCls =
     'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold transition-colors';
+  const headerGlassBtnCls =
+    'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/20 hover:border-white/35 text-white text-xs font-semibold transition-colors shadow-sm';
 
   return (
     <div className="min-h-[calc(100vh-4rem)] bg-[#F8FAFC] dark:bg-[#09090B] transition-colors">
@@ -1060,368 +1062,372 @@ export default function StudentProfile({
         </div>
       </div>
 
-      {/* Clean SaaS Profile Header + VIP Neon LED Frame when enabled */}
+      {/* Full-Bleed Cover Profile Header + VIP Neon LED Frame when enabled */}
       <div
         className={
           vipVisual.showNeonCover
             ? `vip-neon-frame rounded-2xl p-[3px] mb-7 transition-all ${vipVisual.neonCoverMeta.frameWrapClass}`
-            : 'bg-white dark:bg-[#18181B] rounded-2xl border border-[#E2E8F0] dark:border-zinc-800 overflow-hidden mb-7'
+            : 'rounded-2xl border border-[#E2E8F0] dark:border-zinc-800 overflow-hidden mb-7'
         }
         style={vipVisual.showNeonCover ? undefined : { boxShadow: 'none' }}
       >
-        {/* 1. Compact Cover Photo / Banner Stage */}
         <div
-          className={`relative w-full h-[160px] sm:h-[180px] overflow-hidden ${
-            vipVisual.showNeonCover
-              ? 'rounded-t-[13px]'
-              : 'border-b border-[#E2E8F0] dark:border-zinc-800'
-          } ${
-            hasCustomCover ? 'bg-slate-100 dark:bg-zinc-900' : heroBanner.heroClass
-          }`}
+          className={`relative w-full min-h-[300px] sm:min-h-[340px] flex flex-col justify-between overflow-hidden ${
+            vipVisual.showNeonCover ? 'rounded-[13px]' : 'rounded-2xl'
+          } ${hasCustomCover ? 'bg-slate-900' : heroBanner.heroClass}`}
         >
+          {/* 1. Full-bleed Cover Photo filling 100% height & width */}
           {hasCustomCover && (
             <img
               src={effectiveProfileCoverUrl}
               alt={`Ảnh bìa của ${student.name || student.username}`}
-              className="w-full h-full object-cover object-center select-none"
+              className="absolute inset-0 w-full h-full object-cover object-center select-none pointer-events-none"
             />
           )}
 
           {vipVisual.showNeonCover && (
             <div
               aria-hidden="true"
-              className={`vip-cover-led absolute inset-0 rounded-t-[13px] pointer-events-none ${vipVisual.neonCoverMeta.coverLedInnerClass}`}
+              className={`vip-cover-led absolute inset-0 rounded-[13px] pointer-events-none ${vipVisual.neonCoverMeta.coverLedInnerClass}`}
             />
           )}
 
-          {canEditTargetInfo && !currentUser?.isGuest && (
-            <div className="absolute bottom-3 right-3 sm:bottom-3.5 sm:right-4 z-10 flex flex-wrap items-center justify-end gap-2">
+          {/* Smooth bottom-up dark gradient scrim so full cover shines through while text/buttons stay crisp */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 pointer-events-none z-[1]"
+            style={{
+              background:
+                'linear-gradient(to top, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.35) 50%, transparent 100%)'
+            }}
+          />
+
+          {/* Top Bar: Floating "Đổi Ảnh Bìa" Button */}
+          <div className="relative z-10 flex items-center justify-end px-4 pt-4 sm:px-6 sm:pt-5 min-h-[44px]">
+            {canEditTargetInfo && !currentUser?.isGuest && (
               <button
                 type="button"
                 onClick={openCustomizeModal}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-slate-100/95 hover:bg-white text-slate-700 dark:bg-zinc-800/95 dark:hover:bg-zinc-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 text-xs font-semibold transition"
+                className={headerGlassBtnCls}
               >
-                <Camera className="w-3.5 h-3.5 text-slate-600 dark:text-zinc-300" />
+                <Camera className="w-3.5 h-3.5 text-white/90" />
                 <span>Đổi Ảnh Bìa</span>
               </button>
-            </div>
-          )}
-          {vipVisual.showNeonCover && (
-            <div className={`vip-neon-seam absolute bottom-0 inset-x-0 h-[3px] z-10 pointer-events-none ${vipVisual.neonCoverMeta.seamBarClass}`} />
-          )}
-        </div>
+            )}
+          </div>
 
-        {/* 2. Profile Info & Controls Section Below Cover */}
-        <div className={`vip-profile-inner px-5 sm:px-8 pb-6 pt-3 bg-white dark:bg-[#18181B] ${vipVisual.showNeonCover ? 'rounded-b-[13px]' : ''}`}>
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-            <div className="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-5 min-w-0">
-              {/* Proportional Overlapping Avatar inside clean collar so VIP frame ring & glow sit symmetrically */}
-              <div className="-mt-12 sm:-mt-14 relative z-20 shrink-0 w-fit">
-                <div className="vip-avatar-collar p-1 rounded-full bg-white dark:bg-[#18181B] flex items-center justify-center">
-                  <UserAvatarBadge
-                    user={student}
-                    sizeClass="w-24 h-24 sm:w-28 sm:h-28"
-                    textClass="text-3xl sm:text-4xl"
-                    rounded="rounded-full"
-                  />
-                </div>
-                {canEditTargetInfo && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (isSelf) {
-                        setShowAvatarModal(true);
-                      } else {
-                        setEditingTargetUser({
-                          username: student.username,
-                          name: student.name || '',
-                          role: student.role || 'student',
-                          targetBand: student.targetBand || 7.5,
-                          studyGoal: student.studyGoal || '',
-                          avatarUrl: effectiveStudentAvatarUrl
-                        });
-                      }
-                    }}
-                    title="Đổi Avatar"
-                    aria-label="Đổi Avatar"
-                    className="absolute bottom-1 right-1 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 flex items-center justify-center transition"
-                  >
-                    <Camera className="w-3.5 h-3.5" />
-                  </button>
-                )}
-              </div>
-
-              {/* Clean High-Contrast Profile Identity & Unified Action Buttons */}
-              <div className="space-y-2 min-w-0 sm:pb-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#0F172B] dark:text-[#F4F4F5] leading-tight">
-                    <VipMemberName user={student} fallbackName={student.name} nameClassName="text-[#0F172B] dark:text-[#F4F4F5]" />
-                  </h1>
-                  {isTargetSystemAdmin ? (
-                    <span className="text-xs bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1">
-                      <ShieldAlert className="w-3 h-3 text-slate-600 dark:text-zinc-300" /> ADMIN &bull; Quản Trị Hệ Thống
-                    </span>
-                  ) : isTargetTeacher ? (
-                    <span className="text-xs bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1">
-                      <ShieldCheck className="w-3 h-3 text-slate-600 dark:text-zinc-300" /> Giáo Viên IELTS
-                    </span>
-                  ) : student.isGuest ? (
-                    <span className="text-xs bg-amber-50 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/40 px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1">
-                      <CheckCircle className="w-3 h-3 text-amber-600 dark:text-amber-300" /> Tài Khoản Khách
-                    </span>
-                  ) : (
-                    <span className="text-xs bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1">
-                      <CheckCircle className="w-3 h-3 text-slate-600 dark:text-zinc-300" /> Học Viên Chính Thức
-                    </span>
-                  )}
-                  {!student.isGuest && !currentUser?.isGuest && visibleTitle && !visibleTitle.isRoleBuiltIn && (
-                    <button
-                      type="button"
-                      onClick={() => setShowTitlesModal(true)}
-                      title="Bấm để xem bảng danh hiệu và cách đạt được"
-                      className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border flex items-center gap-1 transition cursor-pointer ${visibleTitle.badgeClass}`}
-                    >
-                      <span>{visibleTitle.icon}</span>
-                      <span>{visibleTitle.label}</span>
-                    </button>
-                  )}
-                  {isSelf && student.showTitleBadge === false && (
-                    <button
-                      type="button"
-                      onClick={() => setShowTitlesModal(true)}
-                      className="text-xs bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700 px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1 transition"
-                    >
-                      <EyeOff className="w-3 h-3" /> Đang tắt danh hiệu
-                    </button>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-x-4 gap-y-1.5 text-xs text-slate-600 dark:text-zinc-400 flex-wrap">
-                  <span className="flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5 text-slate-500 dark:text-zinc-400" /> Gia nhập: <b className="text-[#0F172B] dark:text-[#F4F4F5] tabular-nums">{student.joinedDate || '01/02/2026'}</b>
-                  </span>
-                  {!isTargetTeacher && !isTargetSystemAdmin && (
-                    <span className="flex items-center gap-1.5 text-[#0F172B] dark:text-zinc-200 font-semibold">
-                      <Target className="w-3.5 h-3.5 text-slate-600 dark:text-zinc-300" /> Mục tiêu Target: <b>Band {student.targetBand || '8.0'}</b>
-                    </span>
-                  )}
-                  {(student.studyGoal || isTargetTeacher || isTargetSystemAdmin) && (
-                    <span className="text-xs text-[#475569] dark:text-zinc-300">
-                      • {isTargetSystemAdmin
-                        ? `${student.studyGoal || 'Tiếp nhận góp ý & phát triển tính năng mới cho trung tâm'}`
-                        : isTargetTeacher
-                        ? `${student.studyGoal || BRAND_INFO.motto}`
-                        : `${student.studyGoal}`}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-2 flex-wrap pt-1">
+          {/* 2. Profile Info & Controls Overlaid Over Cover (No Solid Block) */}
+          <div className="vip-profile-inner relative z-10 px-5 sm:px-8 pb-6 pt-16 sm:pt-20">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+              <div className="flex flex-col sm:flex-row sm:items-end gap-4 sm:gap-5 min-w-0">
+                {/* Avatar with subtle frosted ring */}
+                <div className="relative z-20 shrink-0 w-fit">
+                  <div className="vip-avatar-collar p-1 rounded-full bg-black/35 backdrop-blur-md ring-2 ring-white/25 shadow-xl flex items-center justify-center">
+                    <UserAvatarBadge
+                      user={student}
+                      sizeClass="w-24 h-24 sm:w-28 sm:h-28"
+                      textClass="text-3xl sm:text-4xl"
+                      rounded="rounded-full"
+                    />
+                  </div>
                   {canEditTargetInfo && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() =>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (isSelf) {
+                          setShowAvatarModal(true);
+                        } else {
                           setEditingTargetUser({
                             username: student.username,
                             name: student.name || '',
                             role: student.role || 'student',
                             targetBand: student.targetBand || 7.5,
-                            targetListening: student.targetListening ?? '',
-                            targetReading: student.targetReading ?? '',
-                            targetWriting: student.targetWriting ?? '',
-                            targetSpeaking: student.targetSpeaking ?? '',
                             studyGoal: student.studyGoal || '',
-                            avatarUrl: student.avatarUrl || ''
-                          })
+                            avatarUrl: effectiveStudentAvatarUrl
+                          });
                         }
-                        className={profileActionBtnCls}
-                      >
-                        <Edit className="w-3.5 h-3.5 text-slate-600 dark:text-zinc-300" /> {isTargetTeacher || isTargetSystemAdmin ? 'Chỉnh hồ sơ' : 'Chỉnh mục tiêu'}
-                      </button>
-                      {!currentUser?.isGuest && (
-                        <button
-                          type="button"
-                          onClick={openCustomizeModal}
-                          className={profileActionBtnCls}
-                        >
-                          <Palette className="w-3.5 h-3.5 text-slate-600 dark:text-zinc-300" /> Tùy Chỉnh Hình Nền &amp; Khung
-                        </button>
-                      )}
-                    </>
-                  )}
-                  {!currentUser?.isGuest && !student.isGuest && (
-                    <button
-                      type="button"
-                      onClick={() => setShowTitlesModal(true)}
-                      className={profileActionBtnCls}
-                    >
-                      <Trophy className="w-3.5 h-3.5 text-slate-600 dark:text-zinc-300" /> Danh Hiệu ({titleSummary?.unlockedIds?.length || 1}/{titleSummary?.itemsWithProgress?.length || 18})
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setShowExamTierGuideModal(true)}
-                    className={profileActionBtnCls}
-                    title="Xem bảng 10 hạng chữ cạnh tên & cách mở khóa"
-                  >
-                    <Crown className="w-3.5 h-3.5 text-amber-500" /> Hạng Cạnh Tên ({studentPurchaseTier ? studentPurchaseTier.label : `${studentPurchasedCount} đề`} · Cách mở)
-                  </button>
-                  {isViewerSuperAdmin && !isTargetSystemAdmin && onOpenAdminTitleManager && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenAdminTitleManager(student.username)}
-                      className={profileActionBtnCls}
-                    >
-                      <Crown className="w-3.5 h-3.5 text-slate-600 dark:text-zinc-300" /> Tặng Danh Hiệu
-                    </button>
-                  )}
-                  {isViewerSuperAdmin && !isTargetTeacher && !isTargetSystemAdmin && onToggleUserSubscription && (
-                    <button
-                      type="button"
-                      disabled={isTogglingSubscription}
-                      onClick={async () => {
-                        if (studentHasAieoVip && !window.confirm(`Thu hồi gói IELTS VIP của ${student.name || student.username}?`)) {
-                          return;
-                        }
-                        setIsTogglingSubscription(true);
-                        await onToggleUserSubscription(student.username, 'aieo_vip', !studentHasAieoVip);
-                        setIsTogglingSubscription(false);
                       }}
-                      className={profileActionBtnCls}
+                      title="Đổi Avatar"
+                      aria-label="Đổi Avatar"
+                      className="absolute bottom-1 right-1 w-8 h-8 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-md text-white border border-white/25 flex items-center justify-center transition shadow-md"
                     >
-                      <Crown className="w-3.5 h-3.5 text-slate-600 dark:text-zinc-300" />
-                      {studentHasAieoVip ? '✓ Đang mở IELTS VIP (1T)' : '+ Cấp IELTS VIP (1T)'}
+                      <Camera className="w-3.5 h-3.5" />
                     </button>
-                  )}
-                  {isViewerSuperAdmin && student.role !== 'teacher' && onToggleUserSubscription && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={isTogglingSubscription}
-                        onClick={async () => {
-                          setIsTogglingSubscription(true);
-                          await onToggleUserSubscription(student.username, 'room_ticket', true);
-                          setIsTogglingSubscription(false);
-                        }}
-                        className={profileActionBtnCls}
-                      >
-                        +1 Vé Phòng (5k){(student.roomCreateCredits || 0) > 0 ? ` · Đang có ${student.roomCreateCredits}` : ''}
-                      </button>
-                      {(student.roomCreateCredits || 0) > 0 && (
-                        <button
-                          type="button"
-                          disabled={isTogglingSubscription}
-                          onClick={async () => {
-                            setIsTogglingSubscription(true);
-                            await onToggleUserSubscription(student.username, 'room_ticket', false);
-                            setIsTogglingSubscription(false);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 text-[#B91C1C] dark:text-rose-300 text-xs font-semibold transition"
-                          title="Trừ bớt -1 Vé Phòng nếu cộng nhầm"
-                        >
-                          -1 Vé Phòng
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={isTogglingSubscription}
-                        onClick={async () => {
-                          setIsTogglingSubscription(true);
-                          await onToggleUserSubscription(student.username, 'real_exam_credit', true);
-                          setIsTogglingSubscription(false);
-                        }}
-                        className={profileActionBtnCls}
-                      >
-                        +1 Lượt Thực Chiến{studentRealExamCredits > 0 ? ` · Đang có ${studentRealExamCredits}` : ''}
-                      </button>
-                      {studentRealExamCredits > 0 && (
-                        <button
-                          type="button"
-                          disabled={isTogglingSubscription}
-                          onClick={async () => {
-                            setIsTogglingSubscription(true);
-                            await onToggleUserSubscription(student.username, 'real_exam_credit', false);
-                            setIsTogglingSubscription(false);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 border border-rose-200 dark:border-rose-800 text-[#B91C1C] dark:text-rose-300 text-xs font-semibold transition"
-                          title="Trừ bớt -1 Lượt Thực Chiến nếu cộng nhầm"
-                        >
-                          -1 Lượt Thực Chiến
-                        </button>
-                      )}
-                    </>
-                  )}
-                  {isSelf && onOpenAccountSecurity && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => onOpenAccountSecurity('password')}
-                        className={profileActionBtnCls}
-                      >
-                        <Key className="w-3.5 h-3.5 text-slate-600 dark:text-zinc-300" /> Đổi Mật Khẩu
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenAccountSecurity('email')}
-                        className={profileActionBtnCls}
-                      >
-                        <Mail className="w-3.5 h-3.5 text-slate-600 dark:text-zinc-300" />
-                        {student.emailVerified ? `Email OTP ✓ (${student.maskedEmail || student.email})` : 'Liên Kết Email OTP'}
-                      </button>
-                    </>
                   )}
                 </div>
 
-                {!isSelf && !isTeacherViewer && !isTargetSystemAdmin && (
-                  <p className="text-xs text-[#475569] dark:text-zinc-400 flex items-center gap-1.5 pt-0.5">
-                    <Lock className="w-3 h-3 text-slate-600 dark:text-zinc-300" /> Đang xem hồ sơ thành viên khác (chế độ chỉ xem; bài viết chi tiết &amp; nhận xét riêng được bảo mật).
-                  </p>
+                {/* High-Contrast Frosted Profile Identity & Action Buttons */}
+                <div className="space-y-2 min-w-0 sm:pb-1">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white drop-shadow-[0_2px_8px_rgba(0,0,0,0.65)] leading-tight">
+                      <VipMemberName user={student} fallbackName={student.name} nameClassName="text-white" />
+                    </h1>
+                    {isTargetSystemAdmin ? (
+                      <span className="text-xs bg-black/45 backdrop-blur-md text-white/95 border border-white/20 px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1">
+                        <ShieldAlert className="w-3 h-3 text-white/90" /> ADMIN &bull; Quản Trị Hệ Thống
+                      </span>
+                    ) : isTargetTeacher ? (
+                      <span className="text-xs bg-black/45 backdrop-blur-md text-white/95 border border-white/20 px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1">
+                        <ShieldCheck className="w-3 h-3 text-white/90" /> Giáo Viên IELTS
+                      </span>
+                    ) : student.isGuest ? (
+                      <span className="text-xs bg-amber-950/60 backdrop-blur-md text-amber-200 border border-amber-400/40 px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1">
+                        <CheckCircle className="w-3 h-3 text-amber-300" /> Tài Khoản Khách
+                      </span>
+                    ) : (
+                      <span className="text-xs bg-black/45 backdrop-blur-md text-white/95 border border-white/20 px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1">
+                        <CheckCircle className="w-3 h-3 text-white/90" /> Học Viên Chính Thức
+                      </span>
+                    )}
+                    {!student.isGuest && !currentUser?.isGuest && visibleTitle && !visibleTitle.isRoleBuiltIn && (
+                      <button
+                        type="button"
+                        onClick={() => setShowTitlesModal(true)}
+                        title="Bấm để xem bảng danh hiệu và cách đạt được"
+                        className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border flex items-center gap-1 transition cursor-pointer shadow-sm ${visibleTitle.badgeClass}`}
+                      >
+                        <span>{visibleTitle.icon}</span>
+                        <span>{visibleTitle.label}</span>
+                      </button>
+                    )}
+                    {isSelf && student.showTitleBadge === false && (
+                      <button
+                        type="button"
+                        onClick={() => setShowTitlesModal(true)}
+                        className="text-xs bg-black/45 hover:bg-black/65 backdrop-blur-md text-white/90 border border-white/20 px-2.5 py-0.5 rounded-full font-semibold flex items-center gap-1 transition"
+                      >
+                        <EyeOff className="w-3 h-3" /> Đang tắt danh hiệu
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-x-4 gap-y-1.5 text-xs text-slate-200 flex-wrap drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
+                    <span className="flex items-center gap-1">
+                      <Calendar className="w-3.5 h-3.5 text-white/80" /> Gia nhập: <b className="text-white tabular-nums">{student.joinedDate || '01/02/2026'}</b>
+                    </span>
+                    {!isTargetTeacher && !isTargetSystemAdmin && (
+                      <span className="flex items-center gap-1.5 text-white font-semibold">
+                        <Target className="w-3.5 h-3.5 text-white/85" /> Mục tiêu Target: <b>Band {student.targetBand || '8.0'}</b>
+                      </span>
+                    )}
+                    {(student.studyGoal || isTargetTeacher || isTargetSystemAdmin) && (
+                      <span className="text-xs text-slate-100/95">
+                        • {isTargetSystemAdmin
+                          ? `${student.studyGoal || 'Tiếp nhận góp ý & phát triển tính năng mới cho trung tâm'}`
+                          : isTargetTeacher
+                          ? `${student.studyGoal || BRAND_INFO.motto}`
+                          : `${student.studyGoal}`}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-wrap pt-1">
+                    {canEditTargetInfo && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditingTargetUser({
+                              username: student.username,
+                              name: student.name || '',
+                              role: student.role || 'student',
+                              targetBand: student.targetBand || 7.5,
+                              targetListening: student.targetListening ?? '',
+                              targetReading: student.targetReading ?? '',
+                              targetWriting: student.targetWriting ?? '',
+                              targetSpeaking: student.targetSpeaking ?? '',
+                              studyGoal: student.studyGoal || '',
+                              avatarUrl: student.avatarUrl || ''
+                            })
+                          }
+                          className={headerGlassBtnCls}
+                        >
+                          <Edit className="w-3.5 h-3.5 text-white/85" /> {isTargetTeacher || isTargetSystemAdmin ? 'Chỉnh hồ sơ' : 'Chỉnh mục tiêu'}
+                        </button>
+                        {!currentUser?.isGuest && (
+                          <button
+                            type="button"
+                            onClick={openCustomizeModal}
+                            className={headerGlassBtnCls}
+                          >
+                            <Palette className="w-3.5 h-3.5 text-white/85" /> Tùy Chỉnh Hình Nền &amp; Khung
+                          </button>
+                        )}
+                      </>
+                    )}
+                    {!currentUser?.isGuest && !student.isGuest && (
+                      <button
+                        type="button"
+                        onClick={() => setShowTitlesModal(true)}
+                        className={headerGlassBtnCls}
+                      >
+                        <Trophy className="w-3.5 h-3.5 text-white/85" /> Danh Hiệu ({titleSummary?.unlockedIds?.length || 1}/{titleSummary?.itemsWithProgress?.length || 18})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setShowExamTierGuideModal(true)}
+                      className={headerGlassBtnCls}
+                      title="Xem bảng 10 hạng chữ cạnh tên & cách mở khóa"
+                    >
+                      <Crown className="w-3.5 h-3.5 text-amber-400" /> Hạng Cạnh Tên ({studentPurchaseTier ? studentPurchaseTier.label : `${studentPurchasedCount} đề`} · Cách mở)
+                    </button>
+                    {isViewerSuperAdmin && !isTargetSystemAdmin && onOpenAdminTitleManager && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenAdminTitleManager(student.username)}
+                        className={headerGlassBtnCls}
+                      >
+                        <Crown className="w-3.5 h-3.5 text-white/85" /> Tặng Danh Hiệu
+                      </button>
+                    )}
+                    {isViewerSuperAdmin && !isTargetTeacher && !isTargetSystemAdmin && onToggleUserSubscription && (
+                      <button
+                        type="button"
+                        disabled={isTogglingSubscription}
+                        onClick={async () => {
+                          if (studentHasAieoVip && !window.confirm(`Thu hồi gói IELTS VIP của ${student.name || student.username}?`)) {
+                            return;
+                          }
+                          setIsTogglingSubscription(true);
+                          await onToggleUserSubscription(student.username, 'aieo_vip', !studentHasAieoVip);
+                          setIsTogglingSubscription(false);
+                        }}
+                        className={headerGlassBtnCls}
+                      >
+                        <Crown className="w-3.5 h-3.5 text-white/85" />
+                        {studentHasAieoVip ? '✓ Đang mở IELTS VIP (1T)' : '+ Cấp IELTS VIP (1T)'}
+                      </button>
+                    )}
+                    {isViewerSuperAdmin && student.role !== 'teacher' && onToggleUserSubscription && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isTogglingSubscription}
+                          onClick={async () => {
+                            setIsTogglingSubscription(true);
+                            await onToggleUserSubscription(student.username, 'room_ticket', true);
+                            setIsTogglingSubscription(false);
+                          }}
+                          className={headerGlassBtnCls}
+                        >
+                          +1 Vé Phòng (5k){(student.roomCreateCredits || 0) > 0 ? ` · Đang có ${student.roomCreateCredits}` : ''}
+                        </button>
+                        {(student.roomCreateCredits || 0) > 0 && (
+                          <button
+                            type="button"
+                            disabled={isTogglingSubscription}
+                            onClick={async () => {
+                              setIsTogglingSubscription(true);
+                              await onToggleUserSubscription(student.username, 'room_ticket', false);
+                              setIsTogglingSubscription(false);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-rose-950/65 hover:bg-rose-900/80 backdrop-blur-md border border-rose-400/40 text-rose-100 text-xs font-semibold transition-colors shadow-sm"
+                            title="Trừ bớt -1 Vé Phòng nếu cộng nhầm"
+                          >
+                            -1 Vé Phòng
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={isTogglingSubscription}
+                          onClick={async () => {
+                            setIsTogglingSubscription(true);
+                            await onToggleUserSubscription(student.username, 'real_exam_credit', true);
+                            setIsTogglingSubscription(false);
+                          }}
+                          className={headerGlassBtnCls}
+                        >
+                          +1 Lượt Thực Chiến{studentRealExamCredits > 0 ? ` · Đang có ${studentRealExamCredits}` : ''}
+                        </button>
+                        {studentRealExamCredits > 0 && (
+                          <button
+                            type="button"
+                            disabled={isTogglingSubscription}
+                            onClick={async () => {
+                              setIsTogglingSubscription(true);
+                              await onToggleUserSubscription(student.username, 'real_exam_credit', false);
+                              setIsTogglingSubscription(false);
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-rose-950/65 hover:bg-rose-900/80 backdrop-blur-md border border-rose-400/40 text-rose-100 text-xs font-semibold transition-colors shadow-sm"
+                            title="Trừ bớt -1 Lượt Thực Chiến nếu cộng nhầm"
+                          >
+                            -1 Lượt Thực Chiến
+                          </button>
+                        )}
+                      </>
+                    )}
+                    {isSelf && onOpenAccountSecurity && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => onOpenAccountSecurity('password')}
+                          className={headerGlassBtnCls}
+                        >
+                          <Key className="w-3.5 h-3.5 text-white/85" /> Đổi Mật Khẩu
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenAccountSecurity('email')}
+                          className={headerGlassBtnCls}
+                        >
+                          <Mail className="w-3.5 h-3.5 text-white/85" />
+                          {student.emailVerified ? `Email OTP ✓ (${student.maskedEmail || student.email})` : 'Liên Kết Email OTP'}
+                        </button>
+                      </>
+                    )}
+                  </div>
+
+                  {!isSelf && !isTeacherViewer && !isTargetSystemAdmin && (
+                    <p className="text-xs text-slate-200/90 flex items-center gap-1.5 pt-0.5 drop-shadow-[0_1px_3px_rgba(0,0,0,0.75)]">
+                      <Lock className="w-3 h-3 text-white/80" /> Đang xem hồ sơ thành viên khác (chế độ chỉ xem; bài viết chi tiết &amp; nhận xét riêng được bảo mật).
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Right Progress Summary Column */}
+              <div className="pt-4 lg:pt-0 border-t lg:border-t-0 lg:border-l border-white/20 lg:pl-6 lg:text-right sm:min-w-[235px] shrink-0 drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]">
+                {isTargetSystemAdmin ? (
+                  <div className="bg-transparent border-0 rounded-none">
+                    <p className="text-xs uppercase tracking-wider text-white/85 font-bold mb-1">
+                      Hòm Thư Góp Ý Web
+                    </p>
+                    <p className="text-base font-black text-white">{adminFeedbacks.length} góp ý đã tiếp nhận</p>
+                    <p className="text-xs text-slate-200 font-semibold mt-1">
+                      {adminFeedbacks.filter(f => f.status === 'done').length} đã thêm • {newFeedbacksCount} chờ đọc
+                    </p>
+                  </div>
+                ) : isTargetTeacher ? (
+                  <div className="bg-transparent border-0 rounded-none">
+                    <p className="text-xs uppercase tracking-wider text-white/85 font-bold mb-1">
+                      Hồ Sơ Giáo Viên
+                    </p>
+                    <p className="text-base font-black text-white">{BRAND_INFO.siteName}</p>
+                    <p className="text-xs text-slate-200 font-semibold mt-1">
+                      {tests.length} đề thi • {totalGradedByTeacher} bài đã chấm
+                    </p>
+                  </div>
+                ) : (
+                  <div className="bg-transparent border-0 rounded-none">
+                    <p className="text-xs uppercase tracking-wider text-white/85 font-bold mb-1">Đánh Giá Tiến Độ</p>
+                    {highestBand ? (
+                      <div>
+                        <p className="text-2xl font-black text-white tabular-nums">
+                          Band {highestBand} <span className="text-xs text-slate-200 font-semibold">/ {student.targetBand || 8.0}</span>
+                        </p>
+                        <p className="text-xs text-slate-200 font-semibold mt-1">
+                          {highestBand >= (student.targetBand || 8.0)
+                            ? 'Đã đạt mục tiêu đề ra!'
+                            : `Còn ${((student.targetBand || 8.0) - highestBand).toFixed(1)} Band nữa để đạt mục tiêu`}
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-xs font-semibold text-slate-200">Chưa có kết quả bài thi</p>
+                    )}
+                  </div>
                 )}
               </div>
-            </div>
-
-            {/* Right Flat Summary Column (Zero nested border/rounded/bg box) */}
-            <div className="pt-4 lg:pt-0 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-zinc-800 lg:pl-6 lg:text-right sm:min-w-[235px] shrink-0">
-              {isTargetSystemAdmin ? (
-                <div className="bg-transparent border-0 rounded-none">
-                  <p className="text-xs uppercase tracking-wider text-[#1E293B] dark:text-[#E4E4E7] font-bold mb-1">
-                    Hòm Thư Góp Ý Web
-                  </p>
-                  <p className="text-base font-black text-[#0F172B] dark:text-[#FAFAFA]">{adminFeedbacks.length} góp ý đã tiếp nhận</p>
-                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold mt-1">
-                    {adminFeedbacks.filter(f => f.status === 'done').length} đã thêm • {newFeedbacksCount} chờ đọc
-                  </p>
-                </div>
-              ) : isTargetTeacher ? (
-                <div className="bg-transparent border-0 rounded-none">
-                  <p className="text-xs uppercase tracking-wider text-[#1E293B] dark:text-[#E4E4E7] font-bold mb-1">
-                    Hồ Sơ Giáo Viên
-                  </p>
-                  <p className="text-base font-black text-[#0F172B] dark:text-[#FAFAFA]">{BRAND_INFO.siteName}</p>
-                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold mt-1">
-                    {tests.length} đề thi • {totalGradedByTeacher} bài đã chấm
-                  </p>
-                </div>
-              ) : (
-                <div className="bg-transparent border-0 rounded-none">
-                  <p className="text-xs uppercase tracking-wider text-[#1E293B] dark:text-[#E4E4E7] font-bold mb-1">Đánh Giá Tiến Độ</p>
-                  {highestBand ? (
-                    <div>
-                      <p className="text-2xl font-black text-[#0F172B] dark:text-[#FAFAFA] tabular-nums">
-                        Band {highestBand} <span className="text-xs text-[#475569] dark:text-[#A1A1AA] font-semibold">/ {student.targetBand || 8.0}</span>
-                      </p>
-                      <p className="text-xs text-slate-600 dark:text-zinc-300 font-semibold mt-1">
-                        {highestBand >= (student.targetBand || 8.0)
-                          ? 'Đã đạt mục tiêu đề ra!'
-                          : `Còn ${((student.targetBand || 8.0) - highestBand).toFixed(1)} Band nữa để đạt mục tiêu`}
-                      </p>
-                    </div>
-                  ) : (
-                    <p className="text-xs font-semibold text-slate-600 dark:text-zinc-300">Chưa có kết quả bài thi</p>
-                  )}
-                </div>
-              )}
             </div>
           </div>
         </div>
