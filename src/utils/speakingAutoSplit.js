@@ -612,6 +612,253 @@ function normalizeMatchKey(str = '') {
     .trim();
 }
 
+const EXISTING_FOLDER_KEYWORD_BANK = [
+  {
+    folderSignals: ['education', 'learning', 'school', 'study', 'hoc tap'],
+    topicKeywords: [
+      'education', 'school', 'student', 'teacher', 'study', 'studying', 'learn', 'learning',
+      'language', 'languages', 'foreign language', 'grammar', 'course', 'class', 'classroom',
+      'university', 'college', 'degree', 'exam', 'academic', 'knowledge', 'homework',
+      'skill', 'skills', 'history', 'reading', 'book', 'books', 'library', 'intelligent', 'intelligence'
+    ]
+  },
+  {
+    folderSignals: ['technology', 'tech', 'ai', 'digital', 'cong nghe'],
+    topicKeywords: [
+      'technology', 'technological', 'tech', 'ai', 'artificial intelligence', 'internet',
+      'computer', 'smartphone', 'phone', 'mobile', 'app', 'apps', 'online', 'digital',
+      'device', 'devices', 'innovation', 'gadget', 'robot', 'software', 'email', 'message',
+      'texting', 'screen time', 'camera', 'cameras', 'video game', 'video games'
+    ]
+  },
+  {
+    folderSignals: ['environment', 'climate', 'nature', 'moi truong'],
+    topicKeywords: [
+      'environment', 'environmental', 'climate', 'pollution', 'polluted', 'plastic', 'waste',
+      'nature', 'natural', 'plant', 'plants', 'tree', 'trees', 'herb', 'herbs', 'vegetable',
+      'vegetables', 'farming', 'farmer', 'agriculture', 'animal', 'animals', 'wild', 'wildlife',
+      'zoo', 'biodiversity', 'extinction', 'river', 'lake', 'ocean', 'mountain', 'sky', 'weather', 'green'
+    ]
+  },
+  {
+    folderSignals: ['work', 'career', 'job', 'business', 'nghe nghiep'],
+    topicKeywords: [
+      'work', 'working', 'job', 'jobs', 'career', 'business', 'businessman', 'company',
+      'companies', 'corporation', 'office', 'employee', 'employees', 'employer', 'manager',
+      'boss', 'salary', 'promotion', 'interview', 'interviewed', 'deadline', 'deadlines',
+      'busy', 'time management', 'productivity', 'colleague', 'profession', 'doctor', 'medical',
+      'nurse', 'healthcare', 'workplace', 'goal', 'ambition', 'organized', 'successful', 'success'
+    ]
+  },
+  {
+    folderSignals: ['society', 'community', 'social', 'xa hoi'],
+    topicKeywords: [
+      'society', 'social', 'community', 'neighbor', 'neighbors', 'neighbour', 'neighbours',
+      'public', 'city', 'cities', 'urban', 'rural', 'countryside', 'traffic', 'transport',
+      'group', 'teamwork', 'cooperate', 'cooperation', 'help', 'helping', 'charity',
+      'volunteer', 'elderly', 'famous', 'fame', 'popular', 'popularity', 'friend', 'friends',
+      'friendship', 'impression', 'polite', 'politeness', 'listener', 'listening', 'advice'
+    ]
+  },
+  {
+    folderSignals: ['family', 'generation', 'generations', 'gia dinh'],
+    topicKeywords: [
+      'family', 'parent', 'parents', 'child', 'children', 'kid', 'kids', 'grandparent',
+      'grandparents', 'grandchildren', 'elderly', 'older', 'old people', 'young people',
+      'generation', 'generation gap', 'childhood', 'home', 'house', 'houses', 'relative',
+      'relatives', 'aging', 'wedding', 'marry', 'marriage'
+    ]
+  },
+  {
+    folderSignals: ['health', 'lifestyle', 'suc khoe'],
+    topicKeywords: [
+      'health', 'healthy', 'lifestyle', 'medical', 'doctor', 'hospital', 'medicine',
+      'sleep', 'sleeping', 'early', 'morning', 'night owl', 'stress', 'mental health',
+      'relax', 'relaxing', 'happy', 'happiness', 'diet', 'food', 'eat', 'eating', 'sugary',
+      'cake', 'jogging', 'running', 'exercise', 'fitness', 'concentrate', 'concentration', 'break'
+    ]
+  },
+  {
+    folderSignals: ['media', 'communication', 'truyen thong'],
+    topicKeywords: [
+      'media', 'social media', 'news', 'local news', 'newspaper', 'article', 'advertisement',
+      'advertising', 'video', 'tv', 'television', 'broadcast', 'communicate', 'communication',
+      'message', 'email', 'phone call', 'texting', 'face-to-face', 'celebrity', 'celebrities',
+      'streaming', 'podcast', 'blog', 'post', 'upload', 'selfie', 'selfies'
+    ]
+  },
+  {
+    folderSignals: ['travel', 'tourism', 'du lich'],
+    topicKeywords: [
+      'travel', 'travelling', 'traveling', 'trip', 'journey', 'journeys', 'tour', 'tourist',
+      'tourists', 'tourism', 'holiday', 'vacation', 'abroad', 'overseas', 'foreign', 'plane',
+      'airplane', 'train', 'bus', 'destination', 'visit', 'visiting', 'explore', 'city'
+    ]
+  },
+  {
+    folderSignals: ['culture', 'tradition', 'traditions', 'van hoa'],
+    topicKeywords: [
+      'culture', 'cultural', 'tradition', 'traditional', 'festival', 'festivals', 'celebration',
+      'celebrations', 'custom', 'customs', 'heritage', 'national identity', 'global', 'history',
+      'historical', 'museum', 'museums', 'ancient', 'old thing', 'old things', 'memento', 'gift', 'gifts'
+    ]
+  },
+  {
+    folderSignals: ['economy', 'consumerism', 'shopping', 'money', 'kinh te'],
+    topicKeywords: [
+      'economy', 'economic', 'money', 'buy', 'buying', 'shop', 'shops', 'shopping', 'store',
+      'stores', 'mall', 'malls', 'price', 'expensive', 'cheap', 'save', 'saved', 'loan', 'bank',
+      'customer', 'service', 'complaint', 'brand', 'brands', 'product', 'products', 'clothes',
+      'clothing', 'fashion', 'profit', 'commercial', 'commercialized', 'gift', 'gifts', 'advertise'
+    ]
+  },
+  {
+    folderSignals: ['law', 'government', 'rule', 'rules', 'phap luat'],
+    topicKeywords: [
+      'law', 'laws', 'government', 'governments', 'policy', 'policies', 'rule', 'rules',
+      'regulation', 'regulations', 'punish', 'punishment', 'fine', 'fines', 'tax', 'taxed',
+      'ban', 'banning', 'restrict', 'restricted', 'freedom', 'authority', 'legal', 'crime', 'uniform'
+    ]
+  },
+  {
+    folderSignals: ['art', 'arts', 'music', 'creativity', 'nghe thuat'],
+    topicKeywords: [
+      'art', 'arts', 'artistic', 'music', 'musical', 'song', 'songs', 'concert', 'concerts',
+      'instrument', 'musician', 'movie', 'movies', 'film', 'films', 'cinema', 'actor', 'actress',
+      'story', 'stories', 'novel', 'novels', 'photo', 'photos', 'photography', 'photographer',
+      'picture', 'pictures', 'hand', 'handmade', 'design', 'decorating', 'decoration', 'creative', 'creativity'
+    ]
+  },
+  {
+    folderSignals: ['science', 'sport', 'sports', 'future', 'khoa hoc', 'the thao'],
+    topicKeywords: [
+      'science', 'scientific', 'space', 'star', 'stars', 'planet', 'planets', 'universe',
+      'astronomy', 'telescope', 'eclipse', 'sky', 'laboratory', 'laboratories', 'sport',
+      'sports', 'sportsperson', 'athlete', 'athletes', 'championship', 'olympics', 'world cup',
+      'football', 'swimming', 'competition', 'competitions', 'team', 'physical education', 'future'
+    ]
+  },
+  {
+    folderSignals: ['people', 'person', 'human', 'con nguoi'],
+    topicKeywords: [
+      'person', 'people', 'friend', 'famous', 'sportsperson', 'happy person', 'intelligent',
+      'organized', 'older', 'interviewed', 'businessman', 'admire', 'someone', 'who '
+    ]
+  },
+  {
+    folderSignals: ['place', 'places', 'hometown', 'dia diem'],
+    topicKeywords: [
+      'place', 'places', 'city', 'hometown', 'building', 'home', 'house', 'river', 'lake',
+      'park', 'noisy', 'crowded', 'quiet', 'polluted', 'natural place', 'shop', 'store', 'cafe', 'restaurant'
+    ]
+  },
+  {
+    folderSignals: ['object', 'objects', 'thing', 'things', 'do vat'],
+    topicKeywords: [
+      'object', 'gift', 'movie', 'book', 'story', 'advertisement', 'video', 'food', 'cake',
+      'law', 'innovation', 'old thing', 'article', 'clothes', 'watch', 'photo', 'something'
+    ]
+  },
+  {
+    folderSignals: ['event', 'events', 'experience', 'experiences', 'memory', 'story', 'personal', 'daily'],
+    topicKeywords: [
+      'event', 'experience', 'memory', 'decision', 'competition', 'course', 'skill',
+      'evening', 'activity', 'waste of time', 'proud', 'party', 'goal', 'ambition',
+      'message', 'problem', 'traffic jam', 'day out', 'organized', 'got up early',
+      'holiday', 'vacation', 'busy time', 'daily', 'routine', 'free time', 'leisure', 'hobby', 'hobbies'
+    ]
+  }
+];
+
+function scoreExistingFolderMatch(existingGroupName, topicText, sourceGroupName = '') {
+  const folderKey = normalizeMatchKey(existingGroupName);
+  if (!folderKey) return 0;
+  const topicLower = ` ${String(topicText || '').toLowerCase()} `;
+  const sourceKey = normalizeMatchKey(sourceGroupName);
+  let score = 0;
+
+  // Direct semantic match between PDF group name (e.g. PERSON, PLACE & EVENT, OBJECT, MEMORY & STORY) and existing folder name
+  if (sourceKey) {
+    if (folderKey === sourceKey) score += 20;
+    else if (folderKey.includes(sourceKey) || sourceKey.includes(folderKey)) score += 12;
+  }
+
+  // Direct word overlap between existing folder name and topic title/questions
+  const folderTokens = folderKey.split(' ').filter(w => w.length >= 3);
+  for (const tok of folderTokens) {
+    if (topicLower.includes(tok)) score += 4;
+    if (sourceKey.includes(tok)) score += 6;
+  }
+
+  // Rich IELTS domain keyword bank matching
+  for (const bucket of EXISTING_FOLDER_KEYWORD_BANK) {
+    const folderMatchesBucket = bucket.folderSignals.some(sig => folderKey.includes(sig));
+    if (!folderMatchesBucket) continue;
+    for (const kw of bucket.topicKeywords) {
+      if (topicLower.includes(` ${kw}`) || topicLower.includes(kw)) {
+        score += kw.includes(' ') ? 5 : 3;
+      }
+      if (sourceKey && sourceKey.includes(kw.trim())) {
+        score += 4;
+      }
+    }
+  }
+
+  return score;
+}
+
+/**
+ * Classifies every topic from `parsedGroups` into the best-matching EXISTING folder of the target Part
+ * so folder names remain 100% identical to the teacher's existing Drive folders (e.g. Part 1's 6 folders,
+ * Part 2's 4 folders, or Part 3's 14 folders).
+ */
+export function mapParsedGroupsToExistingFolders(parsedGroups = [], existingGroups = []) {
+  const safeExisting = Array.isArray(existingGroups) ? existingGroups.filter(g => g?.id && g?.name) : [];
+  if (safeExisting.length === 0) return parsedGroups;
+
+  const bucketsByExistingId = new Map();
+  safeExisting.forEach(eg => {
+    bucketsByExistingId.set(eg.id, {
+      id: `mapped_${eg.id}`,
+      targetExistingGroupId: eg.id,
+      name: eg.name,
+      topics: []
+    });
+  });
+
+  for (const pg of Array.isArray(parsedGroups) ? parsedGroups : []) {
+    const sourceGroupName = pg?.name || '';
+    for (const topic of Array.isArray(pg?.topics) ? pg.topics : []) {
+      const sampleQs = (topic.questions || [])
+        .slice(0, 6)
+        .map(q => q?.prompt || '')
+        .join(' ');
+      // Weight topic title 3x higher than sample questions
+      const topicCorpus = `${topic.name || ''} ${topic.name || ''} ${topic.name || ''} ${sampleQs}`;
+
+      let bestGroup = safeExisting[0];
+      let bestScore = -1;
+      for (const eg of safeExisting) {
+        const sc = scoreExistingFolderMatch(eg.name, topicCorpus, sourceGroupName);
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestGroup = eg;
+        }
+      }
+
+      const bucket = bucketsByExistingId.get(bestGroup.id);
+      if (bucket) {
+        bucket.topics.push({
+          ...topic,
+          targetExistingGroupId: bestGroup.id
+        });
+      }
+    }
+  }
+
+  return Array.from(bucketsByExistingId.values()).filter(b => b.topics.length > 0);
+}
+
 function findMatchingExistingGroupIndex(existingGroups, incomingName) {
   const targetKey = normalizeMatchKey(incomingName);
   if (!targetKey) return -1;
@@ -622,9 +869,9 @@ function findMatchingExistingGroupIndex(existingGroups, incomingName) {
   // Semantic keyword match (e.g. "PERSON" <-> "Nhóm 1: People", "PLACE & EVENT" <-> "Place", "OBJECT" <-> "Objects")
   const synonyms = [
     ['person', 'people', 'human', 'con nguoi'],
-    ['place', 'event', 'location', 'dia diem'],
-    ['object', 'thing', 'item', 'do vat'],
-    ['memory', 'story', 'experience', 'activity', 'ky niem']
+    ['place', 'places', 'hometown', 'location', 'dia diem'],
+    ['object', 'objects', 'thing', 'item', 'do vat'],
+    ['memory', 'story', 'experience', 'experiences', 'event', 'events', 'activity', 'ky niem']
   ];
   const targetTokens = new Set(targetKey.split(' ').filter(Boolean));
   for (let i = 0; i < existingGroups.length; i += 1) {
@@ -644,6 +891,7 @@ function findMatchingExistingGroupIndex(existingGroups, incomingName) {
 /**
  * Merges selected auto-split groups/topics into a Part's existing `groups` array.
  * - `targetGroupId`: if set (non-empty), pushes ALL selected topics into that specific existing group.
+ * - Supports explicit `group.targetExistingGroupId` or `topic.targetExistingGroupId` so topics always land inside exact existing folders!
  * - `mergeDuplicateFolders`: if true, merges into existing subfolder with same normalized name & deduplicates identical prompts.
  */
 export function mergeAutoSplitIntoPartGroups(
@@ -720,6 +968,15 @@ export function mergeAutoSplitIntoPartGroups(
   for (const incGroup of selectedGroups) {
     const incomingTopics = Array.isArray(incGroup.topics) ? incGroup.topics : [];
     if (incomingTopics.length === 0) continue;
+
+    // Group topics by per-topic targetExistingGroupId if explicitly assigned
+    const explicitId = incGroup.targetExistingGroupId || '';
+    const explicitGroup = explicitId ? nextGroups.find(g => g.id === explicitId) : null;
+    if (explicitGroup) {
+      if (!firstTouchedGroupId) firstTouchedGroupId = explicitGroup.id;
+      mergeTopicsIntoGroup(explicitGroup, incomingTopics);
+      continue;
+    }
 
     const matchedIdx = findMatchingExistingGroupIndex(nextGroups, incGroup.name);
     let targetGroup;

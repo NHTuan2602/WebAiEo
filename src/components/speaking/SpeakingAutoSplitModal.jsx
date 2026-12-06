@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   extractSpeakingPdfRichLines,
+  mapParsedGroupsToExistingFolders,
   mergeAutoSplitIntoPartGroups,
   parseSpeakingAutoSplit
 } from '../../utils/speakingAutoSplit';
@@ -32,14 +33,19 @@ export default function SpeakingAutoSplitModal({
   showToast
 }) {
   const [targetPartKey, setTargetPartKey] = useState(initialPartKey || 'part1');
-  const [targetGroupId, setTargetGroupId] = useState(initialGroupId || '');
+  // '__auto_existing__' = map every topic into existing folders of the Part (exact old folder names!)
+  // '__pdf_groups__' = keep PDF's own group headers (PERSON, PLACE...)
+  // or a specific existing group.id = push all selected topics into that one folder
+  const [targetGroupMode, setTargetGroupMode] = useState(initialGroupId || '__auto_existing__');
   const [mergeDuplicateFolders, setMergeDuplicateFolders] = useState(true);
   const [rawInputText, setRawInputText] = useState('');
   const [sourceFileName, setSourceFileName] = useState('');
   const [parsingPdf, setParsingPdf] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Parsed structure: [{ id, name, topics: [{ id, name, questions: [{ id, prompt, bullets? }] }] }]
+  // Raw parsed structure from PDF/text (kept so switching Part or mapping mode re-maps instantly without re-uploading!)
+  const [rawParsedGroups, setRawParsedGroups] = useState([]);
+  // Displayed/editable structure: [{ id, name, targetExistingGroupId?, topics: [{ id, name, questions }] }]
   const [parsedGroups, setParsedGroups] = useState([]);
   const [selectedTopicIds, setSelectedTopicIds] = useState({});
   const [expandedTopicIds, setExpandedTopicIds] = useState({});
@@ -48,10 +54,11 @@ export default function SpeakingAutoSplitModal({
   useEffect(() => {
     if (!isOpen) return;
     setTargetPartKey(initialPartKey || 'part1');
-    setTargetGroupId(initialGroupId || '');
+    setTargetGroupMode(initialGroupId || '__auto_existing__');
     setMergeDuplicateFolders(true);
     setRawInputText('');
     setSourceFileName('');
+    setRawParsedGroups([]);
     setParsedGroups([]);
     setSelectedTopicIds({});
     setExpandedTopicIds({});
@@ -61,11 +68,25 @@ export default function SpeakingAutoSplitModal({
   const targetPartNumber = targetPartKey === 'part1' ? 1 : targetPartKey === 'part2' ? 2 : 3;
   const existingPartGroups = Array.isArray(zoneData?.[targetPartKey]) ? zoneData[targetPartKey] : [];
 
+  const buildDisplayedGroups = (rawGroups, mode, partGroups) => {
+    if (!Array.isArray(rawGroups) || rawGroups.length === 0) return [];
+    if (mode === '__auto_existing__' && partGroups.length > 0) {
+      return mapParsedGroupsToExistingFolders(rawGroups, partGroups);
+    }
+    return rawGroups.map(g => ({
+      ...g,
+      targetExistingGroupId: '',
+      topics: (g.topics || []).map(t => ({ ...t }))
+    }));
+  };
+
   const applyParsedResult = (result, label = '') => {
     const groups = Array.isArray(result?.groups) ? result.groups : [];
-    setParsedGroups(groups);
+    setRawParsedGroups(groups);
+    const displayed = buildDisplayedGroups(groups, targetGroupMode, existingPartGroups);
+    setParsedGroups(displayed);
     const nextSel = {};
-    groups.forEach(g => {
+    displayed.forEach(g => {
       (g.topics || []).forEach(t => {
         nextSel[t.id] = true;
       });
@@ -77,9 +98,27 @@ export default function SpeakingAutoSplitModal({
       showToast?.('Không nhận diện được Topic / câu hỏi hợp lệ. Hãy kiểm tra lại nội dung hoặc chọn đúng Part.', 'error');
     } else {
       showToast?.(
-        `Đã tách tự động ${groups.length} nhóm · ${result.totalTopics} topic · ${result.totalQuestions} câu hỏi${label ? ` từ ${label}` : ''}!`,
+        `Đã tách tự động ${displayed.length} thư mục · ${result.totalTopics} topic · ${result.totalQuestions} câu hỏi${label ? ` từ ${label}` : ''}!`,
         'success'
       );
+    }
+  };
+
+  // Re-map already-parsed topics cleanly whenever teacher switches Part or switches between Auto-Existing vs PDF-Groups
+  const handleChangeTargetPart = (nextPartKey) => {
+    setTargetPartKey(nextPartKey);
+    const nextMode = '__auto_existing__';
+    setTargetGroupMode(nextMode);
+    if (rawParsedGroups.length > 0) {
+      const nextExisting = Array.isArray(zoneData?.[nextPartKey]) ? zoneData[nextPartKey] : [];
+      setParsedGroups(buildDisplayedGroups(rawParsedGroups, nextMode, nextExisting));
+    }
+  };
+
+  const handleChangeTargetGroupMode = (nextMode) => {
+    setTargetGroupMode(nextMode);
+    if (rawParsedGroups.length > 0 && (nextMode === '__auto_existing__' || nextMode === '__pdf_groups__')) {
+      setParsedGroups(buildDisplayedGroups(rawParsedGroups, nextMode, existingPartGroups));
     }
   };
 
@@ -96,7 +135,7 @@ export default function SpeakingAutoSplitModal({
         richLines: lines,
         partNumber: targetPartNumber,
         defaultGroupName:
-          existingPartGroups.find(g => g.id === targetGroupId)?.name || `Nhóm 1: Part ${targetPartNumber}`
+          existingPartGroups.find(g => g.id === targetGroupMode)?.name || `Nhóm 1: Part ${targetPartNumber}`
       });
       setSourceFileName(`${file.name} (${numPages} trang)`);
       applyParsedResult(result, `${file.name} (${numPages} trang)`);
@@ -113,7 +152,7 @@ export default function SpeakingAutoSplitModal({
       rawText: rawInputText,
       partNumber: targetPartNumber,
       defaultGroupName:
-        existingPartGroups.find(g => g.id === targetGroupId)?.name || `Nhóm 1: Part ${targetPartNumber}`
+        existingPartGroups.find(g => g.id === targetGroupMode)?.name || `Nhóm 1: Part ${targetPartNumber}`
     });
     setSourceFileName('Văn bản đã dán');
     applyParsedResult(result, 'văn bản đã dán');
@@ -190,6 +229,39 @@ export default function SpeakingAutoSplitModal({
     setParsedGroups(prev => prev.map(g => (g.id === groupId ? { ...g, name: nextName } : g)));
   };
 
+  const handleMoveTopicToExistingFolder = (fromGroupId, topicId, destExistingGroupId) => {
+    if (!destExistingGroupId) return;
+    const destExisting = existingPartGroups.find(eg => eg.id === destExistingGroupId);
+    if (!destExisting) return;
+    setParsedGroups(prev => {
+      let movedTopic = null;
+      const stripped = prev
+        .map(g => {
+          if (g.id !== fromGroupId) return g;
+          const found = (g.topics || []).find(t => t.id === topicId);
+          if (found) movedTopic = { ...found, targetExistingGroupId: destExisting.id };
+          return { ...g, topics: (g.topics || []).filter(t => t.id !== topicId) };
+        })
+        .filter(g => g.topics.length > 0);
+      if (!movedTopic) return prev;
+      const existingBucketIdx = stripped.findIndex(g => g.targetExistingGroupId === destExisting.id);
+      if (existingBucketIdx >= 0) {
+        return stripped.map((g, idx) =>
+          idx === existingBucketIdx ? { ...g, topics: [...g.topics, movedTopic] } : g
+        );
+      }
+      return [
+        ...stripped,
+        {
+          id: `mapped_${destExisting.id}`,
+          targetExistingGroupId: destExisting.id,
+          name: destExisting.name,
+          topics: [movedTopic]
+        }
+      ];
+    });
+  };
+
   const handleRenameTopic = (groupId, topicId, nextName) => {
     setParsedGroups(prev =>
       prev.map(g =>
@@ -254,8 +326,12 @@ export default function SpeakingAutoSplitModal({
 
     setSaving(true);
     try {
+      const explicitSingleGroupId =
+        targetGroupMode !== '__auto_existing__' && targetGroupMode !== '__pdf_groups__'
+          ? targetGroupMode
+          : '';
       const merged = mergeAutoSplitIntoPartGroups(existingPartGroups, selectedPayload, {
-        targetGroupId,
+        targetGroupId: explicitSingleGroupId,
         mergeDuplicateFolders,
         partKey: targetPartKey
       });
@@ -326,10 +402,7 @@ export default function SpeakingAutoSplitModal({
                   <button
                     key={p.id}
                     type="button"
-                    onClick={() => {
-                      setTargetPartKey(p.id);
-                      setTargetGroupId('');
-                    }}
+                    onClick={() => handleChangeTargetPart(p.id)}
                     className={`py-1.5 px-2 rounded-md text-xs font-semibold border transition-colors ${
                       targetPartKey === p.id
                         ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
@@ -347,14 +420,17 @@ export default function SpeakingAutoSplitModal({
                 Nơi đẩy Topic lên
               </label>
               <select
-                value={targetGroupId}
-                onChange={e => setTargetGroupId(e.target.value)}
+                value={targetGroupMode}
+                onChange={e => handleChangeTargetGroupMode(e.target.value)}
                 className="w-full px-2.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
               >
-                <option value="">Tự động tạo / ghép theo Nhóm (PERSON, PLACE...)</option>
+                <option value="__auto_existing__">
+                  Tự phân loại vào {existingPartGroups.length} thư mục cũ (Giữ nguyên tên folder cũ)
+                </option>
+                <option value="__pdf_groups__">Giữ tên nhóm theo file PDF (PERSON, PLACE...)</option>
                 {existingPartGroups.map(g => (
                   <option key={g.id} value={g.id}>
-                    Đẩy vào: {g.name}
+                    Đẩy tất cả vào: {g.name}
                   </option>
                 ))}
               </select>
@@ -471,6 +547,7 @@ export default function SpeakingAutoSplitModal({
                   <button
                     type="button"
                     onClick={() => {
+                      setRawParsedGroups([]);
                       setParsedGroups([]);
                       setSelectedTopicIds({});
                       setSourceFileName('');
@@ -584,6 +661,20 @@ export default function SpeakingAutoSplitModal({
                                   />
                                 </div>
                                 <div className="flex items-center gap-1.5 shrink-0">
+                                  {targetGroupMode === '__auto_existing__' && existingPartGroups.length > 1 && (
+                                    <select
+                                      value={g.targetExistingGroupId || ''}
+                                      onChange={e => handleMoveTopicToExistingFolder(g.id, t.id, e.target.value)}
+                                      title="Chuyển Topic này sang thư mục cũ khác"
+                                      className="hidden sm:block max-w-[175px] truncate px-1.5 py-0.5 rounded bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-[11px] font-medium text-[#475569] dark:text-[#A1A1AA] cursor-pointer"
+                                    >
+                                      {existingPartGroups.map(eg => (
+                                        <option key={eg.id} value={eg.id}>
+                                          → {eg.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  )}
                                   <span className="px-2 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#27272A] text-[11px] font-semibold text-[#334155] dark:text-[#D4D4D8] tabular-nums">
                                     {(t.questions || []).length} câu
                                   </span>

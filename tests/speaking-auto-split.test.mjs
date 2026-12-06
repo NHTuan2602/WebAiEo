@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+  mapParsedGroupsToExistingFolders,
   mergeAutoSplitIntoPartGroups,
   parseSpeakingAutoSplit
 } from '../src/utils/speakingAutoSplit.js';
@@ -111,5 +112,47 @@ assert.equal(merged.nextGroups[0].folders.length, 2, 'Existing topic merged + 1 
 assert.equal(merged.nextGroups[0].folders[0].questions.length, 2, 'Duplicate prompt skipped, only new prompt appended');
 assert.equal(merged.mergedTopicsCount, 1);
 assert.equal(merged.addedTopicsCount, 2);
+
+// 5. Test auto-mapping into exact existing Part 3 folders (14 folders) & Part 2 folders (4 folders)
+const part2Existing = [
+  { id: 'p2_1', name: 'Nhóm 1: People', folders: [] },
+  { id: 'p2_2', name: 'Nhóm 2: Places', folders: [] },
+  { id: 'p2_3', name: 'Nhóm 3: Objects & Media', folders: [] },
+  { id: 'p2_4', name: 'Nhóm 4: Events & Experiences', folders: [] }
+];
+const mappedP2 = mapParsedGroupsToExistingFolders(res3.groups, part2Existing);
+assert.equal(mappedP2.length, 2);
+assert.equal(mappedP2[0].name, 'Nhóm 1: People');
+assert.equal(mappedP2[0].targetExistingGroupId, 'p2_1');
+assert.equal(mappedP2[1].name, 'Nhóm 2: Places');
+assert.equal(mappedP2[1].targetExistingGroupId, 'p2_2');
+
+const part3Existing = [
+  { id: 'p3_1', name: 'Nhóm 1: Education & Learning', folders: [] },
+  { id: 'p3_2', name: 'Nhóm 2: Technology & AI', folders: [] },
+  { id: 'p3_3', name: 'Nhóm 3: Environment & Climate', folders: [] },
+  { id: 'p3_9', name: 'Nhóm 9: Travel & Tourism', folders: [] },
+  { id: 'p3_12', name: 'Nhóm 12: Law & Government', folders: [] },
+  { id: 'p3_14', name: 'Nhóm 14: Science, Sports & Future', folders: [] }
+];
+const sampleTopicsForP3 = [
+  {
+    id: 'g1',
+    name: 'IV. OBJECT',
+    topics: [
+      { id: 't_law', name: 'A new law you would like to introduce', questions: [{ id: 'q1', prompt: 'Should governments enforce stricter laws?' }] },
+      { id: 't_tech', name: 'Challenging technological problem', questions: [{ id: 'q2', prompt: 'Will AI replace human teachers?' }] },
+      { id: 't_sport', name: 'A sportsperson that you think did so well', questions: [{ id: 'q3', prompt: 'Why are sports competitions popular?' }] }
+    ]
+  }
+];
+const mappedP3 = mapParsedGroupsToExistingFolders(sampleTopicsForP3, part3Existing);
+const byExistingId = Object.fromEntries(mappedP3.map(g => [g.targetExistingGroupId, g]));
+assert.ok(byExistingId.p3_12?.topics.some(t => t.id === 't_law'), 'Law topic should map to Nhóm 12: Law & Government');
+assert.ok(byExistingId.p3_2?.topics.some(t => t.id === 't_tech'), 'Tech topic should map to Nhóm 2: Technology & AI');
+assert.ok(byExistingId.p3_14?.topics.some(t => t.id === 't_sport'), 'Sports topic should map to Nhóm 14: Science, Sports & Future');
+
+const mergedP3 = mergeAutoSplitIntoPartGroups(part3Existing, mappedP3, { partKey: 'part3' });
+assert.equal(mergedP3.nextGroups.length, part3Existing.length, 'Should NOT create extra folders when mapped to existing folders');
 
 console.log('OK: all speakingAutoSplit unit tests passed');
