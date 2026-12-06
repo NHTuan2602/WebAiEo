@@ -8,6 +8,7 @@ import {
   roundWholeBand
 } from './examHelpers.js';
 import {
+  cleanListeningTrackContextAndEnrichQuestions,
   countExamQuestionSlots,
   sanitizeExamQuestionRanges,
   sortClozeTextSectionsByBlankNumber
@@ -2458,6 +2459,11 @@ export function normalizeRawExtractedListeningParts(
       const sanitizedListeningQuestions = sanitizeExamQuestionRanges(questions);
       const repairedFlow = repairInlineWordBoxAndFlowchart(partClozeText, sanitizedListeningQuestions);
       const repaired = unifyMapDiagramQuestionsAndCloze(repairedFlow.clozeText, repairedFlow.questions);
+      const cleanedContextResult = cleanListeningTrackContextAndEnrichQuestions({
+        contextText: String(part?.contextText || '').trim(),
+        questions: repaired.questions,
+        clozeText: repaired.clozeText
+      });
       const rawMapBox = Array.isArray(part?.mapBox) && part.mapBox.length === 4
         ? part.mapBox.map(n => Number(n))
         : null;
@@ -2465,12 +2471,12 @@ export function normalizeRawExtractedListeningParts(
         rawMapBox && rawMapBox.every(Number.isFinite) && rawMapBox[2] > rawMapBox[0] + 40 && rawMapBox[3] > rawMapBox[1] + 40
           ? rawMapBox
           : null;
-      const hasMapQuestion = repaired.questions.some(q => q?.type === 'map_diagram' || q?.type === 'diagram_label');
+      const hasMapQuestion = cleanedContextResult.questions.some(q => q?.type === 'map_diagram' || q?.type === 'diagram_label');
       const hasMapImage = Boolean(part?.hasMapImage || validMapBox || hasMapQuestion);
 
       return {
         title: String(part?.title || `Part ${partIdx + 1}`).trim(),
-        contextText: String(part?.contextText || '').trim(),
+        contextText: cleanedContextResult.cleanedContextText,
         transcript: String(part?.transcript || '').trim(),
         imageUrl: String(part?.imageUrl || '').trim(),
         ...(hasMapImage ? { hasMapImage: true } : {}),
@@ -2479,7 +2485,7 @@ export function normalizeRawExtractedListeningParts(
           : {}),
         ...(validMapBox ? { mapBox: validMapBox } : {}),
         clozeText: repaired.clozeText,
-        questions: repaired.questions
+        questions: cleanedContextResult.questions
       };
     })
     .filter(part => part.clozeText || part.questions.length > 0 || part.transcript);
@@ -2524,8 +2530,9 @@ DOCUMENT HANDLING:
       - NEVER render it as a 2-column Markdown pipe table! Put ONLY the flowchart steps in "clozeText" and IGNORE bottom scratch lines ("26________").
       - Put EVERY blank question (e.g. 26..30) in "questions" with "type": "flowchart_completion", "questionNumber": N, "blankNum": N, and "options": ["A ask questions", "B complete a worksheet", ...] populated on EVERY question in that flowchart group!
   - Summary Completion WITH Word Box (A-I): put the summary with {{N}} gaps in clozeText (do NOT repeat the A-I option box inside clozeText) and put each blank in questions with "type": "summary_box", "blankNum": N, "options": ["A ...", "B ..."].
-  - Multiple Choice ("mcq", e.g. Q11, Q21, Q27-29): NEVER drop standalone Q11 or Q21! Always copy the exact printed question prompt into "question" (NEVER leave "question" blank!) and ALWAYS include the FULL letter + text options (e.g. ["A. ...", "B. ...", "C. ..."], NEVER bare ["A","B","C"] when full option text is printed!). For Choose TWO/THREE letters, set requiredSelections and correctAnswers array. NEVER put MCQ questions into clozeText!
-  - Matching ("matching", e.g. Q12-14, Q22-26): ALWAYS copy each numbered printed item/role/aspect/statement verbatim into "question" (NEVER leave "question" empty or emit "Câu hỏi"!), populate "options" with the FULL letter + text option list (e.g. ["A ...", "B ...", ...]) on EVERY question in that group, "blankNum": null, and the printed instruction in "instruction". NEVER put Matching questions or option boxes into clozeText!
+  - Multiple Choice ("mcq", e.g. Q11, Q21, Q27-29): NEVER drop standalone Q11 or Q21! Always copy ONLY the clean question stem into "question" (NEVER repeat the A/B/C option texts inside "question"!) and ALWAYS include the FULL letter + text options (e.g. ["A. ...", "B. ...", "C. ..."], NEVER bare ["A","B","C"] when full option text is printed!). For Choose TWO/THREE letters, set requiredSelections and correctAnswers array. NEVER put MCQ questions into clozeText!
+  - Matching ("matching", e.g. Q12-14, Q22-26): ALWAYS copy each numbered printed item/role/aspect/statement verbatim into "question" (NEVER leave "question" empty or emit "Câu hỏi"!), populate "options" with the FULL letter + text option list (e.g. ["A ...", "B ...", ...]) on EVERY question in that group, "blankNum": null, and the FULL printed question prompt + instruction in "instruction". NEVER put Matching questions or A–I option boxes into "clozeText" or "contextText"!
+  - NEVER dump question-group rubrics ("Questions 11-14: Choose...", "Complete the notes below...", "Write ONE WORD ONLY...") or A–I option boxes into "contextText"! Keep "contextText": ""!
   - Map / Plan / Diagram Labelling ("map_diagram", e.g. Q15-20): ALWAYS copy each printed location/feature name verbatim into "question" (e.g. "Crafts", "Food tent", "Pony rides" — NEVER empty!) and set "options" to the printed letters (e.g. ["A","B","C",...,"I"]). ALSO on that Part object in "parts", set "hasMapImage": true, "mapPageNumber": <1-based PDF page number showing the map/plan/diagram>, and "mapBox": [ymin, xmin, ymax, xmax] (0..1000 normalized coordinates tightly enclosing ONLY the visual map/plan/diagram drawing + compass/legend/letters A-I, STRICTLY EXCLUDING any preceding MCQ questions like Q11-14 above and any adjacent numbered question list box like Q15-20 on the side)!
 - If an Answer Key page OR attached Answer Key image/PDF/text exists, copy exact answers (including slash/parenthesis acceptable alternatives like "115|£115") into BOTH each question's "correctAnswer"/"correctAnswers" (using exact matching option text when options exist!) AND the top-level "answerKey" array. If an Audio Script / Transcript exists for a Part, include it in that part's "transcript" field (otherwise "").
 - Do not output markdown fences or explanations outside the JSON.${cleanKeyText ? `\n\nTEACHER-PROVIDED ANSWER KEY TEXT (AUTHORITATIVE — MATCH TO EACH QUESTION NUMBER):\n${cleanKeyText}` : ''}
@@ -2541,7 +2548,7 @@ Return only valid JSON matching this schema:
   "parts": [
     {
       "title": "Part 1: Hiring a Public Room (Q1–10)",
-      "contextText": "Optional short context or map legend printed alongside the questions",
+      "contextText": "",
       "transcript": "Optional audio script if included in PDF, else empty string",
       "hasMapImage": false,
       "mapPageNumber": null,
@@ -2730,8 +2737,9 @@ STRICT RULES:
 - Supported Listening question types: ${questionTypes.map(t => `"${t.id}"`).join(', ')}.
   - Form / Note / Table / Sentence Completion: use "type": "fill", put the complete formatted notes/form/table with {{N}} gaps into "clozeText" (tables as real newline-separated Markdown pipe tables; notes with "\\n").
   - Flow-chart Completion: put bold title + sequential steps separated by "\\n↓\\n" in "clozeText" with {{N}} gaps. If an A–H/A–I option box exists, set "type": "flowchart_completion" and populate full "options" on EVERY blank question.
-  - Multiple Choice ("mcq"): copy exact printed question prompt and FULL letter+text options (["A. ...", "B. ...", "C. ..."]). NEVER put MCQs inside clozeText!
-  - Matching ("matching"): copy each numbered item verbatim into "question" and populate full "options" (["A ...", "B ...", ...]) on EVERY item. NEVER put Matching items in clozeText!
+  - Multiple Choice ("mcq"): copy ONLY the clean question stem into "question" (NEVER repeat the A/B/C option texts inside "question"!) and put FULL letter+text options (["A. ...", "B. ...", "C. ..."]) in "options". NEVER put MCQs inside clozeText!
+  - Matching ("matching"): copy each numbered item verbatim into "question", put the full prompt/rubric in "instruction", and populate full "options" (["A ...", "B ...", ...]) on EVERY item. NEVER put Matching items or A–I option boxes in clozeText or contextText!
+  - ALWAYS keep "contextText": "" — NEVER dump "Questions 11-14: ...", "Complete the notes below...", "Write ONE WORD ONLY...", or "Information box for Q15-20:" into "contextText"!
   - Map / Plan / Diagram Labelling ("map_diagram"): copy every numbered location/feature verbatim into "question", set "options" to the map letters (e.g. ["A","B","C","D","E","F"]), AND on that Part set "hasMapImage": true, "mapImageIndex": <1-based index into the attached images showing this map, or null>, and "mapBox": [ymin, xmin, ymax, xmax] (0..1000 normalized box if cropping from a full PDF page; null if the attached image is already a clean standalone Word map graphic!).
 - If no Answer Key is provided, leave "correctAnswer": "" cleanly (do NOT invent random guesses).${cleanKeyText ? `\n\nTEACHER-PROVIDED ANSWER KEY (AUTHORITATIVE):\n${cleanKeyText}` : ''}${imageContextNote}
 ${extraInstructions ? `\nADDITIONAL INSTRUCTIONS:\n${extraInstructions}` : ''}

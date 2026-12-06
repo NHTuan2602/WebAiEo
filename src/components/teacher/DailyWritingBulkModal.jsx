@@ -15,10 +15,12 @@ import {
   Image as ImageIcon,
   Key,
   Loader2,
+  Music,
   RefreshCw,
   Search,
   Trash2,
   Upload,
+  Volume2,
   VolumeX,
   Wand2,
   X,
@@ -30,8 +32,14 @@ import {
   DAILY_WRITING_T2_TOPICS,
   getDailySubCategoryLabel
 } from '../../constants/seedData';
+import { MAX_AUDIO_UPLOAD_BYTES } from '../../constants/profileCustomization';
 import { readFileAsDataUrl } from '../../utils/pdfImageCropper';
+import { uploadSpeakingRecording } from '../../utils/speakingApi';
 import { unpackUploadedWritingFiles } from '../../utils/wordImportHelpers';
+import {
+  getListeningDraftAnswerStats,
+  matchAudioItemsToListeningDrafts
+} from '../../utils/bulkListeningMultiParser';
 import {
   appendBulkWritingImportHistory,
   applyUploadedAnswerKeyFilesToListeningDrafts,
@@ -163,6 +171,8 @@ export default function DailyWritingBulkModal({
   // Listening inputs & drafts (auto-restored from localStorage so reload never loses AI progress)
   const [lPdfFiles, setLPdfFiles] = useState([]);
   const [lAnswerKeyFiles, setLAnswerKeyFiles] = useState([]);
+  const [lAudioFiles, setLAudioFiles] = useState([]);
+  const [uploadingAudioDraftId, setUploadingAudioDraftId] = useState('');
   const [lDrafts, setLDrafts] = useState(() => loadCachedListeningDrafts());
   const [lPage, setLPage] = useState(1);
 
@@ -339,6 +349,162 @@ export default function DailyWritingBulkModal({
     showToast?.(`Đã chọn ${files.length} file Đáp Án đi kèm (Word/PDF/Excel/CSV/Ảnh).`, 'info');
   };
 
+  const uploadSingleListeningAudioFile = async (file, tag = 'bulk') => {
+    if (!file) throw new Error('Không tìm thấy file âm thanh.');
+    if (file.size > MAX_AUDIO_UPLOAD_BYTES) {
+      throw new Error(`File "${file.name}" quá lớn (giới hạn tối đa 100MB/file).`);
+    }
+    const uploaded = await uploadSpeakingRecording({
+      blob: file,
+      audioId: `spk_prompt_listening_${Date.now()}_${tag}_${Math.random().toString(36).slice(2, 7)}`,
+      mimeType: file.type || 'audio/mpeg',
+      questionId: `bulk_listening_${tag}`
+    });
+    if (!uploaded?.audioUrl) {
+      throw new Error(`Máy chủ chưa lưu được file "${file.name}".`);
+    }
+    return {
+      audioUrl: uploaded.audioUrl,
+      audioFileName: file.name
+    };
+  };
+
+  const applyAudioFilesToListeningDraftsList = async (filesToUpload = [], targetDrafts = lDrafts) => {
+    const validFiles = Array.from(filesToUpload || []).filter(Boolean);
+    if (validFiles.length === 0 || targetDrafts.length === 0) {
+      return { drafts: targetDrafts, matchedCount: 0, uploadedCount: 0, errors: [] };
+    }
+    const uploadedItems = [];
+    const errors = [];
+    for (let i = 0; i < validFiles.length; i += 1) {
+      const f = validFiles[i];
+      setProgress({
+        phase: 'audio_upload',
+        done: i,
+        total: validFiles.length,
+        message: `Đang tải file Audio (${i + 1}/${validFiles.length}): ${f.name}...`
+      });
+      try {
+        const res = await uploadSingleListeningAudioFile(f, `batch_${i + 1}`);
+        uploadedItems.push(res);
+      } catch (err) {
+        errors.push(err?.message || `Không thể tải lên "${f.name}".`);
+      }
+    }
+    setProgress({
+      phase: 'audio_upload',
+      done: validFiles.length,
+      total: validFiles.length,
+      message: `Đã tải xong ${uploadedItems.length}/${validFiles.length} file Audio!`
+    });
+    if (uploadedItems.length === 0) {
+      return { drafts: targetDrafts, matchedCount: 0, uploadedCount: 0, errors };
+    }
+    const matched = matchAudioItemsToListeningDrafts(targetDrafts, uploadedItems);
+    return {
+      drafts: matched.drafts,
+      matchedCount: matched.matchedCount,
+      uploadedCount: uploadedItems.length,
+      errors
+    };
+  };
+
+  const handleSelectListeningAudioFiles = async (e) => {
+    const raw = Array.from(e.target.files || []);
+    const audioFiles = raw.filter(
+      f =>
+        f.type?.startsWith('audio/') ||
+        /\.(?:mp3|wav|m4a|ogg|aac|flac|webm)$/i.test(f.name || '')
+    );
+    e.target.value = '';
+    if (audioFiles.length === 0) return;
+    setErrorMsg('');
+
+    // If drafts are already extracted, upload to R2 and auto-match them immediately!
+    if (lDrafts.length > 0 && !running && !saving) {
+      setUploadingAudioDraftId('bulk');
+      try {
+        const res = await applyAudioFilesToListeningDraftsList(audioFiles, lDrafts);
+        setLDrafts(res.drafts);
+        saveCachedListeningDrafts(res.drafts);
+        if (res.errors.length > 0) setWarnings(prev => [...prev, ...res.errors]);
+        showToast?.(
+          res.matchedCount > 0
+            ? `Đã tải & gắn tự động ${res.matchedCount} file Audio vào các đề Listening!`
+            : 'Chưa gắn được file Audio nào — kiểm tra lại dung lượng/định dạng file.',
+          res.matchedCount > 0 ? 'success' : 'error'
+        );
+      } catch (err) {
+        setErrorMsg(err?.message || 'Không thể tải file Audio lên máy chủ.');
+      } finally {
+        setUploadingAudioDraftId('');
+      }
+      return;
+    }
+
+    // Otherwise queue audio files to auto-upload & match right after AI extraction finishes!
+    setLAudioFiles(prev => [...prev, ...audioFiles]);
+    showToast?.(
+      `Đã xếp hàng ${audioFiles.length} file Audio (.mp3/.wav) — sẽ tự động tải lên & khớp vào từng đề sau khi AI trích xuất xong!`,
+      'info'
+    );
+  };
+
+  const handleAttachSingleDraftAudio = async (draftId, file) => {
+    if (!file || !draftId || running || saving) return;
+    setErrorMsg('');
+    setUploadingAudioDraftId(draftId);
+    try {
+      const uploaded = await uploadSingleListeningAudioFile(file, 'single');
+      setLDrafts(prev => {
+        const next = prev.map(d => {
+          if (d.id !== draftId) return d;
+          const nextParts = (Array.isArray(d.parts) ? d.parts : []).map((part, pIdx) =>
+            pIdx === 0
+              ? { ...part, audioUrl: uploaded.audioUrl, audioFileName: uploaded.audioFileName }
+              : part
+          );
+          return {
+            ...d,
+            parts: nextParts,
+            hasAudio: true,
+            audioUrl: uploaded.audioUrl,
+            audioFileName: uploaded.audioFileName
+          };
+        });
+        saveCachedListeningDrafts(next);
+        return next;
+      });
+      showToast?.(`Đã gắn file Audio "${uploaded.audioFileName}"!`, 'success');
+    } catch (err) {
+      showToast?.(err?.message || 'Không thể tải file Audio lên máy chủ.', 'error');
+    } finally {
+      setUploadingAudioDraftId('');
+    }
+  };
+
+  const handleRemoveSingleDraftAudio = (draftId) => {
+    setLDrafts(prev => {
+      const next = prev.map(d => {
+        if (d.id !== draftId) return d;
+        const nextParts = (Array.isArray(d.parts) ? d.parts : []).map(part => ({
+          ...part,
+          audioUrl: '',
+          audioFileName: ''
+        }));
+        return {
+          ...d,
+          parts: nextParts,
+          hasAudio: false,
+          audioUrl: '',
+          audioFileName: ''
+        };
+      });
+      saveCachedListeningDrafts(next);
+      return next;
+    });
+  };
+
   const handleApplyListeningAnswerKeysNow = async () => {
     if (running || saving || lAnswerKeyFiles.length === 0 || lDrafts.length === 0) return;
     const controller = new AbortController();
@@ -414,8 +580,21 @@ export default function DailyWritingBulkModal({
         }
       });
       // Replace this run's streamed drafts with the final answer-key-matched versions
-      if (Array.isArray(res.drafts) && res.drafts.length > 0) {
-        const finalById = new Map(res.drafts.map(d => [d.id, d]));
+      let finalBatchDrafts = Array.isArray(res.drafts) ? res.drafts : [];
+      let audioMatchedCount = 0;
+      const runWarnings = [...(res.warnings || [])];
+
+      // If teacher pre-selected Audio files before running AI, upload & auto-match them right away!
+      if (lAudioFiles.length > 0 && finalBatchDrafts.length > 0) {
+        const audioRes = await applyAudioFilesToListeningDraftsList(lAudioFiles, finalBatchDrafts);
+        finalBatchDrafts = audioRes.drafts;
+        audioMatchedCount = audioRes.matchedCount;
+        if (audioRes.errors.length > 0) runWarnings.push(...audioRes.errors);
+        if (audioRes.uploadedCount > 0) setLAudioFiles([]);
+      }
+
+      if (finalBatchDrafts.length > 0) {
+        const finalById = new Map(finalBatchDrafts.map(d => [d.id, d]));
         setLDrafts(prev => {
           const next = prev.map(d => (finalById.has(d.id) ? finalById.get(d.id) : d));
           saveCachedListeningDrafts(next);
@@ -423,15 +602,19 @@ export default function DailyWritingBulkModal({
         });
       }
       setLPage(1);
-      setWarnings(res.warnings || []);
+      setWarnings(runWarnings);
       if (res.model) setUsedModelLabel(res.model);
       const km = res.keyMatchSummary;
       showToast?.(
-        `AI đã tách & trích xuất xong ${(res.drafts || []).length} đề Listening${
+        `AI đã tách & trích xuất xong ${finalBatchDrafts.length} đề Listening${
           km && km.matchedDraftCount > 0
-            ? ` · Tự động khớp đáp án ${km.matchedDraftCount}/${(res.drafts || []).length} đề (${km.totalAnswersApplied} câu)`
+            ? ` · Khớp đáp án ${km.matchedDraftCount}/${finalBatchDrafts.length} đề (${km.totalAnswersApplied} câu)`
             : ''
-        } (audio thêm sau trên từng bài)!`
+        }${
+          audioMatchedCount > 0
+            ? ` · Đã gắn ${audioMatchedCount} file Audio`
+            : ' · Có thể gắn Audio MP3 ngay bên dưới'
+        }!`
       );
     } catch (err) {
       setErrorMsg(err?.message || 'Không thể xử lý hàng loạt đề Listening.');
@@ -478,13 +661,17 @@ export default function DailyWritingBulkModal({
         generalWarnings: warnings
       });
       setImportHistory(nextHistory);
+      const audioAttachedCount = selectedItems.filter(d => getListeningDraftAnswerStats(d).hasAudio).length;
       showToast?.(
-        `Đã đăng ${builtTests.length} đề Listening vào "${folderLabel}" (bấm Sửa từng bài để gắn file Audio sau)!`
+        audioAttachedCount === builtTests.length
+          ? `Đã đăng ${builtTests.length} đề Listening (đủ Audio ${audioAttachedCount}/${builtTests.length} đề) vào "${folderLabel}"!`
+          : `Đã đăng ${builtTests.length} đề Listening vào "${folderLabel}" (đã gắn Audio ${audioAttachedCount}/${builtTests.length} đề — bài còn lại có thể gắn sau)!`
       );
       setLDrafts([]);
       saveCachedListeningDrafts([]);
       setLPdfFiles([]);
       setLAnswerKeyFiles([]);
+      setLAudioFiles([]);
       setWarnings([]);
       onClose?.();
     } catch (err) {
@@ -1248,40 +1435,40 @@ export default function DailyWritingBulkModal({
           {mode === 'listening' && (
             <div className="space-y-4">
               <div className="rounded-lg border border-sky-200 dark:border-sky-800/60 bg-sky-50/70 dark:bg-sky-950/25 p-3.5 flex items-start gap-2.5 text-xs text-[#0F172A] dark:text-[#E4E4E7]">
-                <VolumeX className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0 mt-0.5" />
+                <Headphones className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0 mt-0.5" />
                 <div className="space-y-0.5">
                   <p className="font-semibold">
-                    Không bắt buộc có file Audio lúc tạo hàng loạt
+                    Tách đề tự động · Khớp Đáp Án · Gắn nhanh Audio MP3 ngay tại đây (không bắt buộc)
                   </p>
                   <p className="text-[#475569] dark:text-[#A1A1AA]">
-                    Hỗ trợ cả <strong>Word (.docx)</strong> và <strong>PDF</strong>: nếu 1 file gộp nhiều đề (VD: <code>TEST 6</code> → <code>TEST 10</code>), hệ thống tự phát hiện ranh giới để tách thành từng đề 40 câu riêng biệt, giữ nguyên hình Map/Diagram nhúng sẵn và tự khớp <strong>File Đáp Án</strong> (kể cả trang ảnh chụp). Sau khi lưu vào{' '}
+                    Hỗ trợ <strong>Word (.docx)</strong> và <strong>PDF</strong> (tự tách nhiều đề gộp chung, giữ ảnh Map/Diagram), khớp <strong>File Đáp Án</strong> (báo rõ số câu <code>X/40</code>) và gắn nhiều file <strong>Audio MP3</strong> tự động theo tên/thứ tự trước khi đăng vào{' '}
                     <span className="font-semibold text-[#0369A1] dark:text-[#38BDF8]">
                       {activeDestFolder?.pathLabel || 'Daily Listening'}
                     </span>
-                    , giáo viên chỉ cần bấm Sửa từng bài để gắn file MP3 sau.
+                    .
                   </p>
                 </div>
               </div>
 
-              {/* 2-Column Upload Area: Exam Files (.docx/.pdf) + Optional Answer Key Files */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5">
-                {/* Left: Exam Files */}
-                <div className="lg:col-span-7 rounded-lg border border-dashed border-[#CBD5E1] dark:border-[#3F3F46] bg-[#F8FAFC] dark:bg-[#09090B] p-4 text-center space-y-2.5 flex flex-col justify-between">
-                  <div className="space-y-1.5">
-                    <div className="w-10 h-10 rounded-lg bg-sky-100 dark:bg-sky-950/60 text-[#0369A1] dark:text-[#38BDF8] flex items-center justify-center mx-auto">
-                      <Headphones className="w-5 h-5" />
+              {/* 3-Column Upload Area: Exam Files (.docx/.pdf) + Optional Answer Key Files + Optional Audio MP3 */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+                {/* 1: Exam Files */}
+                <div className="lg:col-span-5 rounded-lg border border-dashed border-[#CBD5E1] dark:border-[#3F3F46] bg-[#F8FAFC] dark:bg-[#09090B] p-3.5 text-center space-y-2 flex flex-col justify-between">
+                  <div className="space-y-1">
+                    <div className="w-9 h-9 rounded-lg bg-sky-100 dark:bg-sky-950/60 text-[#0369A1] dark:text-[#38BDF8] flex items-center justify-center mx-auto">
+                      <Headphones className="w-4 h-4" />
                     </div>
-                    <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
-                      1. File Đề Listening (Word .docx / PDF)
+                    <p className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                      1. File Đề Listening (.docx / .pdf)
                     </p>
-                    <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
-                      Tự động tách nhiều đề gộp chung trong 1 file (VD: TEST 6–10) &amp; giữ nguyên ảnh Map/Diagram.
+                    <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
+                      Tự tách nhiều đề gộp chung &amp; giữ ảnh Map/Diagram.
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                    <label className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+                    <label className="px-3 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
                       <Upload className="w-3.5 h-3.5" />
-                      <span>Chọn file Word / PDF Đề</span>
+                      <span>Chọn Đề Word / PDF</span>
                       <input
                         type="file"
                         data-testid="bulk-listening-pdf-input"
@@ -1297,7 +1484,7 @@ export default function DailyWritingBulkModal({
                         type="button"
                         disabled={running || saving}
                         onClick={() => setLPdfFiles([])}
-                        className="px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                        className="px-2.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
                       >
                         Xóa ({lPdfFiles.length})
                       </button>
@@ -1305,23 +1492,23 @@ export default function DailyWritingBulkModal({
                   </div>
                 </div>
 
-                {/* Right: Optional Answer Key Files */}
-                <div className="lg:col-span-5 rounded-lg border border-dashed border-emerald-300 dark:border-emerald-700/60 bg-emerald-50/40 dark:bg-emerald-950/15 p-4 text-center space-y-2.5 flex flex-col justify-between">
-                  <div className="space-y-1.5">
-                    <div className="w-10 h-10 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mx-auto">
-                      <CheckCircle2 className="w-5 h-5" />
+                {/* 2: Optional Answer Key Files */}
+                <div className="lg:col-span-4 rounded-lg border border-dashed border-emerald-300 dark:border-emerald-700/60 bg-emerald-50/40 dark:bg-emerald-950/15 p-3.5 text-center space-y-2 flex flex-col justify-between">
+                  <div className="space-y-1">
+                    <div className="w-9 h-9 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 flex items-center justify-center mx-auto">
+                      <CheckCircle2 className="w-4 h-4" />
                     </div>
-                    <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                    <p className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                       2. File Đáp Án (Tùy chọn)
                     </p>
-                    <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
-                      Hỗ trợ <strong>Word (.docx), PDF, Excel (.xlsx/.csv), Ảnh (.png/.jpg)</strong> — tự đọc cả trang đáp án dạng ảnh chụp &amp; khớp đủ 40 câu cho từng Test.
+                    <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
+                      Word, PDF, Excel, CSV hoặc Ảnh — tự khớp đủ 40 câu.
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                    <label className="px-3.5 py-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+                    <label className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
                       <Upload className="w-3.5 h-3.5" />
-                      <span>Chọn File Đáp Án</span>
+                      <span>Chọn Đáp Án</span>
                       <input
                         type="file"
                         data-testid="bulk-listening-answerkey-input"
@@ -1337,14 +1524,113 @@ export default function DailyWritingBulkModal({
                         type="button"
                         disabled={running || saving}
                         onClick={() => setLAnswerKeyFiles([])}
-                        className="px-2.5 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                        className="px-2.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
                       >
                         Xóa ({lAnswerKeyFiles.length})
                       </button>
                     )}
                   </div>
                 </div>
+
+                {/* 3: Optional Audio MP3 Files (Auto-match by name/order) */}
+                <div className="lg:col-span-3 rounded-lg border border-dashed border-violet-300 dark:border-violet-700/60 bg-violet-50/40 dark:bg-violet-950/15 p-3.5 text-center space-y-2 flex flex-col justify-between">
+                  <div className="space-y-1">
+                    <div className="w-9 h-9 rounded-lg bg-violet-100 dark:bg-violet-950/60 text-violet-700 dark:text-violet-300 flex items-center justify-center mx-auto">
+                      <Music className="w-4 h-4" />
+                    </div>
+                    <p className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                      3. File Audio (Tùy chọn)
+                    </p>
+                    <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
+                      Chọn nhiều MP3/WAV/M4A — tự khớp vào từng đề.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+                    <label className="px-3 py-1.5 rounded-md bg-violet-600 hover:bg-violet-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+                      {uploadingAudioDraftId === 'bulk' ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>{lDrafts.length > 0 ? 'Gắn Nhiều Audio' : 'Chọn Audio'}</span>
+                      <input
+                        type="file"
+                        data-testid="bulk-listening-audio-input"
+                        accept="audio/*,.mp3,.wav,.m4a,.ogg"
+                        multiple
+                        disabled={running || saving || Boolean(uploadingAudioDraftId)}
+                        onChange={handleSelectListeningAudioFiles}
+                        className="hidden"
+                      />
+                    </label>
+                    {lAudioFiles.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={running || saving || Boolean(uploadingAudioDraftId)}
+                        onClick={() => setLAudioFiles([])}
+                        className="px-2.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                      >
+                        Xóa ({lAudioFiles.length})
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
+
+              {/* Queued Audio Files (when chosen before running AI) */}
+              {lAudioFiles.length > 0 && (
+                <div className="rounded-lg border border-violet-200 dark:border-violet-800/60 bg-violet-50/40 dark:bg-violet-950/20 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-violet-900 dark:text-violet-200 inline-flex items-center gap-1.5">
+                      <Music className="w-3.5 h-3.5 text-violet-600 dark:text-violet-400" />
+                      File Audio chờ gắn tự động ({lAudioFiles.length} file) — sẽ tải lên R2 &amp; khớp theo tên đề
+                    </span>
+                    {lDrafts.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={running || saving || Boolean(uploadingAudioDraftId)}
+                        onClick={async () => {
+                          setUploadingAudioDraftId('bulk');
+                          try {
+                            const res = await applyAudioFilesToListeningDraftsList(lAudioFiles, lDrafts);
+                            setLDrafts(res.drafts);
+                            saveCachedListeningDrafts(res.drafts);
+                            if (res.errors.length > 0) setWarnings(prev => [...prev, ...res.errors]);
+                            if (res.uploadedCount > 0) setLAudioFiles([]);
+                            showToast?.(`Đã tải & gắn ${res.matchedCount} file Audio vào bản nháp!`, 'success');
+                          } finally {
+                            setUploadingAudioDraftId('');
+                          }
+                        }}
+                        className="px-3 py-1.5 rounded-md bg-violet-600 hover:bg-violet-700 disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        {uploadingAudioDraftId === 'bulk' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Zap className="w-3.5 h-3.5" />}
+                        <span>Tải &amp; Gắn Ngay Vào {lDrafts.length} Đề</span>
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {lAudioFiles.map((file, idx) => (
+                      <span
+                        key={`${file.name}_${idx}`}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-white dark:bg-[#18181B] border border-violet-200 dark:border-violet-800/60 text-xs font-medium text-[#0F172A] dark:text-[#FAFAFA]"
+                      >
+                        <span className="truncate max-w-[240px]">{file.name}</span>
+                        <span className="text-[10px] text-[#64748B] tabular-nums">{formatBytes(file.size)}</span>
+                        <button
+                          type="button"
+                          disabled={running || saving || Boolean(uploadingAudioDraftId)}
+                          onClick={() => setLAudioFiles(prev => prev.filter((_, i) => i !== idx))}
+                          className="text-[#64748B] hover:text-rose-600"
+                          title="Gỡ file audio"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* Selected Listening Answer Key Files List */}
               {lAnswerKeyFiles.length > 0 && (
@@ -1400,13 +1686,15 @@ export default function DailyWritingBulkModal({
                     <button
                       type="button"
                       data-testid="run-bulk-listening-ai-btn"
-                      disabled={running || saving}
+                      disabled={running || saving || Boolean(uploadingAudioDraftId)}
                       onClick={handleRunListeningAi}
                       className="px-4 py-2 rounded-md bg-[#0F172A] hover:bg-slate-800 dark:bg-[#FAFAFA] dark:hover:bg-zinc-200 disabled:opacity-45 text-white dark:text-[#09090B] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                     >
                       {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
                       <span>
-                        AI Tách &amp; Trích Xuất ({lPdfFiles.length} file{lAnswerKeyFiles.length > 0 ? ' + Đáp án' : ''})
+                        AI Tách &amp; Trích Xuất ({lPdfFiles.length} file
+                        {lAnswerKeyFiles.length > 0 ? ' + Đáp án' : ''}
+                        {lAudioFiles.length > 0 ? ' + Audio' : ''})
                       </span>
                     </button>
                   </div>
@@ -1440,12 +1728,37 @@ export default function DailyWritingBulkModal({
               )}
 
               {/* Extracted Listening Drafts Review List */}
-              {lDrafts.length > 0 && (
+              {lDrafts.length > 0 && (() => {
+                const draftStatsList = lDrafts.map(d => getListeningDraftAnswerStats(d));
+                const totalFilledAnswers = draftStatsList.reduce((s, x) => s + x.filledSlots, 0);
+                const totalAllSlots = draftStatsList.reduce((s, x) => s + x.totalSlots, 0);
+                const audioReadyCount = draftStatsList.filter(x => x.hasAudio).length;
+                return (
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
                       <span>
                         Kết quả AI trích xuất: {lDrafts.length} đề Listening (đang chọn {selectedLCount})
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded border text-[11px] font-semibold tabular-nums ${
+                          totalAllSlots > 0 && totalFilledAnswers >= totalAllSlots
+                            ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+                            : totalFilledAnswers > 0
+                            ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                            : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                        }`}
+                      >
+                        Đáp án: {totalFilledAnswers}/{totalAllSlots || lDrafts.length * 40} câu
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded border text-[11px] font-semibold tabular-nums ${
+                          audioReadyCount === lDrafts.length
+                            ? 'bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300 border-violet-200 dark:border-violet-800/60'
+                            : 'bg-slate-100 dark:bg-[#27272A] text-[#475569] dark:text-[#D4D4D8] border-[#CBD5E1] dark:border-[#3F3F46]'
+                        }`}
+                      >
+                        Audio: {audioReadyCount}/{lDrafts.length} đề
                       </span>
                       {usedModelLabel && (
                         <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60 text-[11px] font-medium">
@@ -1453,7 +1766,23 @@ export default function DailyWritingBulkModal({
                         </span>
                       )}
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="px-2.5 py-1 rounded-md border border-violet-300 dark:border-violet-700/60 bg-violet-50 dark:bg-violet-950/40 hover:bg-violet-100 dark:hover:bg-violet-950/60 text-[11px] font-semibold text-violet-700 dark:text-violet-300 inline-flex items-center gap-1 cursor-pointer transition-colors">
+                        {uploadingAudioDraftId === 'bulk' ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Music className="w-3 h-3" />
+                        )}
+                        <span>Gắn nhanh nhiều MP3</span>
+                        <input
+                          type="file"
+                          accept="audio/*,.mp3,.wav,.m4a,.ogg"
+                          multiple
+                          disabled={running || saving || Boolean(uploadingAudioDraftId)}
+                          onChange={handleSelectListeningAudioFiles}
+                          className="hidden"
+                        />
+                      </label>
                       <button
                         type="button"
                         onClick={() =>
@@ -1480,7 +1809,13 @@ export default function DailyWritingBulkModal({
                   </div>
 
                   <div className="space-y-2.5">
-                    {paginatedL.pageItems.map(draft => (
+                    {paginatedL.pageItems.map(draft => {
+                      const stats = getListeningDraftAnswerStats(draft);
+                      const targetSlots = stats.totalSlots || draft.questionCount || 40;
+                      const isUploadingThisAudio = uploadingAudioDraftId === draft.id;
+                      const answersComplete = targetSlots > 0 && stats.filledSlots >= targetSlots;
+                      const answersPartial = stats.filledSlots > 0 && stats.filledSlots < targetSlots;
+                      return (
                       <div
                         key={draft.id}
                         className={`rounded-lg border p-3.5 space-y-2.5 transition-colors ${
@@ -1544,8 +1879,29 @@ export default function DailyWritingBulkModal({
                           <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60 font-semibold tabular-nums">
                             {draft.partCount || draft.parts?.length || 0} Part
                           </span>
-                          <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50 font-semibold tabular-nums">
-                            {draft.questionCount || 0} câu hỏi
+                          <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#27272A] text-[#334155] dark:text-[#E4E4E7] border border-[#CBD5E1] dark:border-[#3F3F46] font-semibold tabular-nums">
+                            {targetSlots} câu hỏi
+                          </span>
+                          {/* ALWAYS-visible Answer Key count badge (X/40) */}
+                          <span
+                            data-testid={`bulk-listening-answer-count-${draft.id}`}
+                            title={draft.matchedKeySourceTitle ? `Khớp đáp án từ: ${draft.matchedKeySourceTitle}` : 'Số câu đã có đáp án'}
+                            className={`px-2 py-0.5 rounded border font-semibold inline-flex items-center gap-1 tabular-nums ${
+                              answersComplete
+                                ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border-emerald-300 dark:border-emerald-700/60'
+                                : answersPartial
+                                ? 'bg-amber-100 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border-amber-300 dark:border-amber-700/60'
+                                : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                            }`}
+                          >
+                            {answersComplete ? (
+                              <Check className="w-3 h-3" />
+                            ) : (
+                              <AlertTriangle className="w-3 h-3" />
+                            )}
+                            <span>
+                              Đáp án: {stats.filledSlots}/{targetSlots}
+                            </span>
                           </span>
                           {draft.hasTranscript && (
                             <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/50 font-medium">
@@ -1557,23 +1913,80 @@ export default function DailyWritingBulkModal({
                               {draft.mapCount} hình Map
                             </span>
                           )}
-                          {draft.matchedKeyCount > 0 && (
-                            <span
-                              title={draft.matchedKeySourceTitle ? `Khớp từ: ${draft.matchedKeySourceTitle}` : ''}
-                              className="px-2 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700/60 font-semibold inline-flex items-center gap-1 tabular-nums"
-                            >
-                              <Check className="w-3 h-3" /> Khớp {draft.matchedKeyCount}/{draft.matchedKeyTotalSlots || draft.questionCount || 40} đáp án
-                            </span>
-                          )}
-                          <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 font-medium inline-flex items-center gap-1">
-                            <VolumeX className="w-3 h-3" /> Chưa gắn Audio (thêm sau)
-                          </span>
                           <span className="text-[#64748B] dark:text-[#A1A1AA] truncate">
                             Nguồn: {draft.sourceLabel}
                           </span>
                         </div>
+
+                        {/* Inline Audio Attachment Row for this Listening Draft */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E2E8F0]/70 dark:border-[#27272A]/80">
+                          {stats.hasAudio ? (
+                            <div className="flex flex-wrap items-center gap-2 flex-1 min-w-0">
+                              <span className="px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800/60 text-[11px] font-semibold inline-flex items-center gap-1.5 max-w-[260px]">
+                                <Volume2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                <span className="truncate">{stats.audioFileName || 'Audio đã gắn'}</span>
+                              </span>
+                              <audio
+                                controls
+                                preload="none"
+                                src={stats.audioUrl}
+                                className="h-7 max-w-[240px]"
+                              />
+                            </div>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[11px] font-medium inline-flex items-center gap-1">
+                              <VolumeX className="w-3 h-3" /> Chưa gắn Audio (có thể gắn ngay bên phải hoặc thêm sau)
+                            </span>
+                          )}
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <label
+                              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
+                                stats.hasAudio
+                                  ? 'bg-white dark:bg-[#09090B] text-[#334155] dark:text-[#D4D4D8] border-[#CBD5E1] dark:border-[#3F3F46] hover:border-violet-500'
+                                  : 'bg-violet-600 hover:bg-violet-700 text-white border-violet-600'
+                              }`}
+                            >
+                              {isUploadingThisAudio ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Music className="w-3 h-3" />
+                              )}
+                              <span>
+                                {isUploadingThisAudio
+                                  ? 'Đang tải...'
+                                  : stats.hasAudio
+                                  ? 'Đổi Audio'
+                                  : 'Gắn Audio (.mp3)'}
+                              </span>
+                              <input
+                                type="file"
+                                accept="audio/*,.mp3,.wav,.m4a,.ogg"
+                                disabled={running || saving || Boolean(uploadingAudioDraftId)}
+                                onChange={e => {
+                                  const f = e.target.files?.[0];
+                                  e.target.value = '';
+                                  if (f) handleAttachSingleDraftAudio(draft.id, f);
+                                }}
+                                className="hidden"
+                              />
+                            </label>
+                            {stats.hasAudio && (
+                              <button
+                                type="button"
+                                disabled={running || saving || Boolean(uploadingAudioDraftId)}
+                                onClick={() => handleRemoveSingleDraftAudio(draft.id)}
+                                className="p-1 rounded-md border border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                                title="Gỡ file Audio này"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   {lDrafts.length > 10 && (
@@ -1586,7 +1999,8 @@ export default function DailyWritingBulkModal({
                     />
                   )}
                 </div>
-              )}
+                );
+              })()}
             </div>
           )}
 
@@ -2495,14 +2909,14 @@ export default function DailyWritingBulkModal({
             />
             <span className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
               · Công khai ·{' '}
-              {mode === 'listening' ? 'Listening (Audio thêm sau)' : mode === 'task1' ? '20 phút' : '40 phút'} · Làm lại nhiều lần
+              {mode === 'listening' ? 'Listening (gắn Audio ngay hoặc thêm sau)' : mode === 'task1' ? '20 phút' : '40 phút'} · Làm lại nhiều lần
             </span>
           </div>
 
           <div className="flex items-center gap-2 ml-auto">
             <button
               type="button"
-              disabled={saving}
+              disabled={saving || Boolean(uploadingAudioDraftId)}
               onClick={handleCloseModal}
               className="px-4 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors"
             >
@@ -2513,7 +2927,7 @@ export default function DailyWritingBulkModal({
               <button
                 type="button"
                 data-testid="confirm-save-bulk-listening-btn"
-                disabled={running || saving || selectedLCount === 0}
+                disabled={running || saving || Boolean(uploadingAudioDraftId) || selectedLCount === 0}
                 onClick={handleConfirmSaveListening}
                 className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
               >

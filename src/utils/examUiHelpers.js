@@ -1726,6 +1726,244 @@ export function buildReadingDisplayBlocks({
   return blocks;
 }
 
+const LISTENING_REDUNDANT_RUBRIC_LINE_REGEX =
+  /^(?:complete\s+the\s+(?:notes?|form|table|summary|sentences?|flow[\s-]?chart|diagram)|write\s+(?:no\s+more\s+than|one\s+word|two\s+words|three\s+words|the\s+correct\s+letter)|choose\s+(?:the\s+correct\s+letter|two\s+letters|three\s+letters|four\s+letters|five\s+answers|six\s+answers|answers?\s+from\s+the\s+box)|label\s+the\s+(?:map|plan|diagram)|answer\s+the\s+questions?\s+below|match\s+each|listen\s+and\s+answer\s+questions?|which\s+(?:comment|opinion|option|feature|person|speaker)\b|nb\b\s+you\s+may\s+use\s+any\s+letter)/i;
+
+const LISTENING_OPTION_BOX_HEADER_REGEX =
+  /^(?:information\s+box|options?(?:\s+box)?|list\s+of\b|comments?\b|features?\b|choices?\b|headings?\b|reasons?\b|word\s+box\b|box\s+for\b)/i;
+
+function escapeRegexChars(str = '') {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Strips duplicated inline MCQ options (e.g. "All entry points along the trail A provide... B are within... C have...")
+ * when the exact option texts already exist inside `question.options`.
+ */
+export function stripDuplicatedInlineMcqOptionsFromStem(questionText = '', options = []) {
+  const raw = String(questionText || '').trim();
+  if (!raw || !Array.isArray(options) || options.length < 2) return raw;
+
+  const parseOpt = (opt) => {
+    const clean = String(opt || '').trim();
+    const m = clean.match(/^([A-L])(?:\s*[.):\-–—]|\s+)(.+)$/i);
+    if (!m) return null;
+    return {
+      letter: m[1].toUpperCase(),
+      core: m[2].trim().replace(/[.?!;,\s]+$/, '')
+    };
+  };
+
+  const opt0 = parseOpt(options[0]);
+  const opt1 = parseOpt(options[1]);
+  if (!opt0 || !opt1 || opt0.core.length < 3 || opt1.core.length < 3) return raw;
+
+  const buildFlexibleCorePattern = (core) =>
+    escapeRegexChars(core)
+      .replace(/\\\s+|\s+/g, '\\s+');
+
+  const pat = new RegExp(
+    `(?:^|\\s)${opt0.letter}(?:\\s*[.):\\-–—]|\\s+)${buildFlexibleCorePattern(opt0.core)}[.?!;,\\s]*${opt1.letter}(?:\\s*[.):\\-–—]|\\s+)${buildFlexibleCorePattern(opt1.core)}`,
+    'i'
+  );
+  const match = pat.exec(raw);
+  if (!match || match.index < 4) return raw;
+
+  const trimmedStem = raw.slice(0, match.index).replace(/[\s:–—-]+$/, '').trim();
+  return trimmedStem.length >= 4 ? trimmedStem : raw;
+}
+
+/**
+ * Cleans redundant question-group instructions ("Questions 11-14: Choose the correct letter...",
+ * "Complete the notes below...") and misplaced A-I option boxes ("Information box for Q15-20: ...")
+ * out of a Listening Part's top `contextText`, while preserving any rich group prompt or option list
+ * by moving it onto the exact target questions where it belongs.
+ */
+export function cleanListeningTrackContextAndEnrichQuestions({
+  contextText = '',
+  questions = [],
+  clozeText = ''
+} = {}) {
+  const rawCtx = String(contextText || '').replace(/\r\n/g, '\n').trim();
+  const baseQuestions = Array.isArray(questions)
+    ? questions.map(q => {
+        if (!q || typeof q !== 'object') return q;
+        if (q.type === 'mcq' && Array.isArray(q.options) && q.options.length >= 2) {
+          const cleanStem = stripDuplicatedInlineMcqOptionsFromStem(q.question, q.options);
+          if (cleanStem !== q.question) {
+            return { ...q, question: cleanStem };
+          }
+        }
+        return { ...q };
+      })
+    : [];
+
+  if (!rawCtx) {
+    return { cleanedContextText: '', questions: baseQuestions };
+  }
+
+  const lines = rawCtx
+    .split('\n')
+    .map(l => l.trim())
+    .filter(Boolean);
+  const consumed = new Array(lines.length).fill(false);
+
+  const clozeNums = new Set(extractBlankNumbers(clozeText));
+  const getQNum = (q, idx) => getQuestionDisplayNumber(q, idx + 1);
+
+  // Pass 1: Detect misplaced lettered option boxes (e.g. "Information box for Q15-20:\nA only at weekends\nB ...")
+  for (let i = 0; i < lines.length; i += 1) {
+    if (consumed[i]) continue;
+    const firstOptM = lines[i].match(/^([A-L])(?:\s*[.):\-–—]|\s+)(.+)$/);
+    if (!firstOptM || firstOptM[1] !== 'A') continue;
+
+    const run = [{ idx: i, letter: 'A', text: firstOptM[2].trim() }];
+    let expectedCode = 66; // 'B'
+    let j = i + 1;
+    while (j < lines.length && expectedCode <= 76) {
+      const m = lines[j].match(/^([A-L])(?:\s*[.):\-–—]|\s+)(.+)$/);
+      if (m && m[1].charCodeAt(0) === expectedCode) {
+        run.push({ idx: j, letter: m[1], text: m[2].trim() });
+        expectedCode += 1;
+        j += 1;
+      } else {
+        break;
+      }
+    }
+
+    if (run.length >= 3) {
+      const prevLine = i > 0 && !consumed[i - 1] ? lines[i - 1] : '';
+      const hasBoxHeader =
+        Boolean(prevLine) &&
+        (LISTENING_OPTION_BOX_HEADER_REGEX.test(prevLine) ||
+          /\b(?:q|questions?)\s*\d+\s*[-–—]\s*\d+/i.test(prevLine) ||
+          /:$/.test(prevLine));
+      const rangeM = hasBoxHeader
+        ? prevLine.match(/\b(?:q|questions?)\s*(\d{1,2})\s*[-–—]\s*(\d{1,2})\b/i)
+        : null;
+      const boxStart = rangeM ? Number(rangeM[1]) : null;
+      const boxEnd = rangeM ? Number(rangeM[2]) : null;
+      const formattedOptions = run.map(r => `${r.letter} ${r.text}`);
+
+      // Locate matching target questions in this part
+      const targetIndices = [];
+      baseQuestions.forEach((q, qIdx) => {
+        const qNum = getQNum(q, qIdx);
+        if (boxStart !== null && boxEnd !== null) {
+          if (qNum >= boxStart && qNum <= boxEnd) {
+            targetIndices.push(qIdx);
+          }
+          return;
+        }
+        if (
+          q?.type === 'matching' ||
+          q?.type === 'matching_features' ||
+          q?.type === 'matching_information' ||
+          q?.type === 'summary_box' ||
+          q?.type === 'flowchart_completion' ||
+          q?.type === 'map_diagram'
+        ) {
+          targetIndices.push(qIdx);
+        }
+      });
+
+      if (targetIndices.length > 0) {
+        targetIndices.forEach(qIdx => {
+          const q = baseQuestions[qIdx];
+          const curOpts = Array.isArray(q?.options) ? q.options.map(o => String(o || '').trim()).filter(Boolean) : [];
+          const onlyBareLetters =
+            curOpts.length > 0 && curOpts.every(o => /^[A-L]$/i.test(o));
+          if (curOpts.length === 0 || onlyBareLetters) {
+            const qNum = getQNum(q, qIdx);
+            const nextType =
+              q?.type === 'fill' && !clozeNums.has(qNum)
+                ? 'matching'
+                : q?.type;
+            baseQuestions[qIdx] = {
+              ...q,
+              type: nextType,
+              options: formattedOptions
+            };
+          }
+        });
+        if (hasBoxHeader) consumed[i - 1] = true;
+        run.forEach(r => {
+          consumed[r.idx] = true;
+        });
+        i = j - 1;
+      }
+    }
+  }
+
+  // Pass 2: Strip redundant question-group instruction / rubric lines while enriching matching group prompts if richer
+  const normalizedCloze = String(clozeText || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const normalizedInstructions = baseQuestions
+    .map(q => String(q?.instruction || '').replace(/\s+/g, ' ').trim().toLowerCase())
+    .filter(Boolean);
+
+  for (let i = 0; i < lines.length; i += 1) {
+    if (consumed[i]) continue;
+    const line = lines[i];
+
+    // 2a. "Questions 11-14: Choose the correct letter..." / "Questions 21-26: What did findings..."
+    const qRangeHdr = line.match(/^Questions?\s*(\d{1,2})(?:\s*[-–—&]\s*(\d{1,2}))?\s*(?:[:.\-–—]\s*|\s+)(.*)$/i);
+    if (qRangeHdr) {
+      const startNum = Number(qRangeHdr[1]);
+      const endNum = qRangeHdr[2] ? Number(qRangeHdr[2]) : startNum;
+      const rest = String(qRangeHdr[3] || '').trim();
+      if (rest.length >= 18 && !LISTENING_REDUNDANT_RUBRIC_LINE_REGEX.test(rest)) {
+        // Enrich target group's first question instruction if the rubric line carries a richer prompt sentence (e.g. Q21-26)
+        const groupIdxs = [];
+        baseQuestions.forEach((q, qIdx) => {
+          const qNum = getQNum(q, qIdx);
+          if (qNum >= startNum && qNum <= endNum && q?.type !== 'fill') {
+            groupIdxs.push(qIdx);
+          }
+        });
+        if (groupIdxs.length > 0) {
+          const firstQ = baseQuestions[groupIdxs[0]];
+          const existingInstr = String(firstQ?.instruction || '').trim();
+          const restHead = rest.slice(0, 32).toLowerCase();
+          if (
+            rest.length > existingInstr.length + 12 &&
+            !existingInstr.toLowerCase().includes(restHead)
+          ) {
+            groupIdxs.forEach(qIdx => {
+              if (baseQuestions[qIdx]?.type === firstQ?.type) {
+                baseQuestions[qIdx] = { ...baseQuestions[qIdx], instruction: rest };
+              }
+            });
+          }
+        }
+      }
+      consumed[i] = true;
+      continue;
+    }
+
+    // 2b. Standalone Cambridge rubric line ("Complete the notes below. Write ONE WORD ONLY in each gap.")
+    if (LISTENING_REDUNDANT_RUBRIC_LINE_REGEX.test(line)) {
+      consumed[i] = true;
+      continue;
+    }
+
+    // 2c. Exact duplicate of text already shown inside clozeText or a question instruction
+    const normLine = line.replace(/\s+/g, ' ').trim().toLowerCase();
+    if (
+      normLine.length >= 12 &&
+      ((normalizedCloze && normalizedCloze.includes(normLine)) ||
+        normalizedInstructions.some(instr => instr.includes(normLine)))
+    ) {
+      consumed[i] = true;
+    }
+  }
+
+  const remaining = lines.filter((_, idx) => !consumed[idx]);
+  return {
+    cleanedContextText: remaining.join('\n').trim(),
+    questions: baseQuestions
+  };
+}
+
 /**
  * Build the visible Listening question stream, splitting multi-section cloze sheets
  * and interleaving non-cloze questions (MCQ, Matching, Map/Diagram) in exact 1..40 numerical order.
@@ -1752,7 +1990,13 @@ export function buildListeningDisplayBlocks({
 
   trackIndices.forEach(trackIdx => {
     const resolvedGroup = resolvedGroups[trackIdx] || { clozeText: '', entries: [], questions: [] };
-    const trackQuestions = resolvedGroup.questions;
+    const clozeText = resolvedGroup.clozeText;
+    const cleanedPart = cleanListeningTrackContextAndEnrichQuestions({
+      contextText: safeTracks[trackIdx]?.contextText || '',
+      questions: resolvedGroup.questions,
+      clozeText
+    });
+    const trackQuestions = cleanedPart.questions;
 
     const numberedQuestions = trackQuestions.map((question, idx) => {
       const displayNum = getQuestionDisplayNumber(question, (resolvedGroup.offset || 0) + idx + 1);
@@ -1764,7 +2008,6 @@ export function buildListeningDisplayBlocks({
       };
     });
 
-    const clozeText = resolvedGroup.clozeText;
     const clozeNumbers = new Set(extractBlankNumbers(clozeText));
     const standaloneQuestions = [];
     const standaloneNumsSet = new Set();

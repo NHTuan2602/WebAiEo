@@ -1479,3 +1479,147 @@ export function matchAnswerKeyBundlesToListeningDrafts(drafts = [], keyBundles =
     unmatchedKeyTitles
   };
 }
+
+/**
+ * Computes live answer-key completeness (filledSlots / totalSlots, e.g. 40/40)
+ * and audio attachment status for a Listening bulk draft card.
+ */
+export function getListeningDraftAnswerStats(draft) {
+  const parts = Array.isArray(draft?.parts) ? draft.parts : [];
+  let totalSlots = 0;
+  let filledSlots = 0;
+
+  for (const part of parts) {
+    const qs = Array.isArray(part?.questions) ? part.questions : [];
+    for (const q of qs) {
+      const slotCount = Math.max(1, countExamQuestionSlots([q]));
+      totalSlots += slotCount;
+      if (q?.type === 'mcq' && slotCount > 1) {
+        const arr = Array.isArray(q.correctAnswers)
+          ? q.correctAnswers.map(a => String(a || '').trim()).filter(Boolean)
+          : String(q.correctAnswer || '')
+              .split(/\s*(?:,|;|\/|&|\||\band\b)\s*/i)
+              .map(a => a.trim())
+              .filter(Boolean);
+        filledSlots += Math.min(slotCount, arr.length);
+      } else {
+        const val = String(
+          q?.correctAnswer ||
+            (Array.isArray(q?.correctAnswers) ? q.correctAnswers[0] : '') ||
+            ''
+        ).trim();
+        if (val) filledSlots += 1;
+      }
+    }
+  }
+
+  const audioPart = parts.find(p => String(p?.audioUrl || '').trim());
+  const audioUrl = String(audioPart?.audioUrl || draft?.audioUrl || '').trim();
+  const audioFileName = String(audioPart?.audioFileName || draft?.audioFileName || '').trim();
+
+  return {
+    filledSlots,
+    totalSlots: totalSlots || Number(draft?.questionCount) || 0,
+    missingSlots: Math.max(0, (totalSlots || Number(draft?.questionCount) || 0) - filledSlots),
+    hasAudio: Boolean(audioUrl),
+    audioUrl,
+    audioFileName
+  };
+}
+
+function cleanAudioFileTitleForMatching(fileName = '') {
+  return String(fileName || '')
+    .replace(/\.(?:mp3|wav|m4a|ogg|aac|flac|webm)$/i, '')
+    .replace(/^(?:bản\s+sao\s+của|copy\s+of|audio\s*[-_:]?\s*)/i, '')
+    .replace(/[_]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Matches uploaded Audio files (`[{ audioUrl, audioFileName }]`) to Listening draft items
+ * by title/filename similarity first (>= 0.40), then sequential order fallback onto drafts without audio.
+ */
+export function matchAudioItemsToListeningDrafts(drafts = [], audioItems = []) {
+  const list = Array.isArray(drafts) ? drafts : [];
+  const validAudios = (Array.isArray(audioItems) ? audioItems : []).filter(
+    a => a && String(a.audioUrl || '').trim()
+  );
+  if (list.length === 0 || validAudios.length === 0) {
+    return { drafts: list, matchedCount: 0, unmatchedAudioNames: validAudios.map(a => a.audioFileName || '') };
+  }
+
+  const assignedAudioForDraft = new Map();
+  const usedAudioIndices = new Set();
+
+  // Pass 1: Greedy highest-similarity title match
+  const candidates = [];
+  list.forEach((draft, dIdx) => {
+    const pureTitle = String(draft?.title || '').trim();
+    const combinedTitle = `${pureTitle} ${draft?.sourceLabel || ''}`.trim();
+    validAudios.forEach((aud, aIdx) => {
+      const cleanName = cleanAudioFileTitleForMatching(aud.audioFileName || aud.name || '');
+      const simDirect = pureTitle && cleanName ? computeTitleSimilarity(pureTitle, cleanName) : 0;
+      const simCombined = cleanName ? computeTitleSimilarity(combinedTitle, cleanName) * 0.9 : 0;
+      const sim = Math.max(simDirect, simCombined);
+      if (sim >= 0.4) {
+        candidates.push({ dIdx, aIdx, sim });
+      }
+    });
+  });
+  candidates.sort((a, b) => b.sim - a.sim);
+
+  for (const c of candidates) {
+    if (assignedAudioForDraft.has(c.dIdx) || usedAudioIndices.has(c.aIdx)) continue;
+    assignedAudioForDraft.set(c.dIdx, validAudios[c.aIdx]);
+    usedAudioIndices.add(c.aIdx);
+  }
+
+  // Pass 2: Sequential order fallback onto remaining drafts (preferring drafts without audio first)
+  const remainingAudioIdxs = validAudios.map((_, idx) => idx).filter(idx => !usedAudioIndices.has(idx));
+  const draftsWithoutAudio = list
+    .map((d, idx) => ({ d, idx }))
+    .filter(({ d, idx }) => !assignedAudioForDraft.has(idx) && !getListeningDraftAnswerStats(d).hasAudio)
+    .map(x => x.idx);
+  const draftsWithExistingAudio = list
+    .map((d, idx) => ({ d, idx }))
+    .filter(({ d, idx }) => !assignedAudioForDraft.has(idx) && getListeningDraftAnswerStats(d).hasAudio)
+    .map(x => x.idx);
+  const fallbackDraftOrder = [...draftsWithoutAudio, ...draftsWithExistingAudio];
+
+  const pairCount = Math.min(fallbackDraftOrder.length, remainingAudioIdxs.length);
+  for (let p = 0; p < pairCount; p += 1) {
+    const dIdx = fallbackDraftOrder[p];
+    const aIdx = remainingAudioIdxs[p];
+    assignedAudioForDraft.set(dIdx, validAudios[aIdx]);
+    usedAudioIndices.add(aIdx);
+  }
+
+  let matchedCount = 0;
+  const updatedDrafts = list.map((draft, dIdx) => {
+    const aud = assignedAudioForDraft.get(dIdx);
+    if (!aud || !Array.isArray(draft?.parts) || draft.parts.length === 0) return draft;
+    matchedCount += 1;
+    const audioUrl = String(aud.audioUrl || '').trim();
+    const audioFileName = String(aud.audioFileName || aud.name || 'listening-audio.mp3').trim();
+    const updatedParts = draft.parts.map((part, pIdx) =>
+      pIdx === 0 ? { ...part, audioUrl, audioFileName } : part
+    );
+    return {
+      ...draft,
+      parts: updatedParts,
+      hasAudio: true,
+      audioUrl,
+      audioFileName
+    };
+  });
+
+  const unmatchedAudioNames = validAudios
+    .filter((_, idx) => !usedAudioIndices.has(idx))
+    .map(a => a.audioFileName || a.name || '');
+
+  return {
+    drafts: updatedDrafts,
+    matchedCount,
+    unmatchedAudioNames
+  };
+}

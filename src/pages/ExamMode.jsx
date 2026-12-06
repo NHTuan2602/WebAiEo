@@ -40,6 +40,7 @@ import {
   buildScopedNavParts,
   buildListeningDisplayBlocks,
   buildReadingDisplayBlocks,
+  cleanListeningTrackContextAndEnrichQuestions,
   getQuestionDisplayNumber,
   getQuestionRangeText,
   isNavQuestionAnswered,
@@ -1159,17 +1160,25 @@ export default function ExamMode({
             b => b.kind === 'questions' && Array.isArray(b.questions) && b.questions.some(q => q?.imageUrl === activeTrack.imageUrl)
           );
           const showTopTrackImage = Boolean(activeTrack?.imageUrl && !activeTrackHasInlineMapImage);
+          const activeTrackQuestionsForCtx = hasScopedListeningQs
+            ? allListeningQs.filter(q => (Number(q?.trackIdx) || 0) === safeTrackIdx)
+            : allListeningQs;
+          const visibleTrackContextText = cleanListeningTrackContextAndEnrichQuestions({
+            contextText: activeTrack?.contextText || '',
+            questions: activeTrackQuestionsForCtx,
+            clozeText: activeTrack?.clozeText || ''
+          }).cleanedContextText;
           return (
           <div className="w-full px-1 sm:px-2 py-1 space-y-5 flex-1 overflow-y-auto cd-exam-scroll text-left">
-            {(showTopTrackImage || String(activeTrack?.contextText || '').trim()) && (
+            {(showTopTrackImage || Boolean(visibleTrackContextText)) && (
               <div
                 onMouseUp={handlePassageTextSelect}
                 data-exam-copy-source="true"
                 className="rounded-lg border border-slate-200 dark:border-[#323232] bg-white dark:bg-[#141414] px-4 py-3 space-y-3 select-text"
               >
-                {String(activeTrack?.contextText || '').trim() && (
+                {Boolean(visibleTrackContextText) && (
                   <div className={`text-[#1F2937] dark:text-[#EDEDED] font-semibold whitespace-pre-line ${fontSizeClass}`}>
-                    {renderHighlightRuns(activeTrack.contextText, `listening:ctx:${safeTrackIdx}`)}
+                    {renderHighlightRuns(visibleTrackContextText, `listening:ctx:${safeTrackIdx}`)}
                   </div>
                 )}
                 {showTopTrackImage && (

@@ -9,7 +9,9 @@ import { createProductionServer } from '../server.js';
 import { createTelegramNotifier } from '../telegramNotifier.js';
 import {
   extractOrderedDocxBlocks,
+  getListeningDraftAnswerStats,
   matchAnswerKeyBundlesToListeningDrafts,
+  matchAudioItemsToListeningDrafts,
   parseMultiTestAnswerKeyBlocks,
   parseMultiTestAnswerKeyFromSpreadsheet,
   splitMultiTestListeningDocxBlocks,
@@ -45,8 +47,11 @@ import { matchChoiceOption } from '../src/utils/examHelpers.js';
 import { parseAnswerKeyText } from '../src/utils/clozeHelpers.js';
 import {
   buildListeningDisplayBlocks,
-  groupQuestionsForRendering
+  cleanListeningTrackContextAndEnrichQuestions,
+  groupQuestionsForRendering,
+  stripDuplicatedInlineMcqOptionsFromStem
 } from '../src/utils/examUiHelpers.js';
+import { buildDailyListeningTestObjects } from '../src/utils/dailyBulkListeningHelpers.js';
 
 function makeScryptHash(rawPassword) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -890,4 +895,162 @@ test('parseAnswerKeyText handles unnumbered 1-10 + leading title before 11.A and
   assert.equal(bareParsed.get(3), '16.5');
   assert.equal(bareParsed.get(4), '30');
   assert.equal(bareParsed.get(5), 'PEAKED');
+});
+
+test('Listening contextText sanitizer removes redundant rubrics, relocates Q15-20 option boxes, and strips duplicate MCQ stems', () => {
+  // Case 1: Part 2 redundant Questions 11-14 / 15-20 instructions
+  const c1 = cleanListeningTrackContextAndEnrichQuestions({
+    contextText:
+      'Questions 11 - 14: Choose the correct letter, A, B or C.\nQuestions 15-20: Write ONE WORD AND/OR A NUMBER in each gap.',
+    questions: [
+      { id: 'q11', questionNumber: 11, type: 'mcq', instruction: 'Choose the correct letter, A, B or C.', question: '11 According to the speaker' }
+    ]
+  });
+  assert.equal(c1.cleanedContextText, '', 'Redundant Questions 11-14 / 15-20 rubrics must be stripped');
+
+  // Case 2: Part 3 enriches Q21-26 instruction with full prompt sentence and clears top box
+  const c2 = cleanListeningTrackContextAndEnrichQuestions({
+    contextText: [
+      'Questions 21-26: What did findings of previous research claim about the personality traits a child is likely to have because of their position in the family? Choose SIX answers from the list below and match the correct letter, A - H to Question 21-26.',
+      'Questions 27-28: Choose the correct letter, A, B or C.',
+      'Questions 29-30: Choose TWO letters, A-E.'
+    ].join('\n'),
+    questions: [
+      { id: 'q21', questionNumber: 21, type: 'matching', instruction: 'Choose SIX answers from the list below.', question: 'the eldest child', options: ['A outgoing', 'B selfish'] },
+      { id: 'q22', questionNumber: 22, type: 'matching', instruction: 'Choose SIX answers from the list below.', question: 'a middle child', options: ['A outgoing', 'B selfish'] }
+    ]
+  });
+  assert.equal(c2.cleanedContextText, '', 'Part 3 redundant top rubrics must be cleared');
+  assert.match(c2.questions[0].instruction, /What did findings of previous research claim/, 'Richer Q21-26 prompt must be preserved inside Q21-26 instruction');
+
+  // Case 3: Part 4 standalone Complete the notes rubric
+  const c3 = cleanListeningTrackContextAndEnrichQuestions({
+    contextText: 'Complete the notes below. Write ONE WORD ONLY in each gap.',
+    clozeText: 'Importance: It provides {{31}} and food.',
+    questions: [{ id: 'q31', questionNumber: 31, blankNum: 31, type: 'fill', question: '31' }]
+  });
+  assert.equal(c3.cleanedContextText, '', 'Standalone Complete the notes rubric must be stripped');
+
+  // Case 4: Misplaced Information box for Q15-20 + duplicated inline A/B/C MCQ stem
+  const c4 = cleanListeningTrackContextAndEnrichQuestions({
+    contextText: [
+      'Information box for Q15-20:',
+      'A only at weekends',
+      'B voluntary donation expected',
+      'C not yet available',
+      'D help from guests requested',
+      'E provided free',
+      'F advance booking required',
+      'G new equipment',
+      'H available on first-come-first-served basis',
+      'I special rate for children'
+    ].join('\n'),
+    questions: [
+      {
+        id: 'q11',
+        questionNumber: 11,
+        type: 'mcq',
+        question: 'All entry points along the trail A provide secure parking facilities for cars. B are within easy access from public roads. C have a regular shuttle bus service.',
+        options: [
+          'A provide secure parking facilities for cars.',
+          'B are within easy access from public roads.',
+          'C have a regular shuttle bus service.'
+        ]
+      },
+      { id: 'q15', questionNumber: 15, type: 'matching', question: 'Picnic area', options: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'] },
+      { id: 'q16', questionNumber: 16, type: 'matching', question: 'Bike hire', options: [] }
+    ]
+  });
+  assert.equal(c4.cleanedContextText, '', 'Information box for Q15-20 must be removed from top contextText above Q11-14');
+  assert.equal(c4.questions[0].question, 'All entry points along the trail', 'Duplicated inline A/B/C text must be stripped from MCQ stem');
+  assert.equal(c4.questions[1].options.length, 9, 'Q15 must receive all 9 A-I full option labels');
+  assert.equal(c4.questions[1].options[0], 'A only at weekends');
+  assert.equal(c4.questions[2].options[8], 'I special rate for children');
+
+  // Case 5: Genuine non-rubric background context stays intact
+  const c5 = cleanListeningTrackContextAndEnrichQuestions({
+    contextText: 'You will hear a tour guide speaking to visitors at an open-air museum.',
+    questions: []
+  });
+  assert.equal(c5.cleanedContextText, 'You will hear a tour guide speaking to visitors at an open-air museum.');
+  assert.equal(
+    stripDuplicatedInlineMcqOptionsFromStem('Short stem', ['A alpha', 'B beta']),
+    'Short stem'
+  );
+});
+
+test('Bulk Listening answer stats (X/40) and multi-Audio auto-matching attach audio onto saved tests', () => {
+  const makeDraft = (id, title, filledCount) => ({
+    id,
+    title,
+    sourceLabel: 'L7.docx',
+    parts: [
+      {
+        title: 'Part 1',
+        questions: Array.from({ length: 18 }, (_, i) => ({
+          questionNumber: i + 1,
+          type: 'fill',
+          question: `Q${i + 1}`,
+          correctAnswer: i < filledCount ? `ANS${i + 1}` : ''
+        }))
+      },
+      {
+        title: 'Part 2',
+        questions: [
+          {
+            questionNumber: 19,
+            questionEndNumber: 20,
+            type: 'mcq',
+            requiredSelections: 2,
+            question: 'Choose TWO letters',
+            options: ['A one', 'B two', 'C three'],
+            correctAnswer: filledCount >= 20 ? 'A one' : '',
+            correctAnswers: filledCount >= 20 ? ['A one', 'C three'] : []
+          },
+          ...Array.from({ length: 20 }, (_, i) => ({
+            questionNumber: 21 + i,
+            type: 'fill',
+            question: `Q${21 + i}`,
+            correctAnswer: 20 + i < filledCount ? `ANS${21 + i}` : ''
+          }))
+        ]
+      }
+    ]
+  });
+
+  const drafts = [
+    makeDraft('d1', 'Job Application Form', 40),
+    makeDraft('d2', 'English Courses For International Students', 25),
+    makeDraft('d3', 'Local History Museum', 0)
+  ];
+
+  const s1 = getListeningDraftAnswerStats(drafts[0]);
+  const s2 = getListeningDraftAnswerStats(drafts[1]);
+  const s3 = getListeningDraftAnswerStats(drafts[2]);
+  assert.equal(s1.filledSlots, 40);
+  assert.equal(s1.totalSlots, 40);
+  assert.equal(s1.hasAudio, false);
+  assert.equal(s2.filledSlots, 25);
+  assert.equal(s2.totalSlots, 40);
+  assert.equal(s2.missingSlots, 15);
+  assert.equal(s3.filledSlots, 0);
+  assert.equal(s3.totalSlots, 40);
+
+  // Auto-match 3 audio files (shuffled + Vietnamese prefix + generic order fallback)
+  const audioMatched = matchAudioItemsToListeningDrafts(drafts, [
+    { audioUrl: 'https://r2.dev/audio/eng.mp3', audioFileName: 'Bản sao của English Courses For International Students.mp3' },
+    { audioUrl: 'https://r2.dev/audio/job.mp3', audioFileName: 'Job Application Form.mp3' },
+    { audioUrl: 'https://r2.dev/audio/track3.mp3', audioFileName: 'Track 3.mp3' }
+  ]);
+  assert.equal(audioMatched.matchedCount, 3);
+  assert.equal(getListeningDraftAnswerStats(audioMatched.drafts[0]).audioUrl, 'https://r2.dev/audio/job.mp3');
+  assert.equal(getListeningDraftAnswerStats(audioMatched.drafts[1]).audioUrl, 'https://r2.dev/audio/eng.mp3');
+  assert.equal(getListeningDraftAnswerStats(audioMatched.drafts[2]).audioUrl, 'https://r2.dev/audio/track3.mp3');
+
+  // Verify buildDailyListeningTestObjects preserves attached audioUrl on track[0] & listening.audioUrl
+  const built = buildDailyListeningTestObjects(audioMatched.drafts, { subCategory: 'listening_shw' });
+  assert.equal(built.length, 3);
+  assert.equal(built[0].listening.audioUrl, 'https://r2.dev/audio/job.mp3');
+  assert.equal(built[0].listening.tracks[0].audioFileName, 'Job Application Form.mp3');
+  assert.equal(built[1].listening.audioUrl, 'https://r2.dev/audio/eng.mp3');
 });
