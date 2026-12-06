@@ -19,6 +19,7 @@ import {
   Search,
   Share2,
   Shuffle,
+  Sparkles,
   Trash2,
   Upload,
   Users,
@@ -31,6 +32,7 @@ import {
   parsePastedSpeakingQuestions
 } from '../../constants/speakingForecast';
 import AssignFolderModal from '../modals/AssignFolderModal';
+import SpeakingAutoSplitModal from './SpeakingAutoSplitModal';
 import { formatClassDisplayName } from '../../utils/teacherAnalytics';
 
 function readPdfAsDataUrl(file) {
@@ -93,6 +95,7 @@ export default function SpeakingForecastZone({
   // Bulk Assign Folder to Classes modal state
   // { scope: 'part' | 'group' | 'folder', groupId?: string, folderId?: string, label: string, count: number, unit: string, initialClassIds: string[] }
   const [assignModalTarget, setAssignModalTarget] = useState(null);
+  const [autoSplitModalState, setAutoSplitModalState] = useState({ open: false, groupId: '' });
 
   // Part 3 Random Practice states
   const [randomScopeGroupIds, setRandomScopeGroupIds] = useState([]);
@@ -728,6 +731,14 @@ export default function SpeakingForecastZone({
                   <>
                     <button
                       type="button"
+                      onClick={() => setAutoSplitModalState({ open: true, groupId: '' })}
+                      className="px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm"
+                      title={`Tự động chia đề PDF/văn bản, lọc Topic rồi đẩy câu hỏi lên ${partTitleLabel}`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" /> Tự Động Chia Đề &amp; Lọc Topic
+                    </button>
+                    <button
+                      type="button"
                       onClick={() =>
                         setAssignModalTarget({
                           scope: 'part',
@@ -1048,6 +1059,14 @@ export default function SpeakingForecastZone({
                           className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                         >
                           <Share2 className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Giao Nhóm Cho Lớp
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAutoSplitModalState({ open: true, groupId: activeGroup.id })}
+                          className="px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 transition-colors shadow-sm"
+                          title={`Tự động chia đề PDF/văn bản, lọc Topic rồi đẩy vào ${activeGroup.name}`}
+                        >
+                          <Sparkles className="w-3.5 h-3.5" /> Chia Đề &amp; Lọc Topic
                         </button>
                         <button
                           type="button"
@@ -1380,6 +1399,27 @@ export default function SpeakingForecastZone({
           </>
         )}
       </div>
+
+      {/* Auto-Split & Topic Filter Modal (Part 1, Part 2, Part 3) */}
+      {isTeacher && (
+        <SpeakingAutoSplitModal
+          isOpen={autoSplitModalState.open}
+          initialPartKey={activePartKey}
+          initialGroupId={autoSplitModalState.groupId || ''}
+          zoneData={zoneData}
+          onClose={() => setAutoSplitModalState({ open: false, groupId: '' })}
+          showToast={showToast}
+          onCommitPartGroups={async (partKeyToUpdate, nextGroups, summaryMsg, firstTouchedGroupId) => {
+            await commitUpdatedGroups(partKeyToUpdate, nextGroups, summaryMsg);
+            if (partKeyToUpdate !== activePartKey) {
+              setPartTab(partKeyToUpdate);
+            }
+            if (firstTouchedGroupId) {
+              setOpenedGroupIdByPart(prev => ({ ...prev, [partKeyToUpdate]: firstTouchedGroupId }));
+            }
+          }}
+        />
+      )}
 
       {/* Bulk Class Assignment Modal for Speaking Drive Folders */}
       <AssignFolderModal
