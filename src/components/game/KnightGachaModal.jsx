@@ -34,6 +34,7 @@ import {
   KNIGHT_GACHA_WHIFF_3STAR_REFUND_GOLD,
   REVIVE_KEY_GOLD_PRICE
 } from '../../constants/knightRpgData';
+import KnightGachaCutsceneCanvas from './KnightGachaCutsceneCanvas';
 
 // ==========================================
 // WEB AUDIO SYNTHESIZER FOR GACHA SUSPENSE, CLIMAX, SILHOUETTE & MEME SOUND FX
@@ -176,6 +177,7 @@ export default function KnightGachaModal({
   const [grantTargetQuery, setGrantTargetQuery] = useState('');
   const [grantAmount, setGrantAmount] = useState(10);
   const [grantNote, setGrantNote] = useState('');
+  const [canvasBurstNonce, setCanvasBurstNonce] = useState(0);
 
   const timersRef = useRef([]);
 
@@ -223,6 +225,7 @@ export default function KnightGachaModal({
 
     const unveilTimer = setTimeout(() => {
       setUnveilStage('lit');
+      setCanvasBurstNonce(n => n + 1);
       playItemUnveilSound(item.starRarity, item.isWhiff);
 
       const starTotal = Math.max(1, Math.min(5, item.starRarity || 3));
@@ -424,7 +427,32 @@ export default function KnightGachaModal({
               0% { transform: translateY(22px) scale(0.94); opacity: 0; }
               100% { transform: translateY(0) scale(1); opacity: 1; }
             }
+            @keyframes gachaHoloSweep {
+              0% { transform: translateX(-140%) skewX(-24deg); opacity: 0; }
+              25% { opacity: 0.65; }
+              75% { opacity: 0.55; }
+              100% { transform: translateX(220%) skewX(-24deg); opacity: 0; }
+            }
+            @keyframes gachaPrismHue {
+              0% { filter: hue-rotate(0deg) saturate(1.25); }
+              100% { filter: hue-rotate(360deg) saturate(1.25); }
+            }
+            @keyframes gachaFloatBob {
+              0%, 100% { transform: translateY(0px) scale(1); }
+              50% { transform: translateY(-7px) scale(1.03); }
+            }
           `}</style>
+
+          {/* FULL-SCREEN 60FPS PRISMATIC CANVAS VFX ENGINE */}
+          <KnightGachaCutsceneCanvas
+            phase={cutscene.phase}
+            rarity={
+              cutscene.phase === 'reveal'
+                ? cutscene.results[cutscene.revealIdx]?.starRarity || cutscene.maxRarity
+                : cutscene.maxRarity
+            }
+            burstNonce={canvasBurstNonce}
+          />
 
           {/* Cutscene Top Controls */}
           <div className="w-full max-w-5xl flex items-center justify-between z-20">
@@ -495,49 +523,65 @@ export default function KnightGachaModal({
 
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                 <div
-                  style={{ animation: 'gachaSpinCw 9s linear infinite' }}
-                  className={`w-72 h-72 sm:w-96 sm:h-96 rounded-full border-2 border-dashed ${
-                    isSuspensePhase
-                      ? 'border-sky-300/25'
+                  style={{
+                    animation: isSuspensePhase
+                      ? 'gachaSpinCw 9s linear infinite'
                       : cutscene.maxRarity === 5
-                      ? 'border-amber-300/80 shadow-[0_0_90px_rgba(251,191,36,0.5)]'
+                      ? 'gachaSpinCw 4.5s linear infinite, gachaPrismHue 3s linear infinite'
+                      : 'gachaSpinCw 6s linear infinite'
+                  }}
+                  className={`w-72 h-72 sm:w-[430px] sm:h-[430px] rounded-full border-[3px] border-dashed ${
+                    isSuspensePhase
+                      ? 'border-cyan-300/45 shadow-[0_0_70px_rgba(56,189,248,0.35)]'
+                      : cutscene.maxRarity === 5
+                      ? 'border-amber-300 shadow-[0_0_130px_rgba(251,191,36,0.75)]'
                       : cutscene.maxRarity === 4
-                      ? 'border-fuchsia-400/75 shadow-[0_0_75px_rgba(192,132,252,0.45)]'
-                      : 'border-slate-500/40'
+                      ? 'border-fuchsia-400 shadow-[0_0_110px_rgba(232,121,249,0.7)]'
+                      : 'border-sky-400/75 shadow-[0_0_80px_rgba(56,189,248,0.45)]'
                   }`}
                 />
                 <div
-                  style={{ animation: 'gachaSpinCcw 6s linear infinite' }}
-                  className={`absolute w-52 h-52 sm:w-64 sm:h-64 rounded-full border ${
+                  style={{ animation: 'gachaSpinCcw 5s linear infinite' }}
+                  className={`absolute w-52 h-52 sm:w-72 sm:h-72 rounded-full border-2 ${
                     isSuspensePhase
-                      ? 'border-indigo-300/20'
+                      ? 'border-fuchsia-300/40 shadow-[0_0_45px_rgba(232,121,249,0.35)]'
                       : cutscene.maxRarity === 5
-                      ? 'border-yellow-200/85'
+                      ? 'border-rose-300/90 shadow-[0_0_80px_rgba(244,63,94,0.65)]'
                       : cutscene.maxRarity === 4
-                      ? 'border-purple-300/75'
-                      : 'border-slate-400/35'
+                      ? 'border-cyan-300/85 shadow-[0_0_70px_rgba(34,211,238,0.55)]'
+                      : 'border-cyan-300/60'
                   }`}
                 />
               </div>
 
               <div className="absolute inset-0 pointer-events-none overflow-hidden">
-                {Array.from({ length: 18 }).map((_, idx) => (
+                {Array.from({ length: 24 }).map((_, idx) => (
                   <div
                     key={idx}
                     style={{
-                      top: `${(idx * 19) % 95}%`,
-                      left: `${(idx * 23) % 90}%`,
-                      animation: `gachaSpeedStreak ${0.75 + (idx % 4) * 0.22}s linear infinite`,
-                      animationDelay: `${(idx % 6) * 0.12}s`
+                      top: `${(idx * 17) % 96}%`,
+                      left: `${(idx * 23) % 92}%`,
+                      animation: `gachaSpeedStreak ${0.62 + (idx % 4) * 0.2}s linear infinite`,
+                      animationDelay: `${(idx % 6) * 0.1}s`
                     }}
-                    className={`absolute w-28 sm:w-44 h-[2px] rounded-full ${
+                    className={`absolute w-32 sm:w-52 h-[3px] rounded-full ${
                       isSuspensePhase
-                        ? 'bg-gradient-to-r from-transparent via-sky-200/50 to-transparent'
+                        ? idx % 3 === 0
+                          ? 'bg-gradient-to-r from-transparent via-cyan-300/80 to-transparent'
+                          : idx % 3 === 1
+                          ? 'bg-gradient-to-r from-transparent via-fuchsia-300/75 to-transparent'
+                          : 'bg-gradient-to-r from-transparent via-amber-200/75 to-transparent'
                         : cutscene.maxRarity === 5
-                        ? 'bg-gradient-to-r from-transparent via-amber-300 to-transparent'
+                        ? idx % 3 === 0
+                          ? 'bg-gradient-to-r from-transparent via-amber-300 to-transparent'
+                          : idx % 3 === 1
+                          ? 'bg-gradient-to-r from-transparent via-rose-400 to-transparent'
+                          : 'bg-gradient-to-r from-transparent via-cyan-300 to-transparent'
                         : cutscene.maxRarity === 4
-                        ? 'bg-gradient-to-r from-transparent via-fuchsia-300 to-transparent'
-                        : 'bg-gradient-to-r from-transparent via-slate-400/60 to-transparent'
+                        ? idx % 2 === 0
+                          ? 'bg-gradient-to-r from-transparent via-fuchsia-300 to-transparent'
+                          : 'bg-gradient-to-r from-transparent via-cyan-300 to-transparent'
+                        : 'bg-gradient-to-r from-transparent via-sky-300/85 to-transparent'
                     }`}
                   />
                 ))}
@@ -552,28 +596,28 @@ export default function KnightGachaModal({
                 className="relative flex items-center z-10"
               >
                 <div
-                  className={`w-64 sm:w-[420px] h-4 sm:h-5 rounded-full blur-[1.5px] ${
+                  className={`w-64 sm:w-[460px] h-5 sm:h-6 rounded-full blur-[1px] ${
                     isSuspensePhase
-                      ? 'bg-gradient-to-r from-transparent via-sky-200 to-white shadow-[0_0_30px_rgba(186,230,253,0.8)]'
+                      ? 'bg-gradient-to-r from-transparent via-fuchsia-400 via-50% via-cyan-300 to-white shadow-[0_0_45px_rgba(56,189,248,0.9)]'
                       : cutscene.maxRarity === 5
-                      ? 'bg-gradient-to-r from-transparent via-amber-400 to-yellow-100 shadow-[0_0_70px_#fbbf24]'
+                      ? 'bg-gradient-to-r from-transparent via-rose-500 via-40% via-amber-300 to-white shadow-[0_0_95px_#fbbf24]'
                       : cutscene.maxRarity === 4
-                      ? 'bg-gradient-to-r from-transparent via-fuchsia-500 to-purple-100 shadow-[0_0_55px_#c084fc]'
-                      : 'bg-gradient-to-r from-transparent via-slate-500 to-slate-300'
+                      ? 'bg-gradient-to-r from-transparent via-cyan-400 via-45% via-fuchsia-400 to-white shadow-[0_0_80px_#e879f9]'
+                      : 'bg-gradient-to-r from-transparent via-indigo-400 via-50% via-sky-300 to-white shadow-[0_0_55px_#38bdf8]'
                   }`}
                 />
                 <div
-                  className={`w-14 h-14 sm:w-18 sm:h-18 -ml-4 rounded-full flex items-center justify-center text-2xl ${
+                  className={`w-16 h-16 sm:w-20 sm:h-20 -ml-5 rounded-full flex items-center justify-center text-3xl ${
                     isSuspensePhase
-                      ? 'bg-white shadow-[0_0_55px_16px_rgba(186,230,253,0.85)] ring-4 ring-sky-100'
+                      ? 'bg-gradient-to-br from-white via-cyan-200 to-fuchsia-200 shadow-[0_0_70px_22px_rgba(56,189,248,0.9)] ring-4 ring-white'
                       : cutscene.maxRarity === 5
-                      ? 'bg-amber-200 shadow-[0_0_110px_38px_rgba(251,191,36,1)] ring-4 ring-yellow-50 scale-125'
+                      ? 'bg-gradient-to-br from-yellow-100 via-amber-300 to-rose-400 shadow-[0_0_130px_48px_rgba(251,191,36,1)] ring-4 ring-yellow-100 scale-125'
                       : cutscene.maxRarity === 4
-                      ? 'bg-fuchsia-200 shadow-[0_0_95px_28px_rgba(192,132,252,0.95)] ring-4 ring-purple-50 scale-115'
-                      : 'bg-slate-400 shadow-[0_0_30px_8px_rgba(148,163,184,0.6)]'
+                      ? 'bg-gradient-to-br from-fuchsia-100 via-purple-300 to-cyan-300 shadow-[0_0_115px_36px_rgba(232,121,249,0.95)] ring-4 ring-fuchsia-100 scale-115'
+                      : 'bg-gradient-to-br from-sky-100 via-cyan-300 to-indigo-400 shadow-[0_0_70px_20px_rgba(56,189,248,0.8)] ring-4 ring-sky-100'
                   }`}
                 >
-                  {isSuspensePhase ? '☄️' : cutscene.maxRarity === 5 ? '👑' : cutscene.maxRarity === 4 ? '⚡' : '💀'}
+                  {isSuspensePhase ? '☄️' : cutscene.maxRarity === 5 ? '👑' : cutscene.maxRarity === 4 ? '⚡' : '✨'}
                 </div>
               </div>
 
@@ -616,16 +660,29 @@ export default function KnightGachaModal({
                 className="flex-1 w-full max-w-xl flex flex-col items-center justify-center text-center gap-4 cursor-pointer py-4 relative"
               >
                 <div
-                  className={`vip-pvp-card relative p-6 sm:p-8 rounded-3xl border-2 w-full shadow-2xl overflow-hidden transition-all duration-500 ${
+                  className={`vip-pvp-card relative p-6 sm:p-8 rounded-3xl border-2 w-full shadow-2xl overflow-hidden transition-all duration-500 z-10 ${
                     isSilhouette
-                      ? 'bg-gradient-to-b from-zinc-900 via-zinc-950 to-black border-white/25'
+                      ? 'bg-gradient-to-b from-zinc-900/95 via-indigo-950/90 to-black border-cyan-300/40 shadow-[0_0_65px_rgba(56,189,248,0.35)]'
                       : item.starRarity === 5
-                      ? 'bg-gradient-to-b from-amber-500/35 via-amber-950/90 to-zinc-950 border-amber-300 shadow-[0_0_85px_rgba(251,191,36,0.6)]'
+                      ? 'bg-gradient-to-b from-amber-500/45 via-rose-950/90 to-zinc-950 border-amber-300 shadow-[0_0_115px_rgba(251,191,36,0.8)]'
                       : item.starRarity === 4
-                      ? 'bg-gradient-to-b from-purple-500/30 via-purple-950/90 to-zinc-950 border-fuchsia-400 shadow-[0_0_65px_rgba(192,132,252,0.5)]'
-                      : 'bg-gradient-to-b from-slate-800/90 to-zinc-950 border-slate-500'
+                      ? 'bg-gradient-to-b from-fuchsia-500/40 via-purple-950/90 to-zinc-950 border-fuchsia-300 shadow-[0_0_95px_rgba(232,121,249,0.7)]'
+                      : 'bg-gradient-to-b from-sky-600/30 via-slate-900/95 to-zinc-950 border-sky-400/70 shadow-[0_0_55px_rgba(56,189,248,0.35)]'
                   }`}
                 >
+                  {!isSilhouette && (
+                    <div
+                      aria-hidden="true"
+                      style={{ animation: 'gachaHoloSweep 2.4s ease-in-out infinite' }}
+                      className={`pointer-events-none absolute inset-y-0 -left-1/3 w-1/2 z-0 ${
+                        item.starRarity === 5
+                          ? 'bg-gradient-to-r from-transparent via-yellow-200/45 via-50% via-rose-300/35 to-transparent'
+                          : item.starRarity === 4
+                          ? 'bg-gradient-to-r from-transparent via-fuchsia-300/40 via-50% via-cyan-300/30 to-transparent'
+                          : 'bg-gradient-to-r from-transparent via-sky-200/25 to-transparent'
+                      }`}
+                    />
+                  )}
                   <div className="relative z-10 flex items-center justify-between gap-2 mb-3">
                     <span className="text-xs font-black text-white/75 tabular-nums">
                       Lượt {cutscene.revealIdx + 1} / {cutscene.results.length}
@@ -656,19 +713,40 @@ export default function KnightGachaModal({
                     )}
                   </div>
 
-                  <div className="relative z-10 w-44 h-44 sm:w-52 sm:h-52 mx-auto rounded-3xl flex items-center justify-center p-3 bg-black/50 border border-white/15 shadow-inner">
+                  <div className="relative z-10 w-48 h-48 sm:w-56 sm:h-56 mx-auto rounded-3xl flex items-center justify-center p-3 bg-black/45 border border-white/20 shadow-inner overflow-hidden">
+                    {!isSilhouette && (
+                      <div
+                        aria-hidden="true"
+                        style={{
+                          animation: item.starRarity === 5
+                            ? 'gachaSpinCw 6s linear infinite, gachaPrismHue 4s linear infinite'
+                            : 'gachaSpinCw 9s linear infinite',
+                          background:
+                            item.starRarity === 5
+                              ? 'conic-gradient(from 0deg, rgba(251,191,36,0.55), rgba(244,63,94,0.45), rgba(232,121,249,0.45), rgba(56,189,248,0.45), rgba(251,191,36,0.55))'
+                              : item.starRarity === 4
+                              ? 'conic-gradient(from 0deg, rgba(232,121,249,0.5), rgba(56,189,248,0.35), rgba(168,85,247,0.5), rgba(232,121,249,0.5))'
+                              : 'conic-gradient(from 0deg, rgba(56,189,248,0.35), rgba(99,102,241,0.2), rgba(34,211,238,0.35))'
+                        }}
+                        className="absolute -inset-8 rounded-full opacity-75 blur-md pointer-events-none"
+                      />
+                    )}
                     <img
                       src={item.spriteUrl}
                       alt={isSilhouette ? '???' : item.name}
                       style={{
                         animation: isSilhouette
                           ? 'gachaSilhouetteZoom 0.65s ease-out forwards'
-                          : 'gachaUnveilBurst 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards',
+                          : 'gachaUnveilBurst 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards, gachaFloatBob 2.6s ease-in-out 0.55s infinite',
                         filter: isSilhouette
-                          ? 'brightness(0) contrast(220%) drop-shadow(0 0 18px rgba(255,255,255,0.65))'
-                          : 'brightness(1) contrast(100%) drop-shadow(0 12px 22px rgba(0,0,0,0.85))'
+                          ? 'brightness(0) contrast(220%) drop-shadow(0 0 24px rgba(56,189,248,0.9))'
+                          : item.starRarity === 5
+                          ? 'brightness(1.06) drop-shadow(0 0 22px rgba(251,191,36,0.85))'
+                          : item.starRarity === 4
+                          ? 'brightness(1.04) drop-shadow(0 0 18px rgba(232,121,249,0.8))'
+                          : 'brightness(1) drop-shadow(0 10px 18px rgba(56,189,248,0.45))'
                       }}
-                      className="w-full h-full object-contain select-none"
+                      className="relative z-10 w-full h-full object-contain select-none"
                     />
                   </div>
 
@@ -699,7 +777,15 @@ export default function KnightGachaModal({
                       })}
                   </div>
 
-                  <h3 className="relative z-10 text-xl sm:text-2xl font-black text-white mt-1">
+                  <h3
+                    className={`relative z-10 text-xl sm:text-2xl font-black mt-1 ${
+                      !isSilhouette && item.starRarity === 5
+                        ? 'bg-gradient-to-r from-yellow-200 via-amber-300 to-rose-300 bg-clip-text text-transparent drop-shadow-[0_2px_10px_rgba(251,191,36,0.5)]'
+                        : !isSilhouette && item.starRarity === 4
+                        ? 'bg-gradient-to-r from-fuchsia-200 via-purple-200 to-cyan-200 bg-clip-text text-transparent'
+                        : 'text-white'
+                    }`}
+                  >
                     {isSilhouette ? '???' : item.name}
                   </h3>
 
@@ -737,7 +823,7 @@ export default function KnightGachaModal({
           {cutscene.phase === 'summary' && (
             <div
               data-testid="knight-gacha-results-view"
-              className="flex-1 w-full max-w-5xl flex flex-col items-center justify-center gap-5 py-4"
+              className="relative z-10 flex-1 w-full max-w-5xl flex flex-col items-center justify-center gap-5 py-4"
             >
               <h3 className="text-xl sm:text-2xl font-black text-white">
                 Kết Quả Triệu Hồi ({cutscene.results.length} Lượt)
@@ -755,14 +841,25 @@ export default function KnightGachaModal({
                     key={item.pullId}
                     data-testid={`gacha-result-card-${item.starRarity}`}
                     style={{ animation: `gachaCardRise 0.35s ease-out ${idx * 0.05}s both` }}
-                    className={`vip-pvp-card rounded-2xl border-2 p-3 flex flex-col items-center text-center justify-between gap-2 relative overflow-hidden ${
+                    className={`vip-pvp-card rounded-2xl border-2 p-3 flex flex-col items-center text-center justify-between gap-2 relative overflow-hidden z-10 ${
                       item.starRarity === 5
-                        ? 'bg-gradient-to-b from-amber-400/30 via-amber-950/85 to-zinc-950 border-amber-300 shadow-[0_0_35px_rgba(251,191,36,0.45)]'
+                        ? 'bg-gradient-to-b from-amber-400/40 via-rose-950/90 to-zinc-950 border-amber-300 shadow-[0_0_48px_rgba(251,191,36,0.65)]'
                         : item.starRarity === 4
-                        ? 'bg-gradient-to-b from-fuchsia-500/25 via-purple-950/85 to-zinc-950 border-fuchsia-400'
-                        : 'bg-gradient-to-b from-slate-800/90 to-zinc-950 border-slate-600'
+                        ? 'bg-gradient-to-b from-fuchsia-500/35 via-purple-950/90 to-zinc-950 border-fuchsia-300 shadow-[0_0_34px_rgba(232,121,249,0.5)]'
+                        : 'bg-gradient-to-b from-sky-600/25 via-slate-900/95 to-zinc-950 border-sky-400/50'
                     }`}
                   >
+                    {item.starRarity >= 4 && (
+                      <div
+                        aria-hidden="true"
+                        style={{ animation: `gachaHoloSweep ${item.starRarity === 5 ? 2.2 : 3.2}s ease-in-out ${idx * 0.15}s infinite` }}
+                        className={`pointer-events-none absolute inset-y-0 -left-1/3 w-1/2 ${
+                          item.starRarity === 5
+                            ? 'bg-gradient-to-r from-transparent via-yellow-200/45 to-transparent'
+                            : 'bg-gradient-to-r from-transparent via-fuchsia-300/35 to-transparent'
+                        }`}
+                      />
+                    )}
                     <div className="w-full flex items-center justify-between gap-1">
                       <span
                         className={`text-xs font-black ${
