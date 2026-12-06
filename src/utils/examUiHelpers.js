@@ -4,9 +4,201 @@
  * inline highlight segmentation, and dynamic question range labels.
  */
 import { extractBlankNumbers, isInlineClozeQuestion } from './clozeHelpers.js';
-import { getObjectiveAnswerMaxScore, getQuestionCorrectAnswers } from './examHelpers.js';
+import { getObjectiveAnswerMaxScore, getQuestionCorrectAnswers, matchChoiceOption } from './examHelpers.js';
 
 const STANDARD_VERDICT_OPTIONS = new Set(['TRUE', 'FALSE', 'YES', 'NO', 'NOT GIVEN']);
+const ROMAN_HEADING_SEQUENCE = ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii', 'ix', 'x', 'xi', 'xii'];
+
+export function isBareRomanOptionList(options = []) {
+  if (!Array.isArray(options) || options.length === 0) return false;
+  const trimmed = options.map(o => String(o || '').trim()).filter(Boolean);
+  if (trimmed.length === 0) return false;
+  return trimmed.every(o => /^(?:xii|xi|ix|x|viii|vii|vi|iv|v|iii|ii|i)\.?$/i.test(o));
+}
+
+/**
+ * Extracts a structured List of Headings (e.g. ["i. Why it is necessary...", "ii. ..."])
+ * from raw instruction or passage text when an extractor placed the printed headings list
+ * into `instruction` or `passageText` instead of `options`.
+ */
+export function extractRomanHeadingsListFromText(rawText = '') {
+  const text = String(rawText || '').replace(/\r\n/g, '\n').trim();
+  if (!text) return { headings: [], cleanedText: text };
+
+  // Pattern A: Line-based headings (supports wrapped continuation lines)
+  const rawLines = text.split('\n');
+  const foundByNumeral = new Map();
+  let activeRoman = null;
+  let blockStartIdx = -1;
+  let blockEndIdx = -1;
+  let listHeaderIdx = -1;
+
+  for (let i = 0; i < rawLines.length; i += 1) {
+    const line = rawLines[i].trim();
+    if (!line) {
+      activeRoman = null;
+      continue;
+    }
+    if (/^list\s+of\s+headings\s*:?$/i.test(line)) {
+      listHeaderIdx = i;
+      continue;
+    }
+    const m = line.match(/^(?:\(\s*)?(xii|xi|ix|x|viii|vii|vi|iv|v|iii|ii|i)(?:\s*\)|\s*[.):\-–—]|\s{2,}|\t)\s*(.+)$/i);
+    if (m) {
+      const code = m[1].toLowerCase();
+      const body = m[2].trim();
+      // Guard against English pronoun "I ..." (uppercase "I " without punctuation) inside normal prose
+      const isBareCapitalI = m[1] === 'I' && !/^I\s*[.):\-–—]/.test(line) && foundByNumeral.size === 0;
+      if (!isBareCapitalI && body.length >= 3) {
+        if (blockStartIdx === -1) blockStartIdx = listHeaderIdx >= 0 && i - listHeaderIdx <= 2 ? listHeaderIdx : i;
+        blockEndIdx = i;
+        foundByNumeral.set(code, body);
+        activeRoman = code;
+        continue;
+      }
+    }
+    if (
+      activeRoman &&
+      !/^(?:questions?\s+\d|paragraph\s+[A-L]\b|\d{1,2}\s*[.):\-–—]|nb\b|choose\s+the\s+correct|write\s+the\s+correct)/i.test(line)
+    ) {
+      const prev = foundByNumeral.get(activeRoman) || '';
+      if (prev.length + line.length <= 220) {
+        foundByNumeral.set(activeRoman, `${prev} ${line}`.replace(/\s+/g, ' ').trim());
+        blockEndIdx = i;
+        continue;
+      }
+    }
+    activeRoman = null;
+  }
+
+  const orderedFromLines = ROMAN_HEADING_SEQUENCE
+    .filter(code => foundByNumeral.has(code))
+    .map(code => `${code}. ${foundByNumeral.get(code)}`);
+  if (orderedFromLines.length >= 3 && foundByNumeral.has('i') && foundByNumeral.has('ii')) {
+    const remainingLines = rawLines.filter((_, idx) => idx < blockStartIdx || idx > blockEndIdx);
+    return {
+      headings: orderedFromLines,
+      cleanedText: remainingLines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+    };
+  }
+
+  // Pattern B: Inline semicolon/single-line list ("List of Headings: i. ...; ii. ...; iii. ...")
+  const inlineMarker = text.search(/(?:list\s+of\s+headings\s*:?\s*|(?:^|[\n;:]\s*))i(?:\s*[.):\-–—]\s*|\s+)(?=[A-Z])/i);
+  if (inlineMarker >= 0) {
+    const slice = text.slice(inlineMarker).replace(/^list\s+of\s+headings\s*:?\s*/i, '');
+    const tokenRegex = /(?:^|[\n;:]\s*|\s{2,})(xii|xi|ix|x|viii|vii|vi|iv|v|iii|ii|i)(?:\s*[.):\-–—]\s*|\s+)(?=[A-Z])/gi;
+    const matches = [];
+    let tm;
+    while ((tm = tokenRegex.exec(slice)) !== null) {
+      matches.push({
+        code: tm[1].toLowerCase(),
+        matchStart: tm.index,
+        contentStart: tm.index + tm[0].length
+      });
+    }
+    const inlineMap = new Map();
+    for (let idx = 0; idx < matches.length; idx += 1) {
+      const curr = matches[idx];
+      const endPos = idx + 1 < matches.length ? matches[idx + 1].matchStart : slice.length;
+      const body = slice.slice(curr.contentStart, endPos).replace(/[;\s]+$/, '').replace(/\s+/g, ' ').trim();
+      if (body.length >= 3 && !inlineMap.has(curr.code)) {
+        inlineMap.set(curr.code, body);
+      }
+    }
+    const orderedInline = ROMAN_HEADING_SEQUENCE
+      .filter(code => inlineMap.has(code))
+      .map(code => `${code}. ${inlineMap.get(code)}`);
+    if (orderedInline.length >= 3 && inlineMap.has('i') && inlineMap.has('ii')) {
+      const before = text.slice(0, inlineMarker).replace(/list\s+of\s+headings\s*:?\s*$/i, '').trim();
+      return {
+        headings: orderedInline,
+        cleanedText: before
+      };
+    }
+  }
+
+  return { headings: [], cleanedText: text };
+}
+
+/**
+ * Rescues missing/bare Roman-numeral options on `matching_headings` questions in a passage
+ * from sibling questions, `instruction`, or `passageText`, and canonicalizes `correctAnswer`.
+ */
+export function repairMatchingHeadingsOptionsForPassage(questions = [], passageText = '') {
+  if (!Array.isArray(questions) || questions.length === 0) return questions;
+  const headingIndices = [];
+  for (let i = 0; i < questions.length; i += 1) {
+    if (questions[i]?.type === 'matching_headings') headingIndices.push(i);
+  }
+  if (headingIndices.length === 0) return questions;
+
+  // Check if any matching_headings question already carries full heading texts
+  let fullHeadings = null;
+  for (const idx of headingIndices) {
+    const opts = Array.isArray(questions[idx]?.options)
+      ? questions[idx].options.map(o => String(o || '').trim()).filter(Boolean)
+      : [];
+    if (opts.length >= 3 && !isBareRomanOptionList(opts)) {
+      fullHeadings = opts;
+      break;
+    }
+  }
+
+  // Otherwise rescue from any question's instruction in this group
+  const cleanedInstructionMap = new Map();
+  if (!fullHeadings) {
+    for (const idx of headingIndices) {
+      const instr = String(questions[idx]?.instruction || '').trim();
+      if (!instr) continue;
+      const extracted = extractRomanHeadingsListFromText(instr);
+      if (extracted.headings.length >= 3) {
+        fullHeadings = extracted.headings;
+        cleanedInstructionMap.set(
+          idx,
+          extracted.cleanedText || 'Choose the correct heading for each paragraph from the list of headings below.'
+        );
+        break;
+      }
+    }
+  }
+
+  // Fallback: rescue from passageText if a printed List of Headings leaked into the passage
+  if (!fullHeadings && passageText) {
+    const extractedFromPassage = extractRomanHeadingsListFromText(passageText);
+    if (extractedFromPassage.headings.length >= 3) {
+      fullHeadings = extractedFromPassage.headings;
+    }
+  }
+
+  if (!fullHeadings || fullHeadings.length < 3) return questions;
+
+  return questions.map((q, idx) => {
+    if (q?.type !== 'matching_headings') return q;
+    const opts = Array.isArray(q.options) ? q.options.map(o => String(o || '').trim()).filter(Boolean) : [];
+    const needsOptionsUpgrade = opts.length === 0 || isBareRomanOptionList(opts);
+    if (!needsOptionsUpgrade && !cleanedInstructionMap.has(idx)) return q;
+
+    const nextOptions = needsOptionsUpgrade ? [...fullHeadings] : opts;
+    let nextInstruction = q.instruction || '';
+    if (cleanedInstructionMap.has(idx)) {
+      nextInstruction = cleanedInstructionMap.get(idx);
+    } else if (nextInstruction) {
+      const stripped = extractRomanHeadingsListFromText(nextInstruction);
+      if (stripped.headings.length >= 3) {
+        nextInstruction = stripped.cleanedText || 'Choose the correct heading for each paragraph from the list of headings below.';
+      }
+    }
+    const rawAns = String(q.correctAnswer || '').trim();
+    const mappedAns = rawAns ? (matchChoiceOption(rawAns, nextOptions) || rawAns) : rawAns;
+
+    return {
+      ...q,
+      options: nextOptions,
+      instruction: nextInstruction || 'Choose the correct heading for each paragraph from the list of headings below.',
+      ...(rawAns ? { correctAnswer: mappedAns } : {})
+    };
+  });
+}
 
 /** Extract lettered paragraphs (e.g. A, B, C, D, E, F, G) from passage text if present. */
 export function extractPassageParagraphLetters(passageText = '') {
@@ -181,7 +373,7 @@ function isWordBoxOptionList(options) {
   const trimmed = options.map(opt => String(opt || '').trim()).filter(Boolean);
   if (trimmed.length !== options.length) return false;
   if (trimmed.every(opt => STANDARD_VERDICT_OPTIONS.has(opt.toUpperCase()))) return false;
-  return trimmed.every(opt => opt.length <= 160);
+  return trimmed.every(opt => opt.length <= 260);
 }
 
 /**
@@ -1586,16 +1778,19 @@ export function buildReadingDisplayBlocks({
     const passageLetters = extractPassageParagraphLetters(passageText);
     const defaultParagraphLetters = passageLetters.length >= 2 ? passageLetters : ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 
-    const passageQuestions = rawPassageQuestions.map(q => {
-      const qCopy = { ...q };
-      const opts = Array.isArray(qCopy.options) ? qCopy.options.map(o => String(o || '').trim()).filter(Boolean) : [];
-      if (qCopy.type === 'matching_information' && opts.length === 0) {
-        qCopy.options = defaultParagraphLetters;
-        if (!qCopy.instruction) qCopy.instruction = 'Which paragraph contains the following information?';
-        qCopy.hasNB = true;
-      }
-      return qCopy;
-    });
+    const passageQuestions = repairMatchingHeadingsOptionsForPassage(
+      rawPassageQuestions.map(q => {
+        const qCopy = { ...q };
+        const opts = Array.isArray(qCopy.options) ? qCopy.options.map(o => String(o || '').trim()).filter(Boolean) : [];
+        if (qCopy.type === 'matching_information' && opts.length === 0) {
+          qCopy.options = defaultParagraphLetters;
+          if (!qCopy.instruction) qCopy.instruction = 'Which paragraph contains the following information?';
+          qCopy.hasNB = true;
+        }
+        return qCopy;
+      }),
+      passageText
+    );
 
     for (let k = 0; k < passageQuestions.length; k++) {
       const curr = passageQuestions[k];

@@ -411,9 +411,14 @@ export default function ExamQuestionList({
                   </span>
                 </div>
                 {instructionText && (
-                  <p className="text-[15px] font-semibold text-[#1F2937] dark:text-[#E5E7EB]">
+                  <p className="text-[15px] font-semibold text-[#1F2937] dark:text-[#E5E7EB] whitespace-pre-line">
                     {formatText(instructionText)}
                   </p>
+                )}
+                {block.groupType === 'matching_headings' && (
+                  <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-700/60 text-xs font-semibold text-amber-900 dark:text-amber-300">
+                    Lưu ý: Đề này chưa có nội dung danh sách tiêu đề (List of Headings i–x) đi kèm số La Mã. Giáo viên vui lòng bổ sung nội dung từng tiêu đề trong trình sửa đề để học sinh nối đáp án.
+                  </div>
                 )}
                 {showNB && (
                   <div>
@@ -646,7 +651,7 @@ export default function ExamQuestionList({
                   </div>
                 </div>
                 {instructionText && (
-                  <p className="text-[15px] font-semibold text-[#1F2937] dark:text-[#E5E7EB]">
+                  <p className="text-[15px] font-semibold text-[#1F2937] dark:text-[#E5E7EB] whitespace-pre-line">
                     {formatText(instructionText)}
                   </p>
                 )}
@@ -672,8 +677,13 @@ export default function ExamQuestionList({
                 )}
 
                 <div className={`${block.imageUrl ? 'md:col-span-7 ' : ''}space-y-4`}>
-                  {/* Shared Cambridge Legend Box (1-column for sentence options A-C, 2-column for compact words A-H) */}
+                  {/* Shared Cambridge Legend Box (1-column for sentence options A-C / Headings i-x, 2-column for compact words A-H) */}
                   <div className={`mx-auto rounded-xl border border-slate-300 dark:border-[#3A3D46] bg-white dark:bg-[#1A1C22] p-2 shadow-2xs ${useTwoColTable ? 'max-w-md' : 'max-w-xl'}`}>
+                    {block.groupType === 'matching_headings' && (
+                      <div className="px-3 py-1.5 mb-1 border-b border-slate-200 dark:border-[#2C2F36] text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                        List of Headings
+                      </div>
+                    )}
                     {useTwoColTable ? (
                       <table className="w-full border-collapse text-left text-[14px]">
                         <tbody>
@@ -990,7 +1000,7 @@ export default function ExamQuestionList({
                   </span>
                 </div>
                 {instructionText && (
-                  <p className="text-[15px] font-semibold text-[#1F2937] dark:text-[#E5E7EB]">
+                  <p className="text-[15px] font-semibold text-[#1F2937] dark:text-[#E5E7EB] whitespace-pre-line">
                     {formatText(instructionText)}
                   </p>
                 )}

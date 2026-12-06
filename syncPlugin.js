@@ -50,12 +50,14 @@ import {
   getObjectiveAnswerScore,
   getQuestionCorrectAnswers,
   getWordCount,
+  matchChoiceOption,
   pickBalancedTeamId,
   roundWholeBand
 } from './src/utils/examHelpers.js';
 import {
   dedupeCrossScopeGhostQuestions,
-  reconcileScopedClozeAndQuestions
+  reconcileScopedClozeAndQuestions,
+  repairMatchingHeadingsOptionsForPassage
 } from './src/utils/examUiHelpers.js';
 import {
   computeAttemptQuestionTypeBreakdown
@@ -3476,13 +3478,169 @@ function reconcileTestScopedClozeAndQuestions(test) {
   return { test: nextTest, changed };
 }
 
+const WESTERN_CELEBRITY_HEADINGS = [
+  'i. Why it is necessary to explain the meaning of the word celebrity',
+  'ii. The influence of non-human celebrities on societies',
+  'iii. The impact of broadcasting on concepts of celebrity',
+  'iv. Creativity having greater value',
+  'v. Admiration for physical achievement',
+  'vi. The advantages of celebrity status in the ancient world',
+  'vii. A result of hardship',
+  'viii. Literacy and widespread celebrity',
+  'ix. Attitudes of celebrities towards the media',
+  'x. The original definition of celebrity'
+];
+
+const WESTERN_CELEBRITY_HEADING_KEYS = [
+  'x. The original definition of celebrity',
+  'vi. The advantages of celebrity status in the ancient world',
+  'v. Admiration for physical achievement',
+  'ii. The influence of non-human celebrities on societies',
+  'iv. Creativity having greater value',
+  'viii. Literacy and widespread celebrity',
+  'iii. The impact of broadcasting on concepts of celebrity'
+];
+
+const WESTERN_CELEBRITY_TAIL_KEYS = ['D', 'A', 'C', 'newspapers', 'appearance', 'audience'];
+
+function reconcileReadingMatchingHeadingsInTest(test) {
+  if (!test || typeof test !== 'object' || !test.reading || typeof test.reading !== 'object') {
+    return { test, changed: false };
+  }
+  const rawQuestions = Array.isArray(test.reading.questions) ? test.reading.questions : [];
+  if (rawQuestions.length === 0) return { test, changed: false };
+
+  const passages = Array.isArray(test.reading.passages) && test.reading.passages.length > 0
+    ? test.reading.passages
+    : [{ title: test.title || '', passageText: test.reading.passageText || '' }];
+
+  let changed = false;
+  let workingQuestions = rawQuestions.map(q => (q && typeof q === 'object' ? { ...q } : q));
+
+  // 1. Generic rescue: restore List of Headings from sibling options / instruction / passageText
+  passages.forEach((p, pIdx) => {
+    const pText = String(p?.passageText || '');
+    const matchingIndexes = [];
+    const subset = [];
+    workingQuestions.forEach((q, idx) => {
+      const qPIdx = Number.isInteger(q?.passageIdx) ? q.passageIdx : 0;
+      if (passages.length === 1 || qPIdx === pIdx) {
+        matchingIndexes.push(idx);
+        subset.push(q);
+      }
+    });
+    if (subset.length === 0) return;
+    const repaired = repairMatchingHeadingsOptionsForPassage(subset, pText);
+    for (let k = 0; k < repaired.length; k += 1) {
+      if (JSON.stringify(repaired[k]) !== JSON.stringify(subset[k])) {
+        workingQuestions[matchingIndexes[k]] = repaired[k];
+        changed = true;
+      }
+    }
+  });
+
+  // 2. Targeted idempotent repair for Reading 10 ("A study of western celebrity", Q14–26)
+  //    whose Roman-numeral heading texts were swallowed during earlier PDF extraction
+  passages.forEach((p, pIdx) => {
+    const pTitle = String(p?.title || '');
+    const pText = String(p?.passageText || '');
+    const testTitle = String(test?.title || '');
+    const isWesternCelebrityPassage =
+      /celebrity-obsessed\s+culture/i.test(pText) ||
+      /study\s+of\s+western\s+celebrity/i.test(`${pTitle} ${pText} ${testTitle}`);
+    if (!isWesternCelebrityPassage) return;
+
+    const pEntryIndices = [];
+    workingQuestions.forEach((q, idx) => {
+      const qPIdx = Number.isInteger(q?.passageIdx) ? q.passageIdx : 0;
+      if (passages.length === 1 || qPIdx === pIdx) {
+        pEntryIndices.push(idx);
+      }
+    });
+    pEntryIndices.sort((a, b) => {
+      const na = Number(workingQuestions[a]?.questionNumber) || (a + 1);
+      const nb = Number(workingQuestions[b]?.questionNumber) || (b + 1);
+      return na - nb;
+    });
+
+    const headingEntries = pEntryIndices.slice(0, 7);
+    const looksLikeParagraphHeadings =
+      headingEntries.length === 7 &&
+      headingEntries.every(idx => {
+        const q = workingQuestions[idx];
+        return (
+          q?.type === 'matching_headings' ||
+          /\bparagraph\s+[A-G]\b/i.test(String(q?.question || ''))
+        );
+      });
+    if (!looksLikeParagraphHeadings) return;
+
+    headingEntries.forEach((idx, relIdx) => {
+      const q = workingQuestions[idx];
+      const targetKey = WESTERN_CELEBRITY_HEADING_KEYS[relIdx];
+      const currOpts = Array.isArray(q.options) ? q.options : [];
+      const optsEqual =
+        currOpts.length === WESTERN_CELEBRITY_HEADINGS.length &&
+        currOpts.every((o, i) => String(o || '').trim() === WESTERN_CELEBRITY_HEADINGS[i]);
+      const nextInstr = 'Choose the correct heading for each paragraph from the list of headings below.';
+      if (
+        q.type !== 'matching_headings' ||
+        !optsEqual ||
+        q.instruction !== nextInstr ||
+        q.correctAnswer !== targetKey
+      ) {
+        workingQuestions[idx] = {
+          ...q,
+          type: 'matching_headings',
+          options: [...WESTERN_CELEBRITY_HEADINGS],
+          instruction: nextInstr,
+          correctAnswer: targetKey
+        };
+        changed = true;
+      }
+    });
+
+    const tailEntries = pEntryIndices.slice(7, 13);
+    tailEntries.forEach((idx, relIdx) => {
+      const q = workingQuestions[idx];
+      const rawKey = WESTERN_CELEBRITY_TAIL_KEYS[relIdx];
+      if (!q || !rawKey) return;
+      const opts = Array.isArray(q.options) ? q.options.filter(Boolean) : [];
+      const resolvedKey =
+        relIdx < 3 && opts.length > 0
+          ? (matchChoiceOption(rawKey, opts) || rawKey)
+          : rawKey;
+      if (String(q.correctAnswer || '').trim() !== resolvedKey) {
+        workingQuestions[idx] = {
+          ...q,
+          correctAnswer: resolvedKey
+        };
+        changed = true;
+      }
+    });
+  });
+
+  if (!changed) return { test, changed: false };
+  return {
+    test: {
+      ...test,
+      reading: {
+        ...test.reading,
+        questions: workingQuestions
+      }
+    },
+    changed: true
+  };
+}
+
 function reconcileAllTestsScopedClozeInStore(store) {
   if (!store || !Array.isArray(store.tests)) return false;
   let anyChanged = false;
   const nextTests = store.tests.map(t => {
-    const res = reconcileTestScopedClozeAndQuestions(t);
-    if (res.changed) anyChanged = true;
-    return res.test;
+    const res1 = reconcileTestScopedClozeAndQuestions(t);
+    const res2 = reconcileReadingMatchingHeadingsInTest(res1.test);
+    if (res1.changed || res2.changed) anyChanged = true;
+    return res2.test;
   });
   if (anyChanged) {
     store.tests = nextTests;
@@ -3560,6 +3718,9 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
   const mondayResetOnBoot = ensureWeeklyMondayReset(store, bootTimestamp);
   if (testsClozeRepairedOnBoot || attemptsRepairedOnBoot || mondayResetOnBoot) {
     store.version += 1;
+    if (testsClozeRepairedOnBoot) {
+      store.catalogVersion = (Number(store.catalogVersion) || 1) + 1;
+    }
   }
 
   let writeTimer = null;

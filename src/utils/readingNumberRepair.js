@@ -9,7 +9,11 @@
 
 import { isInlineClozeQuestion } from './clozeHelpers.js';
 import { matchChoiceOption } from './examHelpers.js';
-import { extractPassageParagraphLetters, splitClozeTextIntoOrderedChunks } from './examUiHelpers.js';
+import {
+  extractPassageParagraphLetters,
+  repairMatchingHeadingsOptionsForPassage,
+  splitClozeTextIntoOrderedChunks
+} from './examUiHelpers.js';
 
 const CLOZE_TOKEN_REGEX = /\{\{\s*(\d+)\s*\}\}|\[\s*(\d+)\s*\]|\(__+\s*(\d+)\s*__+\)/g;
 const LEADING_NUMBER_REGEX = /^(\s*(?:(?:câu|questions?|q)\s*)?)(\d{1,3})(\s*[-–—]\s*\d{1,3})?(?=\s*[.):\-–—]|\s|$)/i;
@@ -596,7 +600,10 @@ export function repairReadingPdfNumbering(rawPassages = [], { answerKey = new Ma
     const passageLetters = extractPassageParagraphLetters(passage.passageText);
     const defaultParagraphLetters = passageLetters.length >= 2 ? passageLetters : ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 
-    const sortedRaw = [...passage.questions].sort((a, b) => a.questionNumber - b.questionNumber);
+    const sortedRaw = repairMatchingHeadingsOptionsForPassage(
+      [...passage.questions].sort((a, b) => a.questionNumber - b.questionNumber),
+      passage.passageText
+    );
 
     // Propagate shared options across consecutive matching / word-box / flowchart questions
     for (let k = 0; k < sortedRaw.length; k++) {
