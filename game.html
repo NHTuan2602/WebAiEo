@@ -1462,13 +1462,29 @@ function playSound(type) {
     }
 }
 
+let _ttsActiveUtter = null;
+let _ttsPendingTimer = null;
 function speakWord(word) {
-    if ('speechSynthesis' in window && word) {
-        window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(word.toLowerCase());
+    if (!('speechSynthesis' in window) || !word) return;
+    if (_ttsPendingTimer) {
+        clearTimeout(_ttsPendingTimer);
+        _ttsPendingTimer = null;
+    }
+    const synth = window.speechSynthesis;
+    const run = () => {
+        const utter = new SpeechSynthesisUtterance(String(word).toLowerCase());
         utter.lang = 'en-US';
         utter.rate = 0.92;
-        window.speechSynthesis.speak(utter);
+        _ttsActiveUtter = utter;
+        utter.onend = () => { if (_ttsActiveUtter === utter) _ttsActiveUtter = null; };
+        if (synth.paused) synth.resume();
+        synth.speak(utter);
+    };
+    if (synth.speaking || synth.pending) {
+        synth.cancel();
+        _ttsPendingTimer = setTimeout(run, 40);
+    } else {
+        run();
     }
 }
 

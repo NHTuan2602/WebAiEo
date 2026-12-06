@@ -85,7 +85,7 @@ import {
 import { requestAiSpeakingGrading, requestAiWritingGrading, uploadSpeakingRecording, verifyExamRoomPassword } from './utils/speakingApi';
 import { KeyRound, Lock, X } from 'lucide-react';
 import { roundSpeakingBand } from './utils/speakingAiEngine';
-import { speakWord, playSound } from './utils/mediaHelpers';
+import { speakWord, stopSpeakingWord, playSound } from './utils/mediaHelpers';
 import { syncClozeBlanksWithQuestions } from './utils/clozeHelpers';
 import { dedupeCrossScopeGhostQuestions, getQuestionDisplayNumber, sortClozeTextSectionsByBlankNumber } from './utils/examUiHelpers';
 import {
@@ -8020,8 +8020,8 @@ export default function App() {
     setGameMuted(nextMuted);
     if (typeof window !== 'undefined') {
       window.__lexiprepMuted = nextMuted;
-      if (nextMuted && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
+      if (nextMuted) {
+        stopSpeakingWord();
       }
     }
     showToast(nextMuted ? 'Đã tắt âm thanh hiệu ứng & giọng đọc.' : 'Đã bật lại âm thanh Game.', 'info');
@@ -8074,8 +8074,9 @@ export default function App() {
       const rt = gameRuntimeRef.current;
       const activeTag = document.activeElement?.tagName;
       const isFormInputFocused = activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT';
-      if (e.code === 'Tab' && rt.activeQuestion) {
+      if ((e.code === 'Tab' || e.key === 'Tab') && rt.activeQuestion) {
         e.preventDefault();
+        e.stopPropagation();
         const phraseToSpeak = rt.round === 4
           ? String(rt.activeQuestion.v4Question || '').replace(/_{3,}/g, ' blank ')
           : rt.activeQuestion.word;
@@ -8102,8 +8103,8 @@ export default function App() {
       }
     };
 
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [view, gameSubState, freezeCharges, gamePaused]);
 
   // Canvas Animation Game Loop (Space-Shooter Canvas with ResizeObserver)

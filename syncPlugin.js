@@ -2215,6 +2215,7 @@ function createInitialStore(audioDir = '', mediaDir = '') {
     _mediaDir: mediaDir,
     _mediaMem: new Map(),
     _mediaCache: new Map(),
+    _ttsCache: new Map(),
     _persistFile: '',
     _persistDir: '',
     _gcTimer: null,
@@ -3539,6 +3540,7 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
           _mediaDir,
           _mediaMem,
           _mediaCache,
+          _ttsCache,
           _persistFile,
           _persistDir,
           _gcTimer,
@@ -13400,6 +13402,72 @@ export function attachSyncMiddleware(
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
       res.end(JSON.stringify({ ok: true, pruned: result, stats: inspectStorageStats(store) }));
+      return;
+    }
+
+    if ((req.method === 'GET' || req.method === 'HEAD') && reqUrl === '/tts') {
+      const fullUrl = new URL(req.url || '/tts', 'http://localhost');
+      const rawText = String(fullUrl.searchParams.get('text') || '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 180);
+      const rawLang = String(fullUrl.searchParams.get('lang') || 'en').trim().toLowerCase();
+      const safeLang = /^[a-z]{2}(?:-[a-z]{2})?$/.test(rawLang) ? rawLang : 'en';
+      if (!rawText) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Missing text' }));
+        return;
+      }
+      if (!store._ttsCache) store._ttsCache = new Map();
+      const cacheKey = `${safeLang}:${rawText.toLowerCase()}`;
+      let audioBuf = store._ttsCache.get(cacheKey);
+      if (!audioBuf) {
+        try {
+          const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${encodeURIComponent(safeLang)}&client=tw-ob&q=${encodeURIComponent(rawText)}`;
+          const upstream = await fetch(ttsUrl, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+              Accept: 'audio/mpeg, audio/*;q=0.9, */*;q=0.5'
+            },
+            signal: AbortSignal.timeout(6000)
+          });
+          if (!upstream.ok) {
+            res.statusCode = 502;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify({ ok: false, error: 'TTS upstream unavailable' }));
+            return;
+          }
+          const arrBuf = await upstream.arrayBuffer();
+          audioBuf = Buffer.from(arrBuf);
+          if (!audioBuf.length) {
+            res.statusCode = 502;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify({ ok: false, error: 'Empty TTS audio' }));
+            return;
+          }
+          if (store._ttsCache.size >= 300) {
+            const oldestKey = store._ttsCache.keys().next().value;
+            if (oldestKey) store._ttsCache.delete(oldestKey);
+          }
+          store._ttsCache.set(cacheKey, audioBuf);
+        } catch {
+          res.statusCode = 502;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: 'TTS fetch failed' }));
+          return;
+        }
+      }
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Content-Length', String(audioBuf.length));
+      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      if (req.method === 'HEAD') {
+        res.end();
+      } else {
+        res.end(audioBuf);
+      }
       return;
     }
 
