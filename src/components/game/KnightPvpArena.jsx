@@ -1866,6 +1866,17 @@ export default function KnightPvpArena({
     if (!serverMatch || !isCombatInteractive || isMeFrozen) return;
     playPvpDramaticSfx('freeze', bgmMuted);
     const freezeUntil = Date.now() + KNIGHT_PVP_FREEZE_MS;
+    if (activeQuestion?.word && dispatchSyncAction && currentUser?.username) {
+      dispatchSyncAction('UPSERT_SRS_CARD', {
+        card: {
+          word: activeQuestion.word,
+          meaning: activeQuestion.prompt || activeQuestion.meaning || '',
+          topic: serverMatch.topicLabel || 'Đấu Trường 1vs1',
+          source: 'game_arena',
+          markMissed: true
+        }
+      }).catch(() => {});
+    }
     setCombatAlert({
       tone: 'freeze',
       text: '❄️ Trả lời sai — Đóng băng 3 giây!'

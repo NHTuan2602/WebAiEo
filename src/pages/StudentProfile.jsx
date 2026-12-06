@@ -92,6 +92,7 @@ import ListPaginationBar, { paginateItems } from '../components/common/ListPagin
 import UserAvatarBadge from '../components/common/UserAvatarBadge';
 import VipMemberName from '../components/common/VipMemberName';
 import StudentQuestionTypeWeaknessCard from '../components/profile/StudentQuestionTypeWeaknessCard';
+import StudentSrsVocabCard from '../components/profile/StudentSrsVocabCard';
 
 export default function StudentProfile({
   adminFeedbacks = [],
@@ -180,6 +181,8 @@ export default function StudentProfile({
   const [reportingDonate, setReportingDonate] = useState(false);
   const [paymentHistoryFilter, setPaymentHistoryFilter] = useState('all');
   const [busyTxId, setBusyTxId] = useState('');
+  const [voucherCodeInput, setVoucherCodeInput] = useState('');
+  const [isRedeemingVoucher, setIsRedeemingVoucher] = useState(false);
   useEffect(() => {
     const safeForQr = Math.max(MIN_DONATE_AMOUNT_VND, Number(donateAmount) || 0);
     const timer = setTimeout(() => {
@@ -2544,6 +2547,16 @@ export default function StudentProfile({
             cardClassName={profileCardCls}
           />
 
+          {/* Thẻ Ghi Nhớ Từ Vựng Spaced Repetition (SRS SM-2) */}
+          {isSelf && (
+            <StudentSrsVocabCard
+              cards={student.srsVocabCards || []}
+              dispatchSyncAction={dispatchSyncAction}
+              showToast={showToast}
+              cardClassName={profileCardCls}
+            />
+          )}
+
       {/* Gói Thành Viên 1 Tháng & Tùy Chỉnh IELTS VIP */}
       {(isSelf || isViewerSuperAdmin) && (
         <div className={`${profileCardCls} p-5 sm:p-6 mb-6`}>
@@ -2663,6 +2676,51 @@ export default function StudentProfile({
             </div>
             )}
           </div>
+
+          {isSelf && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const clean = voucherCodeInput.trim().toUpperCase();
+                if (!clean || isRedeemingVoucher) return;
+                setIsRedeemingVoucher(true);
+                try {
+                  const snap = await dispatchSyncAction?.('REDEEM_VOUCHER', { code: clean });
+                  if (snap) {
+                    setVoucherCodeInput('');
+                    showToast?.(`Đã áp dụng thành công mã ưu đãi "${clean}"!`);
+                  }
+                } finally {
+                  setIsRedeemingVoucher(false);
+                }
+              }}
+              className="mt-4 pt-4 border-t border-[#E2E8F0] dark:border-[#27272A] flex flex-col sm:flex-row items-stretch sm:items-center gap-2"
+            >
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] shrink-0">
+                <Key className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
+                <span>Nhập Mã Ưu Đãi / Giftcode:</span>
+              </div>
+              <input
+                type="text"
+                value={voucherCodeInput}
+                onChange={e => setVoucherCodeInput(e.target.value.toUpperCase())}
+                placeholder="VD: MSNHU2026"
+                className="flex-1 px-3 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-bold uppercase text-[#0F172A] dark:text-[#FAFAFA]"
+              />
+              <button
+                type="submit"
+                disabled={isRedeemingVoucher || !voucherCodeInput.trim()}
+                className="px-4 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] disabled:opacity-50 text-white text-xs font-semibold shrink-0"
+              >
+                {isRedeemingVoucher ? 'Đang áp dụng...' : 'Áp Dụng Mã'}
+              </button>
+              {student.activeVipDiscountVoucher?.code && (
+                <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                  Đang có mã giảm {student.activeVipDiscountVoucher.pct}% VIP ({student.activeVipDiscountVoucher.code})
+                </span>
+              )}
+            </form>
+          )}
 
           {!currentUser?.isGuest && renderVipAppearanceSwitches()}
         </div>

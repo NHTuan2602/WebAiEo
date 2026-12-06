@@ -277,6 +277,16 @@ export const KNIGHT_5STAR_FINISHER_REGISTRY = {
     secondaryColor: '#dc2626',
     accentColor: '#fef08a',
     durationMs: 2000
+  },
+  shuka_chains: {
+    id: 'finisher_shuka_chains',
+    heroId: 'shuka_chains',
+    styleKey: 'crimson_chain_judgement',
+    label: 'HOÀNG KIM PHÁN XÍCH',
+    primaryColor: '#dc2626',
+    secondaryColor: '#f59e0b',
+    accentColor: '#fef08a',
+    durationMs: 2100
   }
 };
 

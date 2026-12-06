@@ -103,10 +103,13 @@ import ClassDeadlineMatrixPanel from '../components/teacher/ClassDeadlineMatrixP
 import ClassItemAnalysisPanel from '../components/teacher/ClassItemAnalysisPanel';
 import AdminSystemMonitorPanel from '../components/teacher/AdminSystemMonitorPanel';
 import AdminFinancePanel from '../components/teacher/AdminFinancePanel';
+import AdminTrashAndAuditPanel from '../components/teacher/AdminTrashAndAuditPanel';
+import AdminVoucherAndRetentionPanel from '../components/teacher/AdminVoucherAndRetentionPanel';
 import { DEFAULT_TEACHER_SNIPPETS, appendSnippetFeedback } from '../utils/teacherGradingSnippets';
 import { getDailyFolderName, getDailyFolderGroups } from '../utils/dailyFolderProgress';
 
 export default function TeacherDashboard({
+  adminAuditLogs = [],
   aiConfigured = false,
   attempts,
   classesDb = {},
@@ -115,7 +118,10 @@ export default function TeacherDashboard({
   currentUser,
   customTitles = [],
   dailyRankTitles = null,
+  deletedTests = [],
+  dispatchSyncAction = null,
   expandedTeacherTestId,
+  vouchers = [],
   gamePracticeLeaderboard = [],
   gradingFilters,
   handleBatchTeacherGrade,
@@ -1106,17 +1112,19 @@ export default function TeacherDashboard({
         { id: 'game_room', label: 'Phòng Game PIN', count: `#${currentRoomPin}`, icon: Trophy }
       ]
     },
-    ...(isViewerSuperAdmin
-      ? [
-          {
-            title: 'Quản Trị Hệ Thống',
-            items: [
+    {
+      title: 'Quản Trị & Vận Hành',
+      items: [
+        { id: 'trash_audit', label: 'Thùng Rác & Nhật Ký', count: deletedTests.length, icon: Trash2 },
+        { id: 'vouchers_retention', label: 'Mã Ưu Đãi & Nhắc VIP', count: vouchers.length, icon: Award },
+        ...(isViewerSuperAdmin
+          ? [
               { id: 'system_monitor', label: 'Giám Sát & Sao Lưu', count: 'R2', icon: Activity },
               { id: 'finance_ledger', label: 'Quản Lý Thu Chi', count: 'XLSX', icon: Wallet }
             ]
-          }
-        ]
-      : [])
+          : [])
+      ]
+    }
   ];
 
   const allNavItems = navSections.flatMap(sec => sec.items);
@@ -1484,6 +1492,24 @@ export default function TeacherDashboard({
           attempts={attempts}
           classesDb={classesDb}
           studentAccounts={officialStudentAccounts}
+          showToast={showToast}
+        />
+      )}
+
+      {teacherHubTab === 'trash_audit' && (
+        <AdminTrashAndAuditPanel
+          deletedTests={deletedTests}
+          adminAuditLogs={adminAuditLogs}
+          dispatchSyncAction={dispatchSyncAction}
+          showToast={showToast}
+        />
+      )}
+
+      {teacherHubTab === 'vouchers_retention' && (
+        <AdminVoucherAndRetentionPanel
+          vouchers={vouchers}
+          usersDb={usersDb}
+          dispatchSyncAction={dispatchSyncAction}
           showToast={showToast}
         />
       )}

@@ -467,6 +467,9 @@ export default function App() {
   const testingApiKeyRef = useRef(false);
   const [supportAdminProfile, setSupportAdminProfile] = useState(null);
   const [adminFeedbacks, setAdminFeedbacks] = useState([]);
+  const [deletedTests, setDeletedTests] = useState([]);
+  const [adminAuditLogs, setAdminAuditLogs] = useState([]);
+  const [vouchers, setVouchers] = useState([]);
   const [teacherNotes, setTeacherNotes] = useState(() => {
     const saved = localStorage.getItem('ielts_teacher_notes');
     if (saved) {
@@ -1826,6 +1829,15 @@ export default function App() {
     }
     if (Array.isArray(snap.adminFeedbacks)) {
       setAdminFeedbacks(prev => (JSON.stringify(prev) === JSON.stringify(snap.adminFeedbacks) ? prev : snap.adminFeedbacks));
+    }
+    if (Array.isArray(snap.deletedTests)) {
+      setDeletedTests(prev => (JSON.stringify(prev) === JSON.stringify(snap.deletedTests) ? prev : snap.deletedTests));
+    }
+    if (Array.isArray(snap.adminAuditLogs)) {
+      setAdminAuditLogs(prev => (JSON.stringify(prev) === JSON.stringify(snap.adminAuditLogs) ? prev : snap.adminAuditLogs));
+    }
+    if (Array.isArray(snap.vouchers)) {
+      setVouchers(prev => (JSON.stringify(prev) === JSON.stringify(snap.vouchers) ? prev : snap.vouchers));
     }
     if (Array.isArray(snap.adminPaymentHistory)) {
       setAdminPaymentHistory(prev => (JSON.stringify(prev) === JSON.stringify(snap.adminPaymentHistory) ? prev : snap.adminPaymentHistory));
@@ -4741,6 +4753,9 @@ export default function App() {
     resetActiveGameSession(prevUsername);
     setSupportAdminProfile(null);
     setAdminFeedbacks([]);
+    setDeletedTests([]);
+    setAdminAuditLogs([]);
+    setVouchers([]);
     seenNotifIdsRef.current = null;
     setNotifications([]);
     setSentNotifications([]);
@@ -9225,6 +9240,13 @@ export default function App() {
           isPlayingAudio={isPlayingAudio}
           isWindowBlurred={isWindowBlurred}
           onCopyInternalText={handleCopyInternalExamText}
+          onSaveSrsWord={async (card) => {
+            if (!currentUser?.username || !card?.word) return;
+            const snap = await dispatchSyncAction('UPSERT_SRS_CARD', { card });
+            if (snap) {
+              showToast(`Đã lưu "${card.word}" vào Thẻ Ghi Nhớ SRS (Ôn hôm nay)!`, 'success');
+            }
+          }}
           onDismissSelectionToolbar={dismissSelectionToolbar}
           onExitExam={handleExitExamMode}
           onExitMissingTest={() => {
@@ -9276,11 +9298,15 @@ export default function App() {
 
       {view === 'TEACHER_DASHBOARD' && (
         <TeacherDashboard
+          adminAuditLogs={adminAuditLogs}
           attempts={attempts}
           classesDb={classesDb}
           copiedRoomPin={copiedRoomPin}
           currentRoomPin={currentRoomPin}
           currentUser={currentUser}
+          deletedTests={deletedTests}
+          dispatchSyncAction={dispatchSyncAction}
+          vouchers={vouchers}
           expandedTeacherTestId={expandedTeacherTestId}
           gradingFilters={gradingFilters}
           handleBulkDeleteAccounts={handleBulkDeleteAccounts}

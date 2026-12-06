@@ -32,6 +32,7 @@ import {
   getHeroCosmeticWeapon,
   getVietnamMondayWeekState,
   KNIGHT_CHARACTER_SKINS,
+  getVisibleKnightSkins,
   KNIGHT_GACHA_GOLD_SINGLE,
   KNIGHT_GACHA_WEAPONS,
   KNIGHT_HINT_SCORE_COST,
@@ -996,6 +997,17 @@ export default function KnightDragonGame({
         passed
       }
     ]);
+    if (!passed && qObj.word && dispatchSyncAction && currentUser?.username) {
+      dispatchSyncAction('UPSERT_SRS_CARD', {
+        card: {
+          word: qObj.word,
+          meaning: qObj.prompt || qObj.meaning || '',
+          topic: initialTopicLabel || 'Đấu Trường Hiệp Sĩ',
+          source: 'game_arena',
+          markMissed: true
+        }
+      }).catch(() => {});
+    }
   };
 
   const rewardDemonKingVictory = (finalScoreVal) => {
@@ -3147,7 +3159,7 @@ export default function KnightDragonGame({
           >
             <Users className="w-3.5 h-3.5 text-violet-500 dark:text-violet-300" />
             <span>
-              Nhân Vật ({isStrictAdmin ? KNIGHT_CHARACTER_SKINS.length : rpgProfile.unlockedSkins.length}/{KNIGHT_CHARACTER_SKINS.length})
+              Nhân Vật ({isStrictAdmin ? getVisibleKnightSkins(true).length : rpgProfile.unlockedSkins.filter(id => !KNIGHT_CHARACTER_SKINS.find(s => s.id === id)?.adminOnly).length}/{getVisibleKnightSkins(isStrictAdmin).length})
             </span>
           </button>
 

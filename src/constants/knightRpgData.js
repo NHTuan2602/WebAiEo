@@ -1402,8 +1402,54 @@ export const KNIGHT_CHARACTER_SKINS = [
     headgear: 'none',
     bladeColor: '#facc15',
     slashColor: '#fef08a'
+  },
+  {
+    id: 'shuka_chains',
+    name: 'Shuka — Nữ Hoàng Xiềng Xích',
+    gender: 'Nữ',
+    genderBadge: '⛓️ Độc Quyền Admin',
+    rarity: '5★ Độc Quyền QTV',
+    starRarity: 5,
+    pool: 'admin_exclusive',
+    adminOnly: true,
+    isLimited5Star: false,
+    obtainMethod: 'admin_exclusive',
+    weaponClass: 'polearm',
+    weaponClassLabel: 'Hệ Xiềng Xích Hoàng Kim',
+    priceGold: null,
+    weaponName: 'Hoàng Kim Phán Xích (Golden Judgement Chains)',
+    memeQuote: '“Chạy đi đâu? Mọi từ vựng sai đều bị xiềng xích hoàng kim trói chặt!”',
+    passiveText: '+60% Vàng • +10% rớt Chìa • +4 giây mỗi câu (Độc quyền Quản Trị Viên)',
+    spriteUrl: '/assets/knight-rpg/heroes/shuka.jpg',
+    slashStyle: 'crimson',
+    goldBonusPct: 60,
+    keyDropBonusPct: 10,
+    bonusTimeSec: 4,
+    armorPrimary: '#991b1b',
+    armorSecondary: '#f59e0b',
+    capeColor: '#450a0a',
+    hairColor: '#facc15',
+    hairStyle: 'twin_braids',
+    headgear: 'crimson_rose',
+    bladeColor: '#fbbf24',
+    slashColor: '#ef4444'
   }
 ];
+
+export function isAdminOnlyKnightSkin(skinOrId) {
+  if (!skinOrId) return false;
+  if (typeof skinOrId === 'string') {
+    const found = KNIGHT_CHARACTER_SKINS.find(s => s.id === skinOrId);
+    return Boolean(found?.adminOnly);
+  }
+  return Boolean(skinOrId.adminOnly);
+}
+
+export function getVisibleKnightSkins(isStrictAdmin = false) {
+  return isStrictAdmin
+    ? KNIGHT_CHARACTER_SKINS
+    : KNIGHT_CHARACTER_SKINS.filter(s => !s.adminOnly);
+}
 
 // Strictly ONE active Limited Banner per week! Resets every Monday at 00:00 Vietnam time (or Admin next-hero pick).
 export const KNIGHT_LIMITED_BANNERS = [
@@ -1541,21 +1587,149 @@ export function getVietnamMondayWeekState(nowMs = Date.now()) {
   };
 }
 
+export const LIMITED_BANNER_LONG_COOLDOWN_WEEKS = 16; // ~4 tháng (16 tuần) ưu tiên chưa ra
+export const LIMITED_BANNER_MIN_COOLDOWN_WEEKS = 4;   // Tối thiểu không lặp trong 4 tuần gần nhất
+
+export function getAllEligibleLimitedHeroIds() {
+  return KNIGHT_LIMITED_BANNERS
+    .map(b => b.featuredHeroId)
+    .filter(id => {
+      const hero = KNIGHT_CHARACTER_SKINS.find(h => h.id === id);
+      return Boolean(hero && hero.pool === 'limited' && !hero.adminOnly);
+    });
+}
+
 export function normalizeKnightGachaConfig(raw = {}, nowMs = Date.now()) {
   const obj = raw && typeof raw === 'object' ? raw : {};
-  const { weekKey } = getVietnamMondayWeekState(nowMs);
-  const limitedIds = new Set(KNIGHT_CHARACTER_SKINS.filter(h => h.pool === 'limited').map(h => h.id));
+  const { weekKey, weekNumber } = getVietnamMondayWeekState(nowMs);
+  const eligibleIds = getAllEligibleLimitedHeroIds();
+  const limitedIds = new Set(eligibleIds);
   const cleanActive = limitedIds.has(String(obj.activeFeaturedHeroId || '')) ? String(obj.activeFeaturedHeroId) : '';
   const cleanNext = limitedIds.has(String(obj.nextFeaturedHeroId || '')) ? String(obj.nextFeaturedHeroId) : '';
   const rawWeekKey = /^\d{4}-\d{2}-\d{2}$/.test(String(obj.weekKey || '')) ? String(obj.weekKey) : weekKey;
   const lastResetWeekKey = /^\d{4}-\d{2}-\d{2}$/.test(String(obj.lastResetWeekKey || ''))
     ? String(obj.lastResetWeekKey)
     : weekKey;
+
+  const rawHistory = Array.isArray(obj.recentFeaturedHistory) ? obj.recentFeaturedHistory : [];
+  const seenWeekSet = new Set();
+  const recentFeaturedHistory = [];
+  for (const item of rawHistory) {
+    if (!item || typeof item !== 'object') continue;
+    const hId = String(item.heroId || '').trim();
+    const wKey = /^\d{4}-\d{2}-\d{2}$/.test(String(item.weekKey || '')) ? String(item.weekKey) : '';
+    const wNum = Number.isFinite(Number(item.weekNumber)) ? Math.floor(Number(item.weekNumber)) : 0;
+    if (!limitedIds.has(hId) || !wKey) continue;
+    const dedupKey = `${wKey}::${hId}`;
+    if (seenWeekSet.has(dedupKey)) continue;
+    seenWeekSet.add(dedupKey);
+    recentFeaturedHistory.push({ heroId: hId, weekKey: wKey, weekNumber: wNum || weekNumber });
+    if (recentFeaturedHistory.length >= 40) break;
+  }
+
+  let rotationCycleRemaining;
+  if (Array.isArray(obj.rotationCycleRemaining)) {
+    const validPrev = Array.from(
+      new Set(obj.rotationCycleRemaining.map(String).filter(id => limitedIds.has(id)))
+    );
+    // Include newly added limited heroes not yet seen in recent history for this cycle
+    rotationCycleRemaining = validPrev;
+  } else {
+    rotationCycleRemaining = eligibleIds.filter(id => id !== cleanActive);
+  }
+
   return {
     weekKey: rawWeekKey,
     activeFeaturedHeroId: cleanActive,
     nextFeaturedHeroId: cleanNext,
-    lastResetWeekKey
+    lastResetWeekKey,
+    rotationCycleRemaining,
+    recentFeaturedHistory
+  };
+}
+
+/**
+ * Fair Monday Limited 5★ Rotation:
+ * - Full-cycle bag (`rotationCycleRemaining`) ensures EVERY eligible 5★ limited hero appears once before cycling again (không sót con nào).
+ * - Cooldown Tier 1: prefers heroes NOT featured within the last 16 weeks (~4 months).
+ * - Cooldown Tier 2: guarantees heroes featured within the last 4 weeks yield to others.
+ * - Excludes any `adminOnly` hero (e.g., Shuka).
+ */
+export function pickNextWeeklyLimitedHero(gachaConfig = {}, nowMs = Date.now(), randomFn = Math.random) {
+  const { weekKey, weekNumber } = getVietnamMondayWeekState(nowMs);
+  const cfg = normalizeKnightGachaConfig(gachaConfig, nowMs);
+  const eligibleIds = getAllEligibleLimitedHeroIds();
+  if (eligibleIds.length === 0) {
+    return {
+      chosenHeroId: '',
+      nextCycleRemaining: [],
+      nextHistory: cfg.recentFeaturedHistory,
+      tierUsed: 'empty'
+    };
+  }
+
+  // Build map heroId -> most recent weekNumber featured
+  const lastSeenWeekMap = new Map();
+  for (const rec of cfg.recentFeaturedHistory) {
+    if (!rec?.heroId) continue;
+    const prev = lastSeenWeekMap.get(rec.heroId);
+    if (prev === undefined || rec.weekNumber > prev) {
+      lastSeenWeekMap.set(rec.heroId, rec.weekNumber);
+    }
+  }
+  if (cfg.activeFeaturedHeroId && !lastSeenWeekMap.has(cfg.activeFeaturedHeroId)) {
+    lastSeenWeekMap.set(cfg.activeFeaturedHeroId, Math.max(0, weekNumber - 1));
+  }
+
+  // Determine current no-miss cycle pool; start a fresh cycle when exhausted
+  let cyclePool = cfg.rotationCycleRemaining.filter(id => eligibleIds.includes(id));
+  if (cyclePool.length === 0) {
+    cyclePool = [...eligibleIds];
+  }
+
+  const weeksSince = (heroId) => {
+    const lastW = lastSeenWeekMap.get(heroId);
+    if (lastW === undefined) return Infinity;
+    return Math.max(0, weekNumber - lastW);
+  };
+
+  // Tier 1: In current unvisited cycle AND not featured in last 16 weeks (~4 months)
+  const tier16 = cyclePool.filter(
+    id => id !== cfg.activeFeaturedHeroId && weeksSince(id) >= LIMITED_BANNER_LONG_COOLDOWN_WEEKS
+  );
+  // Tier 2: In current unvisited cycle AND not featured in last 4 weeks
+  const tier4 = cyclePool.filter(
+    id => id !== cfg.activeFeaturedHeroId && weeksSince(id) >= LIMITED_BANNER_MIN_COOLDOWN_WEEKS
+  );
+  // Tier 3: Any unvisited in cycle except immediately previous week's hero
+  const tierCycle = cyclePool.filter(id => id !== cfg.activeFeaturedHeroId);
+
+  let candidates = tier16;
+  let tierUsed = 'cooldown_16w';
+  if (candidates.length === 0) {
+    candidates = tier4;
+    tierUsed = 'cooldown_4w';
+  }
+  if (candidates.length === 0) {
+    candidates = tierCycle.length > 0 ? tierCycle : [...eligibleIds];
+    tierUsed = 'cycle_fallback';
+  }
+
+  const r = Math.min(0.999999, Math.max(0, Number(randomFn()) || 0));
+  const chosenHeroId = candidates[Math.floor(r * candidates.length)] || eligibleIds[0];
+
+  const remainingAfterPick = cyclePool.filter(id => id !== chosenHeroId);
+  const nextCycleRemaining = remainingAfterPick.length > 0 ? remainingAfterPick : [];
+  const nextHistory = [
+    { heroId: chosenHeroId, weekKey, weekNumber },
+    ...cfg.recentFeaturedHistory.filter(h => !(h.weekKey === weekKey && h.heroId === chosenHeroId))
+  ].slice(0, 40);
+
+  return {
+    chosenHeroId,
+    nextCycleRemaining,
+    nextHistory,
+    tierUsed
   };
 }
 
@@ -1568,11 +1742,12 @@ export function getWeeklyLimitedBannerState(nowMs = Date.now(), gachaConfig = nu
 
   let activeIdx = defaultIdx;
   let scheduledNextHeroId = '';
+  const normCfg = gachaConfig ? normalizeKnightGachaConfig(gachaConfig, nowMs) : null;
 
-  if (gachaConfig && typeof gachaConfig === 'object') {
-    const cfgWeek = String(gachaConfig.weekKey || '');
-    const cfgActiveHero = String(gachaConfig.activeFeaturedHeroId || '');
-    const cfgNextHero = String(gachaConfig.nextFeaturedHeroId || '');
+  if (normCfg) {
+    const cfgWeek = String(normCfg.weekKey || '');
+    const cfgActiveHero = String(normCfg.activeFeaturedHeroId || '');
+    const cfgNextHero = String(normCfg.nextFeaturedHeroId || '');
 
     if (cfgWeek === weekKey) {
       if (cfgActiveHero) {
@@ -1596,6 +1771,10 @@ export function getWeeklyLimitedBannerState(nowMs = Date.now(), gachaConfig = nu
   const nextBanner =
     scheduledNextBanner || KNIGHT_LIMITED_BANNERS[(activeIdx + 1) % KNIGHT_LIMITED_BANNERS.length];
 
+  const eligibleCount = getAllEligibleLimitedHeroIds().length;
+  const rotationCycleRemaining = normCfg ? normCfg.rotationCycleRemaining : [];
+  const recentFeaturedHistory = normCfg ? normCfg.recentFeaturedHistory : [];
+
   return {
     weekNumber,
     weekKey,
@@ -1606,6 +1785,10 @@ export function getWeeklyLimitedBannerState(nowMs = Date.now(), gachaConfig = nu
     nextBanner,
     isAdminScheduledNext: Boolean(scheduledNextBanner),
     scheduledNextHeroId: scheduledNextBanner ? scheduledNextBanner.featuredHeroId : '',
+    rotationCycleRemaining,
+    recentFeaturedHistory,
+    eligibleLimitedCount: eligibleCount,
+    completedInCycleCount: Math.max(0, eligibleCount - rotationCycleRemaining.length),
     remainingMs,
     countdownText
   };
@@ -2452,8 +2635,9 @@ export function normalizeKnightRpgProfile(raw = {}, nowMs = Date.now(), { unlock
   );
 
   const allSkinIds = KNIGHT_CHARACTER_SKINS.map(s => s.id);
+  const publicSkinIds = KNIGHT_CHARACTER_SKINS.filter(s => !s.adminOnly).map(s => s.id);
   const rawSkins = Array.isArray(obj.unlockedSkins) ? obj.unlockedSkins.map(String) : [];
-  const validSkinIds = new Set(allSkinIds);
+  const validSkinIds = new Set(unlockAllHeroes ? allSkinIds : publicSkinIds);
   const unlockedSkins = unlockAllHeroes
     ? allSkinIds
     : Array.from(new Set(['knight_arthur', ...rawSkins.filter(id => validSkinIds.has(id))]));

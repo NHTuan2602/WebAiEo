@@ -25,6 +25,7 @@ import {
 import {
   getWeeklyLimitedBannerState,
   KNIGHT_CHARACTER_SKINS,
+  getVisibleKnightSkins,
   KNIGHT_DUPLICATE_HERO_4_REFUND_GOLD,
   KNIGHT_DUPLICATE_HERO_5_REFUND_GOLD,
   KNIGHT_GACHA_GOLD_SINGLE,
@@ -250,10 +251,11 @@ export default function KnightGachaModal({
   const gold = rpgProfile?.gold || 0;
   const keys = rpgProfile?.keys || 0;
   const gachaState = rpgProfile?.gachaState || {};
+  const visibleKnightSkins = getVisibleKnightSkins(isStrictAdmin);
   const unlockedSkins = isStrictAdmin
-    ? KNIGHT_CHARACTER_SKINS.map(s => s.id)
+    ? visibleKnightSkins.map(s => s.id)
     : Array.isArray(rpgProfile?.unlockedSkins)
-    ? rpgProfile.unlockedSkins
+    ? rpgProfile.unlockedSkins.filter(id => visibleKnightSkins.some(s => s.id === id))
     : ['knight_arthur'];
   const wishHistory = Array.isArray(rpgProfile?.wishHistory) ? rpgProfile.wishHistory : [];
 
@@ -910,7 +912,7 @@ export default function KnightGachaModal({
               className="px-3.5 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-black inline-flex items-center gap-1.5 transition"
             >
               <Users className="w-3.5 h-3.5" />
-              <span>Nhân Vật ({unlockedSkins.length}/{KNIGHT_CHARACTER_SKINS.length})</span>
+              <span>Nhân Vật ({unlockedSkins.length}/{visibleKnightSkins.length})</span>
             </button>
 
             {isStrictAdmin && onAdminResetHeroes && (
@@ -1445,22 +1447,46 @@ export default function KnightGachaModal({
                 className="vip-pvp-card rounded-2xl border border-amber-300 dark:border-amber-500/40 bg-amber-50/30 dark:bg-zinc-900 p-4 sm:p-5 space-y-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm sm:text-base font-black text-zinc-900 dark:text-white flex items-center gap-2">
-                    <Crown className="w-4 h-4 text-amber-500" />
-                    <span>Chọn Nhân Vật 5★ Giới Hạn Tiếp Theo ({limited5Heroes.length} Nhân Vật)</span>
-                  </h3>
-                  <span
-                    data-testid="admin-scheduled-next-hero-name"
-                    className="px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-700 dark:text-emerald-300 text-xs font-black"
-                  >
-                    Thứ 2 tới: {nextFeatured5Hero.name}
-                  </span>
+                  <div>
+                    <h3 className="text-sm sm:text-base font-black text-zinc-900 dark:text-white flex items-center gap-2">
+                      <Crown className="w-4 h-4 text-amber-500" />
+                      <span>Chọn Nhân Vật 5★ Giới Hạn Tiếp Theo ({limited5Heroes.length} Nhân Vật)</span>
+                    </h3>
+                    <p className="text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mt-0.5">
+                      Xoay tua tự động 00:00 Thứ 2 (không sót con nào • không lặp trong 4 tháng / 16 tuần): đã ra{' '}
+                      <b>{weeklyBanner.completedInCycleCount}/{weeklyBanner.eligibleLimitedCount}</b> con trong chu kỳ này.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      data-testid="admin-scheduled-next-hero-name"
+                      className="px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-400/40 text-emerald-700 dark:text-emerald-300 text-xs font-black"
+                    >
+                      {weeklyBanner.isAdminScheduledNext
+                        ? `Thứ 2 tới (Ghim): ${nextFeatured5Hero.name}`
+                        : 'Thứ 2 tới: 🎲 Ngẫu nhiên tự xoay'}
+                    </span>
+                    {weeklyBanner.isAdminScheduledNext && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onAdminSetGachaBannerConfig?.({ nextFeaturedHeroId: '' });
+                          showToast?.('🎲 Đã bật lại chế độ xoay tua ngẫu nhiên tự động vào 00:00 Thứ 2!');
+                        }}
+                        className="px-2.5 py-1 rounded-xl bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 text-xs font-bold transition"
+                      >
+                        Bỏ ghim (Tự xoay)
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                   {limited5Heroes.map(hero => {
                     const isCurrentActive = featured5Hero.id === hero.id;
                     const isScheduledNext = weeklyBanner.scheduledNextHeroId === hero.id;
+                    const inRemainingCycle = weeklyBanner.rotationCycleRemaining.includes(hero.id);
+                    const lastHist = weeklyBanner.recentFeaturedHistory.find(h => h.heroId === hero.id);
                     return (
                       <div
                         key={hero.id}
@@ -1474,7 +1500,18 @@ export default function KnightGachaModal({
                       >
                         <div className="flex items-center gap-2.5">
                           <img src={hero.spriteUrl} alt={hero.name} className="w-12 h-12 object-contain shrink-0" />
-                          <p className="text-xs font-black text-zinc-900 dark:text-white leading-snug">{hero.name}</p>
+                          <div className="min-w-0">
+                            <p className="text-xs font-black text-zinc-900 dark:text-white leading-snug">{hero.name}</p>
+                            <p className="text-[10px] font-semibold mt-0.5 text-zinc-500 dark:text-zinc-400">
+                              {isCurrentActive
+                                ? '★ Đang mở tuần này'
+                                : inRemainingCycle
+                                ? '🟢 Chưa ra trong chu kỳ này'
+                                : lastHist
+                                ? `⏳ Đã ra tuần ${lastHist.weekKey} (nhường con khác)`
+                                : '⏳ Đã qua lượt chu kỳ này'}
+                            </p>
+                          </div>
                         </div>
 
                         <div className="grid grid-cols-2 gap-1.5">

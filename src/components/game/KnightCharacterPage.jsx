@@ -12,7 +12,7 @@ import {
   VolumeX,
   Zap
 } from 'lucide-react';
-import { KNIGHT_CHARACTER_SKINS } from '../../constants/knightRpgData';
+import { KNIGHT_CHARACTER_SKINS, getVisibleKnightSkins } from '../../constants/knightRpgData';
 
 function playRosterUiSfx(kind = 'select', muted = false) {
   if (muted || typeof window === 'undefined') return;
@@ -58,14 +58,16 @@ export default function KnightCharacterPage({
   rpgProfile,
   showToast
 }) {
+  const visibleSkins = useMemo(() => getVisibleKnightSkins(isStrictAdmin), [isStrictAdmin]);
+
   const unlockedSkins = useMemo(
     () =>
       isStrictAdmin
-        ? KNIGHT_CHARACTER_SKINS.map(s => s.id)
+        ? visibleSkins.map(s => s.id)
         : Array.isArray(rpgProfile?.unlockedSkins)
-        ? rpgProfile.unlockedSkins
+        ? rpgProfile.unlockedSkins.filter(id => visibleSkins.some(s => s.id === id))
         : ['knight_arthur'],
-    [isStrictAdmin, rpgProfile?.unlockedSkins]
+    [isStrictAdmin, visibleSkins, rpgProfile?.unlockedSkins]
   );
 
   const equippedId = rpgProfile?.equippedSkin || 'knight_arthur';
@@ -73,29 +75,29 @@ export default function KnightCharacterPage({
   const [previewId, setPreviewId] = useState(equippedId);
 
   const filteredSkins = useMemo(() => {
-    return KNIGHT_CHARACTER_SKINS.filter(s => {
+    return visibleSkins.filter(s => {
       if (filterPool === 'limited') return s.pool === 'limited';
       if (filterPool === 'standard5') return s.pool === 'standard' && s.starRarity === 5;
       if (filterPool === 'meme4') return s.starRarity === 4;
       if (filterPool === 'owned') return unlockedSkins.includes(s.id);
       return true;
     });
-  }, [filterPool, unlockedSkins]);
+  }, [filterPool, unlockedSkins, visibleSkins]);
 
   const previewHero = useMemo(
     () =>
-      KNIGHT_CHARACTER_SKINS.find(s => s.id === previewId) ||
-      KNIGHT_CHARACTER_SKINS.find(s => s.id === equippedId) ||
-      KNIGHT_CHARACTER_SKINS[0],
-    [previewId, equippedId]
+      visibleSkins.find(s => s.id === previewId) ||
+      visibleSkins.find(s => s.id === equippedId) ||
+      visibleSkins[0],
+    [previewId, equippedId, visibleSkins]
   );
 
   const isPreviewOwned = unlockedSkins.includes(previewHero.id);
   const isPreviewEquipped = equippedId === previewHero.id;
 
-  const limitedCount = KNIGHT_CHARACTER_SKINS.filter(s => s.pool === 'limited').length;
-  const standard5Count = KNIGHT_CHARACTER_SKINS.filter(s => s.pool === 'standard' && s.starRarity === 5).length;
-  const meme4Count = KNIGHT_CHARACTER_SKINS.filter(s => s.starRarity === 4).length;
+  const limitedCount = visibleSkins.filter(s => s.pool === 'limited').length;
+  const standard5Count = visibleSkins.filter(s => s.pool === 'standard' && s.starRarity === 5).length;
+  const meme4Count = visibleSkins.filter(s => s.starRarity === 4).length;
 
   const previewRarityBorder =
     previewHero.pool === 'limited'
@@ -138,7 +140,7 @@ export default function KnightCharacterPage({
                 Nhân Vật
               </h2>
               <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 text-xs font-bold tabular-nums">
-                {unlockedSkins.length} / {KNIGHT_CHARACTER_SKINS.length}
+                {unlockedSkins.length} / {visibleSkins.length}
               </span>
               {isStrictAdmin && (
                 <span className="px-2 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700/60 text-emerald-700 dark:text-emerald-400 text-xs font-semibold">
@@ -302,7 +304,7 @@ export default function KnightCharacterPage({
         {/* Filter Bar */}
         <div className="flex items-center gap-2 flex-wrap">
           {[
-            { id: 'all', label: `Tất cả (${KNIGHT_CHARACTER_SKINS.length})` },
+            { id: 'all', label: `Tất cả (${visibleSkins.length})` },
             { id: 'limited', label: `5★ Giới Hạn (${limitedCount})` },
             { id: 'standard5', label: `5★ Thường (${standard5Count})` },
             { id: 'meme4', label: `4★ Meme (${meme4Count})` },

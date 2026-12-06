@@ -130,9 +130,24 @@ import {
 import {
   KNIGHT_CHARACTER_SKINS,
   getVietnamMondayWeekState,
+  isAdminOnlyKnightSkin,
   normalizeKnightGachaConfig,
-  normalizeKnightRpgProfile
+  normalizeKnightRpgProfile,
+  pickNextWeeklyLimitedHero
 } from './src/constants/knightRpgData.js';
+import {
+  normalizeSrsCardsList,
+  reviewSrsCardSm2,
+  upsertSrsCardIntoList
+} from './src/utils/srsEngine.js';
+import {
+  ADMIN_AUDIT_LOG_LIMIT,
+  TEST_TRASH_RETENTION_MS,
+  normalizeVoucherCode,
+  normalizeVoucherRecord,
+  pruneExpiredDeletedTests,
+  validateVoucherForUser
+} from './src/utils/adminOpsHelpers.js';
 import {
   KNIGHT_PVP_BAN_PHASE_SEC,
   KNIGHT_PVP_FREEZE_MS,
@@ -1271,6 +1286,13 @@ function sanitizeUserForViewer(user, viewer) {
   if (viewer && viewer.username === user.username && Array.isArray(user.acknowledgedTitleIds)) {
     safe.acknowledgedTitleIds = user.acknowledgedTitleIds;
   }
+  if (viewer && viewer.username === user.username) {
+    safe.srsVocabCards = normalizeSrsCardsList(user.srsVocabCards || []);
+    safe.activeVipDiscountVoucher =
+      user.activeVipDiscountVoucher && typeof user.activeVipDiscountVoucher === 'object'
+        ? user.activeVipDiscountVoucher
+        : null;
+  }
   safe.allTimeBestGameScore = Math.max(0, Math.floor(Number(user.allTimeBestGameScore) || 0));
   safe.hasAllTimeGamePerfectRun = Boolean(user.hasAllTimeGamePerfectRun);
   safe.knightPvpProfile = normalizeKnightPvpProfile(user.knightPvpProfile || {});
@@ -1280,9 +1302,19 @@ function sanitizeUserForViewer(user, viewer) {
   if (isTargetSuperAdminHeroUnlock || (user.knightRpgProfile && typeof user.knightRpgProfile === 'object')) {
     const baseRpgObj =
       user.knightRpgProfile && typeof user.knightRpgProfile === 'object' ? user.knightRpgProfile : {};
+    const sanitizedNonAdminRpg = {
+      ...baseRpgObj,
+      unlockedSkins: Array.isArray(baseRpgObj.unlockedSkins)
+        ? baseRpgObj.unlockedSkins.filter(id => !isAdminOnlyKnightSkin(id))
+        : ['knight_arthur'],
+      equippedSkin: isAdminOnlyKnightSkin(baseRpgObj.equippedSkin) ? 'knight_arthur' : (baseRpgObj.equippedSkin || 'knight_arthur'),
+      equippedCharacterId: isAdminOnlyKnightSkin(baseRpgObj.equippedCharacterId)
+        ? 'knight_arthur'
+        : (baseRpgObj.equippedCharacterId || (isAdminOnlyKnightSkin(baseRpgObj.equippedSkin) ? 'knight_arthur' : (baseRpgObj.equippedSkin || 'knight_arthur')))
+    };
     const effectiveRpgObj = isTargetSuperAdminHeroUnlock
       ? { ...baseRpgObj, unlockedSkins: KNIGHT_CHARACTER_SKINS.map(s => s.id) }
-      : baseRpgObj;
+      : sanitizedNonAdminRpg;
     if (viewer && viewer.username === user.username) {
       safe.knightRpgProfile = effectiveRpgObj;
     } else {
@@ -1886,6 +1918,7 @@ const CATALOG_ACTION_TYPES = new Set([
   'UPSERT_TEST',
   'UPSERT_TESTS_BULK',
   'DELETE_TEST',
+  'RESTORE_DELETED_TEST',
   'TOGGLE_TEST_ANSWERS',
   'TOGGLE_TEST_VISIBILITY',
   'UPSERT_CLASS',
@@ -2114,6 +2147,9 @@ function createInitialStore(audioDir = '', mediaDir = '') {
     rooms: {},
     classes: {},
     tests: [],
+    deletedTests: [],
+    adminAuditLogs: [],
+    vouchers: [],
     attempts: [],
     teacherNotes: {},
     users: {},
@@ -3247,6 +3283,19 @@ function applyParsedStoreSnapshot(store, parsed) {
   if (Array.isArray(parsed.adminFeedbacks)) {
     store.adminFeedbacks = parsed.adminFeedbacks
       .map(normalizeFeedbackItem)
+      .filter(Boolean);
+  }
+  if (Array.isArray(parsed.deletedTests)) {
+    store.deletedTests = pruneExpiredDeletedTests(parsed.deletedTests, Date.now());
+  }
+  if (Array.isArray(parsed.adminAuditLogs)) {
+    store.adminAuditLogs = parsed.adminAuditLogs
+      .filter(e => e && typeof e === 'object' && e.action)
+      .slice(0, ADMIN_AUDIT_LOG_LIMIT);
+  }
+  if (Array.isArray(parsed.vouchers)) {
+    store.vouchers = parsed.vouchers
+      .map(v => normalizeVoucherRecord(v))
       .filter(Boolean);
   }
   if (Array.isArray(parsed.notifications)) {
@@ -4496,9 +4545,37 @@ function grantFirstGameStarterGiftIfEligible(store, rawUsername) {
   return true;
 }
 
+function appendAdminAuditLog(store, viewer, {
+  action = '',
+  category = 'test',
+  targetId = '',
+  targetLabel = '',
+  summary = '',
+  detail = ''
+} = {}) {
+  if (!store || typeof store !== 'object' || !action) return;
+  if (!Array.isArray(store.adminAuditLogs)) store.adminAuditLogs = [];
+  const nowMs = Date.now();
+  const entry = {
+    id: `audit_${nowMs}_${crypto.randomBytes(3).toString('hex')}`,
+    tsMs: nowMs,
+    tsText: formatViDateTimeServer(nowMs),
+    actorUsername: String(viewer?.username || 'system'),
+    actorName: String(viewer?.name || viewer?.username || 'Hệ thống'),
+    actorRole: viewer?.isSuperAdmin ? 'admin' : (viewer?.role || 'system'),
+    action: String(action),
+    category: String(category || 'test'),
+    targetId: String(targetId || '').slice(0, 120),
+    targetLabel: String(targetLabel || '').slice(0, 180),
+    summary: String(summary || action).slice(0, 260),
+    detail: String(detail || '').slice(0, 400)
+  };
+  store.adminAuditLogs = [entry, ...store.adminAuditLogs].slice(0, ADMIN_AUDIT_LOG_LIMIT);
+}
+
 function ensureWeeklyMondayReset(store, nowMs = Date.now()) {
   if (!store || typeof store !== 'object') return false;
-  const { weekKey } = getVietnamMondayWeekState(nowMs);
+  const { weekKey, weekNumber } = getVietnamMondayWeekState(nowMs);
   const cfg = normalizeKnightGachaConfig(store.knightGachaConfig, nowMs);
   if (cfg.lastResetWeekKey === weekKey) {
     if (!store.knightGachaConfig) store.knightGachaConfig = cfg;
@@ -4506,13 +4583,37 @@ function ensureWeeklyMondayReset(store, nowMs = Date.now()) {
   }
 
   // Monday 00:00 Vietnam time reached:
-  // 1) Promote Admin's scheduled next Limited 5★ hero (if any) into this week's active Limited Banner
-  const promotedHeroId = cfg.nextFeaturedHeroId || '';
+  // 1) Promote Admin's pinned next Limited 5★ hero if set; otherwise fairly auto-rotate
+  //    using full no-miss cycle + 16-week (~4-month) / 4-week cooldown!
+  let nextActiveHeroId = '';
+  let nextCycleRemaining = cfg.rotationCycleRemaining;
+  let nextHistory = cfg.recentFeaturedHistory;
+
+  if (cfg.nextFeaturedHeroId) {
+    nextActiveHeroId = cfg.nextFeaturedHeroId;
+    nextCycleRemaining = cfg.rotationCycleRemaining.filter(id => id !== nextActiveHeroId);
+    nextHistory = [
+      { heroId: nextActiveHeroId, weekKey, weekNumber },
+      ...cfg.recentFeaturedHistory.filter(h => !(h.weekKey === weekKey && h.heroId === nextActiveHeroId))
+    ].slice(0, 40);
+  } else {
+    const picked = pickNextWeeklyLimitedHero(
+      cfg,
+      nowMs,
+      () => crypto.randomInt(0, 1_000_000) / 1_000_000
+    );
+    nextActiveHeroId = picked.chosenHeroId;
+    nextCycleRemaining = picked.nextCycleRemaining;
+    nextHistory = picked.nextHistory;
+  }
+
   store.knightGachaConfig = {
     weekKey,
-    activeFeaturedHeroId: promotedHeroId,
+    activeFeaturedHeroId: nextActiveHeroId,
     nextFeaturedHeroId: '',
-    lastResetWeekKey: weekKey
+    lastResetWeekKey: weekKey,
+    rotationCycleRemaining: nextCycleRemaining,
+    recentFeaturedHistory: nextHistory
   };
 
   // 2) Archive ending week's game leaderboard so Monday's Daily Top 1/2/3 titles from Sunday still settle,
@@ -5076,6 +5177,9 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
             teacherNotes: store.teacherNotes || {},
             users: sanitizedUsers,
             customTitles: Array.isArray(store.customTitles) ? store.customTitles : [],
+            deletedTests: pruneExpiredDeletedTests(store.deletedTests || [], nowMs),
+            adminAuditLogs: (Array.isArray(store.adminAuditLogs) ? store.adminAuditLogs : []).slice(0, 250),
+            vouchers: Array.isArray(store.vouchers) ? store.vouchers : [],
             paymentConfig: getPublicPaymentConfigSummary(store),
             ...adminFields,
             notifications,
@@ -5970,6 +6074,45 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
     case 'ADMIN_SET_GACHA_BANNER_CONFIG': {
       if (!isSuperAdmin) {
         return { allowed: false, status: 403, error: 'Chỉ Quản trị hệ thống (Admin) mới có quyền chọn nhân vật Banner Giới Hạn!' };
+      }
+      return { allowed: true };
+    }
+
+    case 'RESTORE_DELETED_TEST':
+    case 'PURGE_DELETED_TEST':
+    case 'UPSERT_VOUCHER':
+    case 'TOGGLE_VOUCHER':
+    case 'DELETE_VOUCHER': {
+      if (!isTeacher && !isSuperAdmin) {
+        return { allowed: false, status: 403, error: 'Chỉ Quản trị viên / Giáo viên mới có quyền thực hiện thao tác này.' };
+      }
+      return { allowed: true };
+    }
+
+    case 'REDEEM_VOUCHER': {
+      if (!viewer?.username) {
+        return { allowed: false, status: 401, error: 'Vui lòng đăng nhập để sử dụng mã ưu đãi.' };
+      }
+      if (!checkRateLimit(store._rateLimits, `redeem_vch:${viewer.username.toLowerCase()}`, 12, 5 * 60 * 1000)) {
+        return { allowed: false, status: 429, error: 'Bạn nhập mã quá nhanh, vui lòng thử lại sau ít phút.' };
+      }
+      const code = normalizeVoucherCode(payload?.code);
+      if (!code) {
+        return { allowed: false, status: 400, error: 'Vui lòng nhập mã ưu đãi hợp lệ.' };
+      }
+      const found = (store.vouchers || []).find(v => v && v.code === code);
+      const check = validateVoucherForUser(found, viewer.username, Date.now());
+      if (!check.ok) {
+        return { allowed: false, status: 400, error: check.error };
+      }
+      return { allowed: true };
+    }
+
+    case 'UPSERT_SRS_CARD':
+    case 'REVIEW_SRS_CARD':
+    case 'DELETE_SRS_CARD': {
+      if (!viewer?.username) {
+        return { allowed: false, status: 401, error: 'Vui lòng đăng nhập để lưu thẻ ghi nhớ từ vựng.' };
       }
       return { allowed: true };
     }
@@ -7236,11 +7379,77 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
     case 'DELETE_TEST': {
       const testId = payload.testId;
       if (!testId) break;
+      const targetTest = (store.tests || []).find(t => t.id === testId);
+      if (targetTest) {
+        const nowMs = Date.now();
+        store.deletedTests = pruneExpiredDeletedTests(store.deletedTests || [], nowMs);
+        store.deletedTests = [
+          {
+            test: targetTest,
+            deletedAtMs: nowMs,
+            expiresAtMs: nowMs + TEST_TRASH_RETENTION_MS,
+            deletedBy: viewer?.username || 'teacher',
+            deletedByName: viewer?.name || viewer?.username || 'Giáo viên'
+          },
+          ...store.deletedTests.filter(e => e?.test?.id !== testId)
+        ];
+        appendAdminAuditLog(store, viewer, {
+          action: 'DELETE_TEST',
+          category: 'test',
+          targetId: testId,
+          targetLabel: targetTest.title || testId,
+          summary: `Chuyển đề "${targetTest.title || testId}" vào Thùng rác (lưu 30 ngày)`
+        });
+      }
       if (!store.deletedTestIds.includes(testId)) {
         store.deletedTestIds.push(testId);
       }
       store.tests = store.tests.filter(t => t.id !== testId);
       changed = true;
+      break;
+    }
+
+    case 'RESTORE_DELETED_TEST': {
+      const testId = String(payload?.testId || '').trim();
+      if (!testId) break;
+      const nowMs = Date.now();
+      store.deletedTests = pruneExpiredDeletedTests(store.deletedTests || [], nowMs);
+      const entry = store.deletedTests.find(e => e?.test?.id === testId);
+      if (!entry?.test) break;
+      store.deletedTests = store.deletedTests.filter(e => e?.test?.id !== testId);
+      store.deletedTestIds = (store.deletedTestIds || []).filter(id => id !== testId);
+      const existsIdx = (store.tests || []).findIndex(t => t.id === testId);
+      if (existsIdx >= 0) {
+        store.tests[existsIdx] = entry.test;
+      } else {
+        store.tests = [entry.test, ...(store.tests || [])];
+      }
+      appendAdminAuditLog(store, viewer, {
+        action: 'RESTORE_DELETED_TEST',
+        category: 'test',
+        targetId: testId,
+        targetLabel: entry.test.title || testId,
+        summary: `Khôi phục đề "${entry.test.title || testId}" từ Thùng rác`
+      });
+      changed = true;
+      break;
+    }
+
+    case 'PURGE_DELETED_TEST': {
+      const testId = String(payload?.testId || '').trim();
+      if (!testId) break;
+      const entry = (store.deletedTests || []).find(e => e?.test?.id === testId);
+      store.deletedTests = (store.deletedTests || []).filter(e => e?.test?.id !== testId);
+      if (entry?.test) {
+        appendAdminAuditLog(store, viewer, {
+          action: 'PURGE_DELETED_TEST',
+          category: 'test',
+          targetId: testId,
+          targetLabel: entry.test.title || testId,
+          summary: `Xóa vĩnh viễn đề "${entry.test.title || testId}" khỏi Thùng rác`
+        });
+        changed = true;
+      }
       break;
     }
 
@@ -7653,6 +7862,13 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const targetUser = targetKey ? store.users?.[targetKey] : null;
       if (!targetKey || !targetUser) break;
       const kind = String(payload?.kind || payload?.planType || '').trim();
+      appendAdminAuditLog(store, viewer, {
+        action: 'TOGGLE_USER_SUBSCRIPTION',
+        category: 'vip_credit',
+        targetId: targetKey,
+        targetLabel: targetUser.name || targetKey,
+        summary: `Cập nhật quyền VIP / Lượt thi (${kind || 'vip'}) cho ${targetUser.name || targetKey} (@${targetKey})`
+      });
       const active =
         payload?.active !== undefined
           ? payload.active !== false
@@ -8127,6 +8343,13 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
     case 'UPDATE_PAYMENT_CONFIG': {
       const normalizedCfg = normalizePaymentConfig({ ...(payload?.paymentConfig || payload || {}), pricingSchemaVersion: 3 });
       store.paymentConfig = externalizePaymentConfigMedia(store, normalizedCfg).config;
+      appendAdminAuditLog(store, viewer, {
+        action: 'UPDATE_PAYMENT_CONFIG',
+        category: 'gacha_price',
+        targetId: 'payment_config',
+        targetLabel: 'Cấu hình giá & thanh toán',
+        summary: 'Cập nhật bảng giá gói VIP / lượt thi / cấu hình thanh toán'
+      });
       changed = true;
       break;
     }
@@ -8396,6 +8619,15 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const nextPass = String(payload.password || '').trim();
       const target = uname ? store.users?.[uname] : null;
       if (!uname || !target || !nextPass) break;
+      if (viewer && viewer.username !== uname) {
+        appendAdminAuditLog(store, viewer, {
+          action: 'RESET_USER_PASSWORD',
+          category: 'user',
+          targetId: uname,
+          targetLabel: target.name || uname,
+          summary: `Đặt lại mật khẩu tài khoản ${target.name || uname} (@${uname})`
+        });
+      }
       const updated = {
         ...target,
         passwordHash: hashPassword(nextPass),
@@ -8427,7 +8659,15 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
     case 'DELETE_USER': {
       const uname = findUserKeyInStore(store, payload.username) || normalizeUsernameKey(payload.username);
+      const targetSnap = uname ? store.users?.[uname] : null;
       if (deleteSingleUserFromStore(store, uname, { purgeAttempts: Boolean(payload.purgeAttempts), viewerUsername: viewer?.username || '' })) {
+        appendAdminAuditLog(store, viewer, {
+          action: 'DELETE_USER',
+          category: 'user',
+          targetId: uname,
+          targetLabel: targetSnap?.name || uname,
+          summary: `Xóa tài khoản ${targetSnap?.name || uname} (@${uname})`
+        });
         changed = true;
       }
       break;
@@ -9774,22 +10014,199 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
     case 'ADMIN_SET_GACHA_BANNER_CONFIG': {
       const nowMs = Date.now();
-      const { weekKey } = getVietnamMondayWeekState(nowMs);
+      const { weekKey, weekNumber } = getVietnamMondayWeekState(nowMs);
       const prevCfg = normalizeKnightGachaConfig(store.knightGachaConfig, nowMs);
-      const limitedSet = new Set(KNIGHT_CHARACTER_SKINS.filter(h => h.pool === 'limited').map(h => h.id));
+      const limitedSet = new Set(KNIGHT_CHARACTER_SKINS.filter(h => h.pool === 'limited' && !h.adminOnly).map(h => h.id));
       const nextHeroRaw = payload?.nextFeaturedHeroId !== undefined
         ? String(payload.nextFeaturedHeroId || '').trim()
         : prevCfg.nextFeaturedHeroId;
       const activeHeroRaw = payload?.activeFeaturedHeroId !== undefined
         ? String(payload.activeFeaturedHeroId || '').trim()
         : (prevCfg.weekKey === weekKey ? prevCfg.activeFeaturedHeroId : '');
+      const cleanActive = limitedSet.has(activeHeroRaw) ? activeHeroRaw : '';
+      const cleanNext = limitedSet.has(nextHeroRaw) ? nextHeroRaw : '';
+      const nextCycle = cleanActive
+        ? prevCfg.rotationCycleRemaining.filter(id => id !== cleanActive)
+        : prevCfg.rotationCycleRemaining;
+      const nextHistory = cleanActive
+        ? [
+            { heroId: cleanActive, weekKey, weekNumber },
+            ...prevCfg.recentFeaturedHistory.filter(h => !(h.weekKey === weekKey && h.heroId === cleanActive))
+          ].slice(0, 40)
+        : prevCfg.recentFeaturedHistory;
       store.knightGachaConfig = {
         weekKey,
-        activeFeaturedHeroId: limitedSet.has(activeHeroRaw) ? activeHeroRaw : '',
-        nextFeaturedHeroId: limitedSet.has(nextHeroRaw) ? nextHeroRaw : '',
-        lastResetWeekKey: prevCfg.lastResetWeekKey || weekKey
+        activeFeaturedHeroId: cleanActive,
+        nextFeaturedHeroId: cleanNext,
+        lastResetWeekKey: prevCfg.lastResetWeekKey || weekKey,
+        rotationCycleRemaining: nextCycle,
+        recentFeaturedHistory: nextHistory
       };
+      appendAdminAuditLog(store, viewer, {
+        action: 'ADMIN_SET_GACHA_BANNER_CONFIG',
+        category: 'gacha_price',
+        targetId: cleanNext || cleanActive || 'auto_rotation',
+        targetLabel: 'Banner Gacha 5★ Giới Hạn',
+        summary: cleanNext
+          ? `Ghim nhân vật 5★ Thứ 2 tới: ${cleanNext}`
+          : cleanActive
+          ? `Mở ngay Banner 5★: ${cleanActive}`
+          : 'Bật chế độ xoay tua ngẫu nhiên 5★ mỗi Thứ 2'
+      });
       changed = true;
+      break;
+    }
+
+    case 'UPSERT_VOUCHER': {
+      const nowMs = Date.now();
+      const rawVch = payload?.voucher || payload || {};
+      const norm = normalizeVoucherRecord(
+        {
+          ...rawVch,
+          createdBy: rawVch.createdBy || viewer?.username || 'admin'
+        },
+        nowMs
+      );
+      if (!norm) break;
+      if (!Array.isArray(store.vouchers)) store.vouchers = [];
+      const existingIdx = store.vouchers.findIndex(v => v.id === norm.id || v.code === norm.code);
+      if (existingIdx >= 0) {
+        const prev = store.vouchers[existingIdx];
+        store.vouchers[existingIdx] = {
+          ...norm,
+          id: prev.id,
+          usedBy: prev.usedBy || [],
+          usedCount: Math.max(prev.usedCount || 0, (prev.usedBy || []).length)
+        };
+      } else {
+        store.vouchers = [norm, ...store.vouchers];
+      }
+      appendAdminAuditLog(store, viewer, {
+        action: 'UPSERT_VOUCHER',
+        category: 'voucher',
+        targetId: norm.code,
+        targetLabel: norm.code,
+        summary: `Tạo/Cập nhật mã ưu đãi ${norm.code} (${norm.label})`
+      });
+      changed = true;
+      break;
+    }
+
+    case 'TOGGLE_VOUCHER': {
+      const vid = String(payload?.voucherId || '').trim();
+      if (!vid || !Array.isArray(store.vouchers)) break;
+      const target = store.vouchers.find(v => v.id === vid || v.code === vid);
+      if (!target) break;
+      target.active = !target.active;
+      appendAdminAuditLog(store, viewer, {
+        action: 'TOGGLE_VOUCHER',
+        category: 'voucher',
+        targetId: target.code,
+        targetLabel: target.code,
+        summary: `${target.active ? 'Mở kích hoạt' : 'Tạm khóa'} mã ưu đãi ${target.code}`
+      });
+      changed = true;
+      break;
+    }
+
+    case 'DELETE_VOUCHER': {
+      const vid = String(payload?.voucherId || '').trim();
+      if (!vid || !Array.isArray(store.vouchers)) break;
+      const target = store.vouchers.find(v => v.id === vid || v.code === vid);
+      if (!target) break;
+      store.vouchers = store.vouchers.filter(v => v.id !== target.id);
+      appendAdminAuditLog(store, viewer, {
+        action: 'DELETE_VOUCHER',
+        category: 'voucher',
+        targetId: target.code,
+        targetLabel: target.code,
+        summary: `Xóa mã ưu đãi ${target.code}`
+      });
+      changed = true;
+      break;
+    }
+
+    case 'REDEEM_VOUCHER': {
+      const nowMs = Date.now();
+      const code = normalizeVoucherCode(payload?.code);
+      const uname = findUserKeyInStore(store, viewer?.username);
+      const userObj = uname ? store.users?.[uname] : null;
+      const vch = (store.vouchers || []).find(v => v && v.code === code);
+      if (!userObj || !vch) break;
+      const check = validateVoucherForUser(vch, uname, nowMs);
+      if (!check.ok) break;
+
+      const nextUser = { ...userObj };
+      if (vch.kind === 'real_exam_credits') {
+        nextUser.realExamCredits = Math.max(0, Math.floor(Number(nextUser.realExamCredits) || 0)) + vch.value;
+      } else if (vch.kind === 'vip_days') {
+        const baseExp = Math.max(nowMs, Number(nextUser.aieoVipExpiresAt) || 0);
+        nextUser.aieoVipExpiresAt = baseExp + vch.value * 24 * 60 * 60 * 1000;
+      } else if (vch.kind === 'vip_discount_pct') {
+        nextUser.activeVipDiscountVoucher = {
+          code: vch.code,
+          pct: vch.value,
+          expiresAtMs: vch.expiresAtMs || 0,
+          savedAtMs: nowMs
+        };
+      }
+      store.users[uname] = nextUser;
+      vch.usedBy = [
+        ...(Array.isArray(vch.usedBy) ? vch.usedBy : []),
+        { username: uname, name: userObj.name || uname, usedAtMs: nowMs }
+      ];
+      vch.usedCount = vch.usedBy.length;
+      appendAdminAuditLog(store, viewer, {
+        action: 'REDEEM_VOUCHER',
+        category: 'voucher',
+        targetId: vch.code,
+        targetLabel: `${vch.code} ← @${uname}`,
+        summary: `${userObj.name || uname} (@${uname}) đã đổi mã ${vch.code} (${vch.label})`
+      });
+      changed = true;
+      break;
+    }
+
+    case 'UPSERT_SRS_CARD': {
+      const uname = findUserKeyInStore(store, viewer?.username);
+      const userObj = uname ? store.users?.[uname] : null;
+      if (!userObj) break;
+      const nowMs = Date.now();
+      const { list, card } = upsertSrsCardIntoList(userObj.srsVocabCards || [], payload?.card || payload, nowMs);
+      if (!card) break;
+      store.users[uname] = { ...userObj, srsVocabCards: list };
+      changed = true;
+      break;
+    }
+
+    case 'REVIEW_SRS_CARD': {
+      const uname = findUserKeyInStore(store, viewer?.username);
+      const userObj = uname ? store.users?.[uname] : null;
+      const cardId = String(payload?.cardId || '').trim();
+      if (!userObj || !cardId) break;
+      const nowMs = Date.now();
+      const list = normalizeSrsCardsList(userObj.srsVocabCards || [], nowMs);
+      const idx = list.findIndex(c => c.id === cardId);
+      if (idx < 0) break;
+      const reviewed = reviewSrsCardSm2(list[idx], payload?.rating || 'good', nowMs);
+      if (!reviewed) break;
+      list[idx] = reviewed;
+      store.users[uname] = { ...userObj, srsVocabCards: list };
+      changed = true;
+      break;
+    }
+
+    case 'DELETE_SRS_CARD': {
+      const uname = findUserKeyInStore(store, viewer?.username);
+      const userObj = uname ? store.users?.[uname] : null;
+      const cardId = String(payload?.cardId || '').trim();
+      if (!userObj || !cardId) break;
+      const prev = normalizeSrsCardsList(userObj.srsVocabCards || []);
+      const next = prev.filter(c => c.id !== cardId);
+      if (next.length !== prev.length) {
+        store.users[uname] = { ...userObj, srsVocabCards: next };
+        changed = true;
+      }
       break;
     }
 
@@ -10397,6 +10814,16 @@ const IMMEDIATE_PERSIST_ACTIONS = new Set([
   'UPSERT_ATTEMPT',
   'ADMIN_GRANT_GACHA_WISHES',
   'ADMIN_SET_GACHA_BANNER_CONFIG',
+  'DELETE_TEST',
+  'RESTORE_DELETED_TEST',
+  'PURGE_DELETED_TEST',
+  'UPSERT_VOUCHER',
+  'TOGGLE_VOUCHER',
+  'DELETE_VOUCHER',
+  'REDEEM_VOUCHER',
+  'UPSERT_SRS_CARD',
+  'REVIEW_SRS_CARD',
+  'DELETE_SRS_CARD',
   'SUBMIT_PRACTICE_GAME_SCORE',
   'KNIGHT_PVP_SYNC_COMBAT',
   'KNIGHT_PVP_FINISH_NPC_MATCH',

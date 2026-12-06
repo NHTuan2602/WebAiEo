@@ -84,6 +84,7 @@ export default function ExamMode({
   isPlayingAudio,
   isWindowBlurred = false,
   onCopyInternalText,
+  onSaveSrsWord = null,
   onDismissSelectionToolbar,
   onExitExam,
   onExitMissingTest,
@@ -814,6 +815,32 @@ export default function ExamMode({
                 >
                   <MessageSquare className="w-3 h-3" /> Ghi Chú
                 </button>
+                {typeof onSaveSrsWord === 'function' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cleanWord = String(selectedPassageText || '').trim();
+                      if (cleanWord) {
+                        onSaveSrsWord({
+                          word: cleanWord,
+                          context: '',
+                          topic: activeTest?.title || '',
+                          source:
+                            examState.skill === 'writing'
+                              ? 'exam_writing'
+                              : examState.skill === 'listening'
+                              ? 'exam_listening'
+                              : 'exam_reading'
+                        });
+                      }
+                      handleCancelInlineNote();
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-zinc-950 text-xs font-bold transition"
+                    title="Lưu từ/cụm từ này vào bộ thẻ ghi nhớ SRS SM-2 (Cần ôn hôm nay)"
+                  >
+                    + Lưu SRS
+                  </button>
+                )}
                 {(!cfg.antiCheatEnabled || cfg.allowInternalCopyPaste) && typeof onCopyInternalText === 'function' && (
                   <button
                     type="button"
