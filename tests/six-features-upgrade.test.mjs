@@ -40,6 +40,7 @@ import {
   createKnightPvpTopicDraft,
   getKnightPvpRankProgress,
   getKnightPvpRankTier,
+  hasKnightPvpClinchedWin,
   normalizeKnightPvpProfile,
   resolveKnightPvpTopicDraftStep
 } from '../src/constants/knightPvpData.js';
@@ -1181,4 +1182,105 @@ test('Arena hides top menu/exit header during active Rank & Chinh Chiến battle
     true,
     'Header must hide while isPvpFighting finisher animation is playing'
   );
+});
+
+test('1vs1 early clinch win: reaching 3 points at Round 3 (3-0 / 0-3) finishes match immediately without Round 4', async (t) => {
+  assert.equal(hasKnightPvpClinchedWin(2, 0), false);
+  assert.equal(hasKnightPvpClinchedWin(2, 1), false);
+  assert.equal(hasKnightPvpClinchedWin(3, 0), true, '3-0 clinches immediate win');
+  assert.equal(hasKnightPvpClinchedWin(0, 3), true, '0-3 clinches immediate win');
+
+  // Server E2E verification on real 2-player human match: P1 wins 3 consecutive rounds (9 strikes) -> FINISHED at Round 3!
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webaieo-clinch30-'));
+  const dataFile = path.join(tmpDir, 'sync-state.json');
+  const futureVip = Date.now() + 30 * 24 * 60 * 60 * 1000;
+  const seedStore = {
+    version: 1,
+    users: {
+      p1user: {
+        username: 'p1user',
+        name: 'Người Chơi 1',
+        role: 'student',
+        passwordHash: makeScryptHash('pass123'),
+        aieoVipExpiresAt: futureVip,
+        knightPvpProfile: { rp: 100, reputation: 10 }
+      },
+      p2user: {
+        username: 'p2user',
+        name: 'Người Chơi 2',
+        role: 'student',
+        passwordHash: makeScryptHash('pass123'),
+        aieoVipExpiresAt: futureVip,
+        knightPvpProfile: { rp: 100, reputation: 10 }
+      }
+    },
+    tests: [],
+    attempts: [],
+    rooms: {}
+  };
+  fs.writeFileSync(dataFile, JSON.stringify(seedStore, null, 2));
+
+  process.env.DISABLE_BOOT_TELEGRAM = '1';
+  process.env.KNIGHT_PVP_TEST_FAST_TIMERS = '1';
+  const server = createProductionServer({
+    port: 0,
+    host: '127.0.0.1',
+    persistFile: dataFile,
+    notifier: createTelegramNotifier({ getConfig: () => ({ botToken: '', chatId: '', threadId: '' }) })
+  });
+  await new Promise(resolve => server.once('listening', resolve));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  t.after(async () => {
+    delete process.env.KNIGHT_PVP_TEST_FAST_TIMERS;
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  const login = async (username) => {
+    const r = await fetch(`${baseUrl}/api/sync/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password: 'pass123' })
+    });
+    return (r.headers.get('set-cookie') || '').split(';')[0];
+  };
+  const act = async (cookie, type, payload = {}) => {
+    const r = await fetch(`${baseUrl}/api/sync/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ type, payload })
+    });
+    const body = await r.json();
+    return body.snapshot || body;
+  };
+
+  const c1 = await login('p1user');
+  const c2 = await login('p2user');
+  await act(c1, 'KNIGHT_PVP_FIND_MATCH', { topicId: 'core' });
+  const matched = await act(c2, 'KNIGHT_PVP_FIND_MATCH', { topicId: 'core' });
+  const matchId = matched.knightPvpRealtime.activeMatch.id;
+  await act(c1, 'KNIGHT_PVP_ACCEPT_READY', { matchId });
+  await act(c2, 'KNIGHT_PVP_ACCEPT_READY', { matchId });
+  await act(c1, 'KNIGHT_PVP_BAN_TOPIC', { matchId, topicId: '' });
+  await act(c2, 'KNIGHT_PVP_BAN_TOPIC', { matchId, topicId: '' });
+  await new Promise(r => setTimeout(r, 340));
+  let snap = await act(c1, 'KNIGHT_PVP_TICK_TOPIC_DRAFT', { matchId });
+  assert.equal(snap.knightPvpRealtime.activeMatch.status, 'PLAYING');
+
+  // P1 sweeps Rounds 1, 2, 3 (3 strikes each round = 3-0)
+  for (let roundNum = 1; roundNum <= 3; roundNum += 1) {
+    assert.equal(snap.knightPvpRealtime.activeMatch.round, roundNum);
+    for (let q = 0; q < 3; q += 1) {
+      snap = await act(c1, 'KNIGHT_PVP_SYNC_COMBAT', { matchId, event: 'STRIKE_HIT', questionIdx: q });
+    }
+  }
+
+  const finalMatch = snap.knightPvpRealtime.activeMatch;
+  assert.equal(finalMatch.status, 'FINISHED', 'Reaching 3-0 at Round 3 must finish match immediately');
+  assert.equal(finalMatch.round, 3, 'Must NOT advance to Round 4 after 3-0 clinch');
+  assert.equal(finalMatch.winnerSlot, 'p1');
+  assert.equal(finalMatch.p1.roundsWon, 3);
+  assert.equal(finalMatch.p2.roundsWon, 0);
+  assert.match(finalMatch.finishReason, /Vòng 3.*3 - 0/i);
 });

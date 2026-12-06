@@ -34,6 +34,7 @@ import {
   getEffectiveDailyReputationRecovered,
   getKnightPvpRankProgress,
   getKnightPvpRankTier,
+  hasKnightPvpClinchedWin,
   hashDeterministicSeed,
   normalizeKnightPvpProfile
 } from '../../constants/knightPvpData';
@@ -1484,7 +1485,8 @@ export default function KnightPvpArena({
       ? `🏆 Thắng Vòng ${prev.round}! (${nextP1Rounds} – ${nextP2Rounds})`
       : `💥 ${npcSlotObj?.name || 'Đối thủ'} thắng Vòng ${prev.round}! (${nextP1Rounds} – ${nextP2Rounds})`;
 
-    if (prev.round < 4) {
+    const clinchedEarlyWin = hasKnightPvpClinchedWin(nextP1Rounds, nextP2Rounds);
+    if (prev.round < 4 && !clinchedEarlyWin) {
       const nextRound = prev.round + 1;
       const nextPool = sharedQueues[nextRound] || sharedQueues[1] || [];
       return {

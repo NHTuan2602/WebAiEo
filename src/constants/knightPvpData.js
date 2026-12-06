@@ -12,7 +12,14 @@ export const KNIGHT_PVP_QUESTION_TIMEOUT_MS = 10000; // 10s không ai trả lờ
 export const KNIGHT_PVP_COUNTDOWN_STEP_MS = 720; // Đếm ngược 3 - 2 - 1 trước mỗi vòng
 export const KNIGHT_PVP_SLOWMO_KO_MS = 1850; // Thời lượng hoạt ảnh kết liễu mỗi vòng
 export const KNIGHT_PVP_TOTAL_ROUNDS = 4;
+export const KNIGHT_PVP_WINS_TO_CLINCH = 3; // Đạt 3 điểm ở vòng 3 (3 - 0) tính thắng luôn không cần đấu vòng 4
 export const KNIGHT_PVP_READY_CHECK_SEC = 10;
+
+export function hasKnightPvpClinchedWin(p1RoundsWon = 0, p2RoundsWon = 0) {
+  const p1 = Number(p1RoundsWon) || 0;
+  const p2 = Number(p2RoundsWon) || 0;
+  return Math.max(p1, p2) >= KNIGHT_PVP_WINS_TO_CLINCH && p1 !== p2;
+}
 
 // 6-Topic ZingSpeed-style Ban-Pick constants
 export const KNIGHT_PVP_BAN_POOL_SIZE = 6;

@@ -146,6 +146,7 @@ import {
   buildKnightPvpTopicCatalog,
   createKnightPvpTopicDraft,
   getKnightPvpRankTier,
+  hasKnightPvpClinchedWin,
   normalizeKnightPvpProfile,
   pickDemonRouletteSector,
   pickScaledNpcForRp,
@@ -9490,7 +9491,8 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
           atMs: nowMs
         };
 
-        if (m.round < 4) {
+        const clinchedEarlyWin = hasKnightPvpClinchedWin(m.p1.roundsWon, m.p2.roundsWon);
+        if (m.round < 4 && !clinchedEarlyWin) {
           m.round += 1;
           m.questionIdx = 0;
           m.p1.lives = KNIGHT_PVP_LIVES_PER_ROUND;
@@ -9530,9 +9532,11 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
           m.winnerSlot = finalWinnerSlot;
           m.finishReason =
             m.mode === 'casual_room'
-              ? 'Trận giao hữu giải trí hoàn tất (Không tính điểm BXH & Danh hiệu).'
+              ? `Trận giao hữu kết thúc (${m[finalWinnerSlot].roundsWon} - ${m[finalLoserSlot].roundsWon} • Không tính điểm BXH).`
               : m.tiebreakerTriggered
               ? 'Đoạt chiến thắng nghẹt thở ở Vòng Quyết Định (3 - 2)!'
+              : clinchedEarlyWin && m.round === 3
+              ? `Chiến thắng áp đảo ở Vòng 3 (${m[finalWinnerSlot].roundsWon} - ${m[finalLoserSlot].roundsWon})!`
               : `Chiến thắng chung cuộc (${m[finalWinnerSlot].roundsWon} - ${m[finalLoserSlot].roundsWon})!`;
           if (m.mode === 'ranked_human') {
             m.rewards = {
@@ -9664,7 +9668,11 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       m.finishReason = didWin
         ? tiebreakerTriggered
           ? `Chiến thắng ${m.p2.name} ở Vòng Quyết Định (3 - 2)!`
+          : p1Rounds === 3 && p2Rounds === 0
+          ? `Chiến thắng áp đảo ${m.p2.name} ở Vòng 3 (3 - 0)!`
           : `Chiến thắng ${m.p2.name} (${p1Rounds} - ${p2Rounds})!`
+        : p2Rounds === 3 && p1Rounds === 0
+        ? `Thất bại trước ${m.p2.name} ở Vòng 3 (0 - 3).`
         : `Thất bại trước ${m.p2.name} (${p1Rounds} - ${p2Rounds}).`;
       m.rewards = {
         p1: settleKnightPvpRankedRewards(store, viewer.username, {
