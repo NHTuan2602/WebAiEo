@@ -7865,6 +7865,13 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       if (!targetKey || !targetUser) break;
       const unlocked = payload?.unlocked !== false;
       const nowMs = Date.now();
+      appendAdminAuditLog(store, viewer, {
+        action: 'TOGGLE_USER_COVER_UNLOCK',
+        category: 'vip_credit',
+        targetId: targetKey,
+        targetLabel: targetUser.name || targetKey,
+        summary: `${unlocked ? 'Mở khóa' : 'Khóa'} Ảnh Bìa riêng cho ${targetUser.name || targetKey} (@${targetKey})`
+      });
       const nextExp = unlocked ? nowMs + SUBSCRIPTION_DURATION_MS : 0;
       store.users[targetKey] = {
         ...targetUser,
@@ -10022,6 +10029,13 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const targetUser = targetKey ? store.users?.[targetKey] : null;
       const amount = Math.round(Number(payload?.amount) || 0);
       if (!targetKey || !targetUser || amount < 1 || amount > 10000) break;
+      appendAdminAuditLog(store, viewer, {
+        action: 'ADMIN_GRANT_GACHA_WISHES',
+        category: 'gacha_price',
+        targetId: targetKey,
+        targetLabel: targetUser.name || targetKey,
+        summary: `Trao +${amount} lượt quay Gacha cho ${targetUser.name || targetKey} (@${targetKey})`
+      });
       const nextWishCredits = getGachaWishPurchasedCredits(targetUser) + amount;
       const prevRpg = targetUser.knightRpgProfile && typeof targetUser.knightRpgProfile === 'object'
         ? targetUser.knightRpgProfile

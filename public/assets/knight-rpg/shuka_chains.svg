@@ -1,168 +1,153 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 320" width="320" height="320">
   <defs>
-    <radialGradient id="shukaMemeAura" cx="50%" cy="52%" r="50%">
-      <stop offset="0%" stop-color="#ef4444" stop-opacity="0.58"/>
-      <stop offset="52%" stop-color="#f59e0b" stop-opacity="0.32"/>
+    <radialGradient id="shukaAura" cx="50%" cy="52%" r="48%">
+      <stop offset="0%" stop-color="#ef4444" stop-opacity="0.46"/>
+      <stop offset="55%" stop-color="#f59e0b" stop-opacity="0.2"/>
       <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="goldChainGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#fef9c3"/>
-      <stop offset="45%" stop-color="#facc15"/>
-      <stop offset="100%" stop-color="#d97706"/>
-    </linearGradient>
-    <linearGradient id="crimsonDressGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#ef4444"/>
+    <linearGradient id="shukaDress" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#dc2626"/>
       <stop offset="55%" stop-color="#991b1b"/>
       <stop offset="100%" stop-color="#450a0a"/>
     </linearGradient>
-    <linearGradient id="blondeHairGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#fef9c3"/>
-      <stop offset="60%" stop-color="#facc15"/>
-      <stop offset="100%" stop-color="#ca8a04"/>
+    <!-- Pale Champagne-Cream Blonde Hair (Clearly Distinct from Dark Metallic Chains!) -->
+    <linearGradient id="shukaHair" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fffbeb"/>
+      <stop offset="55%" stop-color="#fde68a"/>
+      <stop offset="100%" stop-color="#e5c158"/>
     </linearGradient>
-    <linearGradient id="yandereForeheadShadow" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#450a0a" stop-opacity="0.62"/>
-      <stop offset="100%" stop-color="#fde2cc" stop-opacity="0"/>
+    <!-- Burnished Dark Bronze-Gold Metallic Chains (High Contrast vs Pale Hair!) -->
+    <linearGradient id="chainMetal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef3c7"/>
+      <stop offset="35%" stop-color="#d97706"/>
+      <stop offset="75%" stop-color="#78350f"/>
+      <stop offset="100%" stop-color="#292524"/>
     </linearGradient>
-    <!-- Reusable Bold 3D Interlocking Golden Chain Link -->
-    <g id="chainLinkOpen">
-      <rect x="-17" y="-9.5" width="34" height="19" rx="9.5" fill="url(#goldChainGrad)" stroke="#451a03" stroke-width="3.6"/>
-      <rect x="-9" y="-3.5" width="18" height="7" rx="3.5" fill="#1c1917" stroke="#78350f" stroke-width="2"/>
-      <line x1="-10" y1="-6.2" x2="8" y2="-6.2" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+    <radialGradient id="crimsonEyeGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff4d6d"/>
+      <stop offset="65%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#7f1d1d"/>
+    </radialGradient>
+    <!-- Rectangular Beveled Metallic Chain Link (Zero Oval Overlap with Hair!) -->
+    <g id="metalChainLink">
+      <rect x="-15" y="-7.5" width="30" height="15" rx="4.5" fill="url(#chainMetal)" stroke="#1c1917" stroke-width="3"/>
+      <rect x="-8" y="-2.8" width="16" height="5.6" rx="1.8" fill="#09090b" stroke="#92400e" stroke-width="1.4"/>
+      <line x1="-10" y1="-5" x2="8" y2="-5" stroke="#fef9c3" stroke-width="1.6" stroke-linecap="round" opacity="0.9"/>
     </g>
-    <g id="chainLinkSide">
-      <rect x="-12" y="-5.5" width="24" height="11" rx="5.5" fill="#fbbf24" stroke="#451a03" stroke-width="3.4"/>
-      <line x1="-7" y1="-2" x2="7" y2="-2" stroke="#fef9c3" stroke-width="2.2" stroke-linecap="round"/>
+    <g id="metalChainBar">
+      <rect x="-10" y="-4" width="20" height="8" rx="2.5" fill="#b45309" stroke="#1c1917" stroke-width="2.6"/>
+      <line x1="-6" y1="-1.5" x2="6" y2="-1.5" stroke="#fde68a" stroke-width="1.5" stroke-linecap="round"/>
     </g>
   </defs>
 
-  <!-- Glowing Crimson-Gold Battle Aura -->
-  <circle cx="160" cy="166" r="144" fill="url(#shukaMemeAura)"/>
+  <!-- Crimson-Gold Aura (Transparent Canvas) -->
+  <circle cx="160" cy="168" r="138" fill="url(#shukaAura)"/>
 
-  <!-- BACK RING OF THICK GOLDEN CHAINS (Sweeping Arc Behind Shuka) -->
+  <!-- OUTER METALLIC CHAINS (Wide Sweeping Arcs Clearly Outside Hair Silhouette) -->
   <g>
-    <use href="#chainLinkOpen" transform="translate(56, 108) rotate(-36)"/>
-    <use href="#chainLinkSide" transform="translate(76, 94) rotate(-26)"/>
-    <use href="#chainLinkOpen" transform="translate(248, 92) rotate(28)"/>
-    <use href="#chainLinkSide" transform="translate(268, 108) rotate(40)"/>
-    <use href="#chainLinkOpen" transform="translate(278, 132) rotate(68)"/>
-    <use href="#chainLinkSide" transform="translate(276, 156) rotate(86)"/>
+    <!-- Left Outer Chain Arc -->
+    <use href="#metalChainLink" transform="translate(36, 98) rotate(58)"/>
+    <use href="#metalChainBar" transform="translate(46, 118) rotate(68)"/>
+    <use href="#metalChainLink" transform="translate(52, 140) rotate(78)"/>
+    <use href="#metalChainBar" transform="translate(54, 162) rotate(86)"/>
+    <use href="#metalChainLink" transform="translate(52, 184) rotate(100)"/>
+    <!-- Right Outer Chain Arc -->
+    <use href="#metalChainLink" transform="translate(284, 98) rotate(-58)"/>
+    <use href="#metalChainBar" transform="translate(274, 118) rotate(-68)"/>
+    <use href="#metalChainLink" transform="translate(268, 140) rotate(-78)"/>
+    <use href="#metalChainBar" transform="translate(266, 162) rotate(-86)"/>
+    <use href="#metalChainLink" transform="translate(268, 184) rotate(-100)"/>
   </g>
 
-  <!-- MEME SPEECH SIGN (Top Left — Signature Knight RPG Meme Vibe!) -->
-  <g transform="translate(14, 22) rotate(-5)">
-    <rect x="0" y="0" width="124" height="36" rx="12" fill="#dc2626" stroke="#fde047" stroke-width="3.4"/>
-    <text x="62" y="24" text-anchor="middle" font-family="Impact, Arial Black, sans-serif" font-size="15.5" fill="#fef9c3" letter-spacing="0.5">⛓️ XÍCH LẠI!</text>
-  </g>
+  <!-- Boots / Legs -->
+  <rect x="136" y="256" width="16" height="32" rx="7" fill="#27272a" stroke="#09090b" stroke-width="2.8"/>
+  <rect x="168" y="256" width="16" height="32" rx="7" fill="#27272a" stroke="#09090b" stroke-width="2.8"/>
+  <rect x="136" y="264" width="16" height="4" fill="#dc2626"/>
+  <rect x="168" y="264" width="16" height="4" fill="#dc2626"/>
 
-  <!-- Long Iconic Blonde Twin-Braids Swinging Outward -->
-  <g fill="url(#blondeHairGrad)" stroke="#713f12" stroke-width="3">
-    <!-- Left Twin-Braid -->
-    <ellipse cx="102" cy="126" rx="11" ry="13" transform="rotate(18 102 126)"/>
-    <ellipse cx="92" cy="147" rx="10.5" ry="12.5" transform="rotate(24 92 147)"/>
-    <ellipse cx="81" cy="168" rx="9.5" ry="11.5" transform="rotate(28 81 168)"/>
-    <ellipse cx="70" cy="188" rx="8.5" ry="10.5" transform="rotate(32 70 188)"/>
-    <!-- Right Twin-Braid -->
-    <ellipse cx="218" cy="126" rx="11" ry="13" transform="rotate(-18 218 126)"/>
-    <ellipse cx="228" cy="147" rx="10.5" ry="12.5" transform="rotate(-24 228 147)"/>
-    <ellipse cx="239" cy="168" rx="9.5" ry="11.5" transform="rotate(-28 239 168)"/>
-    <ellipse cx="250" cy="188" rx="8.5" ry="10.5" transform="rotate(-32 250 188)"/>
-  </g>
+  <!-- Ruffled Crimson Gothic Dress (Layered Skirt + Bodice) -->
+  <path d="M126 168 L194 168 L228 262 Q194 276 160 264 Q126 276 92 262 Z" fill="url(#shukaDress)" stroke="#450a0a" stroke-width="3.6" stroke-linejoin="round"/>
+  <!-- Dress Ruffle Trim -->
+  <path d="M98 256 Q114 244 130 256 Q145 244 160 256 Q175 244 190 256 Q206 244 222 256" fill="none" stroke="#fca5a5" stroke-width="2.6" stroke-linecap="round" opacity="0.85"/>
+  <!-- Dress Collar Frills & Waist Ribbon -->
+  <path d="M132 168 Q146 178 160 168 Q174 178 188 168" fill="#b91c1c" stroke="#450a0a" stroke-width="2.6"/>
+  <path d="M128 202 Q160 212 192 202" fill="none" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
 
-  <!-- Chibi Boots -->
-  <rect x="135" y="258" width="18" height="32" rx="8" fill="#18181b" stroke="#09090b" stroke-width="3"/>
-  <rect x="167" y="258" width="18" height="32" rx="8" fill="#18181b" stroke="#09090b" stroke-width="3"/>
-
-  <!-- Ruffled Crimson Gothic Dress -->
-  <path d="M122 168 L198 168 L234 264 Q198 280 160 268 Q122 280 86 264 Z" fill="url(#crimsonDressGrad)" stroke="#450a0a" stroke-width="3.8" stroke-linejoin="round"/>
-  <!-- White/Pink Gothic Frill Hem -->
-  <path d="M92 258 Q110 245 127 258 Q144 245 160 258 Q176 245 193 258 Q210 245 228 258" fill="none" stroke="#fecdd3" stroke-width="3.2" stroke-linecap="round"/>
-  <path d="M128 168 Q144 180 160 168 Q176 180 192 168" fill="#b91c1c" stroke="#450a0a" stroke-width="2.8"/>
-
-  <!-- Smug Crossed / Finger-Snap Arms Summoning Chains -->
-  <path d="M126 178 Q96 170 80 144" fill="none" stroke="#fed7aa" stroke-width="12" stroke-linecap="round"/>
-  <circle cx="78" cy="140" r="8.5" fill="#fed7aa" stroke="#7c2d12" stroke-width="2.6"/>
-  <path d="M194 178 Q224 170 240 144" fill="none" stroke="#fed7aa" stroke-width="12" stroke-linecap="round"/>
-  <circle cx="242" cy="140" r="8.5" fill="#fed7aa" stroke="#7c2d12" stroke-width="2.6"/>
-
-  <!-- Big Expressive Chibi Meme Head -->
-  <ellipse cx="160" cy="108" rx="52" ry="49" fill="#fed7aa" stroke="#451a03" stroke-width="3.6"/>
-  <!-- Dramatic Anime Yandere/Smug Forehead Shadow -->
-  <path d="M110 104 Q112 62 160 62 Q208 62 210 104 Z" fill="url(#yandereForeheadShadow)"/>
-
-  <!-- Blonde Bangs & Crown -->
-  <path d="M104 106 Q104 42 160 40 Q216 42 216 106 Q202 74 186 88 L176 72 L160 92 L144 72 L134 88 Q118 74 104 106 Z" fill="url(#blondeHairGrad)" stroke="#713f12" stroke-width="3.4" stroke-linejoin="round"/>
-  <!-- Big Crimson Rose Scrunchies -->
-  <circle cx="105" cy="108" r="12" fill="#dc2626" stroke="#450a0a" stroke-width="3"/>
-  <circle cx="105" cy="108" r="4.5" fill="#fda4af"/>
-  <circle cx="215" cy="108" r="12" fill="#dc2626" stroke="#450a0a" stroke-width="3"/>
-  <circle cx="215" cy="108" r="4.5" fill="#fda4af"/>
-
-  <!-- ICONIC SMUG "HEH 𓁹‿𓁹" + GLOWING RED LASER EYE MEME FACE! -->
-  <!-- Smug Raised Left Brow & Tilted Right Brow -->
-  <path d="M122 92 Q136 84 148 92" fill="none" stroke="#451a03" stroke-width="3.6" stroke-linecap="round"/>
-  <path d="M172 95 Q185 90 198 85" fill="none" stroke="#451a03" stroke-width="3.8" stroke-linecap="round"/>
-
-  <!-- Half-Lidded Smug Glowing Crimson Eyes -->
-  <!-- Left Eye -->
-  <path d="M122 106 L152 108 Q150 124 137 124 Q124 124 122 106 Z" fill="#ffffff" stroke="#450a0a" stroke-width="3"/>
-  <circle cx="138" cy="114" r="7.5" fill="#dc2626"/>
-  <circle cx="138" cy="114" r="3.2" fill="#450a0a"/>
-  <circle cx="141" cy="111" r="2.5" fill="#ffffff"/>
-
-  <!-- Right Eye (WITH BLAZING RED LASER MEME GLARE STAR!) -->
-  <path d="M168 108 L198 106 Q196 124 183 124 Q170 124 168 108 Z" fill="#ffffff" stroke="#450a0a" stroke-width="3"/>
-  <circle cx="183" cy="114" r="8" fill="#ef4444"/>
-  <!-- Red Anime Eye Laser Flare -->
-  <polygon points="183,93 186,110 206,114 186,118 183,135 180,118 160,114 180,110" fill="#ff2a55" opacity="0.92"/>
-  <circle cx="183" cy="114" r="3.8" fill="#ffffff"/>
-
-  <!-- Smug Cheek Blush + Iconic ":3" Cat Grin with Cute Little Fang! -->
-  <ellipse cx="122" cy="128" rx="7.5" ry="3.8" fill="#fb7185" opacity="0.55"/>
-  <ellipse cx="198" cy="128" rx="7.5" ry="3.8" fill="#fb7185" opacity="0.55"/>
-  <path d="M143 132 Q151 141 160 133 Q169 141 178 130" fill="none" stroke="#450a0a" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- Cheeky White Anime Fang -->
-  <polygon points="169,135 176,133 173,143" fill="#ffffff" stroke="#450a0a" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Arms -->
+  <path d="M130 176 Q104 172 88 152" fill="none" stroke="#fde2cc" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="85" cy="149" r="7.5" fill="#fde2cc" stroke="#7c2d12" stroke-width="2.4"/>
+  <path d="M190 176 Q216 184 232 172" fill="none" stroke="#fde2cc" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="235" cy="170" r="7.5" fill="#fde2cc" stroke="#7c2d12" stroke-width="2.4"/>
 
   <!-- ============================================================
-       FOREGROUND ULTRA-PROMINENT INTERLOCKING GOLDEN CHAINS & SPEARS!
-       Sweeps Right Across Front So Chains Pop Even at 40x40px!
+       TWIN WOVEN BLONDE HAIR BRAIDS (Tucked Along Shoulders with
+       Clear Chevron Plait Strands + Crimson Ribbon Ties!)
        ============================================================ -->
   <g>
-    <!-- Diagonal Golden Chain Sweep Across Front Body -->
-    <use href="#chainLinkOpen" transform="translate(72, 206) rotate(22)"/>
-    <use href="#chainLinkSide" transform="translate(97, 215) rotate(20)"/>
-    <use href="#chainLinkOpen" transform="translate(123, 222) rotate(14)"/>
-    <use href="#chainLinkSide" transform="translate(149, 226) rotate(6)"/>
-    <use href="#chainLinkOpen" transform="translate(175, 225) rotate(-6)"/>
-    <use href="#chainLinkSide" transform="translate(201, 219) rotate(-16)"/>
-    <use href="#chainLinkOpen" transform="translate(226, 209) rotate(-24)"/>
-    <use href="#chainLinkSide" transform="translate(249, 196) rotate(-32)"/>
+    <!-- Left Woven Hair Braid -->
+    <path d="M114 114 C108 144 104 176 108 214 L122 214 C120 176 122 144 126 114 Z" fill="url(#shukaHair)" stroke="#92632b" stroke-width="2.6" stroke-linejoin="round"/>
+    <!-- Criss-cross Chevron Hair Plait Texture -->
+    <path d="M111 128 L123 136 M123 128 L111 136 M109 144 L122 152 M122 144 L109 152 M107 160 L121 168 M121 160 L107 168 M107 176 L121 184 M121 176 L107 184 M108 192 L121 200 M121 192 L108 200" stroke="#a16207" stroke-width="2" stroke-linecap="round"/>
+    <!-- Left Braid Tapered Hair Tail + Crimson Ribbon Bow -->
+    <polygon points="108,214 122,214 115,232" fill="url(#shukaHair)" stroke="#92632b" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M107 212 L115 216 L123 212 L123 219 L115 216 L107 219 Z" fill="#dc2626" stroke="#450a0a" stroke-width="1.6"/>
 
-    <!-- Second Crossing Chain Arc (Left Hand -> Bottom Right Spear) -->
-    <use href="#chainLinkSide" transform="translate(62, 156) rotate(56)"/>
-    <use href="#chainLinkOpen" transform="translate(52, 180) rotate(72)"/>
+    <!-- Right Woven Hair Braid -->
+    <path d="M206 114 C212 144 216 176 212 214 L198 214 C200 176 198 144 194 114 Z" fill="url(#shukaHair)" stroke="#92632b" stroke-width="2.6" stroke-linejoin="round"/>
+    <!-- Criss-cross Chevron Hair Plait Texture -->
+    <path d="M197 128 L209 136 M209 128 L197 136 M198 144 L211 152 M211 144 L198 152 M199 160 L213 168 M213 160 L199 168 M199 176 L213 184 M213 176 L199 184 M199 192 L212 200 M212 192 L199 200" stroke="#a16207" stroke-width="2" stroke-linecap="round"/>
+    <!-- Right Braid Tapered Hair Tail + Crimson Ribbon Bow -->
+    <polygon points="198,214 212,214 205,232" fill="url(#shukaHair)" stroke="#92632b" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M197 212 L205 216 L213 212 L213 219 L205 216 L197 219 Z" fill="#dc2626" stroke="#450a0a" stroke-width="1.6"/>
   </g>
 
-  <!-- GIANT GOLDEN CHAIN ANCHOR-SPEAR #1 (Left Foreground — Huge & Razor-Sharp!) -->
-  <g transform="translate(46, 228) rotate(-34)">
-    <polygon points="0,-54 30,10 11,0 0,26 -11,0 -30,10" fill="url(#goldChainGrad)" stroke="#451a03" stroke-width="4" stroke-linejoin="round"/>
-    <polygon points="0,-44 14,2 0,-6 -14,2" fill="#fef9c3" opacity="0.78"/>
-    <circle cx="0" cy="22" r="8" fill="#ef4444" stroke="#451a03" stroke-width="3"/>
+  <!-- Neck & Clean Chibi Anime Head -->
+  <rect x="150" y="148" width="20" height="22" rx="8" fill="#fde2cc" stroke="#7c2d12" stroke-width="2.4"/>
+  <ellipse cx="160" cy="106" rx="48" ry="46" fill="#fde2cc" stroke="#7c2d12" stroke-width="3.2"/>
+
+  <!-- Pale Blonde Hair Crown & Bangs -->
+  <path d="M108 106 Q106 48 160 46 Q214 48 212 106 Q200 76 184 88 L176 74 L160 92 L144 74 L136 88 Q120 76 108 106 Z" fill="url(#shukaHair)" stroke="#92632b" stroke-width="3.2" stroke-linejoin="round"/>
+  <!-- Soft Side Strands -->
+  <path d="M112 96 Q108 124 118 142 Q124 124 122 104 Z" fill="url(#shukaHair)" stroke="#92632b" stroke-width="2.4"/>
+  <path d="M208 96 Q212 124 202 142 Q196 124 198 104 Z" fill="url(#shukaHair)" stroke="#92632b" stroke-width="2.4"/>
+
+  <!-- Iconic Crimson Rose Hairpins Tying Top of Braids -->
+  <circle cx="110" cy="108" r="10.5" fill="#dc2626" stroke="#450a0a" stroke-width="2.6"/>
+  <circle cx="110" cy="108" r="4" fill="#fca5a5"/>
+  <circle cx="210" cy="108" r="10.5" fill="#dc2626" stroke="#450a0a" stroke-width="2.6"/>
+  <circle cx="210" cy="108" r="4" fill="#fca5a5"/>
+
+  <!-- Glowing Crimson Anime Eyes -->
+  <ellipse cx="139" cy="112" rx="11.5" ry="12.5" fill="#ffffff" stroke="#450a0a" stroke-width="2.6"/>
+  <ellipse cx="139" cy="113" rx="7.5" ry="9" fill="url(#crimsonEyeGlow)"/>
+  <circle cx="142" cy="108" r="3" fill="#ffffff"/>
+  <circle cx="135" cy="117" r="1.8" fill="#fecdd3"/>
+
+  <ellipse cx="181" cy="112" rx="11.5" ry="12.5" fill="#ffffff" stroke="#450a0a" stroke-width="2.6"/>
+  <ellipse cx="181" cy="113" rx="7.5" ry="9" fill="url(#crimsonEyeGlow)"/>
+  <circle cx="184" cy="108" r="3" fill="#ffffff"/>
+  <circle cx="177" cy="117" r="1.8" fill="#fecdd3"/>
+
+  <!-- Confident Smirk & Subtle Blush -->
+  <ellipse cx="126" cy="126" rx="6" ry="3" fill="#fb7185" opacity="0.45"/>
+  <ellipse cx="194" cy="126" rx="6" ry="3" fill="#fb7185" opacity="0.45"/>
+  <path d="M150 132 Q160 139 172 131" fill="none" stroke="#7f1d1d" stroke-width="2.8" stroke-linecap="round"/>
+
+  <!-- Metallic Chain Spearhead Anchor #1 (Far Left — Cleanly Outside Braids) -->
+  <g transform="translate(46, 214) rotate(-22)">
+    <polygon points="0,-38 22,8 8,1 0,20 -8,1 -22,8" fill="url(#chainMetal)" stroke="#1c1917" stroke-width="3.2" stroke-linejoin="round"/>
+    <line x1="0" y1="-30" x2="0" y2="8" stroke="#fef9c3" stroke-width="2.2" opacity="0.85"/>
+    <circle cx="0" cy="17" r="5.5" fill="#dc2626" stroke="#1c1917" stroke-width="2.4"/>
   </g>
 
-  <!-- GIANT GOLDEN CHAIN ANCHOR-SPEAR #2 (Right Foreground — Aimed Forward!) -->
-  <g transform="translate(274, 218) rotate(32)">
-    <polygon points="0,52 28,-10 10,0 0,-24 -10,0 -28,-10" fill="url(#goldChainGrad)" stroke="#451a03" stroke-width="4" stroke-linejoin="round"/>
-    <polygon points="0,42 13,-2 0,6 -13,-2" fill="#fef9c3" opacity="0.78"/>
-    <circle cx="0" cy="-20" r="8" fill="#ef4444" stroke="#451a03" stroke-width="3"/>
+  <!-- Metallic Chain Spearhead Anchor #2 (Far Right — Cleanly Outside Braids) -->
+  <g transform="translate(274, 214) rotate(22)">
+    <polygon points="0,38 22,-8 8,-1 0,-20 -8,-1 -22,-8" fill="url(#chainMetal)" stroke="#1c1917" stroke-width="3.2" stroke-linejoin="round"/>
+    <line x1="0" y1="30" x2="0" y2="-8" stroke="#fef9c3" stroke-width="2.2" opacity="0.85"/>
+    <circle cx="0" cy="-17" r="5.5" fill="#dc2626" stroke="#1c1917" stroke-width="2.4"/>
   </g>
 
-  <!-- Golden Padlock Emblem Center-Front on Chains -->
-  <g transform="translate(160, 232)">
-    <path d="M-9,-8 A9,9 0 0,1 9,-8 L9,0 L-9,0 Z" fill="none" stroke="#fef08a" stroke-width="4"/>
-    <rect x="-14" y="-2" width="28" height="22" rx="6" fill="url(#goldChainGrad)" stroke="#451a03" stroke-width="3.2"/>
-    <circle cx="0" cy="7" r="3.5" fill="#450a0a"/>
-    <rect x="-1.8" y="8" width="3.6" height="6" rx="1" fill="#450a0a"/>
-  </g>
+  <!-- Crimson-Gold Sparkles -->
+  <polygon points="62,62 66,72 76,76 66,80 62,90 58,80 48,76 58,72" fill="#fde047"/>
+  <polygon points="262,56 265,64 273,67 265,70 262,78 259,70 251,67 259,64" fill="#fb7185"/>
 </svg>

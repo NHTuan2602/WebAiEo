@@ -75,7 +75,16 @@ export default function CoverCheckoutModal({
       : hasCustomCoverPermission(currentUser)
   ));
 
-  const resolvedAmount =
+  const activeVipVoucher =
+    isAieoVipOrder &&
+    currentUser?.activeVipDiscountVoucher &&
+    Number(currentUser.activeVipDiscountVoucher.pct) > 0 &&
+    (!currentUser.activeVipDiscountVoucher.expiresAtMs ||
+      currentUser.activeVipDiscountVoucher.expiresAtMs > Date.now())
+      ? currentUser.activeVipDiscountVoucher
+      : null;
+
+  const baseResolvedAmount =
     order?.amount !== undefined
       ? order.amount
       : itemPrice !== null && itemPrice !== undefined
@@ -97,6 +106,12 @@ export default function CoverCheckoutModal({
       : isAieoVipOrder
       ? effectiveCfg.aieoVipPrice
       : effectiveCfg.coverUnlockPrice;
+  const resolvedAmount =
+    order?.amount !== undefined
+      ? order.amount
+      : activeVipVoucher
+      ? Math.max(1000, Math.round((Number(baseResolvedAmount) || 0) * (1 - activeVipVoucher.pct / 100)))
+      : baseResolvedAmount;
   const priceLabel = formatVndCurrency(resolvedAmount);
   const creating = isOpen && !isUnlocked && !order && !error;
   const pendingRequestedAt = isTitleOrder

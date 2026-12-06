@@ -977,6 +977,41 @@ export function renderHeroFinisherCanvasEffect(
       break;
     }
 
+    // 20b. CRIMSON CHAIN JUDGEMENT (Shuka — 4-corner golden metallic chains bind & shatter target)
+    case 'crimson_chain_judgement': {
+      const bindP = Math.min(1, p / 0.52);
+      const corners = [
+        [20, 18],
+        [w - 20, 18],
+        [20, groundY],
+        [w - 20, groundY]
+      ];
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      corners.forEach(([sx, sy]) => {
+        const ex = sx + (targetX - sx) * bindP;
+        const ey = sy + (cy - sy) * bindP;
+        ctx.strokeStyle = secondary;
+        ctx.shadowColor = primary;
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 5;
+        ctx.setLineDash([12, 6]);
+        ctx.globalAlpha = Math.sin(p * Math.PI);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+      ctx.restore();
+      if (p >= 0.45) {
+        const burstP = (p - 0.45) / 0.55;
+        drawRadialImpactBurst(ctx, targetX, cy, 28 + burstP * 155, primary, secondary, (1 - burstP) * 1.2);
+        drawGroundCraterShockwave(ctx, targetX, groundY, burstP, primary, secondary);
+      }
+      break;
+    }
+
     // 21. RAIDEN THUNDER TEMPEST (Emperor Raiden — crimson-gold multi-bolt lightning storm)
     default: {
       ctx.save();
