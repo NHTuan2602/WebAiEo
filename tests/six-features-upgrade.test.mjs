@@ -42,6 +42,11 @@ import {
   resolveTfngOptionsForQuestion
 } from '../src/utils/readingNumberRepair.js';
 import { matchChoiceOption } from '../src/utils/examHelpers.js';
+import { parseAnswerKeyText } from '../src/utils/clozeHelpers.js';
+import {
+  buildListeningDisplayBlocks,
+  groupQuestionsForRendering
+} from '../src/utils/examUiHelpers.js';
 
 function makeScryptHash(rawPassword) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -584,4 +589,305 @@ test('Server E2E: 1vs1 Reputation gate & recovery, Hero sync, Overhead title & R
   assert.equal(reward.reputation, 5, 'Winning ranked match must preserve current reputation without resetting');
   assert.equal(finishRes.snap.knightPvpLeaderboard[0].tierLabel, 'Bạc');
   assert.equal(finishRes.snap.knightPvpLeaderboard[0].skinId, 'chill_guy_hands_pocket');
+});
+
+// ==========================================
+// REGRESSION: MAP IMAGE PLACEMENT ON Q16-20 & ĐÁP ÁN L7 MULTI-TEST DOCX AUTO-NUMBERING
+// ==========================================
+function buildMinimalStoredZip(files = []) {
+  const enc = new TextEncoder();
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+
+  const writeU16 = (buf, pos, val) => {
+    buf[pos] = val & 0xff;
+    buf[pos + 1] = (val >>> 8) & 0xff;
+  };
+  const writeU32 = (buf, pos, val) => {
+    buf[pos] = val & 0xff;
+    buf[pos + 1] = (val >>> 8) & 0xff;
+    buf[pos + 2] = (val >>> 16) & 0xff;
+    buf[pos + 3] = (val >>> 24) & 0xff;
+  };
+
+  for (const f of files) {
+    const nameBytes = enc.encode(f.name);
+    const dataBytes = typeof f.content === 'string' ? enc.encode(f.content) : new Uint8Array(f.content);
+
+    const local = new Uint8Array(30 + nameBytes.length + dataBytes.length);
+    writeU32(local, 0, 0x04034b50);
+    writeU16(local, 4, 20);
+    writeU16(local, 8, 0); // store
+    writeU32(local, 18, dataBytes.length);
+    writeU32(local, 22, dataBytes.length);
+    writeU16(local, 26, nameBytes.length);
+    local.set(nameBytes, 30);
+    local.set(dataBytes, 30 + nameBytes.length);
+    localParts.push(local);
+
+    const central = new Uint8Array(46 + nameBytes.length);
+    writeU32(central, 0, 0x02014b50);
+    writeU16(central, 4, 20);
+    writeU16(central, 6, 20);
+    writeU16(central, 10, 0);
+    writeU32(central, 20, dataBytes.length);
+    writeU32(central, 24, dataBytes.length);
+    writeU16(central, 28, nameBytes.length);
+    writeU32(central, 42, offset);
+    central.set(nameBytes, 46);
+    centralParts.push(central);
+
+    offset += local.length;
+  }
+
+  const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+  const eocd = new Uint8Array(22);
+  writeU32(eocd, 0, 0x06054b50);
+  writeU16(eocd, 8, files.length);
+  writeU16(eocd, 10, files.length);
+  writeU32(eocd, 12, centralSize);
+  writeU32(eocd, 16, offset);
+
+  const totalLen = offset + centralSize + eocd.length;
+  const out = new Uint8Array(totalLen);
+  let cursor = 0;
+  for (const p of localParts) {
+    out.set(p, cursor);
+    cursor += p.length;
+  }
+  for (const p of centralParts) {
+    out.set(p, cursor);
+    cursor += p.length;
+  }
+  out.set(eocd, cursor);
+  return out.buffer;
+}
+
+test('Listening Map image projects inline strictly onto Q16-20 map_diagram block instead of above Q11-15', () => {
+  const mapUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  const tracks = [
+    { id: 't1', title: 'Part 1', imageUrl: '' },
+    { id: 't2', title: 'Part 2', imageUrl: mapUrl }
+  ];
+  const questions = [
+    // Q11-15 MATCHING (no imageUrl)
+    ...['cheapest', 'most convenient', 'most comfortable', 'fastest', 'most frequent service'].map((label, i) => ({
+      id: `q${11 + i}`,
+      trackIdx: 1,
+      questionNumber: 11 + i,
+      type: 'matching',
+      question: `${11 + i} ${label}`,
+      options: ['A tube', 'B train', 'C bus'],
+      correctAnswer: 'A'
+    })),
+    // Q16-20 MAP / DIAGRAM (legacy saved test had imageUrl only on track, not on questions!)
+    ...['bus stop', 'train station', 'tube entrance', 'transport ticket office', 'taxi rank'].map((label, i) => ({
+      id: `q${16 + i}`,
+      trackIdx: 1,
+      questionNumber: 16 + i,
+      type: 'map_diagram',
+      instruction: 'The map has FIVE gaps. Choose the correct letter, A–G, and move it into the suitable place.',
+      question: `${16 + i} ${label}`,
+      options: ['A', 'B', 'C', 'D', 'E', 'F', 'G'],
+      correctAnswer: 'B'
+    }))
+  ];
+
+  const blocks = buildListeningDisplayBlocks({ tracks, questions, activeTrackIdx: 1, showAll: false });
+  const qBlock = blocks.find(b => b.kind === 'questions');
+  assert.ok(qBlock, 'Part 2 must emit a questions block');
+
+  // ExamMode top-image guard checks whether any block question holds activeTrack.imageUrl
+  const activeTrackHasInlineMapImage = blocks.some(
+    b => b.kind === 'questions' && Array.isArray(b.questions) && b.questions.some(q => q?.imageUrl === mapUrl)
+  );
+  assert.equal(activeTrackHasInlineMapImage, true, 'Top-of-part duplicate map above Q11-15 must be hidden');
+
+  // Verify Q11-15 do NOT get the map image, while Q16-20 DO
+  const q11To15 = qBlock.questions.filter(q => q.questionNumber >= 11 && q.questionNumber <= 15);
+  const q16To20 = qBlock.questions.filter(q => q.questionNumber >= 16 && q.questionNumber <= 20);
+  assert.equal(q11To15.every(q => !q.imageUrl), true, 'Q11-15 matching questions must not receive map image');
+  assert.equal(q16To20.every(q => q.imageUrl === mapUrl), true, 'Q16-20 map_diagram questions must receive map image');
+
+  // Verify ExamQuestionList grouping puts block.imageUrl strictly on Questions 16-20 matrix
+  const grouped = groupQuestionsForRendering(qBlock.questions, qBlock.baseOffset);
+  assert.equal(grouped.length, 2, 'Part 2 should render Q11-15 wordBoxGroup and Q16-20 map matrix');
+  assert.equal(grouped[0].kind, 'wordBoxGroup');
+  assert.equal(grouped[0].imageUrl, '', 'Q11-15 matching group must not render map image');
+  assert.equal(grouped[1].kind, 'matrix');
+  assert.equal(grouped[1].groupType, 'map_diagram');
+  assert.equal(grouped[1].imageUrl, mapUrl, 'Q16-20 MAP / DIAGRAM matrix must display map image inline');
+
+  // Verify pure Cloze-only diagram track keeps top image visible (not swallowed)
+  const clozeOnlyBlocks = buildListeningDisplayBlocks({
+    tracks: [{ id: 'tc1', title: 'Part 2', imageUrl: mapUrl, clozeText: 'Diagram label: {{16}} and {{17}}' }],
+    questions: [
+      { id: 'c16', trackIdx: 0, questionNumber: 16, blankNum: 16, type: 'fill', question: '16', correctAnswer: 'gate' },
+      { id: 'c17', trackIdx: 0, questionNumber: 17, blankNum: 17, type: 'fill', question: '17', correctAnswer: 'hall' }
+    ],
+    activeTrackIdx: 0
+  });
+  const clozeHasInline = clozeOnlyBlocks.some(
+    b => b.kind === 'questions' && Array.isArray(b.questions) && b.questions.some(q => q?.imageUrl === mapUrl)
+  );
+  assert.equal(clozeHasInline, false, 'Cloze-only track must keep top-of-part image visible');
+});
+
+test('DOCX <w:numPr> auto-numbered lists + non-TEST 5-test Answer Key (ĐÁP ÁN L7 pattern) + 16.1422', async () => {
+  const numberingXml = `<?xml version="1.0" encoding="UTF-8"?>
+<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:abstractNum w:abstractNumId="1">
+    <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl>
+  </w:abstractNum>
+  <w:abstractNum w:abstractNumId="9">
+    <w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText w:val="•"/></w:lvl>
+  </w:abstractNum>
+  <w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>
+  <w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>
+  <w:num w:numId="9"><w:abstractNumId w:val="9"/></w:num>
+</w:numbering>`;
+
+  const pText = (t) => `<w:p><w:r><w:t>${t}</w:t></w:r></w:p>`;
+  const pNum = (numId, t) =>
+    `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${numId}"/></w:numPr></w:pPr><w:r><w:t>${t}</w:t></w:r></w:p>`;
+
+  const t1Auto1to9 = ['JAMIESON', 'AFTERNOON', 'COMMUNICATION', 'WEEK', '10', 'SUIT', 'PASSPORT', 'PERSONALITY', 'FEEDBACK'];
+  const t1Typed10to40 = [
+    '10.TIME', '11.A', '12.B', '13.A', '14.C', '15.RIVER', '16.1422', '17.TOP', '18.PASS', '19.STEAM', '20.CAPITAL',
+    ...Array.from({ length: 20 }, (_, i) => `${21 + i}.T1ANS${21 + i}`)
+  ];
+  const t2Auto1to10 = ['ALPHA', 'BRAVO', 'CHARLIE', 'DELTA', 'ECHO', 'FOXTROT', 'GOLF', 'HOTEL', 'INDIA', 'JULIET'];
+  const t2Typed11to40 = Array.from({ length: 30 }, (_, i) => `${11 + i}.T2ANS${11 + i}`);
+  const t3Bare1to40 = Array.from({ length: 40 }, (_, i) => `T3BARE${i + 1}`);
+  const t4Num1to40 = Array.from({ length: 40 }, (_, i) => `${i + 1}. T4ANS${i + 1}`);
+  const t5Num1to40 = Array.from({ length: 40 }, (_, i) => `${i + 1}. T5ANS${i + 1}`);
+
+  const docXml = `<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>
+  ${pText('Job Application Form')}
+  ${t1Auto1to9.map(x => pNum(1, x)).join('')}
+  ${t1Typed10to40.map(pText).join('')}
+  ${pText('English Courses For International Students')}
+  ${t2Auto1to10.map(x => pNum(2, x)).join('')}
+  ${t2Typed11to40.map(pText).join('')}
+  ${pText('Local History Museum')}
+  ${t3Bare1to40.map(pText).join('')}
+  ${pText('University Research Project')}
+  ${t4Num1to40.map(pText).join('')}
+  ${pText('City Park Renovation')}
+  ${t5Num1to40.map(pText).join('')}
+</w:body></w:document>`;
+
+  const docxBuffer = buildMinimalStoredZip([
+    { name: 'word/numbering.xml', content: numberingXml },
+    { name: 'word/document.xml', content: docXml }
+  ]);
+
+  const ordered = await extractOrderedDocxBlocks(docxBuffer, 'ĐÁP ÁN L7.docx');
+  const bundles = await parseMultiTestAnswerKeyBlocks(ordered.blocks, { fallbackTitle: 'ĐÁP ÁN L7' });
+
+  assert.equal(bundles.length, 5, 'All 5 tests without TEST prefix must split cleanly');
+  assert.equal(bundles[0].title, 'Job Application Form');
+  assert.equal(bundles[0].answerCount, 40);
+  assert.equal(bundles[0].answersMap.get(1), 'JAMIESON', 'Title must NEVER leak into Q1');
+  assert.equal(bundles[0].answersMap.get(5), '10', 'Numeric answer under <w:numPr> #5 must stay 10');
+  assert.equal(bundles[0].answersMap.get(9), 'FEEDBACK');
+  assert.equal(bundles[0].answersMap.get(10), 'TIME');
+  assert.equal(bundles[0].answersMap.get(11), 'A');
+  assert.equal(bundles[0].answersMap.get(15), 'RIVER');
+  assert.equal(bundles[0].answersMap.get(16), '1422', 'Compact 16.1422 must parse as Q16 = 1422, not decimal');
+  assert.equal(bundles[0].answersMap.get(17), 'TOP');
+  assert.equal(bundles[0].answersMap.get(40), 'T1ANS40');
+
+  assert.equal(bundles[1].title, 'English Courses For International Students');
+  assert.equal(bundles[1].answerCount, 40);
+  assert.equal(bundles[1].answersMap.get(1), 'ALPHA', 'Restarted <w:numPr> numId=2 must restart at Q1');
+  assert.equal(bundles[1].answersMap.get(40), 'T2ANS40');
+
+  assert.equal(bundles[2].title, 'Local History Museum');
+  assert.equal(bundles[2].answerCount, 40);
+  assert.equal(bundles[2].answersMap.get(1), 'T3BARE1');
+  assert.equal(bundles[2].answersMap.get(40), 'T3BARE40');
+
+  assert.equal(bundles[3].title, 'University Research Project');
+  assert.equal(bundles[3].answerCount, 40);
+  assert.equal(bundles[4].title, 'City Park Renovation');
+  assert.equal(bundles[4].answerCount, 40);
+
+  // Match all 5 bundles to 5 drafts coming from 1 combined multi-test file
+  const makeDraft = (title, idx) => ({
+    id: `d_${idx}`,
+    title,
+    sourceLabel: `TỔNG_5_TEST_CỦA_L7.docx • Đề ${idx + 1}/5`,
+    parts: [0, 1, 2, 3].map(pIdx => ({
+      title: `Part ${pIdx + 1}`,
+      questions: Array.from({ length: 10 }, (_, k) => ({
+        id: `d${idx}_q${pIdx * 10 + k + 1}`,
+        questionNumber: pIdx * 10 + k + 1,
+        type: 'fill',
+        question: `Q${pIdx * 10 + k + 1}`,
+        correctAnswer: ''
+      }))
+    }))
+  });
+
+  // Deliberately shuffle draft order to prove sharp title matching beats shared sourceLabel!
+  const drafts = [
+    makeDraft('City Park Renovation', 0),
+    makeDraft('Job Application Form', 1),
+    makeDraft('University Research Project', 2),
+    makeDraft('English Courses For International Students', 3),
+    makeDraft('Local History Museum', 4)
+  ];
+
+  const matched = matchAnswerKeyBundlesToListeningDrafts(drafts, bundles);
+  assert.equal(matched.matchedDraftCount, 5, 'Every one of the 5 drafts must receive its answer key');
+  assert.equal(matched.totalAnswersApplied, 200, 'All 5 x 40 = 200 questions must be filled');
+
+  const jobDraft = matched.drafts.find(d => d.title === 'Job Application Form');
+  assert.equal(jobDraft.parts[0].questions[0].correctAnswer, 'JAMIESON');
+  assert.equal(jobDraft.parts[1].questions[5].correctAnswer, '1422');
+  const engDraft = matched.drafts.find(d => d.title === 'English Courses For International Students');
+  assert.equal(engDraft.parts[0].questions[0].correctAnswer, 'ALPHA');
+  const parkDraft = matched.drafts.find(d => d.title === 'City Park Renovation');
+  assert.equal(parkDraft.parts[0].questions[0].correctAnswer, 'T5ANS1');
+});
+
+test('parseAnswerKeyText handles unnumbered 1-10 + leading title before 11.A and preserves bare decimals/times', () => {
+  const brokenPaste = [
+    'Job Application Form',
+    'JAMIESON',
+    'AFTERNOON',
+    'COMMUNICATION',
+    'WEEK',
+    '10',
+    'SUIT',
+    'PASSPORT',
+    'PERSONALITY',
+    'FEEDBACK',
+    'TIME',
+    '11.A',
+    '12.B',
+    '13.A',
+    '14.C',
+    '15.RIVER',
+    '16.1422',
+    '17.TOP'
+  ].join('\n');
+  const parsed = parseAnswerKeyText(brokenPaste);
+  assert.equal(parsed.get(1), 'JAMIESON', 'Leading title before 10 bare lines + 11.A must not shift Q1');
+  assert.equal(parsed.get(10), 'TIME');
+  assert.equal(parsed.get(11), 'A');
+  assert.equal(parsed.get(16), '1422');
+  assert.equal(parsed.get(17), 'TOP');
+
+  // Bare sequential list with times & decimals must remain untouched
+  const bareList = 'MISSING\n04:45\n16.5\n30\nPEAKED';
+  const bareParsed = parseAnswerKeyText(bareList);
+  assert.equal(bareParsed.get(1), 'MISSING');
+  assert.equal(bareParsed.get(2), '04:45');
+  assert.equal(bareParsed.get(3), '16.5');
+  assert.equal(bareParsed.get(4), '30');
+  assert.equal(bareParsed.get(5), 'PEAKED');
 });

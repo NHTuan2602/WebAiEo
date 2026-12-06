@@ -1,5 +1,9 @@
 import { readZipEntries } from './wordImportHelpers.js';
-import { applyAnswerKeyTextToQuestions, parseAnswerKeyText } from './clozeHelpers.js';
+import {
+  applyAnswerKeyTextToQuestions,
+  parseAnswerKeyText,
+  parseExplicitNumberedToken
+} from './clozeHelpers.js';
 import { countExamQuestionSlots } from './examUiHelpers.js';
 
 const TEXT_DECODER_UTF8 = new TextDecoder('utf-8', { fatal: false });
@@ -151,7 +155,141 @@ function extractTopLevelBodyNodes(bodyXml = '') {
   return nodes;
 }
 
-function parseDocxTableXml(tableXml = '') {
+function createDocxNumberingTracker(numberingXml = '', stylesXml = '') {
+  const hasNumberingXml = Boolean(String(numberingXml || '').trim());
+  const abstractLevels = new Map();
+  const numDefinitions = new Map();
+  const styleNumPr = new Map();
+
+  if (hasNumberingXml) {
+    const absMatches = numberingXml.match(/<w:abstractNum\b[^>]*>[\s\S]*?<\/w:abstractNum>/g) || [];
+    for (const absXml of absMatches) {
+      const aidM = /\bw:abstractNumId="([^"]+)"/.exec(absXml);
+      if (!aidM) continue;
+      const lvlMap = new Map();
+      const lvlMatches = absXml.match(/<w:lvl\b[^>]*>[\s\S]*?<\/w:lvl>/g) || [];
+      for (const lvlXml of lvlMatches) {
+        const ilvlM = /\bw:ilvl="(\d+)"/.exec(lvlXml);
+        if (!ilvlM) continue;
+        const startM = /<w:start\b[^>]*\bw:val="(\d+)"/.exec(lvlXml);
+        const fmtM = /<w:numFmt\b[^>]*\bw:val="([^"]+)"/.exec(lvlXml);
+        lvlMap.set(Number(ilvlM[1]), {
+          start: startM ? Number(startM[1]) : 1,
+          numFmt: fmtM ? fmtM[1] : 'decimal'
+        });
+      }
+      abstractLevels.set(aidM[1], lvlMap);
+    }
+
+    const numMatches = numberingXml.match(/<w:num\b[^>]*>[\s\S]*?<\/w:num>/g) || [];
+    for (const numXml of numMatches) {
+      const nidM = /\bw:numId="([^"]+)"/.exec(numXml);
+      const aidM = /<w:abstractNumId\b[^>]*\bw:val="([^"]+)"/.exec(numXml);
+      if (!nidM || !aidM) continue;
+      const overrides = new Map();
+      const ovMatches = numXml.match(/<w:lvlOverride\b[^>]*>[\s\S]*?<\/w:lvlOverride>/g) || [];
+      for (const ovXml of ovMatches) {
+        const ilvlM = /\bw:ilvl="(\d+)"/.exec(ovXml);
+        if (!ilvlM) continue;
+        const startOvM = /<w:startOverride\b[^>]*\bw:val="(\d+)"/.exec(ovXml);
+        const fmtOvM = /<w:numFmt\b[^>]*\bw:val="([^"]+)"/.exec(ovXml);
+        overrides.set(Number(ilvlM[1]), {
+          startOverride: startOvM ? Number(startOvM[1]) : null,
+          numFmt: fmtOvM ? fmtOvM[1] : null
+        });
+      }
+      numDefinitions.set(nidM[1], { abstractNumId: aidM[1], overrides });
+    }
+  }
+
+  if (stylesXml) {
+    const styleMatches = stylesXml.match(/<w:style\b[^>]*>[\s\S]*?<\/w:style>/g) || [];
+    for (const stXml of styleMatches) {
+      const sidM = /\bw:styleId="([^"]+)"/.exec(stXml);
+      if (!sidM) continue;
+      const numPrM = /<w:numPr\b[^>]*>[\s\S]*?<\/w:numPr>/.exec(stXml);
+      if (!numPrM) continue;
+      const nidM = /<w:numId\b[^>]*\bw:val="([^"]+)"/.exec(numPrM[0]);
+      if (!nidM) continue;
+      const ilvlM = /<w:ilvl\b[^>]*\bw:val="(\d+)"/.exec(numPrM[0]);
+      styleNumPr.set(sidM[1], {
+        numId: nidM[1],
+        ilvl: ilvlM ? Number(ilvlM[1]) : 0
+      });
+    }
+  }
+
+  const counters = new Map();
+
+  const resolveParagraphListNumber = (pXml = '') => {
+    const openEnd = pXml.indexOf('>');
+    if (openEnd < 0) return null;
+    const afterOpen = pXml.slice(openEnd + 1);
+    const pPrMatch = /^\s*<w:pPr\b[^>]*>([\s\S]*?)<\/w:pPr>/.exec(afterOpen);
+    if (!pPrMatch) return null;
+    const pPrXml = pPrMatch[1];
+
+    let numId = null;
+    let ilvl = 0;
+
+    const numPrMatch = /<w:numPr\b[^>]*>([\s\S]*?)<\/w:numPr>/.exec(pPrXml);
+    if (numPrMatch) {
+      const nidM = /<w:numId\b[^>]*\bw:val="([^"]+)"/.exec(numPrMatch[1]);
+      if (nidM) numId = nidM[1];
+      const ilvlM = /<w:ilvl\b[^>]*\bw:val="(\d+)"/.exec(numPrMatch[1]);
+      if (ilvlM) ilvl = Number(ilvlM[1]);
+    } else {
+      const pStyleM = /<w:pStyle\b[^>]*\bw:val="([^"]+)"/.exec(pPrXml);
+      if (pStyleM && styleNumPr.has(pStyleM[1])) {
+        const inherited = styleNumPr.get(pStyleM[1]);
+        numId = inherited.numId;
+        ilvl = inherited.ilvl;
+      }
+    }
+
+    if (!numId || numId === '0') return null;
+
+    let numFmt = 'decimal';
+    let startVal = 1;
+    if (hasNumberingXml) {
+      const def = numDefinitions.get(numId);
+      if (!def) return null;
+      const absLvl = abstractLevels.get(def.abstractNumId)?.get(ilvl);
+      const ov = def.overrides.get(ilvl);
+      numFmt = ov?.numFmt || absLvl?.numFmt || '';
+      if (numFmt !== 'decimal' && numFmt !== 'decimalZero') {
+        return null;
+      }
+      startVal = ov?.startOverride ?? absLvl?.start ?? 1;
+    }
+
+    const key = `${numId}:${ilvl}`;
+    const nextVal = counters.has(key) ? counters.get(key) + 1 : startVal;
+    counters.set(key, nextVal);
+    // Reset any deeper sub-level counters under this same numId
+    for (const existingKey of Array.from(counters.keys())) {
+      if (existingKey.startsWith(`${numId}:`)) {
+        const existingLvl = Number(existingKey.slice(numId.length + 1));
+        if (Number.isFinite(existingLvl) && existingLvl > ilvl) {
+          counters.delete(existingKey);
+        }
+      }
+    }
+
+    return { listNumber: nextVal, listNumId: numId, listIlvl: ilvl };
+  };
+
+  return { resolveParagraphListNumber };
+}
+
+function formatNumberedParagraphText(text = '', listMeta = null) {
+  const clean = String(text || '').trim();
+  if (!clean || !listMeta || !Number.isInteger(listMeta.listNumber)) return clean;
+  const alreadyPrefixed = new RegExp(`^${listMeta.listNumber}\\s*[.):]`);
+  return alreadyPrefixed.test(clean) ? clean : `${listMeta.listNumber}. ${clean}`;
+}
+
+function parseDocxTableXml(tableXml = '', numberingTracker = null) {
   const rows = [];
   const rowMatches = tableXml.match(/<w:tr(?:\s+[^>]*)?>[\s\S]*?<\/w:tr>/g) || [];
   const imageRids = [];
@@ -163,8 +301,11 @@ function parseDocxTableXml(tableXml = '') {
       const pMatches = cellXml.match(/<w:p(?:\s+[^>]*)?>[\s\S]*?<\/w:p>/g) || [cellXml];
       const cellParts = [];
       for (const pXml of pMatches) {
-        const t = extractInlineTextFromXmlFragment(pXml);
-        if (t) cellParts.push(t);
+        const rawT = extractInlineTextFromXmlFragment(pXml);
+        if (rawT) {
+          const listMeta = numberingTracker ? numberingTracker.resolveParagraphListNumber(pXml) : null;
+          cellParts.push(formatNumberedParagraphText(rawT, listMeta));
+        }
         const rids = extractImageRidsFromXmlFragment(pXml);
         rids.forEach(r => imageRids.push(r));
       }
@@ -200,6 +341,11 @@ export async function extractOrderedDocxBlocks(fileOrBuffer, fileName = 'documen
   const docXml = TEXT_DECODER_UTF8.decode(await docEntry.getBytes());
   const relEntry = byLowerPath.get('word/_rels/document.xml.rels');
   const relXml = relEntry ? TEXT_DECODER_UTF8.decode(await relEntry.getBytes()) : '';
+  const numberingEntry = byLowerPath.get('word/numbering.xml');
+  const numberingXml = numberingEntry ? TEXT_DECODER_UTF8.decode(await numberingEntry.getBytes()) : '';
+  const stylesEntry = byLowerPath.get('word/styles.xml');
+  const stylesXml = stylesEntry ? TEXT_DECODER_UTF8.decode(await stylesEntry.getBytes()) : '';
+  const numberingTracker = createDocxNumberingTracker(numberingXml, stylesXml);
 
   // Map rId -> normalized word/media/* path
   const ridToTarget = new Map();
@@ -255,10 +401,23 @@ export async function extractOrderedDocxBlocks(fileOrBuffer, fileName = 'documen
 
   for (const node of topNodes) {
     if (node.kind === 'paragraph') {
-      const text = extractInlineTextFromXmlFragment(node.xml);
+      const rawText = extractInlineTextFromXmlFragment(node.xml);
       const rids = extractImageRidsFromXmlFragment(node.xml);
-      if (text) {
-        blocks.push({ type: 'text', text });
+      if (rawText) {
+        const listMeta = numberingTracker.resolveParagraphListNumber(node.xml);
+        const text = formatNumberedParagraphText(rawText, listMeta);
+        blocks.push(
+          listMeta
+            ? {
+                type: 'text',
+                text,
+                rawText,
+                isNumberedListItem: true,
+                listNumber: listMeta.listNumber,
+                listNumId: listMeta.listNumId
+              }
+            : { type: 'text', text }
+        );
         rawTextLines.push(text);
       }
       for (const rid of rids) {
@@ -269,7 +428,7 @@ export async function extractOrderedDocxBlocks(fileOrBuffer, fileName = 'documen
         }
       }
     } else if (node.kind === 'table') {
-      const { rows, imageRids } = parseDocxTableXml(node.xml);
+      const { rows, imageRids } = parseDocxTableXml(node.xml, numberingTracker);
       if (rows.length > 0) {
         const maxCols = Math.max(...rows.map(r => r.length));
         const tableLines =
@@ -823,17 +982,102 @@ function rowsToAnswerKeyLines(rows = []) {
   return lines;
 }
 
+const ANSWER_KEY_SUBHEADER_NOISE_REGEX =
+  /^(?:(?:part|section)\s*[1-4](?:\s*[:\-–—].*)?|questions?\s*\d+\s*[-–—]\s*\d+.*|answers?(?:\s*key)?|đáp\s*án(?:\s*(?:listening|reading|chi\s*tiết))?|listening(?:\s+test)?|key|stt|end\s+of\b.*|page\s+\d+.*)$/i;
+
+function isLikelyAnswerKeyTestTitleLine(line = '') {
+  const clean = String(line || '').trim();
+  if (!clean || clean.length < 3 || clean.length > 140) return false;
+  if (ANSWER_KEY_SUBHEADER_NOISE_REGEX.test(clean)) return false;
+  if (/^\d+\s*[.):]/.test(clean)) return false;
+  if (/^[A-I](?:\s*[,/&]\s*[A-I])*$/i.test(clean)) return false;
+  if (/^(?:TRUE|FALSE|YES|NO|NOT GIVEN)$/i.test(clean)) return false;
+  if (/^[\d.,:/$£€%\-\s]+$/.test(clean)) return false;
+  return /[a-zA-Z\u00C0-\u1EF9]{2,}/.test(clean);
+}
+
+function detectAnswerStreamItemQuestionNum(item, nextItem = null) {
+  if (!item || item.kind !== 'line') return null;
+  if (item.isNumberedListItem && Number.isInteger(item.listNumber) && item.listNumber > 0) {
+    return item.listNumber;
+  }
+  const parsed = parseExplicitNumberedToken(item.text);
+  if (parsed) {
+    return parsed.kind === 'range' ? parsed.startNum : parsed.num;
+  }
+  // Compact digit-led dot like "1.1995" or "16.1422" when immediately followed by N+1
+  const compactDot = item.text.match(/^(\d{1,3})\.(\d.*)$/);
+  if (compactDot) {
+    const cand = Number(compactDot[1]);
+    if (cand >= 1 && cand <= 45 && nextItem?.kind === 'line') {
+      const nextParsed = parseExplicitNumberedToken(nextItem.text);
+      const nextCompact = nextItem.text.match(/^(\d{1,3})\.(\d.*)$/);
+      const nextNum = nextParsed
+        ? (nextParsed.kind === 'range' ? nextParsed.startNum : nextParsed.num)
+        : nextCompact
+        ? Number(nextCompact[1])
+        : null;
+      if (nextNum === cand + 1) return cand;
+    }
+  }
+  // Space-separated "1 JAMIESON" when immediately followed by "2 ..."
+  const spaceNum = item.text.match(/^(\d{1,2})\s+(\S.*)$/);
+  if (spaceNum) {
+    const cand = Number(spaceNum[1]);
+    if (cand >= 1 && cand <= 45 && nextItem?.kind === 'line') {
+      const nextM = nextItem.text.match(/^(\d{1,2})(?:\s*[.):]|\s+)\S/);
+      if (nextM && Number(nextM[1]) === cand + 1) return cand;
+    }
+  }
+  return null;
+}
+
 /**
  * Splits a stream of answer-key blocks (from .docx, .txt, .csv, .xlsx) into per-Test answer bundles.
- * If a section contains embedded image(s) (like a scanned 1-40 answer key table) with few/no text lines,
- * invokes `ocrImageFn(images, sectionTitle)` (Gemini Vision OCR) to extract all 40 answers.
+ * Supports explicit "TEST ..." headings, plain non-"TEST" titles (e.g. "Job Application Form" before "1. ..."),
+ * question-number resets (40 -> 1), Word <w:numPr> auto-numbered lists, and embedded scanned tables via OCR.
  */
 export async function parseMultiTestAnswerKeyBlocks(
   blocks = [],
   { fallbackTitle = 'Answer Key', ocrImageFn = null } = {}
 ) {
+  // Flatten blocks into an ordered stream of lines & images for lookahead boundary detection
+  const items = [];
+  for (const blk of Array.isArray(blocks) ? blocks : []) {
+    if (blk.type === 'table' && Array.isArray(blk.rows)) {
+      const tableLines = rowsToAnswerKeyLines(blk.rows);
+      for (const line of tableLines) {
+        const trimmed = String(line || '').trim();
+        if (trimmed) items.push({ kind: 'line', text: trimmed, isNumberedListItem: false, listNumber: null });
+      }
+    } else if (blk.type === 'text') {
+      const rawLines = String(blk.text || '').split('\n');
+      rawLines.forEach((line, lineIdx) => {
+        const trimmed = String(line || '').trim();
+        if (!trimmed) return;
+        items.push({
+          kind: 'line',
+          text: trimmed,
+          isNumberedListItem: Boolean(blk.isNumberedListItem && lineIdx === 0),
+          listNumber: blk.isNumberedListItem && lineIdx === 0 ? blk.listNumber ?? null : null
+        });
+      });
+    } else if (blk.type === 'image' && blk.dataUrl) {
+      items.push({ kind: 'image', block: blk });
+    }
+  }
+
   const sections = [];
   let current = null;
+  let currentMaxExplicitNum = 0;
+
+  const flushCurrent = () => {
+    if (current && (current.lines.length > 0 || current.images.length > 0)) {
+      sections.push(current);
+    }
+    current = null;
+    currentMaxExplicitNum = 0;
+  };
 
   const startSection = (title = '', testNumber = null) => {
     current = {
@@ -842,38 +1086,120 @@ export async function parseMultiTestAnswerKeyBlocks(
       lines: [],
       images: []
     };
+    currentMaxExplicitNum = 0;
   };
 
-  for (const blk of Array.isArray(blocks) ? blocks : []) {
-    if (blk.type === 'text' || blk.type === 'table') {
-      const rawLines =
-        blk.type === 'table' && Array.isArray(blk.rows)
-          ? rowsToAnswerKeyLines(blk.rows)
-          : String(blk.text || '').split('\n');
+  for (let idx = 0; idx < items.length; idx += 1) {
+    const item = items[idx];
 
-      for (const line of rawLines) {
-        const trimmed = String(line || '').trim();
-        if (!trimmed) continue;
-        const hdr = matchListeningTestBoundaryHeader(trimmed);
-        if (hdr) {
-          if (current && (current.lines.length > 0 || current.images.length > 0)) {
-            sections.push(current);
+    if (item.kind === 'image') {
+      if (!current) startSection(fallbackTitle, null);
+      current.images.push(item.block);
+      continue;
+    }
+
+    const trimmed = item.text;
+
+    // 1. Explicit "TEST ..." boundary header
+    const hdr = matchListeningTestBoundaryHeader(trimmed);
+    if (hdr) {
+      flushCurrent();
+      startSection(hdr.title, hdr.testNumber);
+      continue;
+    }
+
+    const explicitNum = detectAnswerStreamItemQuestionNum(item, items[idx + 1]);
+
+    // 2. Non-"TEST" plain heading line (e.g. "Job Application Form", "English Courses For International Students")
+    if (explicitNum === null && isLikelyAnswerKeyTestTitleLine(trimmed)) {
+      // Peek past any structural subheader lines ("Part 1", "Section 1", "Answer Key")
+      let peekIdx = idx + 1;
+      while (
+        peekIdx < items.length &&
+        items[peekIdx].kind === 'line' &&
+        ANSWER_KEY_SUBHEADER_NOISE_REGEX.test(items[peekIdx].text)
+      ) {
+        peekIdx += 1;
+      }
+      const nextMeaningful = items[peekIdx];
+      const nextNum = nextMeaningful
+        ? detectAnswerStreamItemQuestionNum(nextMeaningful, items[peekIdx + 1])
+        : null;
+
+      // 2a. Heading immediately followed by Question 1 ("1. JAMIESON" / Word numbered #1 / "1.A")
+      if (nextNum === 1) {
+        flushCurrent();
+        startSection(trimmed, extractTestNumberTag(trimmed));
+        continue;
+      }
+
+      // 2b. Heading immediately followed by an embedded answer-key image
+      if (
+        nextMeaningful?.kind === 'image' &&
+        (!current || current.lines.length >= 10 || current.images.length > 0)
+      ) {
+        flushCurrent();
+        startSection(trimmed, extractTestNumberTag(trimmed));
+        continue;
+      }
+
+      // 2c. Defensive guard: Heading + (K-1) unnumbered bare lines immediately before explicit "K." (e.g. title + 10 bare lines before "11.A")
+      if (!current || currentMaxExplicitNum >= 15 || current.lines.length === 0) {
+        let bareBetween = 0;
+        let foundExpNum = null;
+        for (let scan = idx + 1; scan < Math.min(items.length, idx + 18); scan += 1) {
+          const cand = items[scan];
+          if (cand.kind !== 'line') break;
+          if (matchListeningTestBoundaryHeader(cand.text)) break;
+          if (ANSWER_KEY_SUBHEADER_NOISE_REGEX.test(cand.text)) continue;
+          const scanNum = detectAnswerStreamItemQuestionNum(cand, items[scan + 1]);
+          if (scanNum !== null) {
+            foundExpNum = scanNum;
+            break;
           }
-          startSection(hdr.title, hdr.testNumber);
+          bareBetween += 1;
+        }
+        if (
+          foundExpNum !== null &&
+          foundExpNum >= 2 &&
+          foundExpNum <= 15 &&
+          bareBetween === foundExpNum - 1 &&
+          (/\s/.test(trimmed) || /^[A-Z][a-z]+/.test(trimmed))
+        ) {
+          flushCurrent();
+          startSection(trimmed, extractTestNumberTag(trimmed));
           continue;
         }
-        if (!current) startSection(fallbackTitle, null);
-        current.lines.push(trimmed);
       }
-    } else if (blk.type === 'image' && blk.dataUrl) {
-      if (!current) startSection(fallbackTitle, null);
-      current.images.push(blk);
+
+      // 2d. Previous numbered test already completed (>= Q38) -> a non-numbered heading starts the next test
+      // even if the next test uses unnumbered bare lines!
+      if (current && currentMaxExplicitNum >= 38 && (/\s/.test(trimmed) || trimmed.length >= 10)) {
+        flushCurrent();
+        startSection(trimmed, extractTestNumberTag(trimmed));
+        continue;
+      }
+    }
+
+    // 3. Question-number reset without a heading (e.g. 40 -> 1)
+    if (explicitNum === 1 && current && currentMaxExplicitNum >= 15) {
+      flushCurrent();
+      startSection('', null);
+    }
+
+    // 4. Skip structural subheader noise ("Part 1", "Section 2", "Questions 1-10")
+    if (explicitNum === null && ANSWER_KEY_SUBHEADER_NOISE_REGEX.test(trimmed)) {
+      continue;
+    }
+
+    if (!current) startSection(fallbackTitle, null);
+    current.lines.push(trimmed);
+    if (explicitNum !== null) {
+      currentMaxExplicitNum = Math.max(currentMaxExplicitNum, explicitNum);
     }
   }
 
-  if (current && (current.lines.length > 0 || current.images.length > 0)) {
-    sections.push(current);
-  }
+  flushCurrent();
 
   const bundles = [];
   for (let i = 0; i < sections.length; i += 1) {
@@ -1057,11 +1383,15 @@ export function matchAnswerKeyBundlesToListeningDrafts(drafts = [], keyBundles =
   const usedKeyIndices = new Set();
 
   // Pass 1: Greedy highest-similarity title matching (>= 0.45)
+  // Prefer direct draft.title match over shared multi-test sourceLabel filename to avoid cross-test blurring.
   const candidates = [];
   list.forEach((draft, dIdx) => {
-    const dTitle = `${draft?.title || ''} ${draft?.sourceLabel || ''}`;
+    const pureTitle = String(draft?.title || '').trim();
+    const combinedTitle = `${pureTitle} ${draft?.sourceLabel || ''}`.trim();
     validKeys.forEach((kb, kIdx) => {
-      const sim = computeTitleSimilarity(dTitle, kb.title);
+      const simDirect = pureTitle ? computeTitleSimilarity(pureTitle, kb.title) : 0;
+      const simCombined = computeTitleSimilarity(combinedTitle, kb.title) * 0.9;
+      const sim = Math.max(simDirect, simCombined);
       if (sim >= 0.45) {
         candidates.push({ dIdx, kIdx, sim });
       }

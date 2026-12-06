@@ -1780,6 +1780,33 @@ export function buildListeningDisplayBlocks({
       }
     });
 
+    // Project track-level Map/Diagram image inline onto its map_diagram / diagram_label questions
+    // so the map renders side-by-side inside that exact question group (e.g. Q16–20) instead of above Q11–15.
+    const trackImageUrl = String(safeTracks[trackIdx]?.imageUrl || '').trim();
+    if (
+      trackImageUrl &&
+      standaloneQuestions.length > 0 &&
+      !standaloneQuestions.some(item => item.question?.imageUrl === trackImageUrl)
+    ) {
+      let mapTargets = standaloneQuestions.filter(
+        item => item.question?.type === 'map_diagram' || item.question?.type === 'diagram_label'
+      );
+      if (mapTargets.length === 0) {
+        mapTargets = standaloneQuestions.filter(item =>
+          /\b(?:map|plan|diagram|floor\s*plan|flowchart|label\s+the)\b/i.test(
+            `${item.question?.instruction || ''} ${item.question?.question || ''}`
+          )
+        );
+      }
+      if (mapTargets.length > 0) {
+        mapTargets.forEach(item => {
+          if (!item.question?.imageUrl) {
+            item.question = { ...item.question, imageUrl: trackImageUrl };
+          }
+        });
+      }
+    }
+
     const items = [];
     if (clozeText) {
       const clozeChunks = splitClozeTextIntoOrderedChunks(clozeText, standaloneNumsSet);

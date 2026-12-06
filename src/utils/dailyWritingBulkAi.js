@@ -1439,6 +1439,50 @@ export function buildDailyTask2TestObjects(
     });
 }
 
+function attachMapImageToPartQuestions(part, imageUrl, nearText = '') {
+  if (!part || !imageUrl) return part;
+  const qs = Array.isArray(part.questions) ? part.questions : [];
+  let updatedQuestions = qs;
+  if (qs.length > 0) {
+    const hasExplicitMapType = qs.some(q => q?.type === 'map_diagram' || q?.type === 'diagram_label');
+    const nearRangeMatch = /\bQuestions?\s*(\d{1,2})\s*[-–—]\s*(\d{1,2})\b/i.exec(String(nearText || ''));
+    const nearStart = nearRangeMatch ? Number(nearRangeMatch[1]) : null;
+    const nearEnd = nearRangeMatch ? Number(nearRangeMatch[2]) : null;
+
+    if (hasExplicitMapType) {
+      updatedQuestions = qs.map(q =>
+        q?.type === 'map_diagram' || q?.type === 'diagram_label'
+          ? { ...q, imageUrl: q.imageUrl || imageUrl }
+          : q
+      );
+    } else if (nearStart !== null && nearEnd !== null && nearEnd >= nearStart) {
+      updatedQuestions = qs.map(q => {
+        const qNum = Number(q?.questionNumber ?? q?.blankNum);
+        return Number.isFinite(qNum) && qNum >= nearStart && qNum <= nearEnd
+          ? { ...q, imageUrl: q.imageUrl || imageUrl }
+          : q;
+      });
+    } else {
+      const hasMapCue = qs.some(q =>
+        /\b(?:map|plan|diagram|floor\s*plan|flowchart|label\s+the)\b/i.test(`${q?.instruction || ''} ${q?.question || ''}`)
+      );
+      if (hasMapCue) {
+        updatedQuestions = qs.map(q =>
+          /\b(?:map|plan|diagram|floor\s*plan|flowchart|label\s+the)\b/i.test(`${q?.instruction || ''} ${q?.question || ''}`)
+            ? { ...q, imageUrl: q.imageUrl || imageUrl }
+            : q
+        );
+      }
+    }
+  }
+  return {
+    ...part,
+    imageUrl,
+    hasMapImage: true,
+    questions: updatedQuestions
+  };
+}
+
 function attachEmbeddedDocxImagesToListeningParts(parts = [], images = []) {
   const list = Array.isArray(parts) ? parts.map(p => ({ ...p })) : [];
   const imgs = Array.isArray(images) ? images.filter(im => im?.dataUrl) : [];
@@ -1482,8 +1526,7 @@ function attachEmbeddedDocxImagesToListeningParts(parts = [], images = []) {
   imgs.forEach((img, idx) => {
     const targetIdx = findBestPartIdxForImage(img, idx + 1);
     if (targetIdx >= 0 && list[targetIdx]) {
-      list[targetIdx].imageUrl = img.dataUrl;
-      list[targetIdx].hasMapImage = true;
+      list[targetIdx] = attachMapImageToPartQuestions(list[targetIdx], img.dataUrl, img.nearText || '');
     }
   });
 
@@ -1864,15 +1907,15 @@ export async function runBulkListeningAiPipeline({
 
             if (sourcePage?.dataUrl) {
               const box = normalizeVisionChartBox(part?.mapBox);
+              let resolvedMapUrl = sourcePage.dataUrl;
               if (box) {
                 try {
-                  nextPart.imageUrl = await cropNormalizedBoxFromImage(sourcePage.dataUrl, box);
+                  resolvedMapUrl = await cropNormalizedBoxFromImage(sourcePage.dataUrl, box);
                 } catch {
-                  nextPart.imageUrl = sourcePage.dataUrl;
+                  resolvedMapUrl = sourcePage.dataUrl;
                 }
-              } else {
-                nextPart.imageUrl = sourcePage.dataUrl;
               }
+              nextPart = attachMapImageToPartQuestions(nextPart, resolvedMapUrl);
             }
           }
           partsWithMaps.push(nextPart);

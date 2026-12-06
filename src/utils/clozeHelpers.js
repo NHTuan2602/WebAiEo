@@ -617,7 +617,7 @@ function isTabTableHeaderRow(cells = []) {
   return ANSWER_KEY_HEADER_REGEX.test(nonEmpty[0]) && nonEmpty.length === 1;
 }
 
-function parseExplicitNumberedToken(token = '') {
+export function parseExplicitNumberedToken(token = '') {
   const clean = String(token || '').trim();
   if (!clean || TIME_OR_DECIMAL_VALUE_REGEX.test(clean)) return null;
 
@@ -729,11 +729,61 @@ export function parseAnswerKeyText(rawText = '') {
   }).length;
   const isBareSequentialMode = explicitNumberedCount === 0 && sequentialSpaceCount < 2;
 
-  let sequentialCursor = 1;
+  const ANSWER_KEY_SECTION_SUBHEADER_REGEX =
+    /^(?:(?:part|section)\s*[1-4](?:\s*[:\-–—].*)?|questions?\s*\d+\s*[-–—]\s*\d+.*)$/i;
 
-  for (const raw of lines) {
-    const trimmed = raw.trim();
-    if (!trimmed) continue;
+  const entries = lines
+    .map(raw => ({ raw, trimmed: raw.trim() }))
+    .filter(item => item.trimmed.length > 0);
+
+  const getEntryExplicitStartNum = (entry) => {
+    if (!entry) return null;
+    if (entry.raw.includes('\t')) {
+      const first = entry.raw.split('\t').map(c => c.trim()).find(Boolean) || '';
+      const tm = first.match(/^(?:(?:q(?:uestion)?|câu)\s*)?(\d+)(?:\s*[-–—&]\s*\d+)?[.):]?$/i);
+      if (tm) return Number(tm[1]);
+    }
+    const parsed = parseExplicitNumberedToken(entry.trimmed);
+    if (parsed) return parsed.kind === 'range' ? parsed.startNum : parsed.num;
+    return null;
+  };
+
+  let startIdx = 0;
+  if (!isBareSequentialMode && entries.length > 1) {
+    const firstExpIdx = entries.findIndex(e => getEntryExplicitStartNum(e) !== null);
+    if (firstExpIdx > 0) {
+      const firstExpNum = getEntryExplicitStartNum(entries[firstExpIdx]);
+      if (firstExpNum === 1) {
+        // Leading title/header lines appearing before explicit "1. ..." (e.g. "Job Application Form")
+        startIdx = firstExpIdx;
+      } else if (firstExpNum >= 2 && firstExpNum <= 20) {
+        // Guard against 1 leading title line + (K-1) unnumbered lines before explicit "K." (e.g. title + 10 bare lines before "11.A")
+        const leadingBare = entries
+          .slice(0, firstExpIdx)
+          .filter(
+            e =>
+              !isHeaderCellOrLine(e.trimmed) &&
+              !ANSWER_KEY_SECTION_SUBHEADER_REGEX.test(e.trimmed) &&
+              !ANSWER_KEY_TYPE_NOTE_REGEX.test(e.trimmed)
+          );
+        const firstLead = leadingBare[0]?.trimmed || '';
+        const looksLikeLeadingTitle =
+          firstLead.length >= 4 &&
+          !/^[A-I](?:\s*[,/&]\s*[A-I])*$/i.test(firstLead) &&
+          !/^[\d.,:/$£€%\-\s]+$/.test(firstLead) &&
+          (/\s/.test(firstLead) || /^[A-Z][a-z]+/.test(firstLead));
+        if (leadingBare.length === firstExpNum && looksLikeLeadingTitle) {
+          startIdx = entries.indexOf(leadingBare[0]) + 1;
+        }
+      }
+    }
+  }
+
+  let sequentialCursor = 1;
+  let prevWasCompactDot = false;
+
+  for (let idx = startIdx; idx < entries.length; idx += 1) {
+    const { raw, trimmed } = entries[idx];
 
     // 1. Tab-separated rows (Excel / Google Sheets / Word table, 2-col or multi-col like "1\tMISSING\t21\tA")
     if (raw.includes('\t')) {
@@ -814,7 +864,10 @@ export function parseAnswerKeyText(rawText = '') {
         }
         if (pairHits > 0) handledTabRow = true;
       }
-      if (handledTabRow) continue;
+      if (handledTabRow) {
+        prevWasCompactDot = false;
+        continue;
+      }
     }
 
     if (isHeaderCellOrLine(trimmed)) {
@@ -832,7 +885,11 @@ export function parseAnswerKeyText(rawText = '') {
       continue;
     }
 
-    // 2 & 3. Explicit numbered or range lines ("1. Hills", "11-12: B, D", "Q1: park")
+    if (ANSWER_KEY_SECTION_SUBHEADER_REGEX.test(trimmed)) {
+      continue;
+    }
+
+    // 2 & 3. Explicit numbered or range lines ("1. Hills", "11-12: B, D", "Q1: park", "11.A", "15.RIVER")
     const explicitParsed = parseExplicitNumberedToken(trimmed);
     if (explicitParsed) {
       if (explicitParsed.kind === 'range') {
@@ -844,11 +901,34 @@ export function parseAnswerKeyText(rawText = '') {
           }
         }
         sequentialCursor = explicitParsed.endNum + 1;
+        prevWasCompactDot = false;
       } else {
         map.set(explicitParsed.num, explicitParsed.ans);
         sequentialCursor = explicitParsed.num + 1;
+        prevWasCompactDot = /^\d+\.\S/.test(trimmed);
       }
       continue;
+    }
+
+    // 3b. Contextual compact digit-led answer without space after '.' (e.g. "16.1422" between "15.RIVER" and "17.TOP")
+    const compactDigitDot = trimmed.match(/^(\d{1,3})\.(\d.*)$/);
+    if (compactDigitDot) {
+      const candNum = Number(compactDigitDot[1]);
+      const candAns = cleanParsedAnswerValue(compactDigitDot[2]);
+      if (candNum >= 1 && candNum <= 200 && candNum === sequentialCursor && candAns) {
+        const nextEntry = entries[idx + 1];
+        let nextNum = getEntryExplicitStartNum(nextEntry);
+        if (nextNum === null && nextEntry) {
+          const nextCompact = nextEntry.trimmed.match(/^(\d{1,3})\.(\d.*)$/);
+          if (nextCompact) nextNum = Number(nextCompact[1]);
+        }
+        if (nextNum === candNum + 1 || prevWasCompactDot) {
+          map.set(candNum, candAns);
+          sequentialCursor = candNum + 1;
+          prevWasCompactDot = true;
+          continue;
+        }
+      }
     }
 
     // 4. Space-separated numbered line: "1 THREE HOURS" or "11 B" (skip times/decimals & number+unit phrases like "15 minutes")
@@ -862,6 +942,7 @@ export function parseAnswerKeyText(rawText = '') {
           if (ans) {
             map.set(num, ans);
             sequentialCursor = num + 1;
+            prevWasCompactDot = false;
             continue;
           }
         }
@@ -873,6 +954,7 @@ export function parseAnswerKeyText(rawText = '') {
     if (bareAns && !ANSWER_KEY_TYPE_NOTE_REGEX.test(bareAns)) {
       map.set(sequentialCursor, bareAns);
       sequentialCursor += 1;
+      prevWasCompactDot = false;
     }
   }
 
