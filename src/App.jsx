@@ -93,6 +93,9 @@ import {
   loadExamDraft,
   saveExamDraft,
   clearExamDraft,
+  savePendingExamSubmit,
+  loadPendingExamSubmit,
+  clearPendingExamSubmit,
   loadNavSession,
   saveNavSession,
   clearNavSession,
@@ -352,7 +355,9 @@ export default function App() {
   const [customTitles, setCustomTitles] = useState([]);
   const [speakingUnlockTokens, setSpeakingUnlockTokens] = useState(() => {
     try {
-      const raw = sessionStorage.getItem('ielts_speaking_unlock_tokens_v1');
+      const raw =
+        sessionStorage.getItem('ielts_speaking_unlock_tokens_v1') ||
+        localStorage.getItem('ielts_speaking_unlock_tokens_v1');
       return raw ? JSON.parse(raw) : {};
     } catch {
       return {};
@@ -360,7 +365,9 @@ export default function App() {
   });
   const [examUnlockTokens, setExamUnlockTokens] = useState(() => {
     try {
-      const raw = sessionStorage.getItem('ielts_exam_unlock_tokens_v1');
+      const raw =
+        sessionStorage.getItem('ielts_exam_unlock_tokens_v1') ||
+        localStorage.getItem('ielts_exam_unlock_tokens_v1');
       return raw ? JSON.parse(raw) : {};
     } catch {
       return {};
@@ -368,12 +375,16 @@ export default function App() {
   });
   useEffect(() => {
     try {
-      sessionStorage.setItem('ielts_speaking_unlock_tokens_v1', JSON.stringify(speakingUnlockTokens || {}));
+      const serialized = JSON.stringify(speakingUnlockTokens || {});
+      sessionStorage.setItem('ielts_speaking_unlock_tokens_v1', serialized);
+      localStorage.setItem('ielts_speaking_unlock_tokens_v1', serialized);
     } catch {}
   }, [speakingUnlockTokens]);
   useEffect(() => {
     try {
-      sessionStorage.setItem('ielts_exam_unlock_tokens_v1', JSON.stringify(examUnlockTokens || {}));
+      const serialized = JSON.stringify(examUnlockTokens || {});
+      sessionStorage.setItem('ielts_exam_unlock_tokens_v1', serialized);
+      localStorage.setItem('ielts_exam_unlock_tokens_v1', serialized);
     } catch {}
   }, [examUnlockTokens]);
   const [examPasswordModal, setExamPasswordModal] = useState(null);
@@ -1461,6 +1472,7 @@ export default function App() {
   const selectedPassageRangeRef = useRef(null);
   const sseOpenRef = useRef(false);
   const lastSyncRejectionStatusRef = useRef(0);
+  const lastSyncRejectionCodeRef = useRef('');
   const chatScrollRef = useRef(null);
   const roomsDbRef = useRef(roomsDb);
   const lastAutoClearKeyRef = useRef('');
@@ -1664,6 +1676,11 @@ export default function App() {
       }
       if (bootSessionCheckedRef.current && currentUserRef.current) {
         const expiredUsername = currentUserRef.current?.username || '';
+        // Preserve in-progress exam answers before transitioning to AUTH
+        const activeSnap = examDraftSnapshotRef.current;
+        if (viewRef.current === 'EXAM_MODE' && activeSnap?.testId && activeSnap?.examState) {
+          saveExamDraft(activeSnap.username || expiredUsername, activeSnap.testId, activeSnap.examState);
+        }
         authEpochRef.current += 1;
         clearNavSession();
         currentUserRef.current = null;
@@ -2061,6 +2078,7 @@ export default function App() {
 
   const dispatchSyncAction = async (type, payload) => {
     lastSyncRejectionStatusRef.current = 0;
+    lastSyncRejectionCodeRef.current = '';
     try {
       const res = await fetch('/api/sync/action', {
         method: 'POST',
@@ -2079,9 +2097,18 @@ export default function App() {
       if (!res.ok) {
         lastSyncRejectionStatusRef.current = res.status;
         const errData = await res.json().catch(() => ({}));
+        lastSyncRejectionCodeRef.current = String(errData?.code || '');
         const errMsg = errData?.error || `Thao tác bị từ chối (${res.status}).`;
         if (res.status === 401) {
           const expiredUsername = currentUserRef.current?.username || '';
+          const activeSnap = examDraftSnapshotRef.current;
+          if (viewRef.current === 'EXAM_MODE' && activeSnap?.testId && activeSnap?.examState) {
+            saveExamDraft(activeSnap.username || expiredUsername, activeSnap.testId, activeSnap.examState);
+          }
+          const isAttemptSubmit = type === 'UPSERT_ATTEMPT' && Boolean(payload?.attempt?.id && payload?.attempt?.testId);
+          if (isAttemptSubmit && expiredUsername) {
+            savePendingExamSubmit(expiredUsername, payload.attempt);
+          }
           authEpochRef.current += 1;
           resetSyncVersionRefs();
           clearNavSession();
@@ -2089,6 +2116,13 @@ export default function App() {
           setCurrentUser(null);
           resetActiveGameSession(expiredUsername);
           setView('AUTH');
+          showToast(
+            isAttemptSubmit
+              ? 'Phiên đăng nhập vừa hết hạn — bài làm của bạn đã được lưu an toàn. Vui lòng đăng nhập lại để hệ thống tự động nộp bài ngay!'
+              : errMsg,
+            'error'
+          );
+          return null;
         }
         showToast(errMsg, 'error');
         return null;
@@ -2100,6 +2134,7 @@ export default function App() {
       return data?.snapshot || null;
     } catch (_err) {
       lastSyncRejectionStatusRef.current = 0;
+      lastSyncRejectionCodeRef.current = '';
       markServerSyncFailure(false);
       return null;
     }
@@ -4545,6 +4580,47 @@ export default function App() {
       );
     } else {
       setView('HOME');
+      const pendingAttempt = loadPendingExamSubmit(loggedInUser.username);
+      if (pendingAttempt && serverResponded) {
+        const hydratedAttempt = {
+          ...pendingAttempt,
+          examUnlockToken: pendingAttempt.examUnlockToken || examUnlockTokens[pendingAttempt.testId] || undefined
+        };
+        const pendingSnap = await dispatchSyncAction('UPSERT_ATTEMPT', { attempt: hydratedAttempt });
+        if (pendingSnap) {
+          clearPendingExamSubmit(loggedInUser.username, hydratedAttempt.id);
+          clearExamDraft(loggedInUser.username, hydratedAttempt.testId);
+          if (!Array.isArray(pendingSnap.attempts) || !pendingSnap.attempts.some(a => a?.id === hydratedAttempt.id)) {
+            setAttempts(prev => (prev.some(a => a.id === hydratedAttempt.id) ? prev : [hydratedAttempt, ...prev]));
+          }
+          setSelectedAttemptId(hydratedAttempt.id);
+          setResultReviewTab(
+            hydratedAttempt.testMode === 'single_skill' && hydratedAttempt.focusSkill
+              ? hydratedAttempt.focusSkill
+              : 'listening'
+          );
+          setPreviousView(hydratedAttempt.testMode === 'single_skill' ? 'SKILL_HUB' : 'HOME');
+          setView('RESULT_VIEW');
+          showToast('Đã tự động nộp bài làm trước đó của bạn thành công!');
+          return;
+        }
+        if (lastSyncRejectionStatusRef.current === 403 && lastSyncRejectionCodeRef.current === 'EXAM_PASSWORD_REQUIRED') {
+          setExamPasswordModal({
+            testId: hydratedAttempt.testId,
+            testTitle: hydratedAttempt.testTitle || 'Phòng Thi Thực Chiến',
+            partMode: 'full',
+            password: '',
+            error: '',
+            verifying: false,
+            pendingAttempt: hydratedAttempt
+          });
+          showToast('Vui lòng nhập lại mật khẩu phòng thi để hoàn tất nộp bài vừa lưu!', 'info');
+          return;
+        }
+        if (lastSyncRejectionStatusRef.current >= 400 && lastSyncRejectionStatusRef.current < 500) {
+          clearPendingExamSubmit(loggedInUser.username, hydratedAttempt.id);
+        }
+      }
       showToast(`Chào mừng trở lại, ${loggedInUser.name}!`);
       try {
         sessionStorage.setItem(`ielts_real_exam_pricing_shown_${loggedInUser.username.toLowerCase()}`, '1');
@@ -4930,7 +5006,7 @@ export default function App() {
   const handleVerifyExamPasswordSubmit = async (e) => {
     if (e) e.preventDefault();
     if (!examPasswordModal?.testId) return;
-    const { testId, password, partMode } = examPasswordModal;
+    const { testId, password, partMode, submitAfterUnlock, pendingAttempt } = examPasswordModal;
     const cleanPass = String(password || '').trim();
     if (!cleanPass) {
       setExamPasswordModal(prev => (prev ? { ...prev, error: 'Vui lòng nhập mật khẩu phòng thi do giáo viên cung cấp.' } : null));
@@ -4945,6 +5021,33 @@ export default function App() {
       }
       setExamUnlockTokens(prev => ({ ...prev, [testId]: token }));
       setExamPasswordModal(null);
+      if (pendingAttempt) {
+        showToast('Mật khẩu chính xác! Đang hoàn tất nộp bài làm trước đó...');
+        const unlockedAttempt = { ...pendingAttempt, examUnlockToken: token };
+        const syncedSnap = await dispatchSyncAction('UPSERT_ATTEMPT', { attempt: unlockedAttempt });
+        if (syncedSnap) {
+          clearPendingExamSubmit(currentUser?.username, unlockedAttempt.id);
+          clearExamDraft(currentUser?.username, unlockedAttempt.testId);
+          if (!Array.isArray(syncedSnap.attempts) || !syncedSnap.attempts.some(a => a?.id === unlockedAttempt.id)) {
+            setAttempts(prev => (prev.some(a => a.id === unlockedAttempt.id) ? prev : [unlockedAttempt, ...prev]));
+          }
+          setSelectedAttemptId(unlockedAttempt.id);
+          setResultReviewTab(
+            unlockedAttempt.testMode === 'single_skill' && unlockedAttempt.focusSkill
+              ? unlockedAttempt.focusSkill
+              : 'listening'
+          );
+          setPreviousView(unlockedAttempt.testMode === 'single_skill' ? 'SKILL_HUB' : 'HOME');
+          setView('RESULT_VIEW');
+          showToast('Đã nộp bài thành công!');
+        }
+        return;
+      }
+      if (submitAfterUnlock) {
+        showToast('Mật khẩu chính xác! Đang tự động nộp bài của bạn...');
+        await handleFinalExamSubmit(null, token);
+        return;
+      }
       showToast('Mật khẩu chính xác! Bắt đầu phòng thi thực chiến...');
       startExam(testId, partMode || 'full', token);
     } catch (err) {
@@ -5062,8 +5165,12 @@ export default function App() {
     }
   };
 
-  const handleFinalExamSubmit = async (speakingRecordingsMap = null) => {
+  const handleFinalExamSubmit = async (speakingRecordingsMap = null, examUnlockTokenOverride = '') => {
     if (examSubmitLockRef.current) return;
+    const latestSnap = examDraftSnapshotRef.current;
+    const activeExamState =
+      latestSnap?.testId === selectedTestId && latestSnap?.examState ? latestSnap.examState : examState;
+    const activeAnswers = activeExamState?.answers || {};
     const activeTest = tests.find(t => t.id === selectedTestId);
     if (!activeTest) return;
     examSubmitLockRef.current = true;
@@ -5075,14 +5182,14 @@ export default function App() {
     let listeningRaw = 0;
     const lQuestions = dedupeCrossScopeGhostQuestions(activeTest.listening?.questions || [], 'trackIdx');
     lQuestions.forEach(q => {
-      listeningRaw += getObjectiveAnswerScore(q, examState.answers[q.id], examState.answers);
+      listeningRaw += getObjectiveAnswerScore(q, activeAnswers[q.id], activeAnswers);
     });
     const listeningTotal = lQuestions.reduce((total, q) => total + getObjectiveAnswerMaxScore(q), 0);
 
     let readingRaw = 0;
     const rQuestions = dedupeCrossScopeGhostQuestions(activeTest.reading?.questions || [], 'passageIdx');
     rQuestions.forEach(q => {
-      readingRaw += getObjectiveAnswerScore(q, examState.answers[q.id], examState.answers);
+      readingRaw += getObjectiveAnswerScore(q, activeAnswers[q.id], activeAnswers);
     });
     const readingTotal = rQuestions.reduce((total, q) => total + getObjectiveAnswerMaxScore(q), 0);
 
@@ -5093,12 +5200,28 @@ export default function App() {
     const singleObjectiveBand =
       cfg.focusSkill === 'listening' ? lBand : cfg.focusSkill === 'reading' ? rBand : null;
 
-    const activeSkillTotalSecs = (cfg.durations[examState.skill] || 15) * 60;
-    const currentSectionElapsed = Math.max(0, activeSkillTotalSecs - (Number(examState.timeRemaining) || 0));
-    const durationSeconds = Math.max(1, Math.round((Number(examState.accumulatedSeconds) || 0) + currentSectionElapsed));
+    const activeSkillTotalSecs = (cfg.durations[activeExamState.skill] || 15) * 60;
+    const totalAllocatedSecs = (cfg.order || [activeExamState.skill]).reduce(
+      (sum, sk) => sum + (cfg.durations[sk] || 15) * 60,
+      0
+    );
+    const currentSectionElapsed = Math.max(0, activeSkillTotalSecs - (Number(activeExamState.timeRemaining) || 0));
+    const timerDurationSeconds = Math.max(
+      1,
+      Math.round((Number(activeExamState.accumulatedSeconds) || 0) + currentSectionElapsed)
+    );
     const submittedAtMs = Date.now() + serverClockOffsetMsRef.current;
-    const startedAtMs = Number(examState.startedAtMs) || Math.max(1, submittedAtMs - durationSeconds * 1000);
-    const startedAt = examState.startedAt || formatViDateTime(startedAtMs);
+    const startedAtMs = Number(activeExamState.startedAtMs) || Math.max(1, submittedAtMs - timerDurationSeconds * 1000);
+    const wallClockSecs =
+      activeExamState.startedAtMs && submittedAtMs > startedAtMs
+        ? Math.round((submittedAtMs - startedAtMs) / 1000)
+        : 0;
+    // Safeguard against recovered drafts whose timer reset to full duration right before submit (e.g. 3s-8s on a 25m test)
+    const durationSeconds =
+      timerDurationSeconds < 15 && wallClockSecs >= 30 && wallClockSecs <= totalAllocatedSecs + 600
+        ? Math.max(1, Math.min(wallClockSecs, totalAllocatedSecs))
+        : timerDurationSeconds;
+    const startedAt = activeExamState.startedAt || formatViDateTime(startedAtMs);
     const dueAtMs = cfg.dueAt ? Number(cfg.dueAt) : null;
     const timelinessStatus = cfg.scheduleMode === 'flexible' || !dueAtMs
       ? 'flexible'
@@ -5113,9 +5236,15 @@ export default function App() {
 
     try {
       // Upload any integrated Section 4 Speaking recordings cleanly before persisting attempt
+      const effectiveSpeakingRecordingsMap =
+        speakingRecordingsMap && typeof speakingRecordingsMap === 'object'
+          ? speakingRecordingsMap
+          : activeExamState?.speakingRecordings && typeof activeExamState.speakingRecordings === 'object'
+          ? activeExamState.speakingRecordings
+          : null;
       const uploadedSpeakingRecordings = [];
-      if (speakingRecordingsMap && typeof speakingRecordingsMap === 'object') {
-        const entries = Object.values(speakingRecordingsMap).filter(Boolean);
+      if (effectiveSpeakingRecordingsMap) {
+        const entries = Object.values(effectiveSpeakingRecordingsMap).filter(Boolean);
         for (const rec of entries) {
           let finalAudioUrl = rec.audioUrl || '';
           let finalAudioId = String(rec.audioId || '');
@@ -5170,7 +5299,7 @@ export default function App() {
         examCategory: cfg.examCategory,
         dailySubCategory: cfg.dailySubCategory,
         writingTaskScope: cfg.writingTaskScope,
-        examUnlockToken: examUnlockTokens[activeTest.id] || undefined,
+        examUnlockToken: examUnlockTokenOverride || examUnlockTokens[activeTest.id] || undefined,
         studentId: currentUser?.username || 'std_guest',
         studentName: currentUser?.name || 'Học sinh',
         startedAtMs,
@@ -5180,10 +5309,10 @@ export default function App() {
         durationSeconds,
         timelinessStatus,
         lateByMinutes,
-        answers: examState.answers,
+        answers: activeAnswers,
         ...(uploadedSpeakingRecordings.length > 0 ? { speakingRecordings: uploadedSpeakingRecordings } : {}),
-        antiCheatLogs: examState.antiCheatLogs,
-        tabSwitchCount: examState.tabSwitchCount,
+        antiCheatLogs: activeExamState.antiCheatLogs,
+        tabSwitchCount: activeExamState.tabSwitchCount,
         teacherGraded: isSingleObjective,
         aiGraded: false,
         scores: attemptScores,
@@ -5194,14 +5323,29 @@ export default function App() {
       // Await authoritative server scoring (student client receives stripped answer keys before submit)
       const syncedSnap = await dispatchSyncAction('UPSERT_ATTEMPT', { attempt: newAttempt });
       const rejectedStatus = lastSyncRejectionStatusRef.current;
+      const rejectedCode = lastSyncRejectionCodeRef.current;
       if (!syncedSnap && rejectedStatus >= 400 && rejectedStatus < 500) {
         setShowSubmitConfirmModal(false);
-        resumeExamAntiCheatAfterCancel();
+        examAutoAdvanceHandledRef.current = null;
+        if (rejectedStatus === 403 && rejectedCode === 'EXAM_PASSWORD_REQUIRED') {
+          setExamPasswordModal({
+            testId: activeTest.id,
+            testTitle: activeTest.title,
+            partMode: 'full',
+            password: '',
+            error: '',
+            verifying: false,
+            submitAfterUnlock: true
+          });
+        } else if (rejectedStatus !== 401) {
+          resumeExamAntiCheatAfterCancel();
+        }
         return;
       }
 
       if (syncedSnap) {
         clearExamDraft(currentUser?.username, activeTest.id);
+        clearPendingExamSubmit(currentUser?.username, newAttempt.id);
         if (
           currentUser?.role !== 'teacher' &&
           isPerAttemptPaidTest(activeTest, paymentConfig) &&
@@ -5214,7 +5358,7 @@ export default function App() {
           );
         }
       } else {
-        saveExamDraft(currentUser?.username, activeTest.id, examState);
+        saveExamDraft(currentUser?.username, activeTest.id, activeExamState);
       }
       if (!syncedSnap || !Array.isArray(syncedSnap.attempts) || !syncedSnap.attempts.some(a => a?.id === newAttempt.id)) {
         setAttempts(prev => (prev.some(a => a.id === newAttempt.id) ? prev : [newAttempt, ...prev]));
@@ -5243,6 +5387,7 @@ export default function App() {
       }
     } catch (submitErr) {
       setShowSubmitConfirmModal(false);
+      examAutoAdvanceHandledRef.current = null;
       resumeExamAntiCheatAfterCancel();
       showToast(submitErr?.message || 'Có lỗi khi nộp bài. Vui lòng thử bấm Nộp Bài lại.', 'error');
     } finally {
@@ -5310,28 +5455,32 @@ export default function App() {
   const advanceToNextExamSection = (isAutoTimeout = false) => {
     const activeTest = tests.find(t => t.id === selectedTestId);
     if (!activeTest) return;
+    const latestSnap = examDraftSnapshotRef.current;
+    const latestExamState =
+      latestSnap?.testId === selectedTestId && latestSnap?.examState ? latestSnap.examState : examState;
     const cfg = normalizeExamConfig(activeTest);
     const currentIdx =
-      typeof examState.sectionIdx === 'number'
-        ? examState.sectionIdx
-        : Math.max(0, cfg.order.indexOf(examState.skill));
+      typeof latestExamState.sectionIdx === 'number'
+        ? latestExamState.sectionIdx
+        : Math.max(0, cfg.order.indexOf(latestExamState.skill));
     const nextIdx = currentIdx + 1;
 
     stopExamAudio();
 
     if (nextIdx >= cfg.order.length) {
+      setShowSubmitConfirmModal(false);
       if (isAutoTimeout) {
-        showToast('Hết giờ kỹ năng cuối cùng! Hệ thống đã tự động nộp bài cho Ms. Như check.');
+        showToast('Hết giờ! Hệ thống đang tự động nộp tất cả các câu đã lưu của bạn...');
       }
-      handleFinalExamSubmit();
+      handleFinalExamSubmit(latestExamState.speakingRecordings || null);
       return;
     }
 
-    const prevSkill = examState.skill || cfg.order[currentIdx];
+    const prevSkill = latestExamState.skill || cfg.order[currentIdx];
     const nextSkill = cfg.order[nextIdx];
     const nextDurationSecs = (cfg.durations[nextSkill] || 15) * 60;
     const skillNames = { listening: 'Listening', reading: 'Reading', writing: 'Writing', speaking: 'Speaking' };
-    const safePrevRem = Math.max(0, Math.floor(Number(examState.timeRemaining) || 0));
+    const safePrevRem = Math.max(0, Math.floor(Number(latestExamState.timeRemaining) || 0));
     const remMin = Math.floor(safePrevRem / 60);
     const remSec = safePrevRem % 60;
     const remLabel = `${remMin}p${remSec.toString().padStart(2, '0')}s`;
@@ -9704,7 +9853,9 @@ export default function App() {
               <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-200 dark:border-amber-700/50 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2">
                 <Lock className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                 <span>
-                  Nhập mật khẩu giáo viên đã gửi cho lớp để mở phòng thi. Khi làm tuần tự từng kỹ năng, bạn <strong>không thể quay lại kỹ năng cũ</strong> sau khi đã chuyển phần.
+                  {examPasswordModal.submitAfterUnlock || examPasswordModal.pendingAttempt
+                    ? 'Bài làm của bạn đã được giữ nguyên đầy đủ. Nhập lại mật khẩu phòng thi để hệ thống hoàn tất nộp bài ngay.'
+                    : <>Nhập mật khẩu giáo viên đã gửi cho lớp để mở phòng thi. Khi làm tuần tự từng kỹ năng, bạn <strong>không thể quay lại kỹ năng cũ</strong> sau khi đã chuyển phần.</>}
                 </span>
               </div>
 
@@ -9743,7 +9894,11 @@ export default function App() {
                   disabled={examPasswordModal.verifying}
                   className="px-4 py-2 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white shadow-md transition"
                 >
-                  {examPasswordModal.verifying ? 'Đang kiểm tra...' : 'Vào Phòng Thi Thật'}
+                  {examPasswordModal.verifying
+                    ? 'Đang kiểm tra...'
+                    : examPasswordModal.submitAfterUnlock || examPasswordModal.pendingAttempt
+                    ? 'Xác nhận & Nộp Bài'
+                    : 'Vào Phòng Thi Thật'}
                 </button>
               </div>
             </form>

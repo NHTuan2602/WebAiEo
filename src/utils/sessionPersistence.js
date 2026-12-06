@@ -2,6 +2,7 @@ import { normalizeExamConfig } from '../constants/seedData';
 
 const NAV_SESSION_KEY = 'ielts_nav_session_v1';
 const EXAM_DRAFT_PREFIX = 'ielts_exam_draft_';
+const PENDING_SUBMIT_PREFIX = 'ielts_pending_exam_submit_v1_';
 const BUILDER_DRAFT_PREFIX = 'ielts_builder_draft_';
 
 const ALLOWED_VIEWS = new Set([
@@ -82,7 +83,7 @@ export function loadExamDraft(username, testId, testsList = []) {
       skill: restoredSkill,
       sectionIdx: validIdx,
       timeRemaining:
-        typeof parsed.timeRemaining === 'number' && parsed.timeRemaining > 0
+        typeof parsed.timeRemaining === 'number' && Number.isFinite(parsed.timeRemaining) && parsed.timeRemaining >= 0
           ? parsed.timeRemaining
           : (cfg.durations[restoredSkill] || 15) * 60,
       answers: parsed.answers || {},
@@ -164,6 +165,53 @@ export function clearExamDraft(username, testId) {
   if (!testId) return;
   try {
     localStorage.removeItem(getExamDraftKey(username, testId));
+  } catch (_err) {}
+}
+
+export function getPendingExamSubmitKey(username) {
+  return `${PENDING_SUBMIT_PREFIX}${String(username || 'guest').trim().toLowerCase()}`;
+}
+
+export function savePendingExamSubmit(username, attempt) {
+  if (!username || !attempt?.id || !attempt?.testId) return;
+  try {
+    localStorage.setItem(
+      getPendingExamSubmitKey(username),
+      JSON.stringify({
+        attempt,
+        savedAt: Date.now()
+      })
+    );
+  } catch (_err) {}
+}
+
+export function loadPendingExamSubmit(username) {
+  if (!username) return null;
+  try {
+    const raw = localStorage.getItem(getPendingExamSubmitKey(username));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.attempt?.id || !parsed?.attempt?.testId) return null;
+    // Expire stale pending submits older than 24h
+    if (parsed.savedAt && Date.now() - Number(parsed.savedAt) > 24 * 60 * 60 * 1000) {
+      localStorage.removeItem(getPendingExamSubmitKey(username));
+      return null;
+    }
+    return parsed.attempt;
+  } catch (_err) {
+    return null;
+  }
+}
+
+export function clearPendingExamSubmit(username, attemptId = null) {
+  if (!username) return;
+  try {
+    const key = getPendingExamSubmitKey(username);
+    if (attemptId) {
+      const existing = loadPendingExamSubmit(username);
+      if (existing && existing.id !== attemptId) return;
+    }
+    localStorage.removeItem(key);
   } catch (_err) {}
 }
 

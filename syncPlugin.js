@@ -2197,6 +2197,8 @@ function createInitialStore(audioDir = '', mediaDir = '') {
       fromEmail: '',
       fromName: 'IELTS Nha Trang — Ms. Như'
     },
+    unlockedExamRooms: {},
+    unlockedSpeakingRooms: {},
     _authSecret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
     _bootId: crypto.randomUUID(),
     _localMutated: false,
@@ -3390,6 +3392,23 @@ function applyParsedStoreSnapshot(store, parsed) {
   }
   if (typeof parsed._authSecret === 'string' && parsed._authSecret.length >= 32) {
     store._authSecret = parsed._authSecret;
+  }
+  const unlockCutoffMs = Date.now() - 24 * 60 * 60 * 1000;
+  if (parsed.unlockedExamRooms && typeof parsed.unlockedExamRooms === 'object') {
+    const clean = {};
+    Object.entries(parsed.unlockedExamRooms).forEach(([k, ts]) => {
+      const n = Number(ts);
+      if (k && Number.isFinite(n) && n >= unlockCutoffMs) clean[k] = n;
+    });
+    store.unlockedExamRooms = clean;
+  }
+  if (parsed.unlockedSpeakingRooms && typeof parsed.unlockedSpeakingRooms === 'object') {
+    const clean = {};
+    Object.entries(parsed.unlockedSpeakingRooms).forEach(([k, ts]) => {
+      const n = Number(ts);
+      if (k && Number.isFinite(n) && n >= unlockCutoffMs) clean[k] = n;
+    });
+    store.unlockedSpeakingRooms = clean;
   }
 }
 
@@ -5900,7 +5919,10 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
         }
         const examPass = test?.focusSkill !== 'speaking' ? String(test?.examPassword || '').trim() : '';
         if (test && !existingAtt && examPass) {
-          const unlockedExamMem = Boolean(store._unlockedExamRooms?.has(`${viewer.username}::${test.id}`));
+          const examUnlockKey = `${viewer.username}::${test.id}`;
+          const persistedExamUnlockTs = Number(store.unlockedExamRooms?.[examUnlockKey] || 0);
+          const unlockedExamPersisted = persistedExamUnlockTs > 0 && Date.now() - persistedExamUnlockTs <= 24 * 60 * 60 * 1000;
+          const unlockedExamMem = Boolean(store._unlockedExamRooms?.has(examUnlockKey)) || unlockedExamPersisted;
           const examUnlockPayload = att.examUnlockToken ? verifyToken(att.examUnlockToken, store._authSecret) : null;
           const examTokenOk = Boolean(
             examUnlockPayload &&
@@ -5912,6 +5934,7 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
             return {
               allowed: false,
               status: 403,
+              code: 'EXAM_PASSWORD_REQUIRED',
               error: 'Bài thi yêu cầu nhập đúng Mật khẩu lớp / Team do Ms. Như cấp trước khi nộp bài.'
             };
           }
@@ -5930,7 +5953,10 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
             test.focusSkill === 'speaking' &&
             (test.speaking?.speakingTrack === 'exam_room' || Boolean(spRoomPass));
           if (isSpExamRoom && spRoomPass) {
-            const unlockedMem = Boolean(store._unlockedSpeakingRooms?.has(`${viewer.username}::${test.id}`));
+            const spUnlockKey = `${viewer.username}::${test.id}`;
+            const persistedSpUnlockTs = Number(store.unlockedSpeakingRooms?.[spUnlockKey] || 0);
+            const unlockedSpPersisted = persistedSpUnlockTs > 0 && Date.now() - persistedSpUnlockTs <= 24 * 60 * 60 * 1000;
+            const unlockedMem = Boolean(store._unlockedSpeakingRooms?.has(spUnlockKey)) || unlockedSpPersisted;
             const unlockPayload = att.speakingUnlockToken ? verifyToken(att.speakingUnlockToken, store._authSecret) : null;
             const unlockedTokenOk = Boolean(
               unlockPayload &&
@@ -5939,7 +5965,12 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
               unlockPayload.testId === test.id
             );
             if (!unlockedMem && !unlockedTokenOk) {
-              return { allowed: false, status: 403, error: 'Bài Speaking này yêu cầu nhập đúng mật khẩu Team trước khi vào làm/nộp bài.' };
+              return {
+                allowed: false,
+                status: 403,
+                code: 'SPEAKING_PASSWORD_REQUIRED',
+                error: 'Bài Speaking này yêu cầu nhập đúng mật khẩu Team trước khi vào làm/nộp bài.'
+              };
             }
           }
           const nowMs = Date.now();
@@ -11401,6 +11432,10 @@ export function attachSyncMiddleware(
     }
 
     if (req.method === 'GET' && reqUrl === '/auth/session') {
+      // Sliding session cookie refresh: extend active sessions with < 3 days left so students never expire mid-exam
+      if (viewer && viewerPayload?.exp && Number(viewerPayload.exp) - Date.now() < 3 * 24 * 60 * 60 * 1000) {
+        refreshActiveSessionCookie(req, res, viewerPayload, viewer);
+      }
       if (viewer && recordUserLoginDay(store, viewer)) {
         store.version += 1;
         onChanged?.(store);
@@ -12651,8 +12686,15 @@ export function attachSyncMiddleware(
             return;
           }
         }
+        const unlockKey = `${viewer.username}::${targetTest.id}`;
+        const unlockNow = Date.now();
         if (!store._unlockedSpeakingRooms) store._unlockedSpeakingRooms = new Map();
-        store._unlockedSpeakingRooms.set(`${viewer.username}::${targetTest.id}`, Date.now());
+        store._unlockedSpeakingRooms.set(unlockKey, unlockNow);
+        if (!store.unlockedSpeakingRooms || typeof store.unlockedSpeakingRooms !== 'object') {
+          store.unlockedSpeakingRooms = {};
+        }
+        store.unlockedSpeakingRooms[unlockKey] = unlockNow;
+        onChanged?.(store);
         const unlockToken = signToken(
           {
             kind: 'speaking_unlock',
@@ -12712,8 +12754,15 @@ export function attachSyncMiddleware(
             return;
           }
         }
+        const unlockKey = `${viewer.username}::${targetTest.id}`;
+        const unlockNow = Date.now();
         if (!store._unlockedExamRooms) store._unlockedExamRooms = new Map();
-        store._unlockedExamRooms.set(`${viewer.username}::${targetTest.id}`, Date.now());
+        store._unlockedExamRooms.set(unlockKey, unlockNow);
+        if (!store.unlockedExamRooms || typeof store.unlockedExamRooms !== 'object') {
+          store.unlockedExamRooms = {};
+        }
+        store.unlockedExamRooms[unlockKey] = unlockNow;
+        onChanged?.(store);
         const unlockToken = signToken(
           {
             kind: 'exam_unlock',
@@ -14027,7 +14076,13 @@ export function attachSyncMiddleware(
         if (!authCheck.allowed) {
           res.statusCode = authCheck.status || 403;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ ok: false, error: authCheck.error || 'Không có quyền thực hiện.' }));
+          res.end(
+            JSON.stringify({
+              ok: false,
+              error: authCheck.error || 'Không có quyền thực hiện.',
+              ...(authCheck.code ? { code: authCheck.code } : {})
+            })
+          );
           return;
         }
         const broadcastMeta = classifyActionBroadcast(body.type, body.payload, viewer, store);
