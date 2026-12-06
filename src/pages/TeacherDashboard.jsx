@@ -3,6 +3,7 @@ import {
   Activity,
   AlertCircle,
   ArrowRight,
+  Award,
   BarChart2,
   Bell,
   BookOpen,
