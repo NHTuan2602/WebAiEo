@@ -1420,7 +1420,7 @@ export const KNIGHT_CHARACTER_SKINS = [
     weaponName: 'Hoàng Kim Phán Xích (Golden Judgement Chains)',
     memeQuote: '“Chạy đi đâu? Mọi từ vựng sai đều bị xiềng xích hoàng kim trói chặt!”',
     passiveText: '+60% Vàng • +10% rớt Chìa • +4 giây mỗi câu (Độc quyền Quản Trị Viên)',
-    spriteUrl: '/assets/knight-rpg/shuka_chains.svg',
+    spriteUrl: '/assets/knight-rpg/shuka_chains_v3.png',
     slashStyle: 'crimson',
     goldBonusPct: 60,
     keyDropBonusPct: 10,
