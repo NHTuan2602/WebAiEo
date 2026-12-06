@@ -53,6 +53,7 @@ import {
   parseRawVocabText
 } from '../../utils/examHelpers';
 import { playSound, speakWord } from '../../utils/mediaHelpers';
+import { playKnightFinisherSfx } from '../../utils/knightFinisherSfx';
 import { KNIGHT_BGM_TRACKS, knightRpgBgm } from '../../utils/knightRpgBgm';
 import {
   AIEO_VIP_PRICE_VND,
@@ -278,7 +279,7 @@ export default function KnightDragonGame({
 
   useEffect(() => {
     const st = knightPvpRealtime?.activeMatch?.status;
-    if ((st === 'READY_CHECK' || st === 'PLAYING') && matchState === 'HUB') {
+    if ((st === 'READY_CHECK' || st === 'TOPIC_BAN' || st === 'PLAYING') && matchState === 'HUB') {
       setHubSubPage('PVP');
     }
   }, [knightPvpRealtime?.activeMatch?.status, matchState]);
@@ -732,7 +733,7 @@ export default function KnightDragonGame({
     runtimeRef.current.matchState = 'DEMON_EXECUTION';
     runtimeRef.current.demonCurseAnim = 1;
     runtimeRef.current.screenShake = 16;
-    playSound('wrong');
+    if (!playKnightFinisherSfx(bgmMuted)) playSound('wrong');
     spawnBurstParticles(0.24, 0.62, '#c026d3', 46);
     spawnBurstParticles(0.24, 0.62, '#f43f5e', 30);
 
@@ -1132,6 +1133,7 @@ export default function KnightDragonGame({
       setMatchState('FINAL_SMASH');
       runtimeRef.current.matchState = 'FINAL_SMASH';
       runtimeRef.current.finalSmashAnim = 1;
+      playKnightFinisherSfx(bgmMuted);
       phaseTimerRef.current = setTimeout(() => {
         startDeathDelayBeforeRevive();
       }, 2100);
@@ -3189,9 +3191,11 @@ export default function KnightDragonGame({
           bgmMuted={bgmMuted}
           currentUser={currentUser}
           customTitles={customTitles}
+          customVocabTopics={customVocabTopics}
           dailyRankTitles={dailyRankTitles}
           dispatchSyncAction={dispatchSyncAction}
           effectiveRawVocab={resolveSelectedRawVocab()}
+          initialRawVocab={initialRawVocab}
           gamePracticeLeaderboard={gamePracticeLeaderboard}
           isStrictAdmin={isStrictAdmin}
           knightPvpLeaderboard={knightPvpLeaderboard}

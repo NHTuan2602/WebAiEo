@@ -116,7 +116,8 @@ import {
   DEFAULT_TESTS,
   DEFAULT_ATTEMPTS,
   DEFAULT_ROOMS,
-  DEFAULT_TEACHER_NOTES
+  DEFAULT_TEACHER_NOTES,
+  VOCAB_PRESETS
 } from './src/constants/seedData.js';
 import {
   createDefaultSpeakingForecastBank,
@@ -130,18 +131,25 @@ import {
   normalizeKnightRpgProfile
 } from './src/constants/knightRpgData.js';
 import {
+  KNIGHT_PVP_BAN_PHASE_SEC,
   KNIGHT_PVP_FREEZE_MS,
   KNIGHT_PVP_LIVES_PER_ROUND,
   KNIGHT_PVP_MIN_REPUTATION_TO_PLAY,
   KNIGHT_PVP_QUESTION_TIMEOUT_MS,
   KNIGHT_PVP_READY_CHECK_SEC,
+  KNIGHT_PVP_ROULETTE_SPIN_MS,
+  KNIGHT_PVP_TOPIC_REVEAL_SEC,
   KNIGHT_PVP_TOTAL_ROUNDS,
   applyCampaignReputationRecovery,
+  applyKnightPvpBanChoice,
   applyPvpForfeitReputationPenalty,
+  buildKnightPvpTopicCatalog,
+  createKnightPvpTopicDraft,
   getKnightPvpRankTier,
   normalizeKnightPvpProfile,
   pickDemonRouletteSector,
-  pickScaledNpcForRp
+  pickScaledNpcForRp,
+  resolveKnightPvpTopicDraftStep
 } from './src/constants/knightPvpData.js';
 import { resolveBattleTitleBadgePayload } from './src/utils/knightBattleTitleHelper.js';
 
@@ -1882,6 +1890,8 @@ const GAME_ACTION_TYPES = new Set([
   'KNIGHT_PVP_LEAVE_ROOM',
   'KNIGHT_PVP_ACCEPT_READY',
   'KNIGHT_PVP_DECLINE_READY',
+  'KNIGHT_PVP_BAN_TOPIC',
+  'KNIGHT_PVP_TICK_TOPIC_DRAFT',
   'KNIGHT_PVP_SYNC_COMBAT',
   'KNIGHT_PVP_FINISH_NPC_MATCH'
 ]);
@@ -4556,6 +4566,33 @@ function ensureKnightPvpMaps(store) {
   if (!(store._knightPvpRooms instanceof Map)) store._knightPvpRooms = new Map();
 }
 
+function advanceKnightPvpTopicDraftOnMatch(m, nowMs = Date.now()) {
+  if (!m || m.status !== 'TOPIC_BAN' || !m.topicDraft) return false;
+  const stepped = resolveKnightPvpTopicDraftStep(m.topicDraft, {
+    seed: m.seed || m.id,
+    nowMs,
+    isNpcOpponent: Boolean(m.p2?.isNpc)
+  });
+  if (!stepped.changed) return false;
+  m.topicDraft = stepped.draft;
+  if (stepped.draft.selectedTopicId) {
+    m.topicId = stepped.draft.selectedTopicId;
+    m.topicLabel = stepped.draft.selectedTopicLabel || stepped.draft.selectedTopicId;
+  }
+  if (stepped.draft.phase === 'DONE') {
+    m.status = 'PLAYING';
+    m.startedAt = nowMs;
+    m.roundReadyAtMs = nowMs + 2500;
+    m.questionStartedAtMs = nowMs + 2500;
+    m.p1.lives = KNIGHT_PVP_LIVES_PER_ROUND;
+    m.p2.lives = KNIGHT_PVP_LIVES_PER_ROUND;
+    m.p1.frozenUntilMs = 0;
+    m.p2.frozenUntilMs = 0;
+  }
+  m.updatedAtMs = nowMs;
+  return true;
+}
+
 function pruneStaleKnightPvpRuntime(store, nowMs = Date.now()) {
   ensureKnightPvpMaps(store);
   for (const [unameLower, q] of store._knightPvpQueue.entries()) {
@@ -4572,6 +4609,9 @@ function pruneStaleKnightPvpRuntime(store, nowMs = Date.now()) {
       m.status = 'CANCELLED';
       m.finishReason = 'Hết thời gian xác nhận vào trận.';
       m.updatedAtMs = nowMs;
+    }
+    if (m.status === 'TOPIC_BAN') {
+      advanceKnightPvpTopicDraftOnMatch(m, nowMs);
     }
     const ageMs = nowMs - (Number(m.updatedAtMs || m.createdAt) || 0);
     if ((m.status === 'FINISHED' || m.status === 'CANCELLED') && ageMs > 180_000) {
@@ -4783,7 +4823,7 @@ function buildKnightPvpRealtimeForViewer(store, viewer, nowMs = Date.now()) {
     if (!isP1 && !isP2) continue;
     if (
       !activeMatch ||
-      (m.status === 'PLAYING' || m.status === 'READY_CHECK') ||
+      (m.status === 'PLAYING' || m.status === 'TOPIC_BAN' || m.status === 'READY_CHECK') ||
       (Number(m.updatedAtMs) || 0) > (Number(activeMatch.updatedAtMs) || 0)
     ) {
       activeMatch = m;
@@ -5896,6 +5936,8 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
     case 'KNIGHT_PVP_LEAVE_ROOM':
     case 'KNIGHT_PVP_ACCEPT_READY':
     case 'KNIGHT_PVP_DECLINE_READY':
+    case 'KNIGHT_PVP_BAN_TOPIC':
+    case 'KNIGHT_PVP_TICK_TOPIC_DRAFT':
     case 'KNIGHT_PVP_SYNC_COMBAT':
     case 'KNIGHT_PVP_FINISH_NPC_MATCH': {
       if (viewer.isGuest) {
@@ -9334,16 +9376,88 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       m[mySlotKey].accepted = true;
       m.updatedAtMs = nowMs;
       if (m.p1?.accepted && m.p2?.accepted) {
-        m.status = 'PLAYING';
-        m.startedAt = nowMs;
-        m.roundReadyAtMs = nowMs + 2500;
-        m.questionStartedAtMs = nowMs + 2500;
+        const fastTimers = process.env.KNIGHT_PVP_TEST_FAST_TIMERS === '1';
+        const catalog = buildKnightPvpTopicCatalog({
+          vocabPresets: VOCAB_PRESETS,
+          customVocabTopics: store.customVocabTopics || [],
+          hiddenPresetVocabKeys: store.hiddenPresetVocabKeys || []
+        });
+        m.status = 'TOPIC_BAN';
+        m.topicDraft = createKnightPvpTopicDraft({
+          catalog,
+          seed: m.seed || m.id,
+          nowMs,
+          isNpcOpponent: Boolean(m.p2?.isNpc),
+          banPhaseMs: fastTimers ? 250 : KNIGHT_PVP_BAN_PHASE_SEC * 1000,
+          spinDurationMs: fastTimers ? 120 : KNIGHT_PVP_ROULETTE_SPIN_MS,
+          revealDurationMs: fastTimers ? 150 : KNIGHT_PVP_TOPIC_REVEAL_SEC * 1000
+        });
         m.p1.lives = KNIGHT_PVP_LIVES_PER_ROUND;
         m.p2.lives = KNIGHT_PVP_LIVES_PER_ROUND;
         m.p1.frozenUntilMs = 0;
         m.p2.frozenUntilMs = 0;
       }
       changed = true;
+      break;
+    }
+
+    case 'KNIGHT_PVP_BAN_TOPIC': {
+      const nowMs = Date.now();
+      ensureKnightPvpMaps(store);
+      const matchId = String(payload?.matchId || '');
+      const m = matchId ? store._knightPvpMatches.get(matchId) : null;
+      if (!m || m.status !== 'TOPIC_BAN' || !m.topicDraft) break;
+      const vLower = String(viewer.username).toLowerCase();
+      const mySlotKey =
+        String(m.p1?.username || '').toLowerCase() === vLower
+          ? 'p1'
+          : !m.p2?.isNpc && String(m.p2?.username || '').toLowerCase() === vLower
+          ? 'p2'
+          : '';
+      if (!mySlotKey) break;
+
+      const banTopicId = String(payload?.topicId || '').trim().slice(0, 80);
+      const applied = applyKnightPvpBanChoice(m.topicDraft, mySlotKey, banTopicId, {
+        seed: m.seed || m.id,
+        nowMs,
+        isNpcOpponent: Boolean(m.p2?.isNpc)
+      });
+      if (applied.changed) {
+        m.topicDraft = applied.draft;
+        if (applied.draft.selectedTopicId) {
+          m.topicId = applied.draft.selectedTopicId;
+          m.topicLabel = applied.draft.selectedTopicLabel || applied.draft.selectedTopicId;
+        }
+        if (applied.draft.phase === 'DONE') {
+          m.status = 'PLAYING';
+          m.startedAt = nowMs;
+          m.roundReadyAtMs = nowMs + 2500;
+          m.questionStartedAtMs = nowMs + 2500;
+          m.p1.lives = KNIGHT_PVP_LIVES_PER_ROUND;
+          m.p2.lives = KNIGHT_PVP_LIVES_PER_ROUND;
+          m.p1.frozenUntilMs = 0;
+          m.p2.frozenUntilMs = 0;
+        }
+        m.updatedAtMs = nowMs;
+        changed = true;
+      }
+      break;
+    }
+
+    case 'KNIGHT_PVP_TICK_TOPIC_DRAFT': {
+      const nowMs = Date.now();
+      ensureKnightPvpMaps(store);
+      const matchId = String(payload?.matchId || '');
+      const m = matchId ? store._knightPvpMatches.get(matchId) : null;
+      if (!m || m.status !== 'TOPIC_BAN' || !m.topicDraft) break;
+      const vLower = String(viewer.username).toLowerCase();
+      const isParticipant =
+        String(m.p1?.username || '').toLowerCase() === vLower ||
+        (!m.p2?.isNpc && String(m.p2?.username || '').toLowerCase() === vLower);
+      if (!isParticipant) break;
+      if (advanceKnightPvpTopicDraftOnMatch(m, nowMs)) {
+        changed = true;
+      }
       break;
     }
 

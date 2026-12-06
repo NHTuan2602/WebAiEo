@@ -22,16 +22,27 @@ import {
   normalizeKnightRpgProfile
 } from '../src/constants/knightRpgData.js';
 import {
+  KNIGHT_PVP_BAN_PHASE_SEC,
+  KNIGHT_PVP_BAN_POOL_SIZE,
   KNIGHT_PVP_DAILY_RECOVERY_CAP,
+  KNIGHT_PVP_FREEZE_MS,
   KNIGHT_PVP_MAX_REPUTATION,
   KNIGHT_PVP_MIN_REPUTATION_TO_PLAY,
   KNIGHT_PVP_RANK_TIERS,
+  KNIGHT_PVP_ROULETTE_SPIN_MS,
+  KNIGHT_PVP_TOPIC_REVEAL_SEC,
   applyCampaignReputationRecovery,
+  applyKnightPvpBanChoice,
   applyPvpForfeitReputationPenalty,
+  buildKnightPvpTopicCatalog,
+  createKnightPvpTopicDraft,
   getKnightPvpRankProgress,
   getKnightPvpRankTier,
-  normalizeKnightPvpProfile
+  normalizeKnightPvpProfile,
+  resolveKnightPvpTopicDraftStep
 } from '../src/constants/knightPvpData.js';
+import { VOCAB_PRESETS } from '../src/constants/seedData.js';
+import { KNIGHT_FINISHER_SFX_URL } from '../src/utils/knightFinisherSfx.js';
 import { resolveBattleTitleBadgePayload } from '../src/utils/knightBattleTitleHelper.js';
 import {
   KNIGHT_5STAR_FINISHER_REGISTRY,
@@ -444,6 +455,7 @@ test('Server E2E: 1vs1 Reputation gate & recovery, Hero sync, Overhead title & R
   fs.writeFileSync(dataFile, JSON.stringify(seedStore, null, 2));
 
   process.env.DISABLE_BOOT_TELEGRAM = '1';
+  process.env.KNIGHT_PVP_TEST_FAST_TIMERS = '1';
   const mockNotifier = createTelegramNotifier({
     getConfig: () => ({ botToken: '', chatId: '', threadId: '' })
   });
@@ -458,6 +470,7 @@ test('Server E2E: 1vs1 Reputation gate & recovery, Hero sync, Overhead title & R
   const baseUrl = `http://127.0.0.1:${port}`;
 
   t.after(async () => {
+    delete process.env.KNIGHT_PVP_TEST_FAST_TIMERS;
     await new Promise(resolve => server.close(resolve));
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
@@ -519,7 +532,27 @@ test('Server E2E: 1vs1 Reputation gate & recovery, Hero sync, Overhead title & R
     'Leaving during READY_CHECK/lobby must NEVER deduct reputation'
   );
 
-  // 3. Accept READY_CHECK -> enter PLAYING -> forfeit mid-match -> deducts -1 reputation (10 -> 4 over 6 forfeits)!
+  // Helper: advance READY_CHECK -> TOPIC_BAN (6 random topics, ban 1) -> SPINNING/REVEAL -> PLAYING
+  const acceptAndCompleteTopicBan = async (matchId, banIdx = 0) => {
+    const acc = await postAction('KNIGHT_PVP_ACCEPT_READY', { matchId });
+    const banMatch = acc.snap.knightPvpRealtime.activeMatch;
+    assert.equal(banMatch.status, 'TOPIC_BAN', 'Accepted match must enter 6-topic Ban-Pick phase');
+    assert.equal(banMatch.topicDraft.pool.length, KNIGHT_PVP_BAN_POOL_SIZE, 'Ban-Pick must present 6 random topics');
+    const chosenBanId = banMatch.topicDraft.pool[banIdx]?.id || '';
+    const afterBan = await postAction('KNIGHT_PVP_BAN_TOPIC', { matchId, topicId: chosenBanId });
+    const postBanMatch = afterBan.snap.knightPvpRealtime.activeMatch;
+    assert.equal(postBanMatch.topicDraft.p1BannedTopicId, chosenBanId);
+    assert.notEqual(
+      postBanMatch.topicDraft.selectedTopicId,
+      chosenBanId,
+      'Final random topic must never be the banned topic'
+    );
+    await new Promise(r => setTimeout(r, 340));
+    const ticked = await postAction('KNIGHT_PVP_TICK_TOPIC_DRAFT', { matchId });
+    return ticked;
+  };
+
+  // 3. Accept READY_CHECK -> finish TOPIC_BAN -> enter PLAYING -> forfeit mid-match -> deducts -1 reputation (10 -> 4 over 6 forfeits)!
   for (let drop = 0; drop < 6; drop += 1) {
     const f = await postAction('KNIGHT_PVP_FIND_MATCH', {
       topicId: 'core',
@@ -529,8 +562,8 @@ test('Server E2E: 1vs1 Reputation gate & recovery, Hero sync, Overhead title & R
     });
     assert.equal(f.status, 200);
     const mId = f.snap.knightPvpRealtime.activeMatch.id;
-    const acc = await postAction('KNIGHT_PVP_ACCEPT_READY', { matchId: mId });
-    assert.equal(acc.snap.knightPvpRealtime.activeMatch.status, 'PLAYING');
+    const playingRes = await acceptAndCompleteTopicBan(mId, drop % 6);
+    assert.equal(playingRes.snap.knightPvpRealtime.activeMatch.status, 'PLAYING');
 
     const forfeit = await postAction('KNIGHT_PVP_LEAVE_ROOM', {});
     assert.equal(forfeit.status, 200);
@@ -571,7 +604,8 @@ test('Server E2E: 1vs1 Reputation gate & recovery, Hero sync, Overhead title & R
   });
   assert.equal(findPromo.status, 200);
   const promoMatchId = findPromo.snap.knightPvpRealtime.activeMatch.id;
-  await postAction('KNIGHT_PVP_ACCEPT_READY', { matchId: promoMatchId });
+  const promoPlaying = await acceptAndCompleteTopicBan(promoMatchId, 0);
+  assert.equal(promoPlaying.snap.knightPvpRealtime.activeMatch.status, 'PLAYING');
 
   // Wait minimal anti-cheat elapsed threshold (3.6s) before finishing match
   await new Promise(r => setTimeout(r, 3650));
@@ -1053,4 +1087,63 @@ test('Bulk Listening answer stats (X/40) and multi-Audio auto-matching attach au
   assert.equal(built[0].listening.audioUrl, 'https://r2.dev/audio/job.mp3');
   assert.equal(built[0].listening.tracks[0].audioFileName, 'Job Application Form.mp3');
   assert.equal(built[1].listening.audioUrl, 'https://r2.dev/audio/eng.mp3');
+});
+
+test('1vs1 Arena: 3s wrong-answer freeze, ZingSpeed 6-topic Ban-Pick + 5s no-ban skip + 5s reveal, and custom Finisher MP3', () => {
+  // 1. Freeze rule strictly 3 seconds (3000ms)
+  assert.equal(KNIGHT_PVP_FREEZE_MS, 3000, 'Wrong answer freeze must be 3 seconds');
+  assert.equal(KNIGHT_PVP_BAN_POOL_SIZE, 6);
+  assert.equal(KNIGHT_PVP_BAN_PHASE_SEC, 5);
+  assert.equal(KNIGHT_PVP_TOPIC_REVEAL_SEC, 5);
+
+  // 2. Custom Finisher KO MP3 exists in public/ and matches KNIGHT_FINISHER_SFX_URL
+  const relSfxPath = KNIGHT_FINISHER_SFX_URL.replace(/^\//, '');
+  const absSfxPath = path.resolve(process.cwd(), 'public', relSfxPath);
+  assert.equal(fs.existsSync(absSfxPath), true, `Finisher SFX asset must exist at ${absSfxPath}`);
+  assert.ok(fs.statSync(absSfxPath).size > 10_000, 'Finisher MP3 asset must be non-empty');
+
+  // 3. 6-topic Ban-Pick: both players ban 1 topic -> 4 remain -> ZingSpeed spin -> 5s reveal -> DONE
+  const catalog = buildKnightPvpTopicCatalog({ vocabPresets: VOCAB_PRESETS });
+  assert.ok(catalog.length >= 10, 'Catalog must include core + vocab presets');
+
+  const t0 = 1_700_000_000_000;
+  const draft = createKnightPvpTopicDraft({ catalog, seed: 'match_ban_test_1', nowMs: t0, isNpcOpponent: false });
+  assert.equal(draft.pool.length, 6);
+  assert.equal(draft.phase, 'BANNING');
+  assert.equal(draft.banDeadlineMs - t0, 5000);
+
+  const banA = draft.pool[0].id;
+  const banB = draft.pool[1].id;
+  const step1 = applyKnightPvpBanChoice(draft, 'p1', banA, { seed: 'match_ban_test_1', nowMs: t0 + 1000 });
+  assert.equal(step1.draft.phase, 'BANNING', 'Must wait for P2 before 5s deadline');
+  assert.equal(step1.draft.p1BannedTopicId, banA);
+
+  // P2 cannot re-ban the exact topic P1 already banned
+  const dupAttempt = applyKnightPvpBanChoice(step1.draft, 'p2', banA, { seed: 'match_ban_test_1', nowMs: t0 + 1500 });
+  assert.equal(dupAttempt.changed, false);
+
+  // P2 bans banB -> immediately enters SPINNING with 4 remaining topics!
+  const step2 = applyKnightPvpBanChoice(step1.draft, 'p2', banB, { seed: 'match_ban_test_1', nowMs: t0 + 2000 });
+  assert.equal(step2.draft.phase, 'SPINNING');
+  assert.equal(step2.draft.remainingTopicIds.length, 4);
+  assert.equal(step2.draft.remainingTopicIds.includes(banA), false);
+  assert.equal(step2.draft.remainingTopicIds.includes(banB), false);
+  assert.equal(step2.draft.remainingTopicIds.includes(step2.draft.selectedTopicId), true);
+  assert.equal(step2.draft.revealStartedAtMs - step2.draft.spinStartedAtMs, KNIGHT_PVP_ROULETTE_SPIN_MS);
+  assert.equal(step2.draft.battleStartsAtMs - step2.draft.revealStartedAtMs, 5000, 'Chosen topic reveal must last exactly 5s');
+
+  // After spin finishes -> REVEAL phase; after +5s -> DONE
+  const atReveal = resolveKnightPvpTopicDraftStep(step2.draft, { seed: 'match_ban_test_1', nowMs: step2.draft.revealStartedAtMs });
+  assert.equal(atReveal.draft.phase, 'REVEAL');
+  const atDone = resolveKnightPvpTopicDraftStep(atReveal.draft, { seed: 'match_ban_test_1', nowMs: step2.draft.battleStartsAtMs });
+  assert.equal(atDone.draft.phase, 'DONE');
+
+  // 4. 5-second timeout without banning -> BOTH players auto-skip ban, all 6 topics stay eligible!
+  const timeoutDraft = createKnightPvpTopicDraft({ catalog, seed: 'match_timeout_1', nowMs: t0, isNpcOpponent: false });
+  const after5s = resolveKnightPvpTopicDraftStep(timeoutDraft, { seed: 'match_timeout_1', nowMs: t0 + 5000 });
+  assert.equal(after5s.draft.phase, 'SPINNING');
+  assert.equal(after5s.draft.p1BannedTopicId, '', 'No ban within 5s defaults to skipping ban');
+  assert.equal(after5s.draft.p2BannedTopicId, '', 'No ban within 5s defaults to skipping ban');
+  assert.equal(after5s.draft.remainingTopicIds.length, 6, 'All 6 topics remain eligible when nobody bans');
+  assert.ok(after5s.draft.selectedTopicId, 'Final random topic must be picked');
 });

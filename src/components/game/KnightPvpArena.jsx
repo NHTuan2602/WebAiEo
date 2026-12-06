@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Ban,
   Check,
   Copy,
   Lock,
   Shield,
+  Shuffle,
   Snowflake,
   Swords,
   TrendingDown,
@@ -16,6 +18,7 @@ import {
 import { KNIGHT_CHARACTER_SKINS } from '../../constants/knightRpgData';
 import {
   DEMON_KING_ROULETTE_SECTORS,
+  KNIGHT_PVP_BAN_PHASE_SEC,
   KNIGHT_PVP_COUNTDOWN_STEP_MS,
   KNIGHT_PVP_DAILY_RECOVERY_CAP,
   KNIGHT_PVP_FREEZE_MS,
@@ -25,7 +28,9 @@ import {
   KNIGHT_PVP_QUESTION_TIMEOUT_MS,
   KNIGHT_PVP_RANK_TIERS,
   KNIGHT_PVP_READY_CHECK_SEC,
+  KNIGHT_PVP_ROULETTE_SPIN_MS,
   KNIGHT_PVP_SLOWMO_KO_MS,
+  KNIGHT_PVP_TOPIC_REVEAL_SEC,
   getEffectiveDailyReputationRecovered,
   getKnightPvpRankProgress,
   getKnightPvpRankTier,
@@ -36,7 +41,7 @@ import {
   getVietnamDateKey,
   resolveVisibleTitleBadge
 } from '../../constants/profileCustomization';
-import { DEFAULT_VOCAB_TEXT } from '../../constants/seedData';
+import { DEFAULT_VOCAB_TEXT, VOCAB_PRESETS } from '../../constants/seedData';
 import {
   buildPracticeRoundQueues,
   matchRound4TypingAnswer
@@ -50,6 +55,10 @@ import {
   renderHeroFinisherCanvasEffect,
   resolveHeroFinisherSpec
 } from '../../utils/knightFinisherVfx';
+import {
+  playKnightFinisherSfx,
+  preloadKnightFinisherSfx
+} from '../../utils/knightFinisherSfx';
 
 function skipNonAlphaIndex(word, startIdx = 0) {
   const upper = String(word || '').toUpperCase();
@@ -121,10 +130,19 @@ function playPvpDramaticSfx(kind = 'hit', muted = false) {
       tone(960, 0.05, 0.14, 'square', 0.14, 140);
       tone(98, 0.03, 0.58, 'sawtooth', 0.22, 38);
     } else if (kind === 'slowmo_ko') {
-      // Cinematic time-dilation bass drop + resonant katana ring!
+      // Custom uploaded Finisher KO audio asset (fallback to WebAudio only if Audio API unavailable)
+      if (playKnightFinisherSfx(muted)) {
+        ctx.close().catch(() => {});
+        return;
+      }
       tone(220, 0, 0.72, 'sawtooth', 0.2, 42);
       tone(880, 0.02, 0.48, 'triangle', 0.16, 440);
       tone(1318.5, 0.08, 0.65, 'sine', 0.12);
+    } else if (kind === 'roulette_tick') {
+      tone(740, 0, 0.055, 'triangle', 0.1, 980);
+    } else if (kind === 'ban_slam') {
+      tone(180, 0, 0.16, 'sawtooth', 0.14, 72);
+      tone(320, 0.02, 0.08, 'square', 0.08, 120);
     } else if (kind === 'mystery_rift') {
       tone(110, 0, 0.65, 'sawtooth', 0.13, 82.4);
       tone(311.13, 0.12, 0.55, 'sine', 0.13, 466.16);
@@ -172,10 +190,12 @@ export default function KnightPvpArena({
   bgmMuted = false,
   currentUser,
   customTitles = [],
+  customVocabTopics = [],
   dailyRankTitles = null,
   dispatchSyncAction,
   effectiveRawVocab = DEFAULT_VOCAB_TEXT,
   gamePracticeLeaderboard = [],
+  initialRawVocab = '',
   isStrictAdmin = false,
   knightPvpLeaderboard = [],
   knightPvpRealtime = null,
@@ -183,7 +203,7 @@ export default function KnightPvpArena({
   onBackToKnightHub,
   onPvpCombatStateChange = null,
   onRewardGoldSynced = null,
-  onSelectTopicId = null,
+  onSelectTopicId: _onSelectTopicId = null,
   paymentConfig = null,
   roomsDb = {},
   rpgProfile = null,
@@ -296,7 +316,13 @@ export default function KnightPvpArena({
   });
 
   const readySoundPlayedRef = useRef('');
+  const topicRevealSfxPlayedRef = useRef('');
+  const lastRouletteHopRef = useRef(-1);
   const npcSettlingRef = useRef('');
+
+  useEffect(() => {
+    preloadKnightFinisherSfx();
+  }, []);
   const npcCombatRef = useRef(null);
   const dispatchActionRef = useRef(dispatchSyncAction);
   const selectedTopicRef = useRef(selectedTopicObj);
@@ -344,11 +370,22 @@ export default function KnightPvpArena({
 
   useEffect(() => {
     if (!inQueue && !serverMatch && !npcCombat && !slowMoKo) return undefined;
+    const intervalMs =
+      serverMatch?.status === 'TOPIC_BAN' && serverMatch?.topicDraft?.phase === 'SPINNING'
+        ? 55
+        : 100;
     const id = setInterval(() => {
       setNowTickMs(Date.now());
-    }, 100);
+    }, intervalMs);
     return () => clearInterval(id);
-  }, [inQueue, Boolean(serverMatch), Boolean(npcCombat), Boolean(slowMoKo)]);
+  }, [
+    inQueue,
+    Boolean(serverMatch),
+    serverMatch?.status,
+    serverMatch?.topicDraft?.phase,
+    Boolean(npcCombat),
+    Boolean(slowMoKo)
+  ]);
 
   // Poll matchmaking queue -> seamlessly match opponent after 3.0s if queue empty
   useEffect(() => {
@@ -373,14 +410,64 @@ export default function KnightPvpArena({
     }
   }, [serverMatch?.id, serverMatch?.status, bgmMuted]);
 
+  // Drive server-synced TOPIC_BAN transitions cleanly at exact deadlines (NPC ban, 5s ban deadline, 5s reveal end)
+  useEffect(() => {
+    if (!serverMatch || serverMatch.status !== 'TOPIC_BAN' || !serverMatch.topicDraft) return undefined;
+    const td = serverMatch.topicDraft;
+    const now = Date.now();
+    let targetMs = 0;
+
+    if (td.phase === 'BANNING') {
+      const deadlineMs = Number(td.banDeadlineMs) || 0;
+      const npcAtMs = serverMatch.p2?.isNpc && !td.p2Decided ? Number(td.npcBanAtMs) || 0 : 0;
+      if (npcAtMs > 0 && npcAtMs < deadlineMs) {
+        targetMs = npcAtMs;
+      } else {
+        targetMs = deadlineMs;
+      }
+    } else if (td.phase === 'SPINNING' || td.phase === 'REVEAL') {
+      targetMs = Number(td.battleStartsAtMs) || 0;
+    }
+
+    if (!targetMs) return undefined;
+    const delayMs = Math.max(60, targetMs - now + 90);
+    const timer = setTimeout(() => {
+      dispatchActionRef.current?.('KNIGHT_PVP_TICK_TOPIC_DRAFT', { matchId: serverMatch.id });
+    }, delayMs);
+    return () => clearTimeout(timer);
+  }, [
+    serverMatch?.id,
+    serverMatch?.status,
+    serverMatch?.topicDraft?.phase,
+    serverMatch?.topicDraft?.p1Decided,
+    serverMatch?.topicDraft?.p2Decided,
+    serverMatch?.topicDraft?.banDeadlineMs,
+    serverMatch?.topicDraft?.npcBanAtMs,
+    serverMatch?.topicDraft?.battleStartsAtMs
+  ]);
+
+  const resolvedMatchRawVocab = useMemo(() => {
+    const mTopicId = String(serverMatch?.topicId || '').trim();
+    if (!mTopicId) return effectiveRawVocab || DEFAULT_VOCAB_TEXT;
+    if (mTopicId === 'core') return initialRawVocab || DEFAULT_VOCAB_TEXT;
+    if (mTopicId.startsWith('custom:')) {
+      const found = (Array.isArray(customVocabTopics) ? customVocabTopics : []).find(
+        t => `custom:${t.id}` === mTopicId || t.id === mTopicId
+      );
+      if (found?.text) return found.text;
+    }
+    if (VOCAB_PRESETS?.[mTopicId]?.text) return VOCAB_PRESETS[mTopicId].text;
+    return effectiveRawVocab || DEFAULT_VOCAB_TEXT;
+  }, [serverMatch?.topicId, customVocabTopics, initialRawVocab, effectiveRawVocab]);
+
   const sharedQueues = useMemo(() => {
     if (!serverMatch?.seed) return { 1: [], 2: [], 3: [], 4: [] };
     return buildPracticeRoundQueues({
-      rawVocab: effectiveRawVocab || DEFAULT_VOCAB_TEXT,
+      rawVocab: resolvedMatchRawVocab || DEFAULT_VOCAB_TEXT,
       roundSize: 18,
       seedStr: serverMatch.seed
     });
-  }, [serverMatch?.seed, effectiveRawVocab]);
+  }, [serverMatch?.seed, resolvedMatchRawVocab]);
 
   const spawnCanvasAttackFx = (attacker = 'me', color = '#fbbf24') => {
     const rt = duelAnimRef.current;
@@ -1680,7 +1767,7 @@ export default function KnightPvpArena({
           computeNextNpcDelayMs(npcObj, styleRound, pool[cur.questionIdx % Math.max(1, pool.length)]);
         setCombatAlert({
           tone: 'info',
-          text: `❄️ ${npcObj?.name || 'Đối thủ'} trả lời sai — Đóng băng 5s!`
+          text: `❄️ ${npcObj?.name || 'Đối thủ'} trả lời sai — Đóng băng 3s!`
         });
         setNpcCombat(prev =>
           prev
@@ -1779,7 +1866,7 @@ export default function KnightPvpArena({
     const freezeUntil = Date.now() + KNIGHT_PVP_FREEZE_MS;
     setCombatAlert({
       tone: 'freeze',
-      text: '❄️ Trả lời sai — Đóng băng 5 giây!'
+      text: '❄️ Trả lời sai — Đóng băng 3 giây!'
     });
 
     if (serverMatch.mode === 'ranked_npc' && npcCombat) {
@@ -1972,6 +2059,75 @@ export default function KnightPvpArena({
     await dispatchActionRef.current?.('KNIGHT_PVP_DECLINE_READY', { matchId: serverMatch.id });
   };
 
+  const handleBanTopicChoice = async (targetTopicId = '') => {
+    if (!serverMatch || serverMatch.status !== 'TOPIC_BAN') return;
+    const td = serverMatch.topicDraft;
+    if (!td || td.phase !== 'BANNING' || td[`${mySlotKey}Decided`]) return;
+    playPvpDramaticSfx(targetTopicId ? 'ban_slam' : 'countdown_tick', bgmMuted);
+    await dispatchActionRef.current?.('KNIGHT_PVP_BAN_TOPIC', {
+      matchId: serverMatch.id,
+      topicId: targetTopicId
+    });
+  };
+
+  // ZingSpeed-style roulette highlight index during SPINNING -> REVEAL
+  const topicDraft = serverMatch?.status === 'TOPIC_BAN' ? serverMatch.topicDraft : null;
+  const topicDraftLivePhase = useMemo(() => {
+    if (!topicDraft) return '';
+    if (topicDraft.phase === 'BANNING') return 'BANNING';
+    const revealAt = Number(topicDraft.revealStartedAtMs) || 0;
+    if (nowTickMs < revealAt) return 'SPINNING';
+    return 'REVEAL';
+  }, [topicDraft, nowTickMs]);
+
+  const rouletteState = useMemo(() => {
+    if (!topicDraft || topicDraftLivePhase === 'BANNING') {
+      return { activeTopicId: '', hopIndex: -1 };
+    }
+    const remainingIds =
+      Array.isArray(topicDraft.remainingTopicIds) && topicDraft.remainingTopicIds.length > 0
+        ? topicDraft.remainingTopicIds
+        : (topicDraft.pool || []).map(t => t.id);
+    const winnerId = topicDraft.selectedTopicId || remainingIds[0] || '';
+    if (topicDraftLivePhase === 'REVEAL' || remainingIds.length <= 1) {
+      return { activeTopicId: winnerId, hopIndex: 999 };
+    }
+    const spinStart = Number(topicDraft.spinStartedAtMs) || nowTickMs;
+    const spinDur = Math.max(400, Number(topicDraft.spinDurationMs) || KNIGHT_PVP_ROULETTE_SPIN_MS);
+    const t = Math.max(0, Math.min(1, (nowTickMs - spinStart) / spinDur));
+    // Smooth cubic ease-out: jumps fast early, decelerates dramatically onto the exact winning card!
+    const eased = 1 - Math.pow(1 - t, 2.6);
+    const winnerIdx = Math.max(0, remainingIds.indexOf(winnerId));
+    const totalHops = Math.max(12, remainingIds.length * 3) + winnerIdx;
+    const remMod = totalHops % remainingIds.length;
+    const alignedTotalHops = totalHops + ((winnerIdx - remMod + remainingIds.length) % remainingIds.length);
+    const hopIndex = Math.min(alignedTotalHops, Math.floor(eased * alignedTotalHops));
+    return {
+      activeTopicId: remainingIds[hopIndex % remainingIds.length] || winnerId,
+      hopIndex
+    };
+  }, [topicDraft, topicDraftLivePhase, nowTickMs]);
+
+  // Play crisp tick SFX on each ZingSpeed roulette hop + lock-in chime when revealing final topic!
+  useEffect(() => {
+    if (!serverMatch || serverMatch.status !== 'TOPIC_BAN' || !topicDraft) {
+      lastRouletteHopRef.current = -1;
+      return;
+    }
+    if (topicDraftLivePhase === 'SPINNING') {
+      if (rouletteState.hopIndex >= 0 && rouletteState.hopIndex !== lastRouletteHopRef.current) {
+        lastRouletteHopRef.current = rouletteState.hopIndex;
+        playPvpDramaticSfx('roulette_tick', bgmMuted);
+      }
+    } else if (topicDraftLivePhase === 'REVEAL') {
+      const revealKey = `${serverMatch.id}:reveal`;
+      if (topicRevealSfxPlayedRef.current !== revealKey) {
+        topicRevealSfxPlayedRef.current = revealKey;
+        playPvpDramaticSfx('countdown_go', bgmMuted);
+      }
+    }
+  }, [serverMatch?.id, serverMatch?.status, topicDraft, topicDraftLivePhase, rouletteState.hopIndex, bgmMuted]);
+
   const readyRemSec = serverMatch?.status === 'READY_CHECK'
     ? Math.max(0, Math.min(KNIGHT_PVP_READY_CHECK_SEC, ((Number(serverMatch.readyDeadlineMs) || nowTickMs) - nowTickMs) / 1000))
     : 0;
@@ -1993,6 +2149,270 @@ export default function KnightPvpArena({
       : thunderLimitMsDisplay;
   const thunderRemSec = Math.ceil(thunderRemMs / 1000);
   const thunderPct = Math.max(0, Math.min(100, (thunderRemMs / thunderLimitMsDisplay) * 100));
+
+  // ==========================================
+  // VIEW 0: ZINGSPEED-STYLE 6-TOPIC BAN-PICK & 5s TOPIC REVEAL SCREEN
+  // ==========================================
+  if (serverMatch && serverMatch.status === 'TOPIC_BAN' && topicDraft) {
+    const pool = Array.isArray(topicDraft.pool) ? topicDraft.pool : [];
+    const myBannedId = topicDraft[`${mySlotKey}BannedTopicId`];
+    const oppBannedId = topicDraft[`${oppSlotKey}BannedTopicId`];
+    const myDecided = Boolean(topicDraft[`${mySlotKey}Decided`]);
+    const oppDecided = Boolean(topicDraft[`${oppSlotKey}Decided`]);
+    const banRemSec = Math.max(
+      0,
+      Math.min(KNIGHT_PVP_BAN_PHASE_SEC, Math.ceil(((Number(topicDraft.banDeadlineMs) || nowTickMs) - nowTickMs) / 1000))
+    );
+    const banPct = Math.max(
+      0,
+      Math.min(100, (((Number(topicDraft.banDeadlineMs) || nowTickMs) - nowTickMs) / (KNIGHT_PVP_BAN_PHASE_SEC * 1000)) * 100)
+    );
+    const revealRemSec = Math.max(
+      1,
+      Math.min(
+        KNIGHT_PVP_TOPIC_REVEAL_SEC,
+        Math.ceil(((Number(topicDraft.battleStartsAtMs) || nowTickMs) - nowTickMs) / 1000)
+      )
+    );
+    const revealPct = Math.max(
+      0,
+      Math.min(
+        100,
+        (((Number(topicDraft.battleStartsAtMs) || nowTickMs) - nowTickMs) / (KNIGHT_PVP_TOPIC_REVEAL_SEC * 1000)) * 100
+      )
+    );
+    const remainingCount = Array.isArray(topicDraft.remainingTopicIds)
+      ? topicDraft.remainingTopicIds.length
+      : pool.filter(t => t.id !== myBannedId && t.id !== oppBannedId).length;
+
+    return (
+      <div
+        data-testid="knight-pvp-topic-ban-screen"
+        className="max-w-4xl w-full mx-auto p-3 sm:p-5 space-y-4"
+      >
+        <div className="vip-pvp-card rounded-3xl bg-gradient-to-b from-[#0E1322] via-[#121626] to-[#18181B] border-2 border-amber-400/50 p-4 sm:p-6 text-white shadow-[0_0_60px_rgba(245,158,11,0.22)] space-y-5">
+          {/* Top VS Header + Phase Countdown */}
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+            {/* My Fighter */}
+            <div className="sm:col-span-4 rounded-2xl bg-white/5 border border-emerald-400/35 p-2.5 flex items-center gap-2.5">
+              <img src={myHeroSkin.spriteUrl} alt={myHeroSkin.name} className="w-11 h-11 object-contain shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-black text-white truncate">{myFighterObj.name || username}</p>
+                <p
+                  className={`text-[11px] font-bold truncate ${
+                    myDecided ? 'text-emerald-300' : 'text-amber-300'
+                  }`}
+                >
+                  {myDecided
+                    ? myBannedId
+                      ? '🚫 Đã cấm 1 chủ đề'
+                      : '⏭️ Bỏ qua cấm'
+                    : '⏳ Đang chọn cấm...'}
+                </p>
+              </div>
+            </div>
+
+            {/* Center Phase Clock */}
+            <div className="sm:col-span-4 text-center space-y-1.5">
+              {topicDraftLivePhase === 'BANNING' && (
+                <>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-500/20 border border-rose-400/60 text-rose-200 text-xs font-black uppercase tracking-wider">
+                    <Ban className="w-3.5 h-3.5" /> Cấm Chủ Đề (1/người)
+                  </span>
+                  <div
+                    data-testid="knight-pvp-ban-timer"
+                    className={`text-3xl font-black tabular-nums ${
+                      banRemSec <= 2 ? 'text-rose-400 animate-pulse' : 'text-amber-300'
+                    }`}
+                  >
+                    {banRemSec}s
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                    <div
+                      style={{ width: `${banPct}%` }}
+                      className="h-full bg-gradient-to-r from-rose-500 via-amber-400 to-cyan-400 transition-all duration-100"
+                    />
+                  </div>
+                </>
+              )}
+
+              {topicDraftLivePhase === 'SPINNING' && (
+                <>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/70 text-amber-200 text-xs font-black uppercase tracking-wider animate-pulse">
+                    <Shuffle className="w-3.5 h-3.5" /> Đang Random Chủ Đề
+                  </span>
+                  <p className="text-xs font-bold text-cyan-200 pt-1">
+                    Quay ngẫu nhiên {remainingCount} chủ đề còn lại...
+                  </p>
+                </>
+              )}
+
+              {topicDraftLivePhase === 'REVEAL' && (
+                <>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/25 border border-emerald-400/70 text-emerald-200 text-xs font-black uppercase tracking-wider">
+                    <Check className="w-3.5 h-3.5" /> Đã Chốt Chủ Đề
+                  </span>
+                  <div
+                    data-testid="knight-pvp-reveal-timer"
+                    className="text-3xl font-black tabular-nums text-emerald-300"
+                  >
+                    {revealRemSec}s
+                  </div>
+                  <div className="w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                    <div
+                      style={{ width: `${revealPct}%` }}
+                      className="h-full bg-gradient-to-r from-emerald-400 to-amber-400 transition-all duration-100"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Opponent Fighter */}
+            <div className="sm:col-span-4 rounded-2xl bg-white/5 border border-rose-400/35 p-2.5 flex items-center gap-2.5 flex-row-reverse text-right">
+              <img src={oppSkin.spriteUrl} alt={oppSkin.name} className="w-11 h-11 object-contain shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-black text-white truncate">{oppFighterObj?.name || 'Đối thủ'}</p>
+                <p
+                  className={`text-[11px] font-bold truncate ${
+                    oppDecided ? 'text-rose-300' : 'text-zinc-400'
+                  }`}
+                >
+                  {oppDecided
+                    ? oppBannedId
+                      ? '🚫 Đã cấm 1 chủ đề'
+                      : '⏭️ Bỏ qua cấm'
+                    : '⏳ Đang chọn cấm...'}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* 6-Topic ZingSpeed-style Ban-Pick Card Grid */}
+          <div
+            data-testid="knight-pvp-topic-grid"
+            className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3"
+          >
+            {pool.map((topic, idx) => {
+              const bannedByMe = Boolean(myBannedId && myBannedId === topic.id);
+              const bannedByOpp = Boolean(oppBannedId && oppBannedId === topic.id);
+              const isBanned = bannedByMe || bannedByOpp;
+              const isRouletteActive =
+                topicDraftLivePhase === 'SPINNING' && rouletteState.activeTopicId === topic.id && !isBanned;
+              const isFinalWinner =
+                topicDraftLivePhase === 'REVEAL' && topicDraft.selectedTopicId === topic.id;
+              const isUnchosenAfterReveal =
+                topicDraftLivePhase === 'REVEAL' && !isFinalWinner && !isBanned;
+              const canClickBan =
+                topicDraftLivePhase === 'BANNING' && !myDecided && !isBanned;
+
+              return (
+                <button
+                  key={topic.id}
+                  type="button"
+                  data-testid={`knight-pvp-topic-card-${topic.id}`}
+                  disabled={!canClickBan}
+                  onClick={() => handleBanTopicChoice(topic.id)}
+                  className={`relative text-left rounded-2xl p-4 border-2 transition-all duration-150 min-h-[104px] flex flex-col justify-between overflow-hidden ${
+                    isBanned
+                      ? 'bg-zinc-950/95 border-zinc-800 opacity-35 grayscale cursor-not-allowed'
+                      : isFinalWinner
+                      ? 'bg-gradient-to-br from-emerald-600/35 via-amber-500/25 to-zinc-900 border-emerald-400 ring-4 ring-emerald-400/60 shadow-[0_0_36px_rgba(16,185,129,0.55)] scale-[1.03]'
+                      : isRouletteActive
+                      ? 'bg-gradient-to-br from-amber-500/35 via-cyan-500/20 to-zinc-900 border-amber-300 ring-4 ring-amber-400/75 shadow-[0_0_32px_rgba(251,191,36,0.75)] scale-[1.03]'
+                      : isUnchosenAfterReveal
+                      ? 'bg-zinc-900/60 border-zinc-800 opacity-45'
+                      : canClickBan
+                      ? 'bg-zinc-900/90 border-zinc-700 hover:border-rose-400 hover:bg-rose-950/35 hover:-translate-y-0.5 cursor-pointer'
+                      : 'bg-zinc-900/80 border-zinc-700/80'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-black uppercase tracking-wider text-zinc-400 tabular-nums">
+                      Chủ đề #{idx + 1}
+                    </span>
+                    {isBanned ? (
+                      <span className="px-2 py-0.5 rounded-md bg-rose-600/90 text-white text-[10px] font-black uppercase">
+                        🚫 {bannedByMe ? 'Bạn cấm' : 'Đối thủ cấm'}
+                      </span>
+                    ) : isFinalWinner ? (
+                      <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-zinc-950 text-[10px] font-black uppercase">
+                        ✓ ĐƯỢC CHỌN
+                      </span>
+                    ) : isRouletteActive ? (
+                      <span className="px-2 py-0.5 rounded-md bg-amber-400 text-zinc-950 text-[10px] font-black uppercase">
+                        ⚡ QUAY...
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <p
+                    className={`text-sm font-black leading-snug mt-2 ${
+                      isBanned
+                        ? 'text-zinc-500 line-through'
+                        : isFinalWinner
+                        ? 'text-emerald-200'
+                        : isRouletteActive
+                        ? 'text-amber-200'
+                        : 'text-white'
+                    }`}
+                  >
+                    {topic.label}
+                  </p>
+
+                  {canClickBan && (
+                    <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-rose-300">
+                      <Ban className="w-3 h-3" /> Bấm để cấm chủ đề này
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Bottom Guidance / Final Topic 5-Second Spotlight */}
+          {topicDraftLivePhase === 'BANNING' && (
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-white/10">
+              <p className="text-xs font-semibold text-zinc-300">
+                {myDecided
+                  ? myBannedId
+                    ? '✓ Đã khóa lượt cấm của bạn — Đang chờ đối thủ hoàn tất...'
+                    : '✓ Bạn đã chọn bỏ cấm — Đang chờ đối thủ hoàn tất...'
+                  : `Mỗi người được cấm tối đa 1 chủ đề trong ${KNIGHT_PVP_BAN_PHASE_SEC} giây (hết giờ mặc định bỏ cấm).`}
+              </p>
+              {!myDecided && (
+                <button
+                  type="button"
+                  data-testid="knight-pvp-skip-ban-btn"
+                  onClick={() => handleBanTopicChoice('')}
+                  className="px-4 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-xs font-black text-zinc-200 transition shrink-0"
+                >
+                  ⏭️ Bỏ qua cấm
+                </button>
+              )}
+            </div>
+          )}
+
+          {topicDraftLivePhase === 'REVEAL' && (
+            <div
+              data-testid="knight-pvp-topic-reveal-banner"
+              className="rounded-2xl bg-gradient-to-r from-emerald-500/20 via-amber-500/20 to-cyan-500/20 border-2 border-emerald-400/70 p-4 text-center space-y-1 shadow-lg"
+            >
+              <p className="text-xs font-black uppercase tracking-widest text-emerald-300">
+                🎯 CHỦ ĐỀ SẮP ĐƯỢC HỎI TRONG TRẬN ĐẤU
+              </p>
+              <p className="text-lg sm:text-xl font-black text-white">
+                {topicDraft.selectedTopicLabel || serverMatch.topicLabel}
+              </p>
+              <p className="text-xs font-bold text-amber-200 tabular-nums">
+                ⚔️ Chuẩn bị tinh thần — Bắt đầu cuộc chơi sau {revealRemSec} giây...
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   // ==========================================
   // VIEW 1: ACTIVE / FINISHED DUEL VIEW (WITH HERO-VS-HERO CANVAS!)
@@ -2464,7 +2884,7 @@ export default function KnightPvpArena({
                       onChange={e => setRound4Input(e.target.value)}
                       placeholder={
                         isMeFrozen
-                          ? 'Đang đóng băng 5s...'
+                          ? 'Đang đóng băng 3s...'
                           : !isCombatInteractive
                           ? 'Đang đếm ngược chuẩn bị...'
                           : 'Nhập cụm từ còn thiếu...'
@@ -2527,20 +2947,10 @@ export default function KnightPvpArena({
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
-          {topicOptions.length > 0 && (
-            <select
-              value={topicId}
-              onChange={e => onSelectTopicId?.(e.target.value)}
-              disabled={inQueue || Boolean(activeRoom)}
-              className="px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 text-xs font-bold text-zinc-900 dark:text-white"
-            >
-              {topicOptions.map(t => (
-                <option key={t.id} value={t.id}>
-                  {t.title}
-                </option>
-              ))}
-            </select>
-          )}
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 text-xs font-extrabold text-amber-800 dark:text-amber-200">
+            <Shuffle className="w-3.5 h-3.5 shrink-0" />
+            <span>Chủ đề: Cấm / Chọn Ngẫu Nhiên (6 kho)</span>
+          </div>
 
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
             <img src={myHeroSkin.spriteUrl} alt={myHeroSkin.name} className="w-8 h-8 object-contain" />
@@ -2659,7 +3069,10 @@ export default function KnightPvpArena({
                 ⚡ Đúng trước: Chém -1 ❤️
               </span>
               <span className="px-3 py-1.5 rounded-xl bg-cyan-500/15 text-cyan-300 border border-cyan-400/30">
-                ❄️ Sai: Đóng băng 5s
+                ❄️ Sai: Đóng băng 3s
+              </span>
+              <span className="px-3 py-1.5 rounded-xl bg-violet-500/15 text-violet-300 border border-violet-400/30">
+                🚫 Cấm 1/6 chủ đề • Random ZingSpeed
               </span>
               <span className="px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-400/30">
                 🌩️ Quá 10s: Thiên phạt -1 ❤️ cả 2

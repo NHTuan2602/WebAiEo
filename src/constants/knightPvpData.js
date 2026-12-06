@@ -1,18 +1,24 @@
 // ==========================================
 // KNIGHT & DRAGON 1v1 PVP ARENA ("ĐẤU TRƯỜNG 1 VS 1")
 // Stealth Ranked Matchmaking Opponents (Zero NPC labels),
-// Casual 1v1 Friend Rooms, 5s Wrong-Answer Freeze, & 2-2 Mysterious Entity Wheel
+// Casual 1v1 Friend Rooms, 3s Wrong-Answer Freeze, 6-Topic Ban-Pick & 2-2 Mysterious Entity Wheel
 // ==========================================
 
 import { KNIGHT_CHARACTER_SKINS } from './knightRpgData.js';
 
 export const KNIGHT_PVP_LIVES_PER_ROUND = 3;
-export const KNIGHT_PVP_FREEZE_MS = 5000;
+export const KNIGHT_PVP_FREEZE_MS = 3000;
 export const KNIGHT_PVP_QUESTION_TIMEOUT_MS = 10000; // 10s không ai trả lời -> Thiên Phạt Sấm Sét -1 ❤️ cả 2!
 export const KNIGHT_PVP_COUNTDOWN_STEP_MS = 720; // Đếm ngược 3 - 2 - 1 trước mỗi vòng
 export const KNIGHT_PVP_SLOWMO_KO_MS = 1850; // Thời lượng hoạt ảnh kết liễu mỗi vòng
 export const KNIGHT_PVP_TOTAL_ROUNDS = 4;
 export const KNIGHT_PVP_READY_CHECK_SEC = 10;
+
+// 6-Topic ZingSpeed-style Ban-Pick constants
+export const KNIGHT_PVP_BAN_POOL_SIZE = 6;
+export const KNIGHT_PVP_BAN_PHASE_SEC = 5;
+export const KNIGHT_PVP_ROULETTE_SPIN_MS = 2800;
+export const KNIGHT_PVP_TOPIC_REVEAL_SEC = 5;
 
 // 1vs1 Reputation System (Uy tín)
 export const KNIGHT_PVP_MAX_REPUTATION = 10;
@@ -497,4 +503,231 @@ export function applyCampaignReputationRecovery(pvpProfile = {}, vnDateKey = '')
       reputationRecoveryDateKey: cleanDateKey
     }
   };
+}
+
+// ==========================================
+// 6-TOPIC ZINGSPEED-STYLE BAN-PICK ENGINE
+// ==========================================
+function hashPvpTopicSeed(str = '') {
+  const s = String(str || 'pvp');
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
+function deterministicPickFromList(items = [], count = 6, seedStr = '') {
+  const arr = [...items];
+  let state = hashPvpTopicSeed(seedStr) || 1;
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    const j = state % (i + 1);
+    const tmp = arr[i];
+    arr[i] = arr[j];
+    arr[j] = tmp;
+  }
+  return arr.slice(0, Math.min(count, arr.length));
+}
+
+/**
+ * Builds the full catalog of active vocabulary topics available for 1vs1 random Ban-Pick.
+ */
+export function buildKnightPvpTopicCatalog({
+  vocabPresets = {},
+  customVocabTopics = [],
+  hiddenPresetVocabKeys = []
+} = {}) {
+  const hiddenSet = new Set(
+    (Array.isArray(hiddenPresetVocabKeys) ? hiddenPresetVocabKeys : []).map(k => String(k || '').trim())
+  );
+  const catalog = [{ id: 'core', label: 'IELTS Core Academic' }];
+  const seen = new Set(['core']);
+
+  Object.entries(vocabPresets || {}).forEach(([key, preset]) => {
+    const cleanKey = String(key || '').trim();
+    if (!cleanKey || seen.has(cleanKey) || hiddenSet.has(cleanKey)) return;
+    const label = String(preset?.label || cleanKey).trim();
+    if (!label) return;
+    seen.add(cleanKey);
+    catalog.push({ id: cleanKey, label });
+  });
+
+  (Array.isArray(customVocabTopics) ? customVocabTopics : []).forEach(topic => {
+    const rawId = String(topic?.id || '').trim();
+    const label = String(topic?.label || '').trim();
+    const text = String(topic?.text || '').trim();
+    if (!rawId || !label || !text) return;
+    const fullId = rawId.startsWith('custom:') ? rawId : `custom:${rawId}`;
+    if (seen.has(fullId)) return;
+    seen.add(fullId);
+    catalog.push({ id: fullId, label });
+  });
+
+  return catalog;
+}
+
+/**
+ * Initializes the 6-topic random Ban-Pick draft state for a newly accepted 1vs1 match.
+ */
+export function createKnightPvpTopicDraft({
+  catalog = [],
+  seed = 'match',
+  nowMs = Date.now(),
+  isNpcOpponent = false,
+  banPhaseMs = KNIGHT_PVP_BAN_PHASE_SEC * 1000,
+  spinDurationMs = KNIGHT_PVP_ROULETTE_SPIN_MS,
+  revealDurationMs = KNIGHT_PVP_TOPIC_REVEAL_SEC * 1000
+} = {}) {
+  const safeCatalog =
+    Array.isArray(catalog) && catalog.length > 0
+      ? catalog
+      : [{ id: 'core', label: 'IELTS Core Academic' }];
+  const pool = deterministicPickFromList(safeCatalog, KNIGHT_PVP_BAN_POOL_SIZE, `${seed}:ban_pool`).map(t => ({
+    id: String(t.id),
+    label: String(t.label || t.id)
+  }));
+  const hNpc = hashPvpTopicSeed(`${seed}:npc_ban_delay`);
+  const npcDelayMs = Math.min(
+    Math.max(200, Math.round(banPhaseMs * 0.65)),
+    Math.round(Math.min(banPhaseMs * 0.25, 1100) + (hNpc % Math.max(100, Math.round(banPhaseMs * 0.35))))
+  );
+
+  return {
+    pool,
+    phase: 'BANNING',
+    startedAtMs: nowMs,
+    banDeadlineMs: nowMs + banPhaseMs,
+    spinDurationMs,
+    revealDurationMs,
+    npcBanAtMs: isNpcOpponent ? nowMs + npcDelayMs : 0,
+    p1BannedTopicId: null,
+    p2BannedTopicId: null,
+    p1Decided: false,
+    p2Decided: false,
+    remainingTopicIds: pool.map(t => t.id),
+    selectedTopicId: '',
+    selectedTopicLabel: '',
+    spinStartedAtMs: 0,
+    revealStartedAtMs: 0,
+    battleStartsAtMs: 0
+  };
+}
+
+/**
+ * Advances a Topic Ban-Pick draft deterministically according to `nowMs`:
+ * - BANNING -> SPINNING (when both decided OR 5s ban timer expires; undecided players auto-skip ban)
+ * - SPINNING -> REVEAL (after ZingSpeed roulette spin finishes)
+ * - REVEAL -> DONE (after 5s chosen-topic reveal finishes)
+ */
+export function resolveKnightPvpTopicDraftStep(
+  draft,
+  { seed = 'match', nowMs = Date.now(), isNpcOpponent = false } = {}
+) {
+  if (!draft || !Array.isArray(draft.pool) || draft.pool.length === 0) {
+    return { draft, changed: false };
+  }
+  const next = { ...draft };
+  let changed = false;
+
+  if (next.phase === 'BANNING') {
+    // Auto-execute NPC opponent's ban naturally during the 5s window (or immediately if P1 already banned)
+    if (
+      isNpcOpponent &&
+      !next.p2Decided &&
+      (nowMs >= (Number(next.npcBanAtMs) || 0) || next.p1Decided)
+    ) {
+      const h = hashPvpTopicSeed(`${seed}:npc_ban_pick`);
+      const candidates = next.pool.filter(t => t.id !== next.p1BannedTopicId);
+      const shouldSkip = h % 10 === 0 || candidates.length <= 1;
+      next.p2BannedTopicId = shouldSkip ? '' : candidates[h % candidates.length].id;
+      next.p2Decided = true;
+      changed = true;
+    }
+
+    const deadlineReached = nowMs >= (Number(next.banDeadlineMs) || 0);
+    if ((next.p1Decided && next.p2Decided) || deadlineReached) {
+      // Any player who didn't ban within 5 seconds defaults to skipping ban ('')
+      if (!next.p1Decided) {
+        next.p1BannedTopicId = '';
+        next.p1Decided = true;
+      }
+      if (!next.p2Decided) {
+        next.p2BannedTopicId = '';
+        next.p2Decided = true;
+      }
+      const bannedSet = new Set([next.p1BannedTopicId, next.p2BannedTopicId].filter(Boolean));
+      const remaining = next.pool.filter(t => !bannedSet.has(t.id));
+      const eligible = remaining.length > 0 ? remaining : next.pool;
+      const pickHash = hashPvpTopicSeed(
+        `${seed}:final_topic:${next.p1BannedTopicId || '_'}:${next.p2BannedTopicId || '_'}`
+      );
+      const winner = eligible[pickHash % eligible.length] || next.pool[0];
+      const spinDur = Math.max(0, Number(next.spinDurationMs) ?? KNIGHT_PVP_ROULETTE_SPIN_MS);
+      const revealDur = Math.max(0, Number(next.revealDurationMs) ?? KNIGHT_PVP_TOPIC_REVEAL_SEC * 1000);
+
+      next.phase = spinDur > 0 ? 'SPINNING' : revealDur > 0 ? 'REVEAL' : 'DONE';
+      next.remainingTopicIds = eligible.map(t => t.id);
+      next.selectedTopicId = winner.id;
+      next.selectedTopicLabel = winner.label;
+      next.spinStartedAtMs = nowMs;
+      next.revealStartedAtMs = nowMs + spinDur;
+      next.battleStartsAtMs = nowMs + spinDur + revealDur;
+      changed = true;
+    }
+  }
+
+  if (next.phase === 'SPINNING' && nowMs >= (Number(next.revealStartedAtMs) || 0)) {
+    next.phase = 'REVEAL';
+    changed = true;
+  }
+
+  if ((next.phase === 'SPINNING' || next.phase === 'REVEAL') && nowMs >= (Number(next.battleStartsAtMs) || 0)) {
+    next.phase = 'DONE';
+    changed = true;
+  }
+
+  return { draft: next, changed };
+}
+
+/**
+ * Records a player's 1-topic ban choice (or empty string to skip banning) during BANNING phase.
+ */
+export function applyKnightPvpBanChoice(
+  draft,
+  slotKey = 'p1',
+  rawTopicId = '',
+  { seed = 'match', nowMs = Date.now(), isNpcOpponent = false } = {}
+) {
+  if (!draft || draft.phase !== 'BANNING') {
+    return { draft, changed: false };
+  }
+  const cleanSlot = slotKey === 'p2' ? 'p2' : 'p1';
+  const oppSlot = cleanSlot === 'p1' ? 'p2' : 'p1';
+  const decidedField = `${cleanSlot}Decided`;
+  const banField = `${cleanSlot}BannedTopicId`;
+  const oppBanField = `${oppSlot}BannedTopicId`;
+
+  if (draft[decidedField]) {
+    return resolveKnightPvpTopicDraftStep(draft, { seed, nowMs, isNpcOpponent });
+  }
+
+  const cleanTopicId = String(rawTopicId || '').trim();
+  const next = { ...draft };
+
+  if (!cleanTopicId) {
+    next[banField] = '';
+    next[decidedField] = true;
+  } else {
+    const existsInPool = Array.isArray(next.pool) && next.pool.some(t => t.id === cleanTopicId);
+    if (!existsInPool || next[oppBanField] === cleanTopicId) {
+      return { draft, changed: false };
+    }
+    next[banField] = cleanTopicId;
+    next[decidedField] = true;
+  }
+
+  const stepped = resolveKnightPvpTopicDraftStep(next, { seed, nowMs, isNpcOpponent });
+  return { draft: stepped.draft, changed: true };
 }
