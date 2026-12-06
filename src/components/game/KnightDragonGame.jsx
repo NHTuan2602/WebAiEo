@@ -36,7 +36,9 @@ import {
   KNIGHT_GACHA_WEAPONS,
   KNIGHT_HINT_SCORE_COST,
   KNIGHT_MONSTER_STAGES,
+  REVIVE_DECISION_SEC,
   REVIVE_KEY_GOLD_PRICE,
+  shouldHideKnightArenaTopHeader,
   STARTER_FIRST_GAME_FREE_WISHES,
   applyServerPurchasedWishes,
   computeMonsterGoldDrop,
@@ -305,8 +307,9 @@ export default function KnightDragonGame({
   const [finalSmashReason, setFinalSmashReason] = useState('');
   const [reviewLog, setReviewLog] = useState([]);
 
-  // 5-second Death Delay before Revive modal appears
+  // 5-second Death Delay before Revive modal appears + 5-second Revive Decision timer inside modal
   const [deathCountdownSec, setDeathCountdownSec] = useState(DEATH_REVIVE_DELAY_SEC);
+  const [reviveDecisionMsLeft, setReviveDecisionMsLeft] = useState(REVIVE_DECISION_SEC * 1000);
   const [reviveCelebration, setReviveCelebration] = useState(null);
 
   // Secret Demon King Boss states
@@ -363,12 +366,17 @@ export default function KnightDragonGame({
     combo: 0
   });
   const reviveCelebrationTimerRef = useRef(null);
+  const reviveDecisionIntervalRef = useRef(null);
+  const latestProfileRef = useRef(rpgProfile);
+  const finalizeMatchRef = useRef(null);
+  latestProfileRef.current = rpgProfile;
 
   const clearAllTimers = () => {
     clearInterval(timerRef.current);
     clearInterval(demonCurseTimerRef.current);
     clearTimeout(phaseTimerRef.current);
     clearInterval(phaseIntervalRef.current);
+    clearInterval(reviveDecisionIntervalRef.current);
     clearTimeout(reviveCelebrationTimerRef.current);
   };
 
@@ -698,6 +706,33 @@ export default function KnightDragonGame({
       knightRpgProfile: syncedProfile
     });
   };
+  finalizeMatchRef.current = finalizeMatchAndSync;
+
+  // 5-second Revive Decision Countdown when REVIVE_PROMPT modal is open in Chinh Chiến
+  useEffect(() => {
+    clearInterval(reviveDecisionIntervalRef.current);
+    if (matchState !== 'REVIVE_PROMPT' || cannotReviveByDemon || round === 5) {
+      return undefined;
+    }
+    const totalMs = REVIVE_DECISION_SEC * 1000;
+    const deadlineMs = Date.now() + totalMs;
+    setReviveDecisionMsLeft(totalMs);
+
+    reviveDecisionIntervalRef.current = setInterval(() => {
+      if (runtimeRef.current.matchState !== 'REVIVE_PROMPT' || runtimeRef.current.reviveBusy) {
+        clearInterval(reviveDecisionIntervalRef.current);
+        return;
+      }
+      const rem = Math.max(0, deadlineMs - Date.now());
+      setReviveDecisionMsLeft(rem);
+      if (rem <= 0) {
+        clearInterval(reviveDecisionIntervalRef.current);
+        finalizeMatchRef.current?.(runtimeRef.current.score, latestProfileRef.current);
+      }
+    }, 100);
+
+    return () => clearInterval(reviveDecisionIntervalRef.current);
+  }, [matchState, cannotReviveByDemon, round]);
 
   // Start the 5-second countdown with Tombstone ("Bia Mộ") drop animation before displaying the Revive Modal
   const startDeathDelayBeforeRevive = () => {
@@ -1565,6 +1600,7 @@ export default function KnightDragonGame({
       return;
     }
     runtimeRef.current.reviveBusy = true;
+    clearInterval(reviveDecisionIntervalRef.current);
     updateAndPersistProfile(prev => ({
       ...prev,
       keys: Math.max(0, (prev.keys || 0) - reviveKeyCost)
@@ -1589,6 +1625,7 @@ export default function KnightDragonGame({
       return;
     }
     runtimeRef.current.reviveBusy = true;
+    clearInterval(reviveDecisionIntervalRef.current);
     updateAndPersistProfile(prev => ({
       ...prev,
       gold: Math.max(0, (prev.gold || 0) - reviveGoldCost)
@@ -3022,7 +3059,16 @@ export default function KnightDragonGame({
       className="min-h-[100dvh] w-full bg-[#F8FAFC] dark:bg-[#090D16] text-[#0F172B] dark:text-white flex flex-col select-none relative overflow-x-hidden transition-colors duration-200"
     >
       {/* Redesigned Sleek RPG Command Bar */}
-      <header className="shrink-0 bg-white/95 dark:bg-[#11131A]/95 border-b border-zinc-200 dark:border-zinc-800 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2.5 flex-wrap z-30">
+      {/* Top Arena Navigation Bar — hidden during active Chinh Chiến & 1vs1 Rank battles */}
+      {!shouldHideKnightArenaTopHeader({
+        matchState,
+        pvpMatchStatus: knightPvpRealtime?.activeMatch?.status || '',
+        isPvpFighting
+      }) && (
+      <header
+        data-testid="knight-arena-top-header"
+        className="shrink-0 bg-white/95 dark:bg-[#11131A]/95 border-b border-zinc-200 dark:border-zinc-800 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2.5 flex-wrap z-30"
+      >
         <div className="flex items-center gap-2 flex-wrap">
           {onBackToGameHub && (
             <button
@@ -3183,6 +3229,7 @@ export default function KnightDragonGame({
           </button>
         </div>
       </header>
+      )}
 
       {/* PAGE 1: 1 VS 1 PVP ARENA */}
       {matchState === 'HUB' && hubSubPage === 'PVP' && (
@@ -4219,8 +4266,14 @@ export default function KnightDragonGame({
         </div>
       )}
 
-      {/* REVIVE PROMPT MODAL (APPEARS AFTER 5-SECOND DEATH DELAY ON STAGES 1–4 ONLY) */}
-      {matchState === 'REVIVE_PROMPT' && !cannotReviveByDemon && round !== 5 && (
+      {/* REVIVE PROMPT MODAL (APPEARS AFTER DEATH DELAY ON STAGES 1–4 ONLY, WITH 5s DECISION TIMER) */}
+      {matchState === 'REVIVE_PROMPT' && !cannotReviveByDemon && round !== 5 && (() => {
+        const reviveDecisionSec = Math.max(0, Math.ceil(reviveDecisionMsLeft / 1000));
+        const reviveDecisionPct = Math.max(
+          0,
+          Math.min(100, (reviveDecisionMsLeft / (REVIVE_DECISION_SEC * 1000)) * 100)
+        );
+        return (
         <div
           data-testid="knight-revive-modal"
           className="fixed inset-0 bg-slate-950/75 dark:bg-black/85 backdrop-blur-md z-50 flex items-center justify-center p-4"
@@ -4235,7 +4288,7 @@ export default function KnightDragonGame({
                 ⚡
               </div>
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <span className="px-3 py-0.5 rounded-full bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 text-xs font-black">
                 HIỆP SĨ NGÃ XUỐNG TẠI {stageMeta.shortTitle}
               </span>
@@ -4245,6 +4298,35 @@ export default function KnightDragonGame({
               <p className="text-xs text-[#475569] dark:text-slate-300 leading-relaxed">
                 Bạn có thể dùng <b>🗝️ Chìa Khóa Hồi Sinh</b> rớt ra từ quái (hoặc dùng <b>🪙 Vàng</b>) để hồi đầy <b>3 ❤️</b> và chiến đấu tiếp ngay tại con quái này!
               </p>
+
+              {/* 5-Second Revive Decision Countdown Bar */}
+              <div
+                data-testid="knight-revive-decision-timer"
+                className="pt-1.5 space-y-1.5"
+              >
+                <div className="flex items-center justify-between text-xs font-black px-1">
+                  <span className="text-slate-600 dark:text-slate-300">Thời gian quyết định hồi sinh:</span>
+                  <span
+                    className={`tabular-nums px-2 py-0.5 rounded-full border ${
+                      reviveDecisionSec <= 2
+                        ? 'bg-rose-600 text-white border-rose-400 animate-pulse'
+                        : 'bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border-amber-400/60'
+                    }`}
+                  >
+                    ⏳ {reviveDecisionSec}s
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    style={{ width: `${reviveDecisionPct}%` }}
+                    className={`h-full transition-all duration-100 ${
+                      reviveDecisionSec <= 2
+                        ? 'bg-gradient-to-r from-rose-600 to-amber-400'
+                        : 'bg-gradient-to-r from-amber-400 via-cyan-400 to-emerald-400'
+                    }`}
+                  />
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 bg-slate-50 dark:bg-slate-950 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs">
@@ -4284,15 +4366,19 @@ export default function KnightDragonGame({
               <button
                 type="button"
                 data-testid="knight-skip-revive-btn"
-                onClick={() => finalizeMatchAndSync(score, rpgProfile)}
-                className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#334155] dark:text-slate-300 text-xs font-bold transition"
+                onClick={() => {
+                  clearInterval(reviveDecisionIntervalRef.current);
+                  finalizeMatchAndSync(score, rpgProfile);
+                }}
+                className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#334155] dark:text-slate-300 text-xs font-bold transition tabular-nums"
               >
-                Không hồi sinh • Kết thúc trận &amp; Lưu điểm ({score}đ)
+                Không hồi sinh • Kết thúc trận ({score}đ · tự đóng sau {reviveDecisionSec}s)
               </button>
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* STAGE TRANSITION OVERLAY */}
       {matchState === 'TRANSITION' && (

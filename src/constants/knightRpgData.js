@@ -8,7 +8,27 @@ export const KNIGHT_STORAGE_KEY_PREFIX = 'ielts_knight_rpg_profile_v1';
 
 export const KNIGHT_HINT_SCORE_COST = 300;
 export const DEATH_REVIVE_DELAY_SEC = 5;
+export const REVIVE_DECISION_SEC = 5; // 5 giây để người chơi quyết định có hồi sinh ở Chinh Chiến hay không
 export const REVIVE_KEY_GOLD_PRICE = 100;
+
+/**
+ * Returns true when the Knight Arena top menu/exit header must be hidden
+ * (during any active Chinh Chiến battle or active 1vs1 Rank/Ban-Pick/Ready-Check match).
+ */
+export function shouldHideKnightArenaTopHeader({
+  matchState = 'HUB',
+  pvpMatchStatus = '',
+  isPvpFighting = false
+} = {}) {
+  const inCampaignCombat = Boolean(matchState && matchState !== 'HUB' && matchState !== 'GAMEOVER');
+  const inPvpCombat = Boolean(
+    isPvpFighting ||
+      pvpMatchStatus === 'READY_CHECK' ||
+      pvpMatchStatus === 'TOPIC_BAN' ||
+      pvpMatchStatus === 'PLAYING'
+  );
+  return inCampaignCombat || inPvpCombat;
+}
 
 // Gacha Costs, Starter Gift & Duplicate Refunds
 export const STARTER_FIRST_GAME_FREE_WISHES = 10; // Quà Tân Thủ: Hoàn thành game đầu tiên tặng ngay +10 lượt quay miễn phí

@@ -19,7 +19,9 @@ import {
 } from '../src/utils/bulkListeningMultiParser.js';
 import {
   KNIGHT_CHARACTER_SKINS,
-  normalizeKnightRpgProfile
+  REVIVE_DECISION_SEC,
+  normalizeKnightRpgProfile,
+  shouldHideKnightArenaTopHeader
 } from '../src/constants/knightRpgData.js';
 import {
   KNIGHT_PVP_BAN_PHASE_SEC,
@@ -1146,4 +1148,37 @@ test('1vs1 Arena: 3s wrong-answer freeze, ZingSpeed 6-topic Ban-Pick + 5s no-ban
   assert.equal(after5s.draft.p2BannedTopicId, '', 'No ban within 5s defaults to skipping ban');
   assert.equal(after5s.draft.remainingTopicIds.length, 6, 'All 6 topics remain eligible when nobody bans');
   assert.ok(after5s.draft.selectedTopicId, 'Final random topic must be picked');
+});
+
+test('Arena hides top menu/exit header during active Rank & Chinh Chiến battles and enforces 5s revive decision window', () => {
+  assert.equal(REVIVE_DECISION_SEC, 5, 'Chinh Chiến revive decision prompt must give 5 seconds');
+
+  // Visible in lobby / post-match screens
+  assert.equal(shouldHideKnightArenaTopHeader({ matchState: 'HUB', pvpMatchStatus: '', isPvpFighting: false }), false);
+  assert.equal(shouldHideKnightArenaTopHeader({ matchState: 'GAMEOVER', pvpMatchStatus: '', isPvpFighting: false }), false);
+  assert.equal(shouldHideKnightArenaTopHeader({ matchState: 'HUB', pvpMatchStatus: 'FINISHED', isPvpFighting: false }), false);
+  assert.equal(shouldHideKnightArenaTopHeader({ matchState: 'HUB', pvpMatchStatus: 'CANCELLED', isPvpFighting: false }), false);
+
+  // Hidden during active Chinh Chiến states
+  for (const st of ['PLAYING', 'DEATH_COUNTDOWN', 'REVIVE_PROMPT', 'FINAL_SMASH', 'DEMON_WARNING', 'DEMON_WHEEL', 'DEMON_EXECUTION', 'TRANSITION']) {
+    assert.equal(
+      shouldHideKnightArenaTopHeader({ matchState: st, pvpMatchStatus: '', isPvpFighting: false }),
+      true,
+      `Header must hide during Chinh Chiến state ${st}`
+    );
+  }
+
+  // Hidden during active 1vs1 Rank / Ban-Pick / Ready-Check
+  for (const pst of ['READY_CHECK', 'TOPIC_BAN', 'PLAYING']) {
+    assert.equal(
+      shouldHideKnightArenaTopHeader({ matchState: 'HUB', pvpMatchStatus: pst, isPvpFighting: false }),
+      true,
+      `Header must hide during 1vs1 PvP state ${pst}`
+    );
+  }
+  assert.equal(
+    shouldHideKnightArenaTopHeader({ matchState: 'HUB', pvpMatchStatus: '', isPvpFighting: true }),
+    true,
+    'Header must hide while isPvpFighting finisher animation is playing'
+  );
 });
