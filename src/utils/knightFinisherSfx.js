@@ -1,4 +1,5 @@
 export const KNIGHT_FINISHER_SFX_URL = '/assets/knight-rpg/sfx/finisher-ko.mp3';
+export const KNIGHT_FINISHER_SFX_VOLUME = 0.28;
 
 let cachedFinisherAudio = null;
 
@@ -7,7 +8,7 @@ function getPreloadedFinisherAudio() {
   if (!cachedFinisherAudio) {
     const audio = new Audio(KNIGHT_FINISHER_SFX_URL);
     audio.preload = 'auto';
-    audio.volume = 0.88;
+    audio.volume = KNIGHT_FINISHER_SFX_VOLUME;
     cachedFinisherAudio = audio;
   }
   return cachedFinisherAudio;
@@ -31,7 +32,7 @@ export function playKnightFinisherSfx(muted = false) {
   try {
     const base = getPreloadedFinisherAudio();
     const instance = base ? base.cloneNode(true) : new Audio(KNIGHT_FINISHER_SFX_URL);
-    instance.volume = 0.88;
+    instance.volume = KNIGHT_FINISHER_SFX_VOLUME;
     instance.currentTime = 0;
     const playPromise = instance.play();
     if (playPromise && typeof playPromise.catch === 'function') {

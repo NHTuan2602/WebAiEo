@@ -136,8 +136,8 @@ function playPvpDramaticSfx(kind = 'hit', muted = false) {
         ctx.close().catch(() => {});
         return;
       }
-      tone(220, 0, 0.72, 'sawtooth', 0.2, 42);
-      tone(880, 0.02, 0.48, 'triangle', 0.16, 440);
+      tone(220, 0, 0.72, 'sawtooth', 0.11, 42);
+      tone(880, 0.02, 0.48, 'triangle', 0.09, 440);
       tone(1318.5, 0.08, 0.65, 'sine', 0.12);
     } else if (kind === 'roulette_tick') {
       tone(740, 0, 0.055, 'triangle', 0.1, 980);
