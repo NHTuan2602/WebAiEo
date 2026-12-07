@@ -4,27 +4,35 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Download,
   Heart,
   Info,
   Loader2,
   Mic,
   MicOff,
   Pause,
+  Pin,
   Play,
   Printer,
   Share2,
   Sparkles,
   Square,
+  Target,
   Volume2,
   X
 } from 'lucide-react';
 import {
   buildNormalizedSpeakingViews,
   evaluatePronunciationPractice,
-  matchAnnotationsToSegments
+  matchAnnotationsToSegments,
+  splitInlineCorrectionDiff
 } from '../utils/speakingAnnotationMatcher';
 
 const SAVED_VOCAB_STORAGE_KEY = 'ielts_speaking_saved_vocab_v1';
+const PINNED_TIPS_STORAGE_KEY = 'ielts_speaking_pinned_tips_v1';
+const FAVORITE_SAMPLES_STORAGE_KEY = 'ielts_speaking_fav_samples_v1';
 
 const CRITERIA_TABS = [
   { key: 'fluency', label: 'Trôi chảy', short: 'FC' },
@@ -34,10 +42,10 @@ const CRITERIA_TABS = [
 ];
 
 const IMPROVED_STYLE_KEYS = [
-  { key: 'sample', fallbackLabel: 'Mẫu' },
-  { key: 'concise', fallbackLabel: 'Gọn gàng' },
-  { key: 'natural', fallbackLabel: 'Tự nhiên' },
-  { key: 'originalIdea', fallbackLabel: 'Giữ ý gốc' }
+  { key: 'sample', displayLabel: 'Mẫu' },
+  { key: 'concise', displayLabel: 'Gọn gàng' },
+  { key: 'natural', displayLabel: 'Chill' },
+  { key: 'originalIdea', displayLabel: 'Giống gốc' }
 ];
 
 function getBandBadgeTone(score) {
@@ -45,7 +53,8 @@ function getBandBadgeTone(score) {
   if (!Number.isFinite(n) || n <= 0) {
     return 'bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200';
   }
-  if (n >= 6.5) return 'bg-emerald-500 text-white';
+  if (n >= 8.0) return 'bg-[#7C3AED] text-white';
+  if (n >= 6.5) return 'bg-[#00C49A] text-white';
   if (n >= 5.5) return 'bg-amber-400 text-slate-950';
   return 'bg-rose-500 text-white';
 }
@@ -55,7 +64,8 @@ function getOverallCircleTone(score) {
   if (!Number.isFinite(n) || n <= 0) {
     return 'bg-slate-400 dark:bg-zinc-600 text-white';
   }
-  if (n >= 6.5) return 'bg-emerald-500 text-white shadow-emerald-500/25';
+  if (n >= 8.0) return 'bg-[#7C3AED] text-white shadow-violet-500/30';
+  if (n >= 6.5) return 'bg-[#00C49A] text-white shadow-emerald-500/30';
   if (n >= 5.5) return 'bg-amber-500 text-white shadow-amber-500/25';
   return 'bg-rose-500 text-white shadow-rose-500/25';
 }
@@ -73,7 +83,7 @@ function renderBoldCollocations(text = '') {
       return (
         <strong
           key={i}
-          className="font-extrabold text-[#0F172A] dark:text-white bg-sky-50/90 dark:bg-sky-500/15 px-1 rounded"
+          className="font-extrabold text-[#0F172A] dark:text-white"
         >
           {tok.slice(2, -2)}
         </strong>
@@ -83,9 +93,29 @@ function renderBoldCollocations(text = '') {
   });
 }
 
-function loadSavedVocabLocal() {
+function buildWaveformBars(seedStr = '', count = 54) {
+  const s = String(seedStr || 'speaking');
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const bars = [];
+  for (let i = 0; i < count; i += 1) {
+    h ^= i * 2654435761;
+    h = Math.imul(h, 2246822519);
+    const norm = ((h >>> 0) % 100) / 100;
+    // Give realistic speech cadence with gentle pauses
+    const pauseDip = (i % 13 === 4 || i % 19 === 11) ? 0.25 : 1;
+    const heightPct = Math.round((22 + norm * 74) * pauseDip);
+    bars.push(Math.max(16, Math.min(96, heightPct)));
+  }
+  return bars;
+}
+
+function loadJsonArrayLocal(key) {
   try {
-    const raw = localStorage.getItem(SAVED_VOCAB_STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -93,10 +123,18 @@ function loadSavedVocabLocal() {
   }
 }
 
-function persistSavedVocabLocal(list) {
+function persistJsonArrayLocal(key, list, limit = 120) {
   try {
-    localStorage.setItem(SAVED_VOCAB_STORAGE_KEY, JSON.stringify((list || []).slice(0, 120)));
+    localStorage.setItem(key, JSON.stringify((list || []).slice(0, limit)));
   } catch {}
+}
+
+function loadSavedVocabLocal() {
+  return loadJsonArrayLocal(SAVED_VOCAB_STORAGE_KEY);
+}
+
+function persistSavedVocabLocal(list) {
+  persistJsonArrayLocal(SAVED_VOCAB_STORAGE_KEY, list, 120);
 }
 
 function pickEnglishVoice() {
@@ -128,8 +166,12 @@ export default function SpeakingAiResultView({
   const [activeCriterionKey, setActiveCriterionKey] = useState('grammar');
   const [activeAnnotation, setActiveAnnotation] = useState(null);
   const [activeStyleKey, setActiveStyleKey] = useState('sample');
+  const [showImproveSentences, setShowImproveSentences] = useState(false);
+  const [showCriterionDetail, setShowCriterionDetail] = useState(false);
   const [highlightRightCol, setHighlightRightCol] = useState(false);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [pinnedTips, setPinnedTips] = useState(() => loadJsonArrayLocal(PINNED_TIPS_STORAGE_KEY));
+  const [favoriteSampleIds, setFavoriteSampleIds] = useState(() => loadJsonArrayLocal(FAVORITE_SAMPLES_STORAGE_KEY));
 
   // Audio playback state
   const audioElRef = useRef(null);
@@ -345,9 +387,37 @@ export default function SpeakingAiResultView({
   };
 
   const handleFocusImproveSentence = () => {
+    const hasSentences = Array.isArray(currentView?.sentenceImprovements) && currentView.sentenceImprovements.length > 0;
+    const hasAnns = Array.isArray(activeCriterion?.annotations) && activeCriterion.annotations.length > 0;
+    if (hasSentences || hasAnns) {
+      setShowImproveSentences(v => !v);
+      return;
+    }
     setHighlightRightCol(true);
     rightColRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     setTimeout(() => setHighlightRightCol(false), 1600);
+  };
+
+  const togglePinNextTimeTip = (tipText) => {
+    const clean = String(tipText || '').trim();
+    if (!clean) return;
+    setPinnedTips(prev => {
+      const exists = prev.includes(clean);
+      const next = exists ? prev.filter(t => t !== clean) : [clean, ...prev];
+      persistJsonArrayLocal(PINNED_TIPS_STORAGE_KEY, next, 40);
+      onShowToast?.(exists ? 'Đã bỏ ghim lưu ý này.' : 'Đã ghim lưu ý để chú ý khi nói lại!');
+      return next;
+    });
+  };
+
+  const toggleFavoriteSample = (sampleId) => {
+    if (!sampleId) return;
+    setFavoriteSampleIds(prev => {
+      const exists = prev.includes(sampleId);
+      const next = exists ? prev.filter(id => id !== sampleId) : [sampleId, ...prev];
+      persistJsonArrayLocal(FAVORITE_SAMPLES_STORAGE_KEY, next, 80);
+      return next;
+    });
   };
 
   const startPronunciationRecognition = () => {
@@ -457,11 +527,43 @@ export default function SpeakingAiResultView({
       ? 'Nghe trực tiếp Audio'
       : 'Chỉ Transcript (PR ≤ 5.0)';
 
+  const waveformBars = buildWaveformBars(`${currentView.questionId}_${currentView.verbatimTranscript?.length || 0}`, 54);
+  const totalAudioDur = Math.max(1, audioDuration || currentView.durationSec || 1);
+  const audioProgressRatio = Math.max(0, Math.min(1, audioTime / totalAudioDur));
+  const nextTimeTipText = activeCriterion.nextTimeTip || activeCriterion.summary || '';
+  const isTipPinned = Boolean(nextTimeTipText && pinnedTips.includes(nextTimeTipText));
+  const currentSampleFavKey = `${currentView.questionId}_${activeStyleKey}`;
+  const isSampleFavorited = favoriteSampleIds.includes(currentSampleFavKey);
+  const gradedCount = views.filter(v => Number(v.overallBand || 0) > 0 || Boolean(v.verbatimTranscript)).length;
+
+  const sentenceImprovementsList =
+    Array.isArray(currentView.sentenceImprovements) && currentView.sentenceImprovements.length > 0
+      ? currentView.sentenceImprovements
+      : (activeCriterion.annotations || [])
+          .filter(a => a.correction || a.explanation)
+          .map(a => ({
+            original: a.exactText,
+            improved: a.correction || '(Bỏ từ thừa)',
+            reason: a.explanation
+          }));
+
+  const handleSeekWaveform = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width) return;
+    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const nextTime = ratio * totalAudioDur;
+    setAudioTime(nextTime);
+    if (audioElRef.current) audioElRef.current.currentTime = nextTime;
+  };
+
   return (
     <div className="space-y-4">
       {/* Question Switcher when multiple Speaking questions exist */}
       {views.length > 1 && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 p-2.5 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-zinc-400 px-1.5">
+            Đã chấm {gradedCount}/{views.length} câu:
+          </span>
           {views.map((v, idx) => {
             const isSel = idx === safeIdx;
             return (
@@ -471,13 +573,13 @@ export default function SpeakingAiResultView({
                 onClick={() => handleSelectQuestion(idx)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
                   isSel
-                    ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
-                    : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-zinc-300 border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
+                    ? 'bg-[#4F46E5] dark:bg-[#6366F1] text-white border-[#4F46E5] dark:border-[#6366F1] shadow-sm'
+                    : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-zinc-300 border-[#E2E8F0] dark:border-[#27272A] hover:border-[#4F46E5] dark:hover:border-[#818CF8]'
                 }`}
               >
                 <span>Part {v.part || 1} · Câu {idx + 1}</span>
                 {canShowApprovedScores && (
-                  <span className={`px-1.5 py-0.2 rounded-full text-[11px] font-extrabold ${isSel ? 'bg-white/20 text-white' : getBandBadgeTone(v.overallBand)}`}>
+                  <span className={`px-1.5 py-0.2 rounded-full text-[11px] font-extrabold tabular-nums ${isSel ? 'bg-white/20 text-white' : getBandBadgeTone(v.overallBand)}`}>
                     {Number(v.overallBand || 0).toFixed(1)}
                   </span>
                 )}
@@ -487,25 +589,27 @@ export default function SpeakingAiResultView({
         </div>
       )}
 
-      {/* Active Question Prompt Header */}
+      {/* Active Question Prompt Header (luyennoi breadcrumb style) */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <div className="min-w-0">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#0369A1] dark:text-[#38BDF8]">
-            <span>Part {currentView.part || 1}</span>
-            <span>•</span>
-            <span>{engineLabel}</span>
+        <div className="min-w-0 flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-500/15 border border-indigo-200/70 dark:border-indigo-500/30 text-[11px] font-bold uppercase tracking-wider text-[#4F46E5] dark:text-[#A5B4FC]">
+            <span>PART {currentView.part || 1}</span>
           </span>
-          <h3 className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] mt-0.5 break-words">
+          <span className="text-slate-300 dark:text-zinc-600">›</span>
+          <h3 className="text-sm sm:text-[15px] font-bold text-[#0F172A] dark:text-[#FAFAFA] break-words">
             {currentView.prompt}
           </h3>
+          <span className="text-[11px] font-medium text-[#64748B] dark:text-zinc-400">
+            ({engineLabel})
+          </span>
         </div>
       </div>
 
       {/* Main 2-Column Responsive Grid */}
       <div className={`grid grid-cols-1 ${compact ? 'xl:grid-cols-12' : 'lg:grid-cols-12'} gap-4 items-start`}>
-        {/* LEFT COLUMN — 4-Criteria Transcript & Audio Analysis */}
-        <div className={`${compact ? 'xl:col-span-7' : 'lg:col-span-7'} rounded-2xl border border-[#C7D2FE]/70 dark:border-indigo-500/25 bg-gradient-to-b from-[#EEF2FF]/90 via-[#F5F7FF] to-[#EEF2FF]/75 dark:from-[#161926] dark:via-[#141722] dark:to-[#11131D] p-4 sm:p-5 space-y-4 shadow-sm`}>
-          {/* Top Audio Player Bar + Overall Band Badge */}
+        {/* LEFT COLUMN — luyennoi.com Periwinkle Analysis Card */}
+        <div className={`${compact ? 'xl:col-span-7' : 'lg:col-span-7'} rounded-2xl border border-[#C7D2FE]/80 dark:border-indigo-500/25 bg-[#D8E1FF]/75 dark:bg-[#151828] p-4 sm:p-5 space-y-3.5 shadow-sm`}>
+          {/* Top Audio Waveform Player Bar + Big Circular Overall Band Badge */}
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 flex-1 min-w-0">
               {currentView.audioUrl ? (
@@ -529,29 +633,44 @@ export default function SpeakingAiResultView({
                     type="button"
                     onClick={toggleAudioPlay}
                     aria-label={isPlayingAudio ? 'Tạm dừng audio' : 'Phát audio bài nói'}
-                    className="w-10 h-10 rounded-full bg-white dark:bg-[#1E2233] border border-[#0369A1]/30 dark:border-[#38BDF8]/40 text-[#0369A1] dark:text-[#38BDF8] flex items-center justify-center shrink-0 hover:scale-105 transition-transform shadow-sm"
+                    className="w-11 h-11 rounded-full bg-white/80 dark:bg-[#1E2235] border-2 border-[#14B8A6] text-[#14B8A6] flex items-center justify-center shrink-0 hover:bg-[#14B8A6] hover:text-white transition-colors shadow-sm"
                   >
                     {isPlayingAudio ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
                   </button>
-                  <div className="flex-1 min-w-0 space-y-1">
-                    <input
-                      type="range"
-                      min={0}
-                      max={Math.max(1, audioDuration || currentView.durationSec || 1)}
-                      step={0.1}
-                      value={audioTime}
-                      onChange={e => {
-                        const t = Number(e.target.value) || 0;
-                        setAudioTime(t);
-                        if (audioElRef.current) audioElRef.current.currentTime = t;
-                      }}
-                      aria-label="Thanh tiến trình audio"
-                      className="w-full h-1.5 accent-[#0369A1] dark:accent-[#38BDF8] cursor-pointer"
-                    />
-                    <div className="flex items-center justify-between text-[11px] font-mono text-[#475569] dark:text-zinc-400">
-                      <span>{fmtTime(audioTime)} / {fmtTime(audioDuration || currentView.durationSec)}</span>
-                      <span className="truncate">{currentView.hasAudio ? 'Audio gốc đã lưu' : 'Audio dự phòng'}</span>
+                  <div className="flex-1 min-w-0 flex items-center gap-2.5">
+                    <div
+                      role="slider"
+                      tabIndex={0}
+                      aria-label="Thanh sóng âm audio"
+                      aria-valuemin={0}
+                      aria-valuemax={Math.round(totalAudioDur)}
+                      aria-valuenow={Math.round(audioTime)}
+                      onClick={handleSeekWaveform}
+                      className="relative flex-1 h-8 flex items-center gap-[2px] cursor-pointer select-none px-1"
+                    >
+                      {waveformBars.map((hPct, bi) => {
+                        const barRatio = (bi + 0.5) / waveformBars.length;
+                        const played = barRatio <= audioProgressRatio;
+                        return (
+                          <span
+                            key={bi}
+                            style={{ height: `${hPct}%` }}
+                            className={`flex-1 max-w-[4px] rounded-full transition-colors ${
+                              played
+                                ? 'bg-[#14B8A6] dark:bg-[#2DD4BF]'
+                                : 'bg-[#64748B]/55 dark:bg-slate-500/55 hover:bg-[#475569]'
+                            }`}
+                          />
+                        );
+                      })}
+                      <span
+                        style={{ left: `${audioProgressRatio * 100}%` }}
+                        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2.5 h-2.5 rounded-full bg-[#10B981] ring-2 ring-white dark:ring-[#151828] pointer-events-none shadow"
+                      />
                     </div>
+                    <span className="text-[11px] font-mono font-semibold text-[#475569] dark:text-zinc-300 tabular-nums shrink-0">
+                      {fmtTime(audioTime)} / {fmtTime(audioDuration || currentView.durationSec)}
+                    </span>
                   </div>
                 </>
               ) : (
@@ -564,7 +683,7 @@ export default function SpeakingAiResultView({
 
             {canShowApprovedScores && (
               <div
-                className={`w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center text-lg sm:text-xl font-black tabular-nums shrink-0 shadow-md ${getOverallCircleTone(currentView.overallBand)}`}
+                className={`w-13 h-13 sm:w-14 sm:h-14 rounded-full flex items-center justify-center text-lg sm:text-xl font-black tabular-nums shrink-0 shadow-md ${getOverallCircleTone(currentView.overallBand)}`}
                 title="Overall Speaking Band"
               >
                 {Number(currentView.overallBand || 0).toFixed(1)}
@@ -572,8 +691,8 @@ export default function SpeakingAiResultView({
             )}
           </div>
 
-          {/* 4 Criterion Pill Tabs */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-full bg-white/80 dark:bg-[#0F121B]/80 border border-[#E2E8F0] dark:border-zinc-800">
+          {/* 4 Criterion Pill Tabs (luyennoi rounded-full capsule bar) */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1.5 rounded-2xl sm:rounded-full bg-white/55 dark:bg-[#0D101C]/80 border border-white/70 dark:border-zinc-800">
             {CRITERIA_TABS.map(tab => {
               const critBand = Number(currentView.criteria?.[tab.key]?.band ?? 0);
               const isSelected = activeCriterionKey === tab.key;
@@ -587,7 +706,7 @@ export default function SpeakingAiResultView({
                   }}
                   className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-full text-xs font-bold transition-all ${
                     isSelected
-                      ? 'bg-white dark:bg-[#1E2233] text-[#0F172A] dark:text-white shadow-sm ring-1 ring-[#CBD5E1] dark:ring-zinc-700'
+                      ? 'bg-white dark:bg-[#1E2235] text-[#0F172A] dark:text-white shadow-sm'
                       : 'text-[#475569] dark:text-zinc-400 hover:text-[#0F172A] dark:hover:text-zinc-200'
                   }`}
                 >
@@ -602,10 +721,10 @@ export default function SpeakingAiResultView({
             })}
           </div>
 
-          {/* Verbatim Transcript Box with Context-Matched Inline Annotations */}
-          <div className="bg-white dark:bg-[#18181B] rounded-xl border border-[#E2E8F0] dark:border-[#27272A] p-4 shadow-sm">
+          {/* Verbatim Transcript Box with luyennoi-style Tight Inline Diff (red strike + green insert/suffix) */}
+          <div className="bg-white dark:bg-[#18181B] rounded-xl border border-white/90 dark:border-[#27272A] p-4 sm:p-5 shadow-sm">
             {currentView.verbatimTranscript ? (
-              <p className="text-[14px] sm:text-[15px] leading-[1.85] text-[#1E293B] dark:text-zinc-100 whitespace-pre-wrap break-words">
+              <p className="text-[14px] sm:text-[15px] leading-[1.9] text-[#1E293B] dark:text-zinc-100 whitespace-pre-wrap break-words">
                 {segments.map((seg, idx) => {
                   if (seg.type !== 'annotation') {
                     return <span key={idx}>{seg.text}</span>;
@@ -619,10 +738,10 @@ export default function SpeakingAiResultView({
                         key={idx}
                         type="button"
                         onClick={() => setActiveAnnotation(isOpened ? null : ann)}
-                        className={`inline mx-0.5 px-1 py-0.2 rounded font-semibold underline decoration-wavy decoration-[#6366F1] dark:decoration-[#818CF8] underline-offset-4 transition-colors ${
+                        className={`inline px-1 py-0.2 rounded font-semibold underline decoration-wavy decoration-[#7C3AED] dark:decoration-[#A78BFA] underline-offset-4 transition-colors ${
                           isOpened
-                            ? 'bg-indigo-100 dark:bg-indigo-500/30 text-indigo-900 dark:text-indigo-200'
-                            : 'bg-indigo-50/70 dark:bg-indigo-500/15 text-[#0F172A] dark:text-zinc-100 hover:bg-indigo-100 dark:hover:bg-indigo-500/25'
+                            ? 'bg-violet-100 dark:bg-violet-500/30 text-violet-950 dark:text-violet-100'
+                            : 'bg-violet-50/75 dark:bg-violet-500/15 text-[#0F172A] dark:text-zinc-100 hover:bg-violet-100 dark:hover:bg-violet-500/25'
                         }`}
                         title={ann.explanation || 'Bấm xem chi tiết phát âm'}
                       >
@@ -637,10 +756,10 @@ export default function SpeakingAiResultView({
                         key={idx}
                         type="button"
                         onClick={() => setActiveAnnotation(isOpened ? null : ann)}
-                        className={`inline mx-0.5 px-1.5 py-0.2 rounded font-medium border-b-2 border-amber-400 transition-colors ${
+                        className={`inline px-1 py-0.2 rounded font-medium line-through decoration-rose-400/90 transition-colors ${
                           isOpened
-                            ? 'bg-amber-200/80 dark:bg-amber-500/35 text-amber-950 dark:text-amber-100'
-                            : 'bg-amber-50 dark:bg-amber-500/15 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-500/25'
+                            ? 'bg-rose-200/85 dark:bg-rose-500/35 text-rose-950 dark:text-rose-100'
+                            : 'bg-rose-100/75 dark:bg-rose-500/20 text-rose-800 dark:text-rose-200 hover:bg-rose-200/70'
                         }`}
                         title={ann.explanation || 'Bấm xem nhận xét độ trôi chảy'}
                       >
@@ -649,28 +768,67 @@ export default function SpeakingAiResultView({
                     );
                   }
 
-                  // 'delete' or 'replace'
+                  // Smart suffix / word inline diff matching luyennoi.com ("play" + green "s", or ~~are~~ + green "is", or ~~the~~)
+                  const diff = ann.type === 'replace' && ann.correction
+                    ? splitInlineCorrectionDiff(seg.text, ann.correction)
+                    : { mode: 'delete', removed: seg.text, added: '' };
+
+                  if (diff.mode === 'suffix_add') {
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setActiveAnnotation(isOpened ? null : ann)}
+                        className={`inline rounded transition-colors ${isOpened ? 'ring-1 ring-emerald-500' : ''}`}
+                        title={ann.explanation || 'Bấm xem giải thích'}
+                      >
+                        <span>{diff.stem}</span>
+                        <span className="px-0.5 rounded-[3px] bg-emerald-200/90 dark:bg-emerald-500/35 text-emerald-950 dark:text-emerald-200 font-bold">
+                          {diff.added}
+                        </span>
+                      </button>
+                    );
+                  }
+
+                  if (diff.mode === 'suffix_del') {
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setActiveAnnotation(isOpened ? null : ann)}
+                        className={`inline rounded transition-colors ${isOpened ? 'ring-1 ring-rose-500' : ''}`}
+                        title={ann.explanation || 'Bấm xem giải thích'}
+                      >
+                        <span>{diff.stem}</span>
+                        <span className="px-0.5 rounded-[3px] bg-rose-200/85 dark:bg-rose-500/30 text-rose-900 dark:text-rose-200 line-through decoration-rose-600">
+                          {diff.removed}
+                        </span>
+                      </button>
+                    );
+                  }
+
                   return (
-                    <span key={idx} className="inline-flex flex-wrap items-baseline gap-1 mx-0.5">
+                    <span key={idx} className="inline-flex flex-wrap items-baseline gap-0.5">
                       <button
                         type="button"
                         onClick={() => setActiveAnnotation(isOpened ? null : ann)}
-                        className={`px-1 py-0.2 rounded line-through decoration-rose-500/90 transition-colors ${
+                        className={`px-1 py-0.2 rounded-[4px] line-through decoration-rose-500/90 transition-colors ${
                           isOpened
                             ? 'bg-rose-200/90 dark:bg-rose-500/35 text-rose-950 dark:text-rose-100'
-                            : 'bg-rose-100/80 dark:bg-rose-500/20 text-rose-800 dark:text-rose-200 hover:bg-rose-200/70'
+                            : 'bg-rose-100/90 dark:bg-rose-500/20 text-rose-800 dark:text-rose-200 hover:bg-rose-200/75'
                         }`}
                         title={ann.explanation || 'Bấm xem giải thích lỗi'}
                       >
                         {seg.text}
                       </button>
-                      {ann.type === 'replace' && ann.correction && (
+                      {diff.mode === 'replace' && diff.added && (
                         <button
                           type="button"
                           onClick={() => setActiveAnnotation(isOpened ? null : ann)}
-                          className="px-1.5 py-0.2 rounded bg-emerald-100/90 dark:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 font-semibold hover:bg-emerald-200/80 transition-colors"
+                          className="px-1 py-0.2 rounded-[4px] bg-emerald-100/95 dark:bg-emerald-500/25 text-emerald-800 dark:text-emerald-200 font-semibold hover:bg-emerald-200/85 transition-colors"
+                          title={ann.explanation || 'Bấm xem giải thích lỗi'}
                         >
-                          {ann.correction}
+                          {diff.added}
                         </button>
                       )}
                     </span>
@@ -683,9 +841,9 @@ export default function SpeakingAiResultView({
               </p>
             )}
 
-            {/* Inline Explanation Popover Card when user clicks a highlighted segment */}
+            {/* Inline Vietnamese Explanation Card when user clicks any highlighted token */}
             {activeAnnotation && (
-              <div className="mt-3 p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-zinc-700 text-xs space-y-1.5">
+              <div className="mt-3.5 p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-zinc-700 text-xs space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 font-semibold line-through">
@@ -700,7 +858,7 @@ export default function SpeakingAiResultView({
                       </>
                     )}
                     {activeAnnotation.ipa && (
-                      <span className="px-1.5 py-0.5 rounded bg-indigo-100 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 font-mono font-semibold">
+                      <span className="px-1.5 py-0.5 rounded bg-violet-100 dark:bg-violet-500/20 text-violet-700 dark:text-violet-300 font-mono font-semibold">
                         {activeAnnotation.ipa}
                       </span>
                     )}
@@ -708,7 +866,7 @@ export default function SpeakingAiResultView({
                       <button
                         type="button"
                         onClick={() => speakText(activeAnnotation.correction || activeAnnotation.exactText, `ann_${activeAnnotation.id}`)}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-100 dark:bg-sky-500/20 text-[#0369A1] dark:text-[#38BDF8] font-semibold hover:opacity-85"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-500/20 text-teal-700 dark:text-teal-300 font-semibold hover:opacity-85"
                       >
                         <Volume2 className="w-3 h-3" />
                         <span>Nghe mẫu</span>
@@ -725,7 +883,7 @@ export default function SpeakingAiResultView({
                   </button>
                 </div>
                 {activeAnnotation.explanation && (
-                  <p className="text-[#334155] dark:text-zinc-300 leading-relaxed">
+                  <p className="text-[#334155] dark:text-zinc-200 leading-relaxed font-medium">
                     {activeAnnotation.explanation}
                   </p>
                 )}
@@ -733,11 +891,48 @@ export default function SpeakingAiResultView({
             )}
           </div>
 
-          {/* Criterion Summary */}
-          {activeCriterion.summary && (
-            <div className="flex items-start gap-2.5 p-3 rounded-xl bg-white/85 dark:bg-[#18181B]/90 border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#334155] dark:text-zinc-300 leading-relaxed">
-              <Info className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0 mt-0.5" />
-              <span>{activeCriterion.summary}</span>
+          {/* 🎯 Lần sau: + Ghim để chú ý khi nói lại (luyennoi dashed banner) */}
+          {nextTimeTipText && (
+            <div className="rounded-xl border border-dashed border-[#94A3B8]/70 dark:border-indigo-400/35 bg-white/75 dark:bg-[#101320]/85 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-start gap-2 min-w-0 text-xs leading-relaxed text-[#334155] dark:text-zinc-200">
+                <Target className="w-4 h-4 text-rose-500 shrink-0 mt-0.5" />
+                <p className="min-w-0">
+                  <strong className="text-[#0F172A] dark:text-white">Lần sau:</strong>{' '}
+                  <span>{nextTimeTipText}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => togglePinNextTimeTip(nextTimeTipText)}
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold border transition-colors shrink-0 ${
+                  isTipPinned
+                    ? 'bg-emerald-50 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
+                    : 'bg-white dark:bg-[#1E2235] text-[#334155] dark:text-zinc-200 border-[#CBD5E1] dark:border-zinc-700 hover:border-[#4F46E5]'
+                }`}
+              >
+                {isTipPinned ? <Check className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+                <span>{isTipPinned ? 'Đã ghim chú ý' : 'Ghim để chú ý khi nói lại'}</span>
+              </button>
+            </div>
+          )}
+
+          {/* Optional Expandable Criterion Evidence Summary */}
+          {activeCriterion.summary && activeCriterion.summary !== nextTimeTipText && (
+            <div>
+              <button
+                type="button"
+                onClick={() => setShowCriterionDetail(v => !v)}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#475569] dark:text-zinc-400 hover:text-[#0F172A] dark:hover:text-zinc-200"
+              >
+                <Info className="w-3.5 h-3.5" />
+                <span>{showCriterionDetail ? 'Ẩn nhận xét chi tiết tiêu chí' : 'Xem nhận xét chi tiết tiêu chí'}</span>
+                {showCriterionDetail ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
+              {showCriterionDetail && (
+                <div className="mt-2 p-3 rounded-xl bg-white/85 dark:bg-[#18181B]/90 border border-[#E2E8F0] dark:border-[#27272A] text-xs text-[#334155] dark:text-zinc-300 leading-relaxed">
+                  {activeCriterion.summary}
+                </div>
+              )}
             </div>
           )}
 
@@ -746,17 +941,26 @@ export default function SpeakingAiResultView({
             <button
               type="button"
               onClick={handleFocusImproveSentence}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-white dark:bg-[#1E2233] border border-[#CBD5E1] dark:border-zinc-700 text-xs font-bold text-[#0F172A] dark:text-white hover:border-[#0369A1] dark:hover:border-[#38BDF8] transition-colors shadow-sm"
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-xs font-bold transition-colors shadow-sm ${
+                showImproveSentences
+                  ? 'bg-[#4F46E5] text-white border-[#4F46E5]'
+                  : 'bg-white dark:bg-[#1E2235] border-white/80 dark:border-zinc-700 text-[#0F172A] dark:text-white hover:border-[#4F46E5] dark:hover:border-[#818CF8]'
+              }`}
             >
-              <Sparkles className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
+              <Sparkles className={`w-3.5 h-3.5 ${showImproveSentences ? 'text-white' : 'text-[#4F46E5] dark:text-[#818CF8]'}`} />
               <span>Cải thiện câu</span>
+              {sentenceImprovementsList.length > 0 && (
+                <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${showImproveSentences ? 'bg-white/20 text-white' : 'bg-indigo-50 dark:bg-indigo-500/20 text-[#4F46E5] dark:text-[#A5B4FC]'}`}>
+                  {sentenceImprovementsList.length}
+                </span>
+              )}
             </button>
 
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleCopyShareSummary}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-[#4F46E5] dark:text-[#818CF8] hover:bg-indigo-100/60 dark:hover:bg-indigo-500/15 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold text-[#4F46E5] dark:text-[#818CF8] hover:bg-indigo-100/70 dark:hover:bg-indigo-500/15 transition-colors"
               >
                 {copiedShare ? <Check className="w-3.5 h-3.5" /> : <Share2 className="w-3.5 h-3.5" />}
                 <span>{copiedShare ? 'Đã sao chép' : 'Chia sẻ'}</span>
@@ -772,13 +976,62 @@ export default function SpeakingAiResultView({
               </button>
             </div>
           </div>
+
+          {/* Expandable Sentence-by-Sentence Improvement Panel */}
+          {showImproveSentences && sentenceImprovementsList.length > 0 && (
+            <div className="bg-white dark:bg-[#18181B] rounded-xl border border-[#E2E8F0] dark:border-[#27272A] p-3.5 space-y-2.5 shadow-sm">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-[#0F172A] dark:text-white flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#4F46E5] dark:text-[#818CF8]" />
+                  Gợi ý diễn đạt lại tự nhiên hơn
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowImproveSentences(false)}
+                  className="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="space-y-2">
+                {sentenceImprovementsList.map((item, sIdx) => (
+                  <div
+                    key={sIdx}
+                    className="p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-1 text-xs"
+                  >
+                    <p className="text-rose-700 dark:text-rose-300 line-through decoration-rose-400/80">
+                      {item.original}
+                    </p>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-bold text-emerald-700 dark:text-emerald-300 leading-relaxed">
+                        → {item.improved}
+                      </p>
+                      {item.improved && item.improved !== '(Bỏ từ thừa)' && (
+                        <button
+                          type="button"
+                          onClick={() => speakText(item.improved, `imp_sent_${safeIdx}_${sIdx}`)}
+                          className="p-1 rounded-full text-teal-600 dark:text-teal-400 hover:bg-teal-50 dark:hover:bg-teal-500/15 shrink-0"
+                          title="Nghe đọc câu cải thiện"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                    {item.reason && (
+                      <p className="text-[11px] text-[#475569] dark:text-zinc-400">{item.reason}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* RIGHT COLUMN — Improved Versions & Vocab Cards */}
+        {/* RIGHT COLUMN — luyennoi.com Model Answer & Compact Collocation Cards */}
         <div
           ref={rightColRef}
-          className={`${compact ? 'xl:col-span-5' : 'lg:col-span-5'} space-y-4 transition-all ${
-            highlightRightCol ? 'ring-2 ring-[#0369A1] dark:ring-[#38BDF8] rounded-2xl' : ''
+          className={`${compact ? 'xl:col-span-5' : 'lg:col-span-5'} space-y-3.5 transition-all ${
+            highlightRightCol ? 'ring-2 ring-[#7C3AED] dark:ring-[#A78BFA] rounded-2xl' : ''
           }`}
         >
           {/* Card 1: Improved Answer Versions */}
@@ -789,23 +1042,22 @@ export default function SpeakingAiResultView({
                 onClick={() => speakText(activeImprovedText, `improved_${safeIdx}_${activeStyleKey}`)}
                 disabled={!activeImprovedText}
                 aria-label="Nghe đọc bài mẫu nâng cấp"
-                className={`w-9 h-9 rounded-full border flex items-center justify-center transition-colors shrink-0 disabled:opacity-40 ${
+                className={`w-9 h-9 rounded-full border-2 flex items-center justify-center transition-colors shrink-0 disabled:opacity-40 ${
                   ttsActiveKey === `improved_${safeIdx}_${activeStyleKey}`
-                    ? 'bg-[#0369A1] text-white border-[#0369A1]'
-                    : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#0369A1] dark:text-[#38BDF8] border-[#CBD5E1] dark:border-zinc-700 hover:border-[#0369A1]'
+                    ? 'bg-[#14B8A6] text-white border-[#14B8A6]'
+                    : 'bg-white dark:bg-[#09090B] text-[#14B8A6] border-[#14B8A6]/70 hover:bg-[#14B8A6] hover:text-white'
                 }`}
               >
                 {ttsActiveKey === `improved_${safeIdx}_${activeStyleKey}` ? (
                   <Square className="w-3.5 h-3.5 fill-current" />
                 ) : (
-                  <Volume2 className="w-4 h-4" />
+                  <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
                 )}
               </button>
 
               <div className="flex flex-wrap items-center gap-1">
                 {IMPROVED_STYLE_KEYS.map(st => {
                   const isActiveStyle = activeStyleKey === st.key;
-                  const label = improvedObj?.[st.key]?.label || st.fallbackLabel;
                   return (
                     <button
                       key={st.key}
@@ -814,13 +1066,13 @@ export default function SpeakingAiResultView({
                         setActiveStyleKey(st.key);
                         setSelectionPopup(null);
                       }}
-                      className={`px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
+                      className={`px-2 py-1 text-xs font-bold transition-colors border-b-2 ${
                         isActiveStyle
-                          ? 'text-[#4F46E5] dark:text-[#818CF8] border-b-2 border-[#4F46E5] dark:border-[#818CF8] bg-indigo-50/60 dark:bg-indigo-500/15'
-                          : 'text-[#64748B] dark:text-zinc-400 hover:text-[#0F172A] dark:hover:text-zinc-200'
+                          ? 'text-[#9333EA] dark:text-[#C084FC] border-[#A855F7] dark:border-[#C084FC]'
+                          : 'text-[#64748B] dark:text-zinc-400 border-transparent hover:text-[#0F172A] dark:hover:text-zinc-200'
                       }`}
                     >
-                      {label}
+                      {st.displayLabel}
                     </button>
                   );
                 })}
@@ -831,7 +1083,7 @@ export default function SpeakingAiResultView({
               ref={improvedBoxRef}
               onMouseUp={handleImprovedTextSelection}
               onTouchEnd={handleImprovedTextSelection}
-              className="text-[14px] leading-[1.8] text-[#1E293B] dark:text-zinc-200 select-text cursor-text"
+              className="text-[14px] leading-[1.85] text-[#1E293B] dark:text-zinc-200 select-text cursor-text"
             >
               {activeImprovedText ? (
                 renderBoldCollocations(activeImprovedText)
@@ -844,7 +1096,7 @@ export default function SpeakingAiResultView({
 
             {/* Floating Quick-Translate Action Bar when user highlights 1-6 words */}
             {selectionPopup && (
-              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/60 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800/60 text-xs">
                 <span className="font-semibold text-[#0F172A] dark:text-zinc-100 truncate max-w-[210px]">
                   &ldquo;{selectionPopup.phrase}&rdquo;
                 </span>
@@ -853,7 +1105,7 @@ export default function SpeakingAiResultView({
                     type="button"
                     disabled={translatingPhrase}
                     onClick={handleQuickTranslateAndSave}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#0369A1] hover:bg-[#075985] text-white font-bold transition-colors disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#7C3AED] hover:bg-[#6D28D9] text-white font-bold transition-colors disabled:opacity-60"
                   >
                     {translatingPhrase ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Bookmark className="w-3.5 h-3.5" />}
                     <span>{translatingPhrase ? 'Đang dịch...' : 'Dịch & Lưu'}</span>
@@ -874,13 +1126,25 @@ export default function SpeakingAiResultView({
               <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">{translateError}</p>
             )}
 
-            <p className="flex items-center gap-1.5 text-[11px] text-[#64748B] dark:text-zinc-400 pt-1 border-t border-[#F1F5F9] dark:border-zinc-800">
-              <Info className="w-3.5 h-3.5 shrink-0" />
-              <span>Bôi đen cụm từ bất kỳ (1–6 từ) để dịch và lưu lại.</span>
-            </p>
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F1F5F9] dark:border-zinc-800">
+              <p className="flex items-center gap-1.5 text-[11px] text-[#64748B] dark:text-zinc-400">
+                <Info className="w-3.5 h-3.5 shrink-0" />
+                <span>Bôi đen cụm từ bất kỳ để dịch và lưu lại.</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => toggleFavoriteSample(currentSampleFavKey)}
+                aria-label={isSampleFavorited ? 'Bỏ yêu thích bài mẫu' : 'Lưu yêu thích bài mẫu'}
+                className={`p-1 rounded-full transition-colors ${
+                  isSampleFavorited ? 'text-rose-500' : 'text-slate-400 hover:text-rose-500'
+                }`}
+              >
+                <Heart className={`w-4 h-4 ${isSampleFavorited ? 'fill-current' : ''}`} />
+              </button>
+            </div>
           </div>
 
-          {/* Card 2: Vocab Cards Grid */}
+          {/* Card 2: Compact luyennoi.com Collocation Cards Grid */}
           {mergedVocabCards.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {mergedVocabCards.map((card, cIdx) => {
@@ -889,54 +1153,48 @@ export default function SpeakingAiResultView({
                 return (
                   <div
                     key={`${card.phrase}_${cIdx}`}
-                    className="bg-white dark:bg-[#18181B] rounded-xl border border-[#E2E8F0] dark:border-[#27272A] p-3 flex flex-col justify-between gap-2 hover:border-[#0369A1]/50 dark:hover:border-[#38BDF8]/50 transition-colors shadow-sm"
+                    className="bg-[#F8FAFC] dark:bg-[#18181B] rounded-2xl border border-[#E2E8F0] dark:border-[#27272A] px-3.5 py-3 flex flex-col justify-between gap-1.5 hover:border-[#14B8A6]/60 dark:hover:border-[#2DD4BF]/50 transition-colors shadow-xs"
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-start justify-between gap-1.5">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <button
-                            type="button"
-                            onClick={() => speakText(card.phrase, ttsKey)}
-                            aria-label={`Nghe phát âm ${card.phrase}`}
-                            className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-                              isSpeakingThis
-                                ? 'bg-[#0369A1] text-white'
-                                : 'bg-sky-50 dark:bg-sky-500/15 text-[#0369A1] dark:text-[#38BDF8] hover:bg-sky-100'
-                            }`}
-                          >
-                            <Volume2 className="w-3.5 h-3.5" />
-                          </button>
-                          <span className="font-extrabold text-xs sm:text-[13px] text-[#0F172A] dark:text-[#FAFAFA] break-words">
-                            {card.phrase}
-                          </span>
-                        </div>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-2 min-w-0">
                         <button
                           type="button"
-                          onClick={() => toggleSaveVocabCard(card)}
-                          aria-label={card.isSaved ? 'Bỏ lưu cụm từ' : 'Lưu cụm từ'}
-                          className={`p-1 rounded-full transition-colors shrink-0 ${
-                            card.isSaved
-                              ? 'text-rose-500'
-                              : 'text-slate-400 hover:text-rose-500'
+                          onClick={() => speakText(card.phrase, ttsKey)}
+                          aria-label={`Nghe phát âm ${card.phrase}`}
+                          className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                            isSpeakingThis
+                              ? 'bg-[#14B8A6] text-white border-[#14B8A6]'
+                              : 'bg-white dark:bg-[#09090B] text-[#14B8A6] border-[#14B8A6]/60 hover:bg-[#14B8A6] hover:text-white'
                           }`}
                         >
-                          <Heart className={`w-3.5 h-3.5 ${card.isSaved ? 'fill-current' : ''}`} />
+                          <Play className="w-2.5 h-2.5 fill-current ml-0.5" />
                         </button>
+                        <span className="font-extrabold text-[13px] text-[#0F172A] dark:text-[#FAFAFA] break-words leading-snug">
+                          {card.phrase}
+                        </span>
                       </div>
-
-                      {card.ipa && (
-                        <p className="text-[11px] font-mono text-[#64748B] dark:text-zinc-400 pl-7">
-                          {card.ipa}
-                        </p>
-                      )}
-                      {card.meaningVi && (
-                        <p className="text-xs text-[#334155] dark:text-zinc-300 pl-7 leading-snug">
-                          {card.meaningVi}
-                        </p>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => toggleSaveVocabCard(card)}
+                        aria-label={card.isSaved ? 'Đã lưu cụm từ' : 'Lưu cụm từ'}
+                        title={card.isSaved ? 'Đã lưu cụm từ' : 'Lưu vào kho từ vựng'}
+                        className={`p-1 rounded-full transition-colors shrink-0 ${
+                          card.isSaved
+                            ? 'text-[#00C49A]'
+                            : 'text-slate-400 hover:text-[#4F46E5]'
+                        }`}
+                      >
+                        {card.isSaved ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
+                      </button>
                     </div>
 
-                    <div className="pl-7 pt-1">
+                    {card.meaningVi && (
+                      <p className="text-[11px] text-[#64748B] dark:text-zinc-400 text-center leading-snug px-1">
+                        {card.meaningVi}
+                      </p>
+                    )}
+
+                    <div className="text-center pt-0.5">
                       <button
                         type="button"
                         onClick={() => {
@@ -945,10 +1203,9 @@ export default function SpeakingAiResultView({
                           setPracticeError('');
                           setIsListeningMic(false);
                         }}
-                        className="text-[11px] font-bold text-[#4F46E5] dark:text-[#818CF8] hover:underline inline-flex items-center gap-1"
+                        className="text-[11px] font-bold text-[#A855F7] dark:text-[#C084FC] underline underline-offset-2 hover:text-[#7E22CE] dark:hover:text-[#D8B4FE] transition-colors"
                       >
-                        <Mic className="w-3 h-3" />
-                        <span>Luyện phát âm</span>
+                        Luyện phát âm
                       </button>
                     </div>
                   </div>

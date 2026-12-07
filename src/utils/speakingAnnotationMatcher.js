@@ -3,6 +3,53 @@
  * Matches `contextBefore + exactText` first so repeated words in a sentence highlight
  * the exact target occurrence without index drift.
  */
+import {
+  buildCriterionNextTimeTip,
+  sanitizeSpeakingExplanationVi
+} from './speakingAiEngine.js';
+
+/**
+ * Splits a word/phrase replacement into tight inline diff pieces (like luyennoi.com):
+ * - "play" -> "plays"  => { mode: 'suffix_add', stem: 'play', added: 's' }
+ * - "plays" -> "play"  => { mode: 'suffix_del', stem: 'play', removed: 's' }
+ * - "are" -> "is"      => { mode: 'replace', removed: 'are', added: 'is' }
+ */
+export function splitInlineCorrectionDiff(exactText = '', correction = '') {
+  const orig = String(exactText || '');
+  const corr = String(correction || '');
+  if (!orig || !corr) {
+    return { mode: corr ? 'replace' : 'delete', removed: orig, added: corr };
+  }
+  if (
+    !/\s/.test(orig) &&
+    !/\s/.test(corr) &&
+    orig.length >= 2 &&
+    corr.length > orig.length &&
+    corr.toLowerCase().startsWith(orig.toLowerCase()) &&
+    corr.length - orig.length <= 4
+  ) {
+    return {
+      mode: 'suffix_add',
+      stem: orig,
+      added: corr.slice(orig.length)
+    };
+  }
+  if (
+    !/\s/.test(orig) &&
+    !/\s/.test(corr) &&
+    corr.length >= 2 &&
+    orig.length > corr.length &&
+    orig.toLowerCase().startsWith(corr.toLowerCase()) &&
+    orig.length - corr.length <= 4
+  ) {
+    return {
+      mode: 'suffix_del',
+      stem: orig.slice(0, corr.length),
+      removed: orig.slice(corr.length)
+    };
+  }
+  return { mode: 'replace', removed: orig, added: corr };
+}
 
 function escapeRegexChars(str = '') {
   return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -129,7 +176,11 @@ export function matchAnnotationsToSegments(transcript = '', annotations = []) {
             type: normalizedType,
             correction,
             ipa: String(ann.ipa || '').trim(),
-            explanation: String(ann.explanation || ann.reason || '').trim(),
+            explanation: sanitizeSpeakingExplanationVi(ann.explanation || ann.reason || '', {
+              exactText,
+              correction,
+              type: normalizedType
+            }),
             originalIndex: idx
           };
         })
@@ -253,6 +304,21 @@ export function buildNormalizedSpeakingViews({ attempt = null, aiSpeakingDetail 
       );
 
       if (hasStructured) {
+        const flAnns = Array.isArray(qDetail.criteria?.fluency?.annotations) ? qDetail.criteria.fluency.annotations : [];
+        const lrAnns = Array.isArray(qDetail.criteria?.lexical?.annotations) ? qDetail.criteria.lexical.annotations : [];
+        const grAnns = Array.isArray(qDetail.criteria?.grammar?.annotations) ? qDetail.criteria.grammar.annotations : [];
+        const prAnns = Array.isArray(qDetail.criteria?.pronunciation?.annotations) ? qDetail.criteria.pronunciation.annotations : [];
+        const flSummary = String(qDetail.criteria?.fluency?.summary || rec.fluencyMetrics?.comment || '').trim();
+        const lrSummary = String(qDetail.criteria?.lexical?.summary || '').trim();
+        const grSummary = String(qDetail.criteria?.grammar?.summary || rec.feedback || '').trim();
+        const prSummary = String(qDetail.criteria?.pronunciation?.summary || '').trim();
+        const sentenceImps =
+          Array.isArray(qDetail.sentenceImprovements) && qDetail.sentenceImprovements.length > 0
+            ? qDetail.sentenceImprovements
+            : Array.isArray(rec.sentenceImprovements)
+            ? rec.sentenceImprovements
+            : [];
+
         views.push({
           questionId: rec.questionId || `q_${idx + 1}`,
           part: rec.part || qDetail.part || 1,
@@ -266,25 +332,30 @@ export function buildNormalizedSpeakingViews({ attempt = null, aiSpeakingDetail 
           criteria: {
             fluency: {
               band: Number(qDetail.criteria?.fluency?.band ?? rec.criteria?.fc ?? rootDetail?.criteria?.fluency?.band ?? 0),
-              summary: String(qDetail.criteria?.fluency?.summary || rec.fluencyMetrics?.comment || '').trim(),
-              annotations: Array.isArray(qDetail.criteria?.fluency?.annotations) ? qDetail.criteria.fluency.annotations : []
+              summary: flSummary,
+              nextTimeTip: String(qDetail.criteria?.fluency?.nextTimeTip || '').trim() || buildCriterionNextTimeTip('fluency', flAnns, flSummary),
+              annotations: flAnns
             },
             lexical: {
               band: Number(qDetail.criteria?.lexical?.band ?? rec.criteria?.lr ?? rootDetail?.criteria?.lexical?.band ?? 0),
-              summary: String(qDetail.criteria?.lexical?.summary || '').trim(),
-              annotations: Array.isArray(qDetail.criteria?.lexical?.annotations) ? qDetail.criteria.lexical.annotations : []
+              summary: lrSummary,
+              nextTimeTip: String(qDetail.criteria?.lexical?.nextTimeTip || '').trim() || buildCriterionNextTimeTip('lexical', lrAnns, lrSummary),
+              annotations: lrAnns
             },
             grammar: {
               band: Number(qDetail.criteria?.grammar?.band ?? rec.criteria?.gra ?? rootDetail?.criteria?.grammar?.band ?? 0),
-              summary: String(qDetail.criteria?.grammar?.summary || rec.feedback || '').trim(),
-              annotations: Array.isArray(qDetail.criteria?.grammar?.annotations) ? qDetail.criteria.grammar.annotations : []
+              summary: grSummary,
+              nextTimeTip: String(qDetail.criteria?.grammar?.nextTimeTip || '').trim() || buildCriterionNextTimeTip('grammar', grAnns, grSummary),
+              annotations: grAnns
             },
             pronunciation: {
               band: Number(qDetail.criteria?.pronunciation?.band ?? rec.criteria?.pr ?? rootDetail?.criteria?.pronunciation?.band ?? 0),
-              summary: String(qDetail.criteria?.pronunciation?.summary || '').trim(),
-              annotations: Array.isArray(qDetail.criteria?.pronunciation?.annotations) ? qDetail.criteria.pronunciation.annotations : []
+              summary: prSummary,
+              nextTimeTip: String(qDetail.criteria?.pronunciation?.nextTimeTip || '').trim() || buildCriterionNextTimeTip('pronunciation', prAnns, prSummary),
+              annotations: prAnns
             }
           },
+          sentenceImprovements: sentenceImps,
           improvedVersions: qDetail.improvedVersions || {
             sample: { label: 'Mẫu', text: String(rec.upgradedSample || '') },
             concise: { label: 'Gọn gàng', text: String(rec.naturalSample || rec.upgradedSample || '') },
@@ -303,10 +374,23 @@ export function buildNormalizedSpeakingViews({ attempt = null, aiSpeakingDetail 
               contextBefore: '',
               type: f.corrected ? fallbackType : 'delete',
               correction: f.corrected || '',
-              explanation: f.reason || ''
+              explanation: sanitizeSpeakingExplanationVi(f.reason || '', {
+                exactText: f.original,
+                correction: f.corrected || '',
+                type: f.corrected ? fallbackType : 'delete',
+                criterion: critCode
+              })
             }));
         const upgrades = Array.isArray(rec.vocabularyUpgrades) ? rec.vocabularyUpgrades : [];
         const baseCrit = rec.criteria || attempt?.scores?.speaking?.criteria || attempt?.speakingAiDetails?.criteria || {};
+        const flAnns = toAnns('fc', 'fluency');
+        const lrAnns = toAnns('lr', 'replace');
+        const grAnns = toAnns('gra', 'replace');
+        const prAnns = toAnns('pr', 'pronunciation');
+        const flSum = String(rec.fluencyMetrics?.comment || attempt?.speakingAiDetails?.criteriaEvidence?.fc || '').trim();
+        const lrSum = String(attempt?.speakingAiDetails?.criteriaEvidence?.lr || '').trim();
+        const grSum = String(rec.feedback || attempt?.speakingAiDetails?.criteriaEvidence?.gra || '').trim();
+        const prSum = String(attempt?.speakingAiDetails?.criteriaEvidence?.pr || attempt?.speakingAiDetails?.audioMissingNote || '').trim();
         views.push({
           questionId: rec.questionId || `q_${idx + 1}`,
           part: rec.part || 1,
@@ -320,25 +404,30 @@ export function buildNormalizedSpeakingViews({ attempt = null, aiSpeakingDetail 
           criteria: {
             fluency: {
               band: Number(baseCrit.fc ?? rec.band ?? 0),
-              summary: String(rec.fluencyMetrics?.comment || attempt?.speakingAiDetails?.criteriaEvidence?.fc || '').trim(),
-              annotations: toAnns('fc', 'fluency')
+              summary: flSum,
+              nextTimeTip: buildCriterionNextTimeTip('fluency', flAnns, flSum),
+              annotations: flAnns
             },
             lexical: {
               band: Number(baseCrit.lr ?? rec.band ?? 0),
-              summary: String(attempt?.speakingAiDetails?.criteriaEvidence?.lr || '').trim(),
-              annotations: toAnns('lr', 'replace')
+              summary: lrSum,
+              nextTimeTip: buildCriterionNextTimeTip('lexical', lrAnns, lrSum),
+              annotations: lrAnns
             },
             grammar: {
               band: Number(baseCrit.gra ?? rec.band ?? 0),
-              summary: String(rec.feedback || attempt?.speakingAiDetails?.criteriaEvidence?.gra || '').trim(),
-              annotations: toAnns('gra', 'replace')
+              summary: grSum,
+              nextTimeTip: buildCriterionNextTimeTip('grammar', grAnns, grSum),
+              annotations: grAnns
             },
             pronunciation: {
               band: Number(baseCrit.pr ?? rec.band ?? 0),
-              summary: String(attempt?.speakingAiDetails?.criteriaEvidence?.pr || attempt?.speakingAiDetails?.audioMissingNote || '').trim(),
-              annotations: toAnns('pr', 'pronunciation')
+              summary: prSum,
+              nextTimeTip: buildCriterionNextTimeTip('pronunciation', prAnns, prSum),
+              annotations: prAnns
             }
           },
+          sentenceImprovements: Array.isArray(rec.sentenceImprovements) ? rec.sentenceImprovements : [],
           improvedVersions: {
             sample: { label: 'Mẫu', text: String(rec.upgradedSample || '') },
             concise: { label: 'Gọn gàng', text: String(rec.naturalSample || rec.upgradedSample || '') },

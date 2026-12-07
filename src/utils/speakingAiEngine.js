@@ -286,17 +286,27 @@ ORDER OF AUDIO ATTACHMENTS SENT WITH THIS REQUEST:
 ${attachedAudioOrder || '(None attached - TRANSCRIPT ONLY)'}
 
 INSTRUCTIONS:
-1. For EVERY question listed above (matching exact "questionId"):
+1. MANDATORY COMPLETENESS: You MUST evaluate ALL ${recordings.length} question(s) listed above and return EXACTLY ${recordings.length} objects inside "questionEvaluations" (matching every exact "questionId": ${recordings.map(r => `"${r.questionId}"`).join(', ')}). NEVER stop after question 1!
+2. MANDATORY VIETNAMESE EXPLANATIONS (ZERO GENERIC ENGLISH):
+   - EVERY "explanation", "reason", "summary", "nextTimeTip", and "feedback" MUST be written in clear, concrete, specific **Vietnamese** explaining WHY it is wrong and HOW to fix it (e.g. "Chủ ngữ số ít 'public awareness' cần chia động từ thêm -s -> 'plays'", "Thừa mạo từ 'a' trước danh từ số nhiều 'ways' -> bỏ 'a'").
+   - STRICTLY FORBIDDEN to write generic English labels such as "Minor grammatical error.", "Grammar error.", "Incorrect grammar.", "Lexical error.", "Wrong word.", or "Pronunciation issue.".
+3. For EVERY question listed above (matching exact "questionId"):
    - Write an accurate verbatim "transcript" of what the candidate actually said (include audible pauses "[pause]" and fillers "um/uh"; write "(Không có giọng nói rõ ràng)" if silent/noise).
    - Set "isInvalidSpeech" (boolean) and "isOffTopic" (boolean).
    - Score individual "band" (0.0 - 9.0, 0.5 step) AND per-question "criteria": { "fc": ..., "lr": ..., "gra": ..., "pr": ... }.
    - Provide critical, evidence-backed "feedback" in Vietnamese citing exact errors from the candidate's utterance.
    - Provide "fluencyMetrics": { "fillerWords": ["um", "uh"], "pauseCount": 2, "paceNote": "...", "comment": "..." }.
-   - Provide up to 6 concrete "grammarVocabularyFixes": array of { "original": "exact substring copied verbatim from transcript", "corrected": "natural corrected English replacement", "reason": "giải thích ngắn tiếng Việt vì sao sai" }. IMPORTANT: "original" MUST match an exact phrase inside "transcript".
+   - Provide up to 6 concrete "grammarVocabularyFixes": array of { "original": "exact substring copied verbatim from transcript", "corrected": "natural corrected English replacement", "reason": "giải thích cụ thể bằng tiếng Việt vì sao sai & cách sửa", "criterion": "gra" | "lr" | "fc" | "pr" }. IMPORTANT: "original" MUST match an exact phrase inside "transcript".
+   - Provide 2-4 "sentenceImprovements": array of { "original": "câu gốc yếu trong bài nói", "improved": "câu viết lại tự nhiên Band 7.5-8.5 giữ đúng ý học sinh", "reason": "giải thích ngắn bằng tiếng Việt" }.
    - Provide 2-4 "vocabularyUpgrades": array of { "basic": "simple/unnatural phrase used", "upgraded": "natural Band 7.5+ collocation", "ipa": "/.../", "meaning": "nghĩa tiếng Việt" }.
-   - Provide "upgradedSample": a natural high-scoring sample answer in English keeping and elevating the candidate's ideas.
-2. Provide "criteriaEvidence": { "fc": "...", "lr": "...", "gra": "...", "pr": "..." } in Vietnamese, each quoting specific verbatim errors from the candidate's answers to justify every deduction.
-3. Write "overallFeedback" in Vietnamese explaining the strict calibration (0.5-1.0 band stricter than real exam), plus 1-3 realistic "strengths" (empty array if invalid/empty) and 3-5 concrete "improvements" in Vietnamese.
+   - Provide "criteriaAnnotations" with 4 keys ("fluency", "lexical", "grammar", "pronunciation"), each containing:
+     * "summary": nhận xét ngắn bằng tiếng Việt
+     * "nextTimeTip": 1 lời nhắc hành động ngắn gọn cho lần nói sau bằng tiếng Việt (VD: "Sửa đuôi -s, số ít / số nhiều (chú ý phát âm rõ âm cuối)")
+     * "annotations": array of inline word/phrase fixes with exactText, contextBefore, type ("replace" | "delete" | "pronunciation" | "fluency"), correction, ipa (if pronunciation), and specific Vietnamese "explanation".
+   - Provide "improvedVersions" with 4 keys ("sample" = "Mẫu", "concise" = "Gọn gàng", "natural" = "Chill", "originalIdea" = "Giống gốc"), wrapping 3-5 high-scoring collocations in **double asterisks**.
+   - Provide "vocabCards": 3-5 cards extracted from the improved versions (phrase, short meaningVi, ipa, example).
+4. Provide "criteriaEvidence": { "fc": "...", "lr": "...", "gra": "...", "pr": "..." } in Vietnamese, each quoting specific verbatim errors from the candidate's answers to justify every deduction.
+5. Write "overallFeedback" in Vietnamese explaining the strict calibration (0.5-1.0 band stricter than real exam), plus 1-3 realistic "strengths" (empty array if invalid/empty) and 3-5 concrete "improvements" in Vietnamese.
 
 Return ONLY strictly valid JSON matching this schema (no markdown fences):
 {
@@ -359,6 +369,7 @@ Return ONLY strictly valid JSON matching this schema (no markdown fences):
       "criteriaAnnotations": {
         "fluency": {
           "summary": "Nhận xét ngắn gọn tiếng Việt về độ trôi chảy, ngập ngừng, tốc độ nói...",
+          "nextTimeTip": "Giảm từ đệm um/uh và giữ nhịp nói đều giữa các mệnh đề",
           "annotations": [
             {
               "exactText": "with um r",
@@ -371,6 +382,7 @@ Return ONLY strictly valid JSON matching this schema (no markdown fences):
         },
         "lexical": {
           "summary": "Nhận xét ngắn gọn tiếng Việt về từ vựng & collocation...",
+          "nextTimeTip": "Thay các từ phổ thông bằng cụm collocation tự nhiên theo chủ đề",
           "annotations": [
             {
               "exactText": "big bucket",
@@ -383,6 +395,7 @@ Return ONLY strictly valid JSON matching this schema (no markdown fences):
         },
         "grammar": {
           "summary": "Nhận xét ngắn gọn tiếng Việt về ngữ pháp...",
+          "nextTimeTip": "Sửa đuôi -s, số ít / số nhiều và giới từ đi kèm danh từ",
           "annotations": [
             {
               "exactText": "in",
@@ -395,6 +408,7 @@ Return ONLY strictly valid JSON matching this schema (no markdown fences):
         },
         "pronunciation": {
           "summary": "Nhận xét âm cuối, trọng âm, ngữ điệu nghe trực tiếp từ audio...",
+          "nextTimeTip": "Phát âm rõ âm cuối /s/, /t/, /d/ và nhấn đúng trọng âm từ dài",
           "annotations": [
             {
               "exactText": "harassment",
@@ -409,7 +423,7 @@ Return ONLY strictly valid JSON matching this schema (no markdown fences):
       "improvedVersions": {
         "sample": { "label": "Mẫu", "text": "Band 8.0+ model answer keeping candidate's exact ideas, wrapping 4-6 strong collocations in **double asterisks**." },
         "concise": { "label": "Gọn gàng", "text": "Clean, concise Band 7.5 version (2-3 crisp sentences) with **key collocations** bolded." },
-        "natural": { "label": "Tự nhiên", "text": "Conversational, idiomatic native-like version with **natural phrases** bolded." },
+        "natural": { "label": "Tự nhiên", "text": "Conversational, chill native-like version with **natural phrases** bolded." },
         "originalIdea": { "label": "Giữ ý gốc", "text": "Polished version keeping every single original point from the candidate with minimal restructuring and **upgraded phrases** bolded." }
       },
       "vocabCards": [
@@ -569,7 +583,101 @@ export function buildFluencyHighlightSegments(transcript = '') {
   return segments;
 }
 
-function normalizeSingleAnnotation(ann, fallbackType = 'replace') {
+const GENERIC_EN_EXPLANATION_RE = /^(?:minor|small|slight|basic|simple|common|major)?\s*(?:grammatical|grammar|lexical|vocabulary|word\s*choice|fluency|coherence|pronunciation|spelling|syntax|article|preposition|tense)\s*(?:error|mistake|issue|slip|problem|flaw)s?[.!]?$/i;
+
+export function sanitizeSpeakingExplanationVi(rawText = '', { exactText = '', correction = '', type = 'replace', criterion = '' } = {}) {
+  const clean = String(rawText || '').trim();
+  const isGenericEn = !clean || GENERIC_EN_EXPLANATION_RE.test(clean);
+  if (!isGenericEn) return clean.slice(0, 320);
+
+  const orig = String(exactText || '').trim();
+  const corr = String(correction || '').trim();
+  const lowerOrig = orig.toLowerCase();
+  const lowerCorr = corr.toLowerCase();
+
+  if (type === 'delete' || (!corr && orig)) {
+    if (/^(um+|uh+|er+|erm|ah+|like|you know|actually|basically)$/i.test(lowerOrig)) {
+      return `Từ đệm "${orig}" làm ngắt nhịp nói; nên bỏ để câu trôi chảy và tự nhiên hơn.`;
+    }
+    if (/^(a|an|the)$/i.test(lowerOrig)) {
+      return `Thừa mạo từ "${orig}" trong ngữ cảnh này; nên bỏ để đúng ngữ pháp tiếng Anh.`;
+    }
+    return `Bỏ "${orig}" vì bị thừa/lặp trong câu, giúp diễn đạt gọn và tự nhiên hơn.`;
+  }
+
+  if (type === 'pronunciation') {
+    return orig
+      ? `Chú ý phát âm rõ âm cuối và trọng âm của từ "${orig}".`
+      : 'Chú ý phát âm rõ âm cuối và ngữ điệu tự nhiên hơn.';
+  }
+
+  if (type === 'fluency') {
+    return orig
+      ? `Đoạn "${orig}" hơi ngập ngừng/ngắt ý; nên nối câu mượt hơn và giảm từ đệm.`
+      : 'Cần giữ nhịp nói đều hơn và hạn chế ngập ngừng giữa câu.';
+  }
+
+  if (orig && corr) {
+    if (lowerCorr === `${lowerOrig}s` || lowerCorr === `${lowerOrig}es`) {
+      return `Thiếu đuôi -s/-es (chia động từ số ít hoặc danh từ số nhiều): sửa "${orig}" → "${corr}".`;
+    }
+    if (lowerOrig === `${lowerCorr}s` || lowerOrig === `${lowerCorr}es`) {
+      return `Thừa đuôi -s/-es (chia sai số ít / số nhiều): sửa "${orig}" → "${corr}".`;
+    }
+    if (/^(is|are|was|were|am|has|have|do|does)$/.test(lowerOrig) && /^(is|are|was|were|am|has|have|do|does)$/.test(lowerCorr)) {
+      return `Lỗi hòa hợp chủ ngữ – động từ hoặc thì: dùng "${corr}" thay vì "${orig}".`;
+    }
+    if (/^(in|on|at|to|for|with|of|about|by|from)$/.test(lowerOrig) || /^(in|on|at|to|for|with|of|about|by|from)$/.test(lowerCorr)) {
+      return `Sai giới từ đi kèm cụm từ: dùng "${corr}" thay vì "${orig}".`;
+    }
+    if (/^(a|an|the)$/.test(lowerOrig) || /^(a|an|the)$/.test(lowerCorr)) {
+      return `Lỗi mạo từ (a/an/the): dùng "${corr}" thay vì "${orig}".`;
+    }
+    if (criterion === 'lr' || criterion === 'lexical') {
+      return `Từ "${orig}" chưa thật tự nhiên theo collocation; nâng cấp thành "${corr}" để tăng điểm Từ vựng.`;
+    }
+    return `Cần sửa "${orig}" thành "${corr}" để câu đúng ngữ pháp và tự nhiên hơn.`;
+  }
+
+  return 'Cần điều chỉnh lại cấu trúc diễn đạt cho đúng ngữ pháp và tự nhiên hơn.';
+}
+
+export function buildCriterionNextTimeTip(critKey, annotations = [], summary = '') {
+  const list = Array.isArray(annotations) ? annotations : [];
+  if (critKey === 'grammar') {
+    const hasPluralOrS = list.some(a => {
+      const o = String(a?.exactText || '').toLowerCase();
+      const c = String(a?.correction || '').toLowerCase();
+      return (o && c && (c === `${o}s` || c === `${o}es` || o === `${c}s` || o === `${c}es`)) || /số ít|số nhiều|đuôi -s/i.test(a?.explanation || '');
+    });
+    if (hasPluralOrS) return 'Sửa đuôi -s, số ít / số nhiều (chú ý phát âm rõ âm cuối)';
+    const hasArticleOrPrep = list.some(a => /mạo từ|giới từ|a\/an\/the/i.test(a?.explanation || ''));
+    if (hasArticleOrPrep) return 'Kiểm tra lại mạo từ (a/an/the) và giới từ đi kèm danh từ trước khi nói';
+    return list.length > 0
+      ? `Chú ý sửa lại lỗi ngữ pháp vừa gặp (VD: "${list[0].exactText}"${list[0].correction ? ` → "${list[0].correction}"` : ''})`
+      : 'Giữ chắc chia thì, số ít / số nhiều và thêm 1–2 câu phức tự nhiên';
+  }
+  if (critKey === 'fluency') {
+    const hasFiller = list.some(a => /\b(um|uh|er|like|you know)\b/i.test(a?.exactText || ''));
+    if (hasFiller) return 'Giảm từ đệm (um/uh/like), thay bằng ngắt nghỉ ngắn tự nhiên giữa các ý';
+    return 'Mở rộng câu trả lời theo cấu trúc Ý chính → Lý do → Ví dụ để tránh ngắt quãng';
+  }
+  if (critKey === 'lexical') {
+    if (list[0]?.exactText && list[0]?.correction) {
+      return `Thay cụm phổ thông "${list[0].exactText}" bằng "${list[0].correction}" và dùng collocation đúng ngữ cảnh`;
+    }
+    return 'Tránh lặp từ cơ bản (good, very, a lot); chèn 2–3 collocation tự nhiên theo chủ đề';
+  }
+  if (critKey === 'pronunciation') {
+    if (list[0]?.exactText) {
+      return `Luyện phát âm rõ từ "${list[0].exactText}"${list[0].ipa ? ` (${list[0].ipa})` : ''} và bật rõ âm cuối /s/, /t/, /d/`;
+    }
+    return 'Bật rõ âm cuối (/s/, /t/, /d/, /ed/) và nhấn trọng âm tự nhiên theo cụm từ';
+  }
+  return String(summary || '').trim().slice(0, 140);
+}
+
+function normalizeSingleAnnotation(ann, fallbackType = 'replace', criterion = '') {
   if (!ann || typeof ann !== 'object') return null;
   const exactText = String(ann.exactText || ann.original || '').trim();
   if (!exactText) return null;
@@ -584,7 +692,12 @@ function normalizeSingleAnnotation(ann, fallbackType = 'replace') {
     type,
     correction,
     ...(ann.ipa ? { ipa: String(ann.ipa).trim().slice(0, 80) } : {}),
-    explanation: String(ann.explanation || ann.reason || '').trim().slice(0, 320)
+    explanation: sanitizeSpeakingExplanationVi(ann.explanation || ann.reason || '', {
+      exactText,
+      correction,
+      type,
+      criterion
+    })
   };
 }
 
@@ -596,6 +709,7 @@ function buildQuestionAiDetail({
   qCriteria,
   matched,
   grammarVocabularyFixes,
+  sentenceImprovements = [],
   vocabularyUpgrades,
   fluencyMetrics,
   feedback,
@@ -617,42 +731,47 @@ function buildQuestionAiDetail({
             correction: f.corrected || '',
             explanation: f.reason || ''
           },
-          defaultType
+          defaultType,
+          critCode
         )
       )
       .filter(Boolean);
 
-  const normalizeAnnList = (rawList, fallbackList, defaultType) => {
+  const normalizeAnnList = (rawList, fallbackList, defaultType, critCode) => {
     const parsedList = Array.isArray(rawList)
-      ? rawList.map(a => normalizeSingleAnnotation(a, defaultType)).filter(Boolean)
+      ? rawList.map(a => normalizeSingleAnnotation(a, defaultType, critCode)).filter(Boolean)
       : [];
     if (parsedList.length > 0) return parsedList.slice(0, 12);
     return fallbackList.slice(0, 12);
   };
 
   const azurePronAnns = Array.isArray(acousticForQ?.pronunciationAnnotations)
-    ? acousticForQ.pronunciationAnnotations.map(a => normalizeSingleAnnotation(a, 'pronunciation')).filter(Boolean)
+    ? acousticForQ.pronunciationAnnotations.map(a => normalizeSingleAnnotation(a, 'pronunciation', 'pr')).filter(Boolean)
     : [];
 
   const fluencyAnns = normalizeAnnList(
     rawCA.fluency?.annotations,
     mapFixesForCriterion('fc', 'fluency'),
-    'fluency'
+    'fluency',
+    'fc'
   );
   const lexicalAnns = normalizeAnnList(
     rawCA.lexical?.annotations,
     mapFixesForCriterion('lr', 'replace'),
-    'replace'
+    'replace',
+    'lr'
   );
   const grammarAnns = normalizeAnnList(
     rawCA.grammar?.annotations,
     mapFixesForCriterion('gra', 'replace'),
-    'replace'
+    'replace',
+    'gra'
   );
   const pronAnns = normalizeAnnList(
     rawCA.pronunciation?.annotations,
     azurePronAnns.length > 0 ? azurePronAnns : mapFixesForCriterion('pr', 'pronunciation'),
-    'pronunciation'
+    'pronunciation',
+    'pr'
   );
 
   const rawImp = matched?.improvedVersions && typeof matched.improvedVersions === 'object'
@@ -701,6 +820,11 @@ function buildQuestionAiDetail({
         : 'Đánh giá dựa trực tiếp trên file audio gốc của học viên (âm cuối, trọng âm và ngữ điệu).')
     : SPEAKING_AUDIO_MISSING_NOTE;
 
+  const fluencySummary = String(rawCA.fluency?.summary || fluencyMetrics?.comment || fluencyMetrics?.paceNote || '').trim();
+  const lexicalSummary = String(rawCA.lexical?.summary || '').trim();
+  const grammarSummary = String(rawCA.grammar?.summary || feedback || '').trim();
+  const pronSummary = String(rawCA.pronunciation?.summary || prSummaryFallback).trim();
+
   return {
     overallBand: qBand,
     hasAudio: Boolean(hasAudio),
@@ -709,25 +833,30 @@ function buildQuestionAiDetail({
     criteria: {
       fluency: {
         band: qCriteria.fc ?? qBand,
-        summary: String(rawCA.fluency?.summary || fluencyMetrics?.comment || fluencyMetrics?.paceNote || '').trim(),
+        summary: fluencySummary,
+        nextTimeTip: String(rawCA.fluency?.nextTimeTip || '').trim() || buildCriterionNextTimeTip('fluency', fluencyAnns, fluencySummary),
         annotations: fluencyAnns
       },
       lexical: {
         band: qCriteria.lr ?? qBand,
-        summary: String(rawCA.lexical?.summary || '').trim(),
+        summary: lexicalSummary,
+        nextTimeTip: String(rawCA.lexical?.nextTimeTip || '').trim() || buildCriterionNextTimeTip('lexical', lexicalAnns, lexicalSummary),
         annotations: lexicalAnns
       },
       grammar: {
         band: qCriteria.gra ?? qBand,
-        summary: String(rawCA.grammar?.summary || feedback || '').trim(),
+        summary: grammarSummary,
+        nextTimeTip: String(rawCA.grammar?.nextTimeTip || '').trim() || buildCriterionNextTimeTip('grammar', grammarAnns, grammarSummary),
         annotations: grammarAnns
       },
       pronunciation: {
         band: qCriteria.pr ?? qBand,
-        summary: String(rawCA.pronunciation?.summary || prSummaryFallback).trim(),
+        summary: pronSummary,
+        nextTimeTip: String(rawCA.pronunciation?.nextTimeTip || '').trim() || buildCriterionNextTimeTip('pronunciation', pronAnns, pronSummary),
         annotations: pronAnns
       }
     },
+    sentenceImprovements: Array.isArray(sentenceImprovements) ? sentenceImprovements : [],
     improvedVersions,
     vocabCards: vocabCards.slice(0, 6)
   };
@@ -893,12 +1022,22 @@ export function normalizeSpeakingEvaluation({
       ? matched.grammarVocabularyFixes
           .filter(f => f && (f.original || f.corrected))
           .slice(0, 10)
-          .map(f => ({
-            original: String(f.original || '').trim(),
-            corrected: String(f.corrected || '').trim(),
-            reason: String(f.reason || '').trim(),
-            criterion: inferFixCriterion(f)
-          }))
+          .map(f => {
+            const crit = inferFixCriterion(f);
+            const orig = String(f.original || '').trim();
+            const corr = String(f.corrected || '').trim();
+            return {
+              original: orig,
+              corrected: corr,
+              reason: sanitizeSpeakingExplanationVi(f.reason || '', {
+                exactText: orig,
+                correction: corr,
+                type: corr ? 'replace' : 'delete',
+                criterion: crit
+              }),
+              criterion: crit
+            };
+          })
       : [];
 
     const aiDetail = buildQuestionAiDetail({
@@ -909,6 +1048,7 @@ export function normalizeSpeakingEvaluation({
       qCriteria,
       matched,
       grammarVocabularyFixes: normalizedFixes,
+      sentenceImprovements,
       vocabularyUpgrades,
       fluencyMetrics,
       feedback: qFeedbackWithCap,

@@ -12129,29 +12129,26 @@ async function loadAudioBufferForGrading(store, rec = {}) {
 }
 
 async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMode, recordings, actorUsername = '' }) {
-  const parts = [];
   let totalAudioBytes = 0;
   const loadedItems = [];
 
-  for (const rec of recordings) {
+  for (let i = 0; i < recordings.length; i += 1) {
+    const rec = recordings[i] || {};
+    const stableQid = String(rec.questionId || `q_${i + 1}`);
     const { audioBuffer, resolvedMime } = await loadAudioBufferForGrading(store, rec);
     let hasAudioBinary = Boolean(audioBuffer && audioBuffer.length > 256);
     if (hasAudioBinary && totalAudioBytes + audioBuffer.length > SERVER_MAX_AI_AUDIO_TOTAL_BYTES) {
       // Keep audio attachments within Gemini's 15MB budget instead of failing the entire evaluation
-      console.warn(`[AI Speaking] Audio cap reached at ${totalAudioBytes} bytes; omitting binary for q=${rec.questionId}`);
+      console.warn(`[AI Speaking] Audio cap reached at ${totalAudioBytes} bytes; omitting binary for q=${stableQid}`);
       hasAudioBinary = false;
     }
     if (hasAudioBinary) {
       totalAudioBytes += audioBuffer.length;
-      parts.push({
-        inlineData: {
-          mimeType: resolvedMime,
-          data: audioBuffer.toString('base64')
-        }
-      });
     }
     loadedItems.push({
-      rec: { ...rec, hasAudioBinary, mimeType: resolvedMime },
+      index: i,
+      qid: stableQid,
+      rec: { ...rec, questionId: stableQid, hasAudioBinary, mimeType: resolvedMime },
       audioBuffer: hasAudioBinary ? audioBuffer : null,
       resolvedMime
     });
@@ -12160,24 +12157,22 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
   // Option 1 Hybrid Acoustic Layer: run Azure Speech Pronunciation Assessment in parallel when configured
   const acousticByQid = new Map();
   let acousticAggregate = null;
-  let acousticSummary = '';
+  const acousticNoteByQid = new Map();
   if (isAzureSpeechConfigured(store)) {
     const acousticResults = await Promise.all(
-      loadedItems.map(async (item, idx) => {
+      loadedItems.map(async (item) => {
         if (!item.audioBuffer) return null;
-        const qid = String(item.rec.questionId || `q_${idx + 1}`);
         const res = await assessPronunciationWithAzure({
           buffer: item.audioBuffer,
           mimeType: item.resolvedMime,
           referenceText: item.rec.clientTranscript || '',
           store
         });
-        return res ? { qid, res } : null;
+        return res ? { qid: item.qid, res } : null;
       })
     );
     const validAcoustic = acousticResults.filter(Boolean);
     if (validAcoustic.length > 0) {
-      const notes = [];
       let sumPr = 0;
       let sumFl = 0;
       let prCount = 0;
@@ -12193,7 +12188,8 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
           flCount += 1;
         }
         const weakWords = (res.pronunciationAnnotations || []).map(a => a.exactText).slice(0, 4).join(', ');
-        notes.push(
+        acousticNoteByQid.set(
+          qid,
           `q=${qid}: Accuracy=${Math.round(res.accuracyScore)}/100, Fluency=${Math.round(res.fluencyScore)}/100, Prosody=${Math.round(res.prosodyScore)}/100, LongPauses=${res.longPauseCount}${weakWords ? `, WeakWords=[${weakWords}]` : ''}`
         );
       });
@@ -12202,74 +12198,59 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
         mappedPronunBand: prCount > 0 ? roundSpeakingBand(sumPr / prCount) : null,
         mappedFluencyBand: flCount > 0 ? roundSpeakingBand(sumFl / flCount) : null
       };
-      acousticSummary = notes.join('\n');
     }
   }
 
-  const preparedRecordings = loadedItems.map((item, idx) => {
-    const qid = String(item.rec.questionId || `q_${idx + 1}`);
-    const ac = acousticByQid.get(qid);
-    return ac
+  const preparedItems = loadedItems.map(item => {
+    const ac = acousticByQid.get(item.qid);
+    const recWithAcoustic = ac
       ? {
           ...item.rec,
           acousticNote: `Accuracy ${Math.round(ac.accuracyScore)}/100, Fluency ${Math.round(ac.fluencyScore)}/100, Prosody ${Math.round(ac.prosodyScore)}/100, Pauses ${ac.longPauseCount}`
         }
       : item.rec;
+    const isSpoken =
+      (Number(recWithAcoustic.durationSec) || 0) >= 1 &&
+      (recWithAcoustic.hasAudioBinary || String(recWithAcoustic.clientTranscript || '').trim().length >= 3);
+    return { ...item, rec: recWithAcoustic, isSpoken };
   });
 
-  const meaningfulCount = preparedRecordings.filter(
-    r => (Number(r.durationSec) || 0) >= 1 && (r.hasAudioBinary || String(r.clientTranscript || '').trim().length >= 3)
-  ).length;
-  if (meaningfulCount === 0) {
-    return simulateAISpeakingGrading({ testTitle, partMode, recordings: preparedRecordings });
+  const spokenItems = preparedItems.filter(it => it.isSpoken);
+  if (spokenItems.length === 0) {
+    return simulateAISpeakingGrading({ testTitle, partMode, recordings: preparedItems.map(it => it.rec) });
   }
 
-  const hasAnyAudioBinary = preparedRecordings.some(r => r.hasAudioBinary);
-  const hasAnyTranscript = preparedRecordings.some(r => String(r.clientTranscript || '').trim().length >= 3);
-  const promptText = buildSpeakingExaminerPrompt({
-    testTitle,
-    partMode,
-    recordings: preparedRecordings,
-    acousticSummary
-  });
-  const requestParts = [{ text: promptText }, ...parts];
   const speakingMaxTokens = Math.max(8192, Number(AI_TASK_MAX_TOKENS.grade_speaking) || 8192);
-  let parsed;
-  let usedModel;
-  let effectiveGradedMode = hasAnyAudioBinary
-    ? (acousticAggregate ? 'azure_hybrid' : 'gemini_audio')
-    : 'gemini_transcript_only';
-  let effectiveRecordings = preparedRecordings;
-  try {
-    const res = await callGeminiServerJson({
-      apiKey,
-      requestParts,
-      temperature: 0.12,
-      maxOutputTokens: speakingMaxTokens,
-      taskType: 'grade_speaking',
-      expectJson: true,
-      store,
-      actorUsername
+
+  // Helper: grade a small batch (1-2 questions) so output JSON never truncates and EVERY question gets full annotations + 4 improved versions
+  const gradeBatch = async (batchItems) => {
+    const batchRecs = batchItems.map(it => it.rec);
+    const batchAudioParts = batchItems
+      .filter(it => it.audioBuffer && it.rec.hasAudioBinary)
+      .map(it => ({
+        inlineData: {
+          mimeType: it.resolvedMime,
+          data: it.audioBuffer.toString('base64')
+        }
+      }));
+    const batchHasAudio = batchAudioParts.length > 0;
+    const batchHasTranscript = batchRecs.some(r => String(r.clientTranscript || '').trim().length >= 3);
+    const batchAcousticSummary = batchItems
+      .map(it => acousticNoteByQid.get(it.qid))
+      .filter(Boolean)
+      .join('\n');
+
+    const promptText = buildSpeakingExaminerPrompt({
+      testTitle,
+      partMode,
+      recordings: batchRecs,
+      acousticSummary: batchAcousticSummary
     });
-    parsed = res.parsed;
-    usedModel = res.usedModel;
-  } catch (audioErr) {
-    // If OpenRouter/Gemini rejected binary audio (e.g. webm input_audio 400) but student transcript exists,
-    // immediately retry AI grading in transcript-only mode using the SAME server OpenRouter/Gemini key!
-    if (hasAnyAudioBinary && hasAnyTranscript) {
-      console.warn(
-        `[AI Speaking Audio Retry -> Transcript] actor=${actorUsername || 'unknown'} reason="${audioErr?.message || audioErr}"`
-      );
-      const txOnlyRecordings = preparedRecordings.map(r => ({ ...r, hasAudioBinary: false }));
-      const txOnlyPrompt = buildSpeakingExaminerPrompt({
-        testTitle,
-        partMode,
-        recordings: txOnlyRecordings,
-        acousticSummary
-      });
-      const retryRes = await callGeminiServerJson({
+
+    try {
+      const res = await callGeminiServerJson({
         apiKey,
-        requestParts: [{ text: txOnlyPrompt }],
+        requestParts: [{ text: promptText }, ...batchAudioParts],
         temperature: 0.12,
         maxOutputTokens: speakingMaxTokens,
         taskType: 'grade_speaking',
@@ -12277,16 +12258,214 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
         store,
         actorUsername
       });
-      parsed = retryRes.parsed;
-      usedModel = retryRes.usedModel;
-      effectiveGradedMode = acousticAggregate ? 'azure_hybrid' : 'gemini_transcript_only';
-      effectiveRecordings = acousticAggregate ? preparedRecordings : txOnlyRecordings;
-    } else {
+      return {
+        parsed: res.parsed,
+        usedModel: res.usedModel,
+        fellBackToTranscriptOnly: false
+      };
+    } catch (audioErr) {
+      if (batchHasAudio && batchHasTranscript) {
+        console.warn(
+          `[AI Speaking Audio Retry -> Transcript] actor=${actorUsername || 'unknown'} batch=${batchItems.map(i => i.qid).join(',')} reason="${audioErr?.message || audioErr}"`
+        );
+        const txOnlyRecs = batchRecs.map(r => ({ ...r, hasAudioBinary: false }));
+        const txOnlyPrompt = buildSpeakingExaminerPrompt({
+          testTitle,
+          partMode,
+          recordings: txOnlyRecs,
+          acousticSummary: batchAcousticSummary
+        });
+        const retryRes = await callGeminiServerJson({
+          apiKey,
+          requestParts: [{ text: txOnlyPrompt }],
+          temperature: 0.12,
+          maxOutputTokens: speakingMaxTokens,
+          taskType: 'grade_speaking',
+          expectJson: true,
+          store,
+          actorUsername
+        });
+        return {
+          parsed: retryRes.parsed,
+          usedModel: retryRes.usedModel,
+          fellBackToTranscriptOnly: true
+        };
+      }
       throw audioErr;
     }
+  };
+
+  // Chunk spoken questions into batches of max 2 questions to prevent LLM from stopping after Q1 or truncating JSON
+  const SPEAKING_GRADE_BATCH_SIZE = 2;
+  const batches = [];
+  for (let i = 0; i < spokenItems.length; i += SPEAKING_GRADE_BATCH_SIZE) {
+    batches.push(spokenItems.slice(i, i + SPEAKING_GRADE_BATCH_SIZE));
   }
+
+  const batchResults = new Array(batches.length);
+  const CONCURRENCY = 2;
+  let nextBatchCursor = 0;
+  const runWorker = async () => {
+    while (nextBatchCursor < batches.length) {
+      const idx = nextBatchCursor;
+      nextBatchCursor += 1;
+      batchResults[idx] = await gradeBatch(batches[idx]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batches.length) }, () => runWorker()));
+
+  const evalByQid = new Map();
+  const transcriptOnlyQids = new Set();
+  const parsedBatchObjects = [];
+  let usedModel = 'gemini-audio';
+
+  const isSubstantiveQEval = (ev) =>
+    Boolean(
+      ev &&
+        typeof ev === 'object' &&
+        (String(ev.transcript || '').trim().length > 0 ||
+          (ev.criteriaAnnotations && typeof ev.criteriaAnnotations === 'object') ||
+          (ev.improvedVersions && typeof ev.improvedVersions === 'object') ||
+          String(ev.upgradedSample || '').trim().length > 0)
+    );
+
+  batches.forEach((batchItems, bIdx) => {
+    const bRes = batchResults[bIdx];
+    if (!bRes?.parsed) return;
+    if (bRes.usedModel) usedModel = bRes.usedModel;
+    parsedBatchObjects.push(bRes.parsed);
+    if (bRes.fellBackToTranscriptOnly) {
+      batchItems.forEach(it => transcriptOnlyQids.add(it.qid));
+    }
+    const qList = Array.isArray(bRes.parsed.questionEvaluations) ? bRes.parsed.questionEvaluations : [];
+    const byId = new Map(qList.map(ev => [String(ev?.questionId || ''), ev]));
+    batchItems.forEach((item, localIdx) => {
+      const hit = byId.get(item.qid) || (qList.length === batchItems.length ? qList[localIdx] : null);
+      if (isSubstantiveQEval(hit)) {
+        evalByQid.set(item.qid, { ...hit, questionId: item.qid });
+      }
+    });
+  });
+
+  // Completeness safety net: if the LLM skipped any spoken question inside a 2-question batch, grade each missing question individually
+  const missingSpokenItems = spokenItems.filter(it => !evalByQid.has(it.qid));
+  if (missingSpokenItems.length > 0) {
+    console.warn(
+      `[AI Speaking Completeness Retry] actor=${actorUsername || 'unknown'} missing=${missingSpokenItems.map(i => i.qid).join(',')}`
+    );
+    for (const item of missingSpokenItems) {
+      try {
+        const singleRes = await gradeBatch([item]);
+        if (singleRes?.usedModel) usedModel = singleRes.usedModel;
+        if (singleRes?.fellBackToTranscriptOnly) transcriptOnlyQids.add(item.qid);
+        const qList = Array.isArray(singleRes?.parsed?.questionEvaluations) ? singleRes.parsed.questionEvaluations : [];
+        const hit = qList.find(ev => String(ev?.questionId || '') === item.qid) || qList[0];
+        if (isSubstantiveQEval(hit)) {
+          evalByQid.set(item.qid, { ...hit, questionId: item.qid });
+          parsedBatchObjects.push(singleRes.parsed);
+        }
+      } catch (retryErr) {
+        console.warn(`[AI Speaking Single Retry Failed] q=${item.qid} err="${retryErr?.message || retryErr}"`);
+      }
+    }
+  }
+
+  // Merge all per-question evaluations & compute global criteria/overall across EVERY graded spoken question
+  const mergedQuestionEvaluations = preparedItems.map(item => {
+    const found = evalByQid.get(item.qid);
+    if (found) return found;
+    return {
+      questionId: item.qid,
+      transcript: item.rec.clientTranscript || '(Chưa thu âm / Không có lời nói)',
+      isInvalidSpeech: !item.isSpoken,
+      isOffTopic: false,
+      band: 0,
+      criteria: { fc: 0, lr: 0, gra: 0, pr: 0 },
+      feedback: item.isSpoken
+        ? 'Không nhận được phân tích AI cho câu này. Vui lòng bấm "AI Chấm Lại".'
+        : 'Thí sinh chưa thu âm câu này (0.0).',
+      grammarVocabularyFixes: [],
+      sentenceImprovements: [],
+      vocabularyUpgrades: [],
+      upgradedSample: ''
+    };
+  });
+
+  const gradedSpokenEvals = spokenItems.map(it => evalByQid.get(it.qid)).filter(Boolean);
+  const avgMetric = (getter) => {
+    const vals = gradedSpokenEvals.map(getter).map(Number).filter(v => Number.isFinite(v) && v > 0);
+    if (vals.length === 0) return 0;
+    return roundSpeakingBand(vals.reduce((s, v) => s + v, 0) / vals.length);
+  };
+
+  const singleParsed = parsedBatchObjects.length === 1 ? parsedBatchObjects[0] : null;
+  const mergedCriteria =
+    singleParsed?.criteria && gradedSpokenEvals.length <= 2
+      ? singleParsed.criteria
+      : {
+          fc: avgMetric(ev => ev?.criteria?.fc ?? ev?.band),
+          lr: avgMetric(ev => ev?.criteria?.lr ?? ev?.band),
+          gra: avgMetric(ev => ev?.criteria?.gra ?? ev?.band),
+          pr: avgMetric(ev => ev?.criteria?.pr ?? ev?.band)
+        };
+  const mergedOverall =
+    singleParsed && gradedSpokenEvals.length <= 2
+      ? singleParsed.overallBand
+      : roundSpeakingBand(
+          ((Number(mergedCriteria.fc) || 0) +
+            (Number(mergedCriteria.lr) || 0) +
+            (Number(mergedCriteria.gra) || 0) +
+            (Number(mergedCriteria.pr) || 0)) /
+            4
+        );
+
+  const collectUniqueStrings = (extractor, limit = 5) => {
+    const out = [];
+    const seen = new Set();
+    parsedBatchObjects.forEach(p => {
+      const arr = extractor(p);
+      (Array.isArray(arr) ? arr : [arr]).forEach(s => {
+        const clean = String(s || '').trim();
+        if (!clean) return;
+        const k = clean.toLowerCase();
+        if (seen.has(k) || out.length >= limit) return;
+        seen.add(k);
+        out.push(clean);
+      });
+    });
+    return out;
+  };
+
+  const mergedParsed = {
+    overallBand: mergedOverall,
+    criteria: mergedCriteria,
+    criteriaEvidence: {
+      fc: collectUniqueStrings(p => p?.criteriaEvidence?.fc, 3).join(' '),
+      lr: collectUniqueStrings(p => p?.criteriaEvidence?.lr, 3).join(' '),
+      gra: collectUniqueStrings(p => p?.criteriaEvidence?.gra, 3).join(' '),
+      pr: collectUniqueStrings(p => p?.criteriaEvidence?.pr, 3).join(' ')
+    },
+    overallFeedback:
+      singleParsed?.overallFeedback ||
+      collectUniqueStrings(p => p?.overallFeedback, 3).join('\n\n') ||
+      `Đã chấm AI chi tiết ${gradedSpokenEvals.length}/${spokenItems.length} câu trả lời Speaking theo chuẩn giám khảo IELTS nghiêm khắc.`,
+    strengths: collectUniqueStrings(p => p?.strengths, 4),
+    improvements: collectUniqueStrings(p => p?.improvements, 6),
+    questionEvaluations: mergedQuestionEvaluations
+  };
+
+  const effectiveRecordings = preparedItems.map(item =>
+    transcriptOnlyQids.has(item.qid) && !acousticByQid.has(item.qid)
+      ? { ...item.rec, hasAudioBinary: false }
+      : item.rec
+  );
+  const anyEffectiveAudio = effectiveRecordings.some(r => r.hasAudioBinary);
+  const effectiveGradedMode = anyEffectiveAudio
+    ? (acousticAggregate ? 'azure_hybrid' : 'gemini_audio')
+    : 'gemini_transcript_only';
+
   return normalizeSpeakingEvaluation({
-    parsed,
+    parsed: mergedParsed,
     recordings: effectiveRecordings,
     usedModel,
     gradedMode: effectiveGradedMode,

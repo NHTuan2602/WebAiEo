@@ -5846,10 +5846,12 @@ export default function App() {
       const criteria = evaluation?.criteria || { fc: spBand, lr: spBand, gra: spBand, pr: spBand };
       const evalByQid = new Map((evaluation?.questionEvaluations || []).map(ev => [String(ev.questionId), ev]));
 
-      const refreshedRecordings = recordings.map(r => {
-        const ev = evalByQid.get(String(r.questionId));
+      const refreshedRecordings = recordings.map((r, idx) => {
+        const qid = String(r.questionId || `q_${idx + 1}`);
+        const ev = evalByQid.get(qid) || (Array.isArray(evaluation?.questionEvaluations) ? evaluation.questionEvaluations[idx] : null);
         return {
           ...r,
+          questionId: r.questionId || qid,
           transcript: ev?.transcript || r.transcript || r.clientTranscript || '',
           band: ev?.band ?? r.band ?? 0,
           criteria: ev?.criteria || r.criteria || null,

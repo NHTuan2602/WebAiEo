@@ -8,9 +8,13 @@ import crypto from 'node:crypto';
 import {
   buildNormalizedSpeakingViews,
   evaluatePronunciationPractice,
-  matchAnnotationsToSegments
+  matchAnnotationsToSegments,
+  splitInlineCorrectionDiff
 } from '../src/utils/speakingAnnotationMatcher.js';
-import { normalizeSpeakingEvaluation } from '../src/utils/speakingAiEngine.js';
+import {
+  normalizeSpeakingEvaluation,
+  sanitizeSpeakingExplanationVi
+} from '../src/utils/speakingAiEngine.js';
 import {
   calibrateHybridSpeakingCriteria,
   mapAcousticFluencyToBand,
@@ -219,6 +223,73 @@ test('buildNormalizedSpeakingViews degrades safely for legacy plain-text attempt
   assert.equal(adapted.length, 1);
   assert.equal(adapted[0].criteria.lexical.annotations.length, 1);
   assert.equal(adapted[0].improvedVersions.sample.text, 'I **really enjoy** commuting by bus.');
+});
+
+test('Sanitizes generic English "Minor grammatical error." into concrete Vietnamese & supports suffix inline diff', () => {
+  const tx = 'Public awareness play a big role and public are ready to drop the worst habits.';
+  const anns = [
+    { exactText: 'play', contextBefore: 'awareness ', type: 'replace', correction: 'plays', explanation: 'Minor grammatical error.' },
+    { exactText: 'are', contextBefore: 'public ', type: 'replace', correction: 'is', explanation: 'Grammar error.' },
+    { exactText: 'the', contextBefore: 'drop ', type: 'delete', correction: '', explanation: 'Minor grammatical error' }
+  ];
+  const { segments } = matchAnnotationsToSegments(tx, anns);
+  const annSegs = segments.filter(s => s.type === 'annotation');
+  assert.equal(annSegs.length, 3);
+  for (const s of annSegs) {
+    assert.ok(!/minor grammatical error/i.test(s.annotation.explanation), 'Must never leak generic English error');
+    assert.ok(s.annotation.explanation.length > 15, 'Must produce actionable Vietnamese explanation');
+  }
+  assert.ok(/đuôi -s/i.test(annSegs[0].annotation.explanation));
+  assert.ok(/hòa hợp chủ ngữ/i.test(annSegs[1].annotation.explanation));
+  assert.ok(/Thừa mạo từ/i.test(annSegs[2].annotation.explanation));
+
+  assert.deepEqual(splitInlineCorrectionDiff('play', 'plays'), { mode: 'suffix_add', stem: 'play', added: 's' });
+  assert.deepEqual(splitInlineCorrectionDiff('plays', 'play'), { mode: 'suffix_del', stem: 'play', removed: 's' });
+  assert.deepEqual(splitInlineCorrectionDiff('are', 'is'), { mode: 'replace', removed: 'are', added: 'is' });
+  assert.ok(/ngữ pháp/i.test(sanitizeSpeakingExplanationVi('Minor grammatical error.', { exactText: 'go', correction: 'went', type: 'replace' })));
+});
+
+test('Multi-question normalizeSpeakingEvaluation + buildNormalizedSpeakingViews preserves all 4 graded questions & nextTimeTip', () => {
+  const recs = [1, 2, 3, 4].map(n => ({
+    questionId: `q_${n}`,
+    part: n === 3 ? 2 : n === 4 ? 3 : 1,
+    prompt: `Speaking question #${n}?`,
+    durationSec: 25,
+    hasAudioBinary: true,
+    clientTranscript: `I think question number ${n} play an important role in daily life because people learn many useful skills.`
+  }));
+  const parsed = {
+    overallBand: 6.5,
+    criteria: { fc: 6.5, lr: 6.5, gra: 6.0, pr: 7.0 },
+    questionEvaluations: recs.map(r => ({
+      questionId: r.questionId,
+      transcript: r.clientTranscript,
+      band: 6.5,
+      criteria: { fc: 6.5, lr: 6.5, gra: 6.0, pr: 7.0 },
+      feedback: 'Cần sửa chia động từ.',
+      criteriaAnnotations: {
+        grammar: {
+          summary: 'Còn sót chia động từ số ít.',
+          annotations: [{ exactText: 'play', correction: 'plays', type: 'replace', explanation: 'Minor grammatical error.' }]
+        }
+      },
+      improvedVersions: {
+        sample: { label: 'Mẫu', text: 'This **plays an indispensable role** in everyday life.' }
+      }
+    }))
+  };
+  const evaluated = normalizeSpeakingEvaluation({ parsed, recordings: recs, usedModel: 'test', gradedMode: 'gemini_audio' });
+  assert.equal(evaluated.questionEvaluations.length, 4);
+  assert.equal(evaluated.aiSpeakingDetail.questions.length, 4);
+  for (const q of evaluated.questionEvaluations) {
+    assert.ok(q.aiDetail.criteria.grammar.nextTimeTip.length > 5);
+    assert.ok(!/minor grammatical error/i.test(q.aiDetail.criteria.grammar.annotations[0].explanation));
+  }
+  const views = buildNormalizedSpeakingViews({
+    attempt: { speakingRecordings: evaluated.questionEvaluations, aiSpeakingDetail: evaluated.aiSpeakingDetail }
+  });
+  assert.equal(views.length, 4);
+  assert.ok(views.every(v => v.criteria.grammar.nextTimeTip.includes('đuôi -s')));
 });
 
 test('POST /api/sync/speaking/quick-translate enforces auth, validation, and in-memory cache', async () => {
