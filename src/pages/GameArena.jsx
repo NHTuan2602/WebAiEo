@@ -66,6 +66,7 @@ import {
   normalizeRoomObject,
   parseRawVocabText
 } from '../utils/examHelpers';
+import { getStableRound1Choices } from '../utils/canvasCompat';
 import { speakWord } from '../utils/mediaHelpers';
 import AnimalPilotAvatar from '../components/common/AnimalPilotAvatar';
 import UserAvatarBadge from '../components/common/UserAvatarBadge';
@@ -1599,7 +1600,7 @@ export default function GameArena({
       : allRoomsList.filter(r => r.hostUsername && r.hostUsername === currentUser?.username);
 
     return (
-      <div className="h-[100dvh] w-full overflow-hidden bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] flex flex-col select-none relative transition-colors duration-200">
+      <div className="h-viewport-full w-full overflow-hidden bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] flex flex-col select-none relative transition-colors duration-200">
         {/* Top Lobby Header */}
         <header className="shrink-0 bg-white dark:bg-[#18181B] border-b border-[#E2E8F0] dark:border-[#27272A] px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap z-30">
           <div className="flex items-center gap-2 flex-wrap min-w-0">
@@ -2714,7 +2715,7 @@ export default function GameArena({
       .slice(0, 8);
 
     return (
-      <div className="min-h-[100dvh] w-full bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] flex flex-col select-none relative overflow-x-hidden transition-colors duration-200">
+      <div className="min-h-viewport-full w-full bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] flex flex-col select-none relative overflow-x-hidden transition-colors duration-200">
         {/* Host Spectate Header */}
         <header className="shrink-0 bg-white dark:bg-[#18181B] border-b border-[#E2E8F0] dark:border-[#27272A] px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2 flex-wrap z-30">
           <div className="flex items-center gap-2 flex-wrap min-w-0">
@@ -3078,7 +3079,7 @@ export default function GameArena({
   const passedWordsCount = gameReviewLog.filter(i => i.passed).length;
 
   return (
-    <div className="h-[100dvh] w-full overflow-hidden bg-[#F8FAFC] dark:bg-slate-950 text-[#0F172B] dark:text-white flex flex-col select-none transition-colors duration-200">
+    <div className="h-viewport-full w-full overflow-hidden bg-[#F8FAFC] dark:bg-slate-950 text-[#0F172B] dark:text-white flex flex-col select-none transition-colors duration-200">
       {/* Game Navigation Header */}
       <header className="shrink-0 bg-white/95 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-3 sm:px-4 py-2 flex items-center justify-between text-xs flex-wrap gap-2 z-30">
         <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
@@ -3342,23 +3343,28 @@ export default function GameArena({
                 </p>
               )}
 
-              {/* Clickable Choice Cards ONLY for V3 (Syn/Ant/Def) synced seamlessly with Shooter */}
-              {gameRound === 3 && (() => {
-                const choices = activeQuestion.v3Choices || [];
+              {/* Clickable Choice Cards for BOTH V1 (Meaning) & V3 (Syn/Ant/Def) — synced with Shooter so low-end / legacy devices always see & pick words */}
+              {(gameRound === 1 || gameRound === 3) && (() => {
+                const choices =
+                  gameRound === 1
+                    ? getStableRound1Choices(activeQuestion)
+                    : Array.isArray(activeQuestion.v3Choices)
+                    ? activeQuestion.v3Choices
+                    : [];
                 if (choices.length === 0) return null;
                 return (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mt-2 text-left">
+                  <div className={`grid ${gameRound === 1 ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-1 sm:grid-cols-2'} gap-1.5 mt-2 text-left`}>
                     {choices.map((choiceText, cIdx) => (
                       <button
                         key={`${choiceText}-${cIdx}`}
                         type="button"
                         onClick={() => handleGameChoiceSelect?.(choiceText)}
-                        className="px-3 py-2 rounded-xl bg-slate-50 hover:bg-[#EDFFFD] dark:bg-slate-900 dark:hover:bg-cyan-500/20 border border-slate-200 dark:border-slate-700 hover:border-[#007A7A] dark:hover:border-cyan-400 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2 transition"
+                        className="px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-[#EDFFFD] dark:bg-slate-900 dark:hover:bg-cyan-500/20 border border-slate-200 dark:border-slate-700 hover:border-[#007A7A] dark:hover:border-cyan-400 text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2 transition active:scale-[0.98]"
                       >
                         <span className="w-5 h-5 rounded-md bg-[#007A7A] text-white text-xs font-black flex items-center justify-center shrink-0">
                           {String.fromCharCode(65 + cIdx)}
                         </span>
-                        <span className="leading-snug">{choiceText}</span>
+                        <span className="leading-snug truncate">{choiceText}</span>
                       </button>
                     ))}
                   </div>
@@ -3526,9 +3532,9 @@ export default function GameArena({
         </div>
       </div>
 
-      {/* Game Canvas Container */}
-      <div className="flex-1 min-h-0 w-full max-w-4xl mx-auto px-2 sm:px-0 py-1.5">
-        <div className="relative w-full h-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-gradient-to-b from-[#e0f2fe] via-[#fdecf2] to-[#fff5f8] dark:from-slate-950 dark:via-slate-950 dark:to-slate-950 overflow-hidden shadow-2xl">
+      {/* Game Canvas Container (min-h guarantees canvas never collapses to 0px on legacy browsers) */}
+      <div className="flex-1 min-h-[240px] sm:min-h-[300px] w-full max-w-4xl mx-auto px-2 sm:px-0 py-1.5 flex flex-col">
+        <div className="relative flex-1 w-full min-h-[220px] sm:min-h-[280px] rounded-2xl border border-slate-200 dark:border-slate-800 bg-gradient-to-b from-[#e0f2fe] via-[#fdecf2] to-[#fff5f8] dark:from-slate-950 dark:via-slate-950 dark:to-slate-950 overflow-hidden shadow-2xl">
           <canvas ref={canvasRef} className="absolute inset-0 w-full h-full cursor-crosshair block touch-none" />
 
           {/* Sandbox Pause Overlay */}

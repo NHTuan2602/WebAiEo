@@ -59,6 +59,17 @@ html.dark ::selection {
   outline-offset: 2px;
 }
 
+/* Progressive viewport height fallback for legacy Chrome (<108) & Safari (<15.4) that ignore dvh */
+.h-viewport-full {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.min-h-viewport-full {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
 .lexi-underlined {
   position: relative;
   display: inline-block;

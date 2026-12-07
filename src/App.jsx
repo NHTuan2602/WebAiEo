@@ -8566,7 +8566,13 @@ export default function App() {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
+    if (!ctx) return;
     const parentEl = canvas.parentElement;
+
+    const isLowEndDevice =
+      typeof navigator !== 'undefined' &&
+      ((Number(navigator.hardwareConcurrency) > 0 && Number(navigator.hardwareConcurrency) <= 4) ||
+        (Number(navigator.deviceMemory) > 0 && Number(navigator.deviceMemory) <= 4));
 
     let width = (canvas.width = Math.max(300, parentEl?.clientWidth || 800));
     let height = (canvas.height = Math.max(220, parentEl?.clientHeight || 460));
@@ -8577,7 +8583,8 @@ export default function App() {
     let stars = [];
     const pressedKeys = {};
 
-    for (let i = 0; i < 65; i++) {
+    const starCount = isLowEndDevice ? 24 : 65;
+    for (let i = 0; i < starCount; i++) {
       stars.push({
         x: Math.random() * width,
         y: Math.random() * height,
@@ -8720,8 +8727,9 @@ export default function App() {
     window.addEventListener('keyup', handleKeyUpCanvas);
 
     const renderLoop = () => {
-      syncCanvasDimensions();
-      ctx.clearRect(0, 0, width, height);
+      try {
+        syncCanvasDimensions();
+        ctx.clearRect(0, 0, width, height);
 
       const rt = gameRuntimeRef.current;
       const isDark = rt.darkMode !== false;
@@ -9088,6 +9096,9 @@ export default function App() {
         timeMs: Date.now(),
         avatarImg: avatarImageRef.current
       });
+      } catch (_renderErr) {
+        // Keep animation loop alive on legacy GPU/canvas hiccups instead of freezing screen
+      }
 
       animFrameRef.current = requestAnimationFrame(renderLoop);
     };
