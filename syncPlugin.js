@@ -550,10 +550,28 @@ function getOtpMap(store) {
 export const LOBBY_CHAT_RESET_MS = 10 * 60 * 1000;
 const SUPER_ADMIN_USERNAME = 'tuanpro123s';
 const SUPER_ADMIN_BOOTSTRAP_PASS = String(process.env.SUPER_ADMIN_PASS || '').trim();
-const SUPER_ADMIN_DEFAULT_PASS = SUPER_ADMIN_BOOTSTRAP_PASS || '0938899046';
 const DEFAULT_TEACHER_USERNAME = 'teacher_ielts';
 const TEACHER_BOOTSTRAP_PASS = String(process.env.TEACHER_DEFAULT_PASS || '').trim();
-const DEFAULT_TEACHER_PASS = TEACHER_BOOTSTRAP_PASS || '123456';
+const IS_PRODUCTION_ENV =
+  process.env.NODE_ENV === 'production' ||
+  Boolean(process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_PROJECT_ID || process.env.RAILWAY_SERVICE_ID);
+
+function resolveSessionSecret() {
+  const envSecret = String(process.env.SESSION_SECRET || '').trim();
+  if (envSecret) return envSecret;
+  if (IS_PRODUCTION_ENV && !IS_VITE_STATIC_COMMAND) {
+    throw new Error('[Security] SESSION_SECRET environment variable is required in production.');
+  }
+  return crypto.randomBytes(32).toString('hex');
+}
+
+function resolveBootstrapPassword(envPass, accountLabel, envVarName) {
+  if (envPass) return envPass;
+  if ((REQUIRES_BOOTSTRAP_CREDENTIALS || IS_PRODUCTION_ENV) && !IS_VITE_STATIC_COMMAND) {
+    throw new Error(`[Security] Missing ${envVarName} environment variable to initialize ${accountLabel} account.`);
+  }
+  return crypto.randomBytes(24).toString('hex');
+}
 const SESSION_COOKIE_NAME = 'ielts_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const LOGIN_RATE_WINDOW_MS = 5 * 60 * 1000;
@@ -956,9 +974,17 @@ function buildSessionCookieHeader(req, tokenValue, maxAgeSec) {
 
 function ensureProtectedAccounts(store) {
   let changed = false;
-  if (!store._authSecret || typeof store._authSecret !== 'string') {
-    store._authSecret = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+  const envSessionSecret = String(process.env.SESSION_SECRET || '').trim();
+  if (envSessionSecret) {
+    if (store._authSecret !== envSessionSecret) {
+      store._authSecret = envSessionSecret;
+      changed = true;
+    }
+  } else if (!store._authSecret || typeof store._authSecret !== 'string') {
+    store._authSecret = resolveSessionSecret();
     changed = true;
+  } else if (IS_PRODUCTION_ENV && !IS_VITE_STATIC_COMMAND) {
+    throw new Error('[Security] SESSION_SECRET environment variable is required in production.');
   }
   if (!store.users || typeof store.users !== 'object') {
     store.users = {};
@@ -1016,6 +1042,7 @@ function ensureProtectedAccounts(store) {
     changed = true;
   }
   if (!existingSuper) {
+    const superPass = resolveBootstrapPassword(SUPER_ADMIN_BOOTSTRAP_PASS, SUPER_ADMIN_USERNAME, 'SUPER_ADMIN_PASS');
     store.users[SUPER_ADMIN_USERNAME] = {
       username: SUPER_ADMIN_USERNAME,
       name: 'Quản Trị Hệ Thống',
@@ -1025,12 +1052,13 @@ function ensureProtectedAccounts(store) {
       targetBand: 9.0,
       joinedDate: '2026-01-01',
       tokenVersion: 1,
-      passwordHash: hashPassword(SUPER_ADMIN_DEFAULT_PASS)
+      passwordHash: hashPassword(superPass)
     };
     changed = true;
   } else {
     if (!existingSuper.passwordHash) {
-      existingSuper.passwordHash = hashPassword(SUPER_ADMIN_DEFAULT_PASS);
+      const superPass = resolveBootstrapPassword(SUPER_ADMIN_BOOTSTRAP_PASS, SUPER_ADMIN_USERNAME, 'SUPER_ADMIN_PASS');
+      existingSuper.passwordHash = hashPassword(superPass);
       changed = true;
     }
     if (!existingSuper.isSuperAdmin || !existingSuper.hiddenFromTeacher || existingSuper.role !== 'teacher') {
@@ -1047,6 +1075,7 @@ function ensureProtectedAccounts(store) {
   );
   const currentDefaultTeacher = store.users[DEFAULT_TEACHER_USERNAME];
   if (!currentDefaultTeacher && !hasAnyRegularTeacher && !(store.deletedUserIds || []).includes(DEFAULT_TEACHER_USERNAME)) {
+    const teacherPass = resolveBootstrapPassword(TEACHER_BOOTSTRAP_PASS, DEFAULT_TEACHER_USERNAME, 'TEACHER_DEFAULT_PASS');
     store.users[DEFAULT_TEACHER_USERNAME] = {
       username: DEFAULT_TEACHER_USERNAME,
       name: 'Ms. Như — IELTS Nha Trang',
@@ -1055,20 +1084,49 @@ function ensureProtectedAccounts(store) {
       joinedDate: '2026-01-01',
       avatarUrl: '/brand-avatar.jpg?v=2',
       tokenVersion: 1,
-      passwordHash: hashPassword(DEFAULT_TEACHER_PASS)
+      passwordHash: hashPassword(teacherPass)
     };
     changed = true;
   } else if (currentDefaultTeacher && !currentDefaultTeacher.passwordHash) {
-    currentDefaultTeacher.passwordHash = hashPassword(DEFAULT_TEACHER_PASS);
+    const teacherPass = resolveBootstrapPassword(TEACHER_BOOTSTRAP_PASS, DEFAULT_TEACHER_USERNAME, 'TEACHER_DEFAULT_PASS');
+    currentDefaultTeacher.passwordHash = hashPassword(teacherPass);
     currentDefaultTeacher.tokenVersion = currentDefaultTeacher.tokenVersion || 1;
     changed = true;
   }
   return changed;
 }
 
+function isPrivateOrLoopbackIp(rawIp = '') {
+  const ip = String(rawIp || '').trim().replace(/^::ffff:/i, '');
+  if (!ip) return true;
+  if (ip === '127.0.0.1' || ip === '::1' || ip === 'localhost') return true;
+  if (/^10\./.test(ip) || /^192\.168\./.test(ip) || /^169\.254\./.test(ip)) return true;
+  const m172 = ip.match(/^172\.(\d+)\./);
+  if (m172 && Number(m172[1]) >= 16 && Number(m172[1]) <= 31) return true;
+  if (/^(fc|fd|fe80)/i.test(ip)) return true;
+  return false;
+}
+
 function getClientIp(req) {
-  const xff = String(req?.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
-  return xff || req?.socket?.remoteAddress || 'local';
+  const remoteIp = String(req?.socket?.remoteAddress || '').trim();
+  const xffRaw = String(req?.headers?.['x-forwarded-for'] || '');
+  if (xffRaw) {
+    const parts = xffRaw
+      .split(',')
+      .map(s => s.trim())
+      .filter(Boolean);
+    for (let i = parts.length - 1; i >= 0; i -= 1) {
+      if (!isPrivateOrLoopbackIp(parts[i])) {
+        return parts[i];
+      }
+    }
+    if (parts.length > 0) {
+      return parts[parts.length - 1];
+    }
+  }
+  const realIp = String(req?.headers?.['x-real-ip'] || '').trim();
+  if (realIp) return realIp;
+  return remoteIp || 'local';
 }
 
 function checkRateLimit(bucketMap, key, limit = LOGIN_MAX_ATTEMPTS, windowMs = LOGIN_RATE_WINDOW_MS) {
@@ -2233,7 +2291,7 @@ function createInitialStore(audioDir = '', mediaDir = '') {
     },
     unlockedExamRooms: {},
     unlockedSpeakingRooms: {},
-    _authSecret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
+    _authSecret: resolveSessionSecret(),
     _bootId: crypto.randomUUID(),
     _localMutated: false,
     _rateLimits: new Map(),
@@ -2272,7 +2330,6 @@ function getEffectiveGeminiKey(store, clientOverride = '') {
     store?.aiConfig?.geminiApiKey ||
     process.env.OPENROUTER_API_KEY ||
     process.env.GEMINI_API_KEY ||
-    process.env.VITE_GEMINI_API_KEY ||
     clientOverride ||
     ''
   );
@@ -6605,6 +6662,12 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
         if (existingAtt && existingAtt.studentId !== viewer.username) {
           return { allowed: false, status: 403, error: 'Không được phép sửa bài nộp của học viên khác.' };
         }
+        if (existingAtt && att.testId !== undefined && String(att.testId) !== String(existingAtt.testId || '')) {
+          return { allowed: false, status: 403, error: 'Không được phép thay đổi mã đề thi của bài làm đã tồn tại.' };
+        }
+        if (existingAtt && att.studentId !== undefined && String(att.studentId) !== String(existingAtt.studentId || '')) {
+          return { allowed: false, status: 403, error: 'Không được phép thay đổi mã học viên của bài làm đã tồn tại.' };
+        }
         if (existingAtt?.teacherGraded) {
           return { allowed: false, status: 403, error: 'Bài đã chấm điểm không thể tự ý chỉnh sửa.' };
         }
@@ -9443,7 +9506,19 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       let attempt = payload.attempt;
       if (!attempt?.id) break;
       const isTeacher = viewer?.role === 'teacher';
+      const existingAttemptRecord = (store.attempts || []).find(a => a.id === attempt.id);
       if (!isTeacher && viewer) {
+        if (existingAttemptRecord) {
+          if (existingAttemptRecord.studentId !== viewer.username) break;
+          if (attempt.testId !== undefined && String(attempt.testId) !== String(existingAttemptRecord.testId || '')) break;
+          if (attempt.studentId !== undefined && String(attempt.studentId) !== String(existingAttemptRecord.studentId || '')) break;
+          attempt = {
+            ...attempt,
+            id: existingAttemptRecord.id,
+            testId: existingAttemptRecord.testId,
+            studentId: existingAttemptRecord.studentId
+          };
+        }
         const testObj = (store.tests || []).find(t => t.id === attempt.testId);
         const serverObjEval = evaluateObjectiveScoresForAttempt(testObj, attempt.answers || {});
         const effectiveTestMode =
@@ -9551,8 +9626,9 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
         attempt = {
           ...attempt,
-          studentId: viewer.username,
+          studentId: existingAttemptRecord ? existingAttemptRecord.studentId : viewer.username,
           studentName: viewer.name || attempt.studentName,
+          ...(existingAttemptRecord ? { testId: existingAttemptRecord.testId } : {}),
           ...(cleanSpeakingRecordings ? { speakingRecordings: cleanSpeakingRecordings } : {}),
           startedAtMs: rawStartedAtMs || Math.max(1, submittedAtMs - rawDuration * 1000),
           startedAt: typeof attempt.startedAt === 'string' && attempt.startedAt
@@ -9578,6 +9654,21 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         };
         delete attempt.aiGradingTicket;
         delete attempt.aiWritingTicket;
+        delete attempt.teacherOverride;
+        delete attempt.teacherOverrideNote;
+        delete attempt.manualObjectiveOverride;
+        delete attempt.aiOriginalScores;
+        delete attempt.unlockedByTeacher;
+        delete attempt.scoreUnlocked;
+        delete attempt.teacherApproved;
+        delete attempt.teacherApprovedAt;
+        delete attempt.teacherGradedAt;
+        delete attempt.teacherGradedBy;
+        delete attempt.gradedBy;
+        if (aiDraftBand === null) {
+          delete attempt.aiDraftBand;
+          delete attempt.aiDraftFeedback;
+        }
       } else {
         const testObj = (store.tests || []).find(t => t.id === attempt.testId);
         const isExistingAttempt = (store.attempts || []).some(a => a.id === attempt.id);
@@ -12378,9 +12469,15 @@ export function attachSyncMiddleware(
 
   const clearLoginLimitsForUsername = (uname) => {
     if (!uname || !store._rateLimits) return;
-    const suffix = `:${uname.toLowerCase()}`;
+    const lower = uname.toLowerCase();
+    const suffix = `:${lower}`;
     for (const key of store._rateLimits.keys()) {
-      if (key.startsWith('login:') && key.endsWith(suffix)) {
+      if (
+        (key.startsWith('login:') && key.endsWith(suffix)) ||
+        key === `login_user:${lower}` ||
+        key === `forgot_user:${lower}` ||
+        key === `forgot_rst_user:${lower}`
+      ) {
         store._rateLimits.delete(key);
       }
     }
@@ -12406,9 +12503,14 @@ export function attachSyncMiddleware(
         const ip = getClientIp(req);
 
         const matchedKey = rawUsername ? findUserKeyInStore(store, rawUsername) : null;
-        const rateKey = `login:${ip}:${(matchedKey || rawUsername).toLowerCase()}`;
+        const unameRateKey = (matchedKey || rawUsername).toLowerCase();
+        const rateKey = `login:${ip}:${unameRateKey}`;
+        const userRateKey = `login_user:${unameRateKey}`;
 
-        if (!checkRateLimit(store._rateLimits, rateKey)) {
+        if (
+          !checkRateLimit(store._rateLimits, rateKey) ||
+          (unameRateKey && !checkRateLimit(store._rateLimits, userRateKey, 20, 10 * 60 * 1000))
+        ) {
           res.statusCode = 429;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify({ ok: false, error: 'Thử đăng nhập sai quá nhiều lần. Vui lòng đợi vài phút rồi thử lại.' }));
@@ -12423,6 +12525,7 @@ export function attachSyncMiddleware(
           return;
         }
         store._rateLimits?.delete(rateKey);
+        if (unameRateKey) store._rateLimits?.delete(userRateKey);
 
         if (recordUserLoginDay(store, user)) {
           store.version += 1;
@@ -12824,29 +12927,23 @@ export function attachSyncMiddleware(
           sendJsonResponse(res, 400, { ok: false, error: 'Vui lòng nhập tên đăng nhập tài khoản.' });
           return;
         }
-        if (!checkRateLimit(store._rateLimits, `forgot_ip:${ip}`, 20, 15 * 60 * 1000)) {
+        if (
+          !checkRateLimit(store._rateLimits, `forgot_ip:${ip}`, 20, 15 * 60 * 1000) ||
+          !checkRateLimit(store._rateLimits, `forgot_user:${rawUsername.toLowerCase()}`, 8, 15 * 60 * 1000)
+        ) {
           sendJsonResponse(res, 429, { ok: false, error: 'Bạn đã thử quá nhiều lần. Vui lòng đợi ít phút hoặc liên hệ Giáo viên.' });
           return;
         }
+        const genericForgotResponse = {
+          ok: true,
+          expiresInMinutes: 10,
+          cooldownSeconds: 60,
+          message: 'Nếu tài khoản tồn tại và đã xác minh email khôi phục, mã OTP 6 chữ số đã được gửi tới email của bạn. Vui lòng kiểm tra hộp thư (kể cả Spam) hoặc liên hệ Giáo viên nếu chưa liên kết email.'
+        };
         const matchedKey = findUserKeyInStore(store, rawUsername);
         const target = matchedKey ? store.users?.[matchedKey] : null;
-        if (!target) {
-          sendJsonResponse(res, 200, {
-            ok: true,
-            accountFound: false,
-            hasVerifiedEmail: false,
-            message: 'Không tìm thấy tên tài khoản này trên hệ thống. Vui lòng kiểm tra lại chính tả (không gõ dấu @) hoặc liên hệ Giáo viên để được hỗ trợ.'
-          });
-          return;
-        }
-        if (!target.email || !target.emailVerified) {
-          sendJsonResponse(res, 200, {
-            ok: true,
-            accountFound: true,
-            hasVerifiedEmail: false,
-            username: target.username,
-            message: 'Tài khoản này chưa liên kết hoặc chưa xác minh email khôi phục. Vui lòng liên hệ Giáo viên (Ms. Như) để đổi lại mật khẩu mặc định.'
-          });
+        if (!target || !target.email || !target.emailVerified) {
+          sendJsonResponse(res, 200, genericForgotResponse);
           return;
         }
         const otpMap = getOtpMap(store);
@@ -12854,8 +12951,7 @@ export function attachSyncMiddleware(
         const existingChallenge = otpMap.get(key);
         const now = Date.now();
         if (existingChallenge && existingChallenge.cooldownUntil > now) {
-          const waitSecs = Math.max(1, Math.ceil((existingChallenge.cooldownUntil - now) / 1000));
-          sendJsonResponse(res, 429, { ok: false, error: `Mã OTP vừa được gửi. Vui lòng đợi ${waitSecs} giây để gửi lại.` });
+          sendJsonResponse(res, 200, genericForgotResponse);
           return;
         }
         const otpCode = String(crypto.randomInt(100000, 1000000));
@@ -12877,31 +12973,9 @@ export function attachSyncMiddleware(
           await sendMailFn(store, { to: target.email, ...content });
         } catch (mailErr) {
           otpMap.delete(key);
-          const status = mailErr?.code === 'MAIL_NOT_CONFIGURED' ? 503 : 502;
-          sendJsonResponse(res, status, {
-            ok: false,
-            mailError: true,
-            accountFound: true,
-            hasVerifiedEmail: true,
-            username: target.username,
-            maskedEmail: maskEmailAddress(target.email),
-            error:
-              mailErr?.code === 'MAIL_NOT_CONFIGURED'
-                ? 'Tài khoản đã liên kết email, nhưng máy chủ chưa cấu hình dịch vụ gửi email OTP. Vui lòng liên hệ Giáo viên để đổi lại mật khẩu mặc định.'
-                : `Không thể gửi mã OTP qua email (${formatMailTransportError(mailErr, 'lỗi kết nối')}). Vui lòng thử lại hoặc liên hệ Giáo viên.`
-          });
-          return;
+          console.error('[Forgot Password Mail Error]', mailErr?.code || mailErr?.message || mailErr);
         }
-        sendJsonResponse(res, 200, {
-          ok: true,
-          accountFound: true,
-          hasVerifiedEmail: true,
-          username: target.username,
-          maskedEmail: maskEmailAddress(target.email),
-          expiresInMinutes: 10,
-          cooldownSeconds: 60,
-          message: `Mã OTP xác minh đã được gửi về email đã xác minh (${maskEmailAddress(target.email)}).`
-        });
+        sendJsonResponse(res, 200, genericForgotResponse);
       } catch (err) {
         sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Không thể xử lý yêu cầu quên mật khẩu.' });
       }
@@ -12915,12 +12989,16 @@ export function attachSyncMiddleware(
         const otp = String(body?.otp || '').trim();
         const newPassword = String(body?.newPassword || '').trim();
         const ip = getClientIp(req);
-        const matchedKey = rawUsername ? findUserKeyInStore(store, rawUsername) : null;
-        if (!matchedKey || !store.users?.[matchedKey]) {
-          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy tài khoản.' });
-          return;
-        }
-        if (!checkRateLimit(store._rateLimits, `forgot_rst:${ip}:${matchedKey.toLowerCase()}`, 12, 10 * 60 * 1000)) {
+        const unameRateKey = rawUsername.toLowerCase();
+        if (
+          !rawUsername ||
+          !checkRateLimit(store._rateLimits, `forgot_rst:${ip}:${unameRateKey}`, 12, 10 * 60 * 1000) ||
+          !checkRateLimit(store._rateLimits, `forgot_rst_user:${unameRateKey}`, 12, 10 * 60 * 1000)
+        ) {
+          if (!rawUsername) {
+            sendJsonResponse(res, 400, { ok: false, error: 'Vui lòng nhập tên đăng nhập tài khoản.' });
+            return;
+          }
           sendJsonResponse(res, 429, { ok: false, error: 'Thử sai quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.' });
           return;
         }
@@ -12932,13 +13010,18 @@ export function attachSyncMiddleware(
           sendJsonResponse(res, 400, { ok: false, error: 'Mật khẩu mới phải dài từ 4 đến 128 ký tự.' });
           return;
         }
+        const matchedKey = findUserKeyInStore(store, rawUsername);
+        if (!matchedKey || !store.users?.[matchedKey]) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Mã OTP đã hết hạn hoặc không hợp lệ. Vui lòng kiểm tra lại.' });
+          return;
+        }
         const otpMap = getOtpMap(store);
         const key = `reset:${matchedKey}`;
         const challenge = otpMap.get(key);
         const now = Date.now();
         if (!challenge || challenge.expiresAt <= now) {
           otpMap.delete(key);
-          sendJsonResponse(res, 400, { ok: false, error: 'Mã OTP đã hết hạn hoặc không tồn tại. Vui lòng yêu cầu gửi lại mã mới.' });
+          sendJsonResponse(res, 400, { ok: false, error: 'Mã OTP đã hết hạn hoặc không hợp lệ. Vui lòng yêu cầu gửi lại mã mới.' });
           return;
         }
         const candidateHash = hashOtpSecret(otp, store._authSecret);
@@ -14085,8 +14168,46 @@ export function attachSyncMiddleware(
         let audioUrl = '';
         let meta;
         let storageBackend = 'local';
-        const safeAudioId = sanitizeAudioId(audioIdInput) || `spk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const isTeacherUploader = viewer.role === 'teacher';
+        const userTag = String(viewer.username || 'user').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'user';
+        const generateSafeAudioId = () => `spk_${userTag}_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
         const audioExt = inferAudioExtension(cleanMime) || 'mp3';
+
+        let safeAudioId = '';
+        if (isTeacherUploader) {
+          const requestedId = sanitizeAudioId(audioIdInput);
+          const allowOverwrite =
+            String(req.headers?.['x-allow-overwrite'] || '').trim() === '1' ||
+            Boolean(isLegacyJsonUpload && body?.allowOverwrite === true);
+          if (requestedId) {
+            const existingLocal = loadAudioRecord(store, requestedId);
+            const r2KeyCandidate = `audio/${requestedId}.${audioExt}`;
+            const existsInR2 = !existingLocal && isR2Configured() ? await r2ObjectExists(r2KeyCandidate) : false;
+            const referencedInStore = collectReferencedStorageIds(store).audioIds.has(requestedId);
+            const alreadyExists = Boolean(existingLocal || existsInR2 || referencedInStore);
+            if (alreadyExists) {
+              const existingOwner = existingLocal?.meta?.username || '';
+              if (existingOwner && existingOwner !== viewer.username && !viewer.isSuperAdmin) {
+                res.statusCode = 403;
+                res.setHeader('Content-Type', 'application/json; charset=utf-8');
+                res.end(JSON.stringify({ ok: false, error: 'Không được phép ghi đè file âm thanh của người dùng khác.' }));
+                return;
+              }
+              if (!allowOverwrite) {
+                res.statusCode = 409;
+                res.setHeader('Content-Type', 'application/json; charset=utf-8');
+                res.end(JSON.stringify({ ok: false, error: 'Mã file âm thanh đã tồn tại. Không thể ghi đè ngoài ý muốn.' }));
+                return;
+              }
+            }
+            safeAudioId = requestedId;
+          } else {
+            safeAudioId = generateSafeAudioId();
+          }
+        } else {
+          // Students / guests never choose or overwrite arbitrary audioIds
+          safeAudioId = generateSafeAudioId();
+        }
 
         if (isR2Configured()) {
           try {

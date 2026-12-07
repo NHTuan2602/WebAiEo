@@ -1368,6 +1368,9 @@ export default function App() {
     return { username: '', password: '', fullName: '' };
   });
   const [authError, setAuthError] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authLoadingStage, setAuthLoadingStage] = useState(''); // '' | 'authenticating' | 'syncing'
+  const authSubmittingRef = useRef(false);
 
   useEffect(() => {
     try {
@@ -4486,6 +4489,7 @@ export default function App() {
 
   const handleAuthSubmit = async (e) => {
     e.preventDefault();
+    if (authSubmittingRef.current) return;
     setAuthError('');
 
     const uname = authForm.username.trim().replace(/^@+/, '');
@@ -4496,145 +4500,157 @@ export default function App() {
       return;
     }
 
-    authEpochRef.current += 1;
-    let serverResponded = false;
-    let loggedInUser = null;
+    authSubmittingRef.current = true;
+    setAuthLoading(true);
+    setAuthLoadingStage('authenticating');
+
     try {
-      const res = await fetch('/api/sync/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: uname, password: pass })
-      });
-      serverResponded = true;
-      serverSyncConnectedRef.current = true;
-      setServerSyncConnected(true);
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.user) {
-        const usedStaleRemembered =
-          res.status === 401 &&
-          rememberedLogins.some(
-            item => item.username.toLowerCase() === uname.toLowerCase() && item.password === pass
-          );
-        setAuthError(
-          usedStaleRemembered
-            ? 'Mật khẩu đã lưu trên máy không khớp với mật khẩu hiện tại trên server (mật khẩu có thể đã được đổi hoặc server vừa khởi tạo lại). Vui lòng nhập mật khẩu hiện tại.'
-            : (data?.error || 'Sai tên đăng nhập hoặc mật khẩu! Lưu ý: tài khoản do Giáo viên tạo và cấp.')
-        );
-        return;
-      }
       authEpochRef.current += 1;
-      bootSessionCheckedRef.current = true;
-      resetSyncVersionRefs();
-      loggedInUser = normalizeBrandTeacherUser(data.user);
-      if (data.snapshot) {
-        applyRemoteSnapshotData.current?.(data.snapshot);
-      }
-    } catch (_offlineErr) {
-      serverSyncConnectedRef.current = false;
-      setServerSyncConnected(false);
-    }
-
-    if (!serverResponded) {
-      const matchedOfflineKey = usersDb[uname]
-        ? uname
-        : Object.keys(usersDb || {}).find(k => k.toLowerCase() === uname.toLowerCase());
-      const localUser = matchedOfflineKey ? usersDb[matchedOfflineKey] : null;
-      if (!localUser || localUser.pass !== pass) {
-        setAuthError('Sai tên đăng nhập hoặc mật khẩu! Lưu ý: tài khoản do Giáo viên tạo và cấp.');
-        return;
-      }
-      authEpochRef.current += 1;
-      loggedInUser = normalizeBrandTeacherUser(localUser);
-    }
-
-    setRememberedLogins(prev => {
-      const withoutCurr = prev.filter(
-        item => item.username.toLowerCase() !== loggedInUser.username.toLowerCase()
-      );
-      const nextList = rememberPassword
-        ? [
-            {
-              username: loggedInUser.username,
-              password: pass,
-              name: loggedInUser.name || loggedInUser.username,
-              role: loggedInUser.isSuperAdmin ? 'admin' : (loggedInUser.role || 'student'),
-              savedAt: Date.now()
-            },
-            ...withoutCurr
-          ].slice(0, 5)
-        : withoutCurr;
-      persistRememberedLogins(nextList);
-      return nextList;
-    });
-
-    clearNavSession();
-    setSelectedTestId(null);
-    setSelectedAttemptId(null);
-    setSelectedProfileStudent(null);
-    resetActiveGameSession();
-    currentUserRef.current = loggedInUser;
-    const localSeen = loadLocalSeenTitles(loggedInUser.username);
-    if (localSeen.hasBaseline) {
-      setLocalSeenTitlesMap(prev => ({ ...prev, [loggedInUser.username.toLowerCase()]: localSeen.ids }));
-    }
-    setCurrentUser(loggedInUser);
-    setSyncHydrated(true);
-    if (loggedInUser.role === 'teacher') {
-      setView('TEACHER_DASHBOARD');
-      showToast(
-        loggedInUser.isSuperAdmin
-          ? `Xin chào Quản Trị Hệ Thống (${loggedInUser.name || loggedInUser.username})!`
-          : `Xin chào Giáo viên ${loggedInUser.name}! Đã chuyển sang Trung tâm Quản trị.`
-      );
-    } else {
-      setView('HOME');
-      const pendingAttempt = loadPendingExamSubmit(loggedInUser.username);
-      if (pendingAttempt && serverResponded) {
-        const hydratedAttempt = {
-          ...pendingAttempt,
-          examUnlockToken: pendingAttempt.examUnlockToken || examUnlockTokens[pendingAttempt.testId] || undefined
-        };
-        const pendingSnap = await dispatchSyncAction('UPSERT_ATTEMPT', { attempt: hydratedAttempt });
-        if (pendingSnap) {
-          clearPendingExamSubmit(loggedInUser.username, hydratedAttempt.id);
-          clearExamDraft(loggedInUser.username, hydratedAttempt.testId);
-          if (!Array.isArray(pendingSnap.attempts) || !pendingSnap.attempts.some(a => a?.id === hydratedAttempt.id)) {
-            setAttempts(prev => (prev.some(a => a.id === hydratedAttempt.id) ? prev : [hydratedAttempt, ...prev]));
-          }
-          setSelectedAttemptId(hydratedAttempt.id);
-          setResultReviewTab(
-            hydratedAttempt.testMode === 'single_skill' && hydratedAttempt.focusSkill
-              ? hydratedAttempt.focusSkill
-              : 'listening'
-          );
-          setPreviousView(hydratedAttempt.testMode === 'single_skill' ? 'SKILL_HUB' : 'HOME');
-          setView('RESULT_VIEW');
-          showToast('Đã tự động nộp bài làm trước đó của bạn thành công!');
-          return;
-        }
-        if (lastSyncRejectionStatusRef.current === 403 && lastSyncRejectionCodeRef.current === 'EXAM_PASSWORD_REQUIRED') {
-          setExamPasswordModal({
-            testId: hydratedAttempt.testId,
-            testTitle: hydratedAttempt.testTitle || 'Phòng Thi Thực Chiến',
-            partMode: 'full',
-            password: '',
-            error: '',
-            verifying: false,
-            pendingAttempt: hydratedAttempt
-          });
-          showToast('Vui lòng nhập lại mật khẩu phòng thi để hoàn tất nộp bài vừa lưu!', 'info');
-          return;
-        }
-        if (lastSyncRejectionStatusRef.current >= 400 && lastSyncRejectionStatusRef.current < 500) {
-          clearPendingExamSubmit(loggedInUser.username, hydratedAttempt.id);
-        }
-      }
-      showToast(`Chào mừng trở lại, ${loggedInUser.name}!`);
+      let serverResponded = false;
+      let loggedInUser = null;
       try {
-        sessionStorage.setItem(`ielts_real_exam_pricing_shown_${loggedInUser.username.toLowerCase()}`, '1');
-      } catch {}
-      setShowVipPromoModal(false);
-      setShowRealExamPricingModal(true);
+        const res = await fetch('/api/sync/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: uname, password: pass })
+        });
+        serverResponded = true;
+        serverSyncConnectedRef.current = true;
+        setServerSyncConnected(true);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.user) {
+          const usedStaleRemembered =
+            res.status === 401 &&
+            rememberedLogins.some(
+              item => item.username.toLowerCase() === uname.toLowerCase() && item.password === pass
+            );
+          setAuthError(
+            usedStaleRemembered
+              ? 'Mật khẩu đã lưu trên máy không khớp với mật khẩu hiện tại trên server (mật khẩu có thể đã được đổi hoặc server vừa khởi tạo lại). Vui lòng nhập mật khẩu hiện tại.'
+              : (data?.error || 'Sai tên đăng nhập hoặc mật khẩu! Lưu ý: tài khoản do Giáo viên tạo và cấp.')
+          );
+          return;
+        }
+        setAuthLoadingStage('syncing');
+        authEpochRef.current += 1;
+        bootSessionCheckedRef.current = true;
+        resetSyncVersionRefs();
+        loggedInUser = normalizeBrandTeacherUser(data.user);
+        if (data.snapshot) {
+          applyRemoteSnapshotData.current?.(data.snapshot);
+        }
+      } catch (_offlineErr) {
+        serverSyncConnectedRef.current = false;
+        setServerSyncConnected(false);
+      }
+
+      if (!serverResponded) {
+        const matchedOfflineKey = usersDb[uname]
+          ? uname
+          : Object.keys(usersDb || {}).find(k => k.toLowerCase() === uname.toLowerCase());
+        const localUser = matchedOfflineKey ? usersDb[matchedOfflineKey] : null;
+        if (!localUser || localUser.pass !== pass) {
+          setAuthError('Sai tên đăng nhập hoặc mật khẩu! Lưu ý: tài khoản do Giáo viên tạo và cấp.');
+          return;
+        }
+        setAuthLoadingStage('syncing');
+        authEpochRef.current += 1;
+        loggedInUser = normalizeBrandTeacherUser(localUser);
+      }
+
+      setRememberedLogins(prev => {
+        const withoutCurr = prev.filter(
+          item => item.username.toLowerCase() !== loggedInUser.username.toLowerCase()
+        );
+        const nextList = rememberPassword
+          ? [
+              {
+                username: loggedInUser.username,
+                password: pass,
+                name: loggedInUser.name || loggedInUser.username,
+                role: loggedInUser.isSuperAdmin ? 'admin' : (loggedInUser.role || 'student'),
+                savedAt: Date.now()
+              },
+              ...withoutCurr
+            ].slice(0, 5)
+          : withoutCurr;
+        persistRememberedLogins(nextList);
+        return nextList;
+      });
+
+      clearNavSession();
+      setSelectedTestId(null);
+      setSelectedAttemptId(null);
+      setSelectedProfileStudent(null);
+      resetActiveGameSession();
+      currentUserRef.current = loggedInUser;
+      const localSeen = loadLocalSeenTitles(loggedInUser.username);
+      if (localSeen.hasBaseline) {
+        setLocalSeenTitlesMap(prev => ({ ...prev, [loggedInUser.username.toLowerCase()]: localSeen.ids }));
+      }
+      setCurrentUser(loggedInUser);
+      setSyncHydrated(true);
+      if (loggedInUser.role === 'teacher') {
+        setView('TEACHER_DASHBOARD');
+        showToast(
+          loggedInUser.isSuperAdmin
+            ? `Xin chào Quản Trị Hệ Thống (${loggedInUser.name || loggedInUser.username})!`
+            : `Xin chào Giáo viên ${loggedInUser.name}! Đã chuyển sang Trung tâm Quản trị.`
+        );
+      } else {
+        setView('HOME');
+        const pendingAttempt = loadPendingExamSubmit(loggedInUser.username);
+        if (pendingAttempt && serverResponded) {
+          const hydratedAttempt = {
+            ...pendingAttempt,
+            examUnlockToken: pendingAttempt.examUnlockToken || examUnlockTokens[pendingAttempt.testId] || undefined
+          };
+          const pendingSnap = await dispatchSyncAction('UPSERT_ATTEMPT', { attempt: hydratedAttempt });
+          if (pendingSnap) {
+            clearPendingExamSubmit(loggedInUser.username, hydratedAttempt.id);
+            clearExamDraft(loggedInUser.username, hydratedAttempt.testId);
+            if (!Array.isArray(pendingSnap.attempts) || !pendingSnap.attempts.some(a => a?.id === hydratedAttempt.id)) {
+              setAttempts(prev => (prev.some(a => a.id === hydratedAttempt.id) ? prev : [hydratedAttempt, ...prev]));
+            }
+            setSelectedAttemptId(hydratedAttempt.id);
+            setResultReviewTab(
+              hydratedAttempt.testMode === 'single_skill' && hydratedAttempt.focusSkill
+                ? hydratedAttempt.focusSkill
+                : 'listening'
+            );
+            setPreviousView(hydratedAttempt.testMode === 'single_skill' ? 'SKILL_HUB' : 'HOME');
+            setView('RESULT_VIEW');
+            showToast('Đã tự động nộp bài làm trước đó của bạn thành công!');
+            return;
+          }
+          if (lastSyncRejectionStatusRef.current === 403 && lastSyncRejectionCodeRef.current === 'EXAM_PASSWORD_REQUIRED') {
+            setExamPasswordModal({
+              testId: hydratedAttempt.testId,
+              testTitle: hydratedAttempt.testTitle || 'Phòng Thi Thực Chiến',
+              partMode: 'full',
+              password: '',
+              error: '',
+              verifying: false,
+              pendingAttempt: hydratedAttempt
+            });
+            showToast('Vui lòng nhập lại mật khẩu phòng thi để hoàn tất nộp bài vừa lưu!', 'info');
+            return;
+          }
+          if (lastSyncRejectionStatusRef.current >= 400 && lastSyncRejectionStatusRef.current < 500) {
+            clearPendingExamSubmit(loggedInUser.username, hydratedAttempt.id);
+          }
+        }
+        showToast(`Chào mừng trở lại, ${loggedInUser.name}!`);
+        try {
+          sessionStorage.setItem(`ielts_real_exam_pricing_shown_${loggedInUser.username.toLowerCase()}`, '1');
+        } catch {}
+        setShowVipPromoModal(false);
+        setShowRealExamPricingModal(true);
+      }
+    } finally {
+      authSubmittingRef.current = false;
+      setAuthLoading(false);
+      setAuthLoadingStage('');
     }
   };
 
@@ -9517,6 +9533,8 @@ export default function App() {
         <AuthScreen
           authError={authError}
           authForm={authForm}
+          authLoading={authLoading}
+          authLoadingStage={authLoadingStage}
           darkMode={darkMode}
           handleAuthSubmit={handleAuthSubmit}
           onGuestRegistered={handleGuestRegistered}

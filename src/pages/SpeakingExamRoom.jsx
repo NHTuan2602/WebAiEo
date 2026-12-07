@@ -694,6 +694,7 @@ export default function SpeakingExamRoom({
         if (rec?.blob && rec.blob.size > 0) {
           setGradingProgressText(`Đang lưu file ghi âm câu ${i + 1}/${items.length} lên hệ thống...`);
           const audioId = `${attemptId}_${item.id}`;
+          let uploadedAudioId = '';
           let uploadedUrl = '';
           let finalMime = rec.mimeType || 'audio/webm';
           let sizeBytes = rec.blob.size;
@@ -705,10 +706,12 @@ export default function SpeakingExamRoom({
               attemptId,
               questionId: item.id
             });
+            uploadedAudioId = up.audioId || '';
             uploadedUrl = up.audioUrl;
             finalMime = up.mimeType || finalMime;
             sizeBytes = up.sizeBytes || sizeBytes;
           } catch (_uploadErr) {
+            uploadedAudioId = '';
             uploadedUrl = '';
           }
 
@@ -717,7 +720,7 @@ export default function SpeakingExamRoom({
             part: item.part,
             topic: item.topic,
             prompt: item.prompt,
-            audioId: uploadedUrl ? audioId : '',
+            audioId: uploadedUrl ? (uploadedAudioId || audioId) : '',
             audioUrl: uploadedUrl,
             mimeType: finalMime,
             sizeBytes,
