@@ -7,6 +7,7 @@ export default function VerticalPodiumLeaderboard({
   items = [],
   compact = false,
   maxHeightClass = '',
+  listMaxHeightClass = '',
   accentTheme = 'amber'
 }) {
   const topItems = Array.isArray(items) ? items.slice(0, 10) : [];
@@ -165,7 +166,10 @@ export default function VerticalPodiumLeaderboard({
 
       {/* Top 4 - Top 10 Vertical Rows */}
       {listItems.length > 0 && (
-        <div data-testid="leaderboard-vertical-list" className="flex flex-col gap-2">
+        <div
+          data-testid="leaderboard-vertical-list"
+          className={`flex flex-col gap-2 ${listMaxHeightClass}`.trim()}
+        >
           {listItems.map((item, idx) => {
             const rank = idx + 4;
             const vipVisual = resolveUserVipNameVisual(item.userObj);

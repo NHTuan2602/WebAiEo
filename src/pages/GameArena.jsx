@@ -3579,263 +3579,369 @@ export default function GameArena({
               </button>
             </div>
           )}
+        </div>
+      </div>
 
-          {/* Game Over & Review Summary */}
-          {gameSubState === 'GAMEOVER' && (
-            <div className="absolute inset-0 bg-[#F8FAFC]/95 dark:bg-[#09090B]/95 backdrop-blur-xs flex flex-col items-center justify-start sm:justify-center px-4 py-6 sm:p-6 text-center z-40 overflow-y-auto">
-              <h2 className={`text-xl sm:text-2xl font-bold mb-1 ${
-                gameOutcome === 'LOST' ? 'text-rose-600 dark:text-rose-400' : 'text-[#0369A1] dark:text-[#38BDF8]'
-              }`}>
-                {gameOutcome === 'LOST'
-                  ? `HẾT MẠNG TẠI VÒNG ${gameRound}/4`
-                  : isSandboxRound
-                  ? `HOÀN THÀNH MÀN ${gameRound} (GV)`
-                  : isPracticeGameSession
-                  ? 'HOÀN THÀNH LUYỆN TẬP TỪ VỰNG'
-                  : 'TỔNG KẾT KẾT QUẢ ĐẤU TRƯỜNG'}
-              </h2>
-              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mb-4">
-                Điểm số: <b className="text-amber-600 dark:text-amber-400 text-base tabular-nums">{gameScore} điểm</b> • Đạt: <b className="text-emerald-600 dark:text-emerald-400 tabular-nums">{passedWordsCount}/{gameReviewLog.length} từ</b> • Đã lưu BXH
-              </p>
+      {/* Full-Screen 2-Column Game Over & Review Summary Modal (prevents canvas clipping at 100% zoom) */}
+      {gameSubState === 'GAMEOVER' && (() => {
+        const totalLoggedWords = gameReviewLog.length;
+        const accuracyPct = totalLoggedWords > 0 ? Math.round((passedWordsCount / totalLoggedWords) * 100) : 0;
+        const practiceLbSource =
+          spaceShooterLeaderboardRows.length > 0
+            ? spaceShooterLeaderboardRows
+            : gamePracticeLeaderboard.slice(0, 10);
+        const matchEntries = Object.values(room.liveMatch || {});
+        const topStandings = (
+          matchEntries.length > 0
+            ? [...matchEntries].sort((a, b) => (b.score || 0) - (a.score || 0))
+            : leaderboardPlayers
+        ).slice(0, 10);
+        const gameoverTeamStandings = !isPracticeGameSession && isTeamRoom ? computeRoomTeamStandings(room) : [];
 
-              {spaceStarterGiftUnlocked && (
-                <div
-                  data-testid="starter-gift-10-wishes-banner"
-                  className="max-w-xl w-full p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/60 mb-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-left"
-                >
-                  <div className="space-y-0.5 min-w-0">
-                    <p className="text-xs sm:text-sm font-bold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1.5">
-                      <Gift className="w-4 h-4 shrink-0" />
-                      <span>QUÀ TÂN THỦ MỞ KHÓA: +{STARTER_FIRST_GAME_FREE_WISHES} LƯỢT QUAY GACHA MIỄN PHÍ</span>
-                    </p>
-                    <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
-                      Hoàn thành ván đầu tiên — nhận lượt quay Gacha ở mục Hiệp Sĩ.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    data-testid="claim-starter-open-gacha-btn"
-                    onClick={() => {
-                      setAutoOpenKnightShopOnEnter(true);
-                      setArenaGameMode('knight_rpg');
-                    }}
-                    className="px-3.5 py-2 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold shrink-0 transition-colors inline-flex items-center justify-center gap-1.5"
-                  >
-                    <span>Mở Quay Gacha Ngay</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              )}
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-start md:items-center justify-center p-3 sm:p-4 overflow-y-auto"
+          >
+            <div className="w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden rounded-2xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] shadow-2xl my-auto">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5 flex-1 min-h-0 overflow-y-auto md:overflow-hidden p-4 sm:p-5">
+                {/* LEFT COLUMN (5 cols): Title, Score Stats, Word Review, Action Buttons */}
+                <div className="md:col-span-5 flex flex-col gap-3 min-h-0 text-left">
+                  <div className="shrink-0 space-y-2.5">
+                    <div>
+                      <h2
+                        className={`text-lg sm:text-xl font-extrabold tracking-tight leading-snug ${
+                          gameOutcome === 'LOST'
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : 'text-[#0369A1] dark:text-[#38BDF8]'
+                        }`}
+                      >
+                        {gameOutcome === 'LOST'
+                          ? `HẾT MẠNG TẠI VÒNG ${gameRound}/4`
+                          : isSandboxRound
+                          ? `HOÀN THÀNH MÀN ${gameRound} (GV)`
+                          : isPracticeGameSession
+                          ? 'HOÀN THÀNH LUYỆN TẬP TỪ VỰNG'
+                          : 'TỔNG KẾT KẾT QUẢ ĐẤU TRƯỜNG'}
+                      </h2>
+                      <p className="text-[11px] font-medium text-[#475569] dark:text-[#A1A1AA] mt-0.5">
+                        Kết quả đã tự động lưu lên Bảng Xếp Hạng
+                      </p>
+                    </div>
 
-              {/* Practice BXH OR Live Room Top 10 Standings */}
-              {isPracticeGameSession ? (
-                (spaceShooterLeaderboardRows.length > 0 || gamePracticeLeaderboard.length > 0) && (
-                  <div className="max-w-2xl w-full bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-3.5 mb-3 text-left text-xs">
-                    <p className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-2.5 flex items-center gap-1.5">
-                      <Trophy className="w-3.5 h-3.5" /> BXH Khu Tự Luyện Tập (Top {Math.min(10, spaceShooterLeaderboardRows.length || gamePracticeLeaderboard.length)})
-                    </p>
-                    <VerticalPodiumLeaderboard
-                      compact
-                      items={(spaceShooterLeaderboardRows.length > 0
-                        ? spaceShooterLeaderboardRows
-                        : gamePracticeLeaderboard.slice(0, 10)
-                      ).map((st, sIdx) => {
-                        const rowUserObj = st.userObj || usersDb[st.username] || st;
-                        const rowIsTeacher = Boolean(st.isTeacher || rowUserObj?.role === 'teacher');
-                        return {
-                          key: st.id || st.username || String(sIdx),
-                          userObj: rowUserObj,
-                          name: st.name || st.username,
-                          isMe: st.username === currentUser?.username,
-                          extraBadges: rowIsTeacher ? (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700/60 shrink-0">
-                              <Crown className="w-2.5 h-2.5" /> GV
-                            </span>
-                          ) : null,
-                          subtitle: st.topicLabel || 'Tự Luyện Tập',
-                          scoreText: `${Number(st.score || 0).toLocaleString('vi-VN')}đ`
-                        };
-                      })}
-                    />
-                  </div>
-                )
-              ) : (() => {
-                const matchEntries = Object.values(room.liveMatch || {});
-                const topStandings = (
-                  matchEntries.length > 0
-                    ? [...matchEntries].sort((a, b) => (b.score || 0) - (a.score || 0))
-                    : leaderboardPlayers
-                ).slice(0, 10);
-                const gameoverTeamStandings = isTeamRoom ? computeRoomTeamStandings(room) : [];
-                if (topStandings.length === 0 && gameoverTeamStandings.length === 0) return null;
-                return (
-                  <>
-                    {gameoverTeamStandings.length > 0 && (
-                      <div className="max-w-2xl w-full bg-white dark:bg-[#18181B] border border-emerald-200 dark:border-emerald-800/60 rounded-lg p-3 mb-2.5 text-left text-xs">
-                        <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-2 flex items-center gap-1.5">
-                          <Trophy className="w-3.5 h-3.5" /> Xếp Hạng Đội - Phòng #{activePin} ({room.teamCount} Team)
-                        </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                          {gameoverTeamStandings.map((team, tIdx) => (
-                            <div key={team.teamId} className={`flex items-center justify-between px-2.5 py-1.5 rounded-md border ${team.meta.cardCls}`}>
-                              <div className="min-w-0">
-                                <p className="font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">
-                                  #{tIdx + 1} {team.meta.dot} {team.meta.name}
-                                </p>
-                                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] truncate">
-                                  {team.members.length} thành viên
-                                </p>
-                              </div>
-                              <span className="font-mono font-bold text-amber-600 dark:text-amber-400 ml-2 shrink-0 tabular-nums">
-                                {team.totalScore}đ
-                              </span>
-                            </div>
-                          ))}
+                    {/* 3 Compact Score Stat Tiles */}
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] px-2.5 py-2 text-center">
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
+                          Điểm số
+                        </span>
+                        <b className="block text-base sm:text-lg font-extrabold text-amber-600 dark:text-amber-400 tabular-nums mt-0.5">
+                          {Number(gameScore || 0).toLocaleString('vi-VN')}đ
+                        </b>
+                      </div>
+                      <div className="rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] px-2.5 py-2 text-center">
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
+                          Đạt
+                        </span>
+                        <b className="block text-base sm:text-lg font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
+                          {passedWordsCount}/{totalLoggedWords} từ
+                        </b>
+                      </div>
+                      <div className="rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] px-2.5 py-2 text-center">
+                        <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
+                          Chính xác
+                        </span>
+                        <b className="block text-base sm:text-lg font-extrabold text-[#0369A1] dark:text-[#38BDF8] tabular-nums mt-0.5">
+                          {accuracyPct}%
+                        </b>
+                      </div>
+                    </div>
+
+                    {spaceStarterGiftUnlocked && (
+                      <div
+                        data-testid="starter-gift-10-wishes-banner"
+                        className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/60 flex flex-col gap-2 text-left"
+                      >
+                        <div className="space-y-0.5 min-w-0">
+                          <p className="text-xs font-bold text-amber-800 dark:text-amber-300 inline-flex items-center gap-1.5">
+                            <Gift className="w-3.5 h-3.5 shrink-0" />
+                            <span>QUÀ TÂN THỦ: +{STARTER_FIRST_GAME_FREE_WISHES} LƯỢT QUAY GACHA</span>
+                          </p>
+                          <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
+                            Hoàn thành ván đầu tiên — nhận lượt quay Gacha ở mục Hiệp Sĩ.
+                          </p>
                         </div>
+                        <button
+                          type="button"
+                          data-testid="claim-starter-open-gacha-btn"
+                          onClick={() => {
+                            setAutoOpenKnightShopOnEnter(true);
+                            setArenaGameMode('knight_rpg');
+                          }}
+                          className="w-full px-3 py-1.5 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5"
+                        >
+                          <span>Mở Quay Gacha Ngay</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     )}
-                    {topStandings.length > 0 && (
-                      <div className="max-w-2xl w-full bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-3.5 mb-3 text-left text-xs">
-                        <p className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-2.5 flex items-center gap-1.5">
-                          <Trophy className="w-3.5 h-3.5" /> Bảng Xếp Hạng Phòng #{activePin} (Top {topStandings.length})
+                  </div>
+
+                  {/* Review List of Words (own scroll region) */}
+                  <div className="flex-1 min-h-[120px] max-h-[220px] md:max-h-none overflow-y-auto pr-1 bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl p-3 text-left space-y-2 text-xs">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA] pb-1 border-b border-[#E2E8F0] dark:border-[#27272A]">
+                      Từ vựng vừa ôn ({totalLoggedWords})
+                    </p>
+                    {gameReviewLog.length === 0 ? (
+                      <p className="text-[#475569] dark:text-[#A1A1AA] text-center py-4">
+                        Chưa có từ vựng nào được ghi nhận.
+                      </p>
+                    ) : (
+                      gameReviewLog.map((item, idx) => (
+                        <div
+                          key={idx}
+                          className="border-b border-[#E2E8F0] dark:border-[#27272A] pb-2 last:border-b-0"
+                        >
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-[10px] bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] px-1.5 py-0.5 rounded font-semibold border border-[#E2E8F0] dark:border-[#27272A]">
+                              V{item.round}
+                            </span>
+                            <span
+                              className={
+                                item.passed
+                                  ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                                  : 'text-rose-600 dark:text-rose-400 font-semibold'
+                              }
+                            >
+                              {item.passed ? 'Đạt' : 'Cần ôn'}
+                            </span>
+                            <b className="text-[#0369A1] dark:text-[#38BDF8]">{item.word}</b>
+                            <span className="text-[#475569] dark:text-[#A1A1AA] font-mono text-[11px]">
+                              {item.ipa}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => speakWord(item.word)}
+                              className="ml-auto p-1 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] hover:bg-[#F0F9FF] dark:hover:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] transition-colors"
+                              title={`Nghe phát âm "${item.word}"`}
+                            >
+                              <Volume2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <p className="text-[#0F172A] dark:text-[#FAFAFA] mt-0.5 leading-snug">{item.prompt}</p>
+                          {item.example && (
+                            <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA] italic mt-0.5 leading-snug">
+                              &quot;{item.example}&quot;
+                            </p>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  {/* Action Buttons (always visible at bottom of Left Column) */}
+                  <div className="flex gap-2 flex-wrap shrink-0 pt-0.5">
+                    {isPracticeGameSession ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEntryZone('practice');
+                            setGameSubState('JOIN');
+                            gameRuntimeRef.current.subState = 'JOIN';
+                          }}
+                          className="flex-1 min-w-[180px] bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white font-semibold text-xs px-3.5 py-2.5 rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                          <span>Về Khu Luyện Tập &amp; Xem BXH</span>
+                        </button>
+                        {isTeacher && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEntryZone('live');
+                              setGameSubState('LOBBY');
+                              gameRuntimeRef.current.subState = 'LOBBY';
+                            }}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-3.5 py-2.5 rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                          >
+                            <Users className="w-3.5 h-3.5 shrink-0" />
+                            <span>Về Quản Lý Phòng Live</span>
+                          </button>
+                        )}
+                      </>
+                    ) : isRoomHost ? (
+                      <>
+                        <button
+                          onClick={() => handleTeacherResetLobby(activePin)}
+                          className="flex-1 min-w-[160px] bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white font-semibold text-xs px-3.5 py-2.5 rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                          <span>Mở Sảnh Chờ Ván Mới</span>
+                        </button>
+                        {isTeacher && (
+                          <button
+                            onClick={() => initGameCampaign(activePin, currentUser)}
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs px-3.5 py-2.5 rounded-lg transition-colors"
+                          >
+                            Chơi Thử Lại (GV)
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <button
+                        onClick={() => {
+                          setGameSubState('LOBBY');
+                          gameRuntimeRef.current.subState = 'LOBBY';
+                        }}
+                        className="flex-1 min-w-[160px] bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white font-semibold text-xs px-3.5 py-2.5 rounded-lg transition-colors flex items-center justify-center gap-1.5"
+                      >
+                        <Rocket className="w-3.5 h-3.5 shrink-0" />
+                        <span>Quay Lại Sảnh Chờ Phòng</span>
+                      </button>
+                    )}
+                    <button
+                      onClick={exitGame}
+                      className="bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] font-semibold text-xs px-3.5 py-2.5 rounded-lg transition-colors border border-[#E2E8F0] dark:border-[#27272A]"
+                    >
+                      {isTeacher ? 'Về Quản Trị' : 'Về Trang Chủ'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* RIGHT COLUMN (7 cols): Top 1-2-3 Podium pinned + #4-#10 in dedicated scroll area */}
+                <div className="md:col-span-7 flex flex-col gap-2.5 min-h-0 text-left">
+                  {isPracticeGameSession ? (
+                    <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl p-3.5 sm:p-4 text-xs">
+                      <p className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-2.5 flex items-center gap-1.5 shrink-0">
+                        <Trophy className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          BXH Khu Tự Luyện Tập (Top {Math.min(10, practiceLbSource.length)})
+                        </span>
+                      </p>
+                      {practiceLbSource.length === 0 ? (
+                        <p className="text-[#475569] dark:text-[#A1A1AA] text-center py-8">
+                          Chưa có dữ liệu xếp hạng trong tuần này.
                         </p>
+                      ) : (
                         <VerticalPodiumLeaderboard
                           compact
-                          items={topStandings.map((st, sIdx) => {
-                            const isMe = st.username === currentUser?.username || st.name === currentUser?.name;
-                            const stTitle = st.username
-                              ? resolveVisibleTitleBadge(usersDb[st.username] || st, attempts, roomsDb, customTitles, paymentConfig, {
-                                  gamePracticeLeaderboard,
-                                  dailyRankTitles,
-                                  usersDb
-                                })
-                              : null;
+                          listMaxHeightClass="max-h-[280px] overflow-y-auto pr-1"
+                          items={practiceLbSource.map((st, sIdx) => {
+                            const rowUserObj = st.userObj || usersDb[st.username] || st;
+                            const rowIsTeacher = Boolean(st.isTeacher || rowUserObj?.role === 'teacher');
                             return {
-                              key: st.username || st.name || String(sIdx),
-                              userObj: usersDb[st.username] || st,
+                              key: st.id || st.username || String(sIdx),
+                              userObj: rowUserObj,
                               name: st.name || st.username,
-                              isMe,
-                              extraBadges: (
-                                <>
-                                  {stTitle && (
-                                    <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${stTitle.gameBadgeClass}`}>
-                                      {stTitle.icon} {stTitle.label}
-                                    </span>
-                                  )}
-                                  {(st.fastestWinsCount || 0) > 0 && (
-                                    <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400 shrink-0">
-                                      <Zap className="w-3 h-3" />{st.fastestWinsCount}
-                                    </span>
-                                  )}
-                                </>
-                              ),
+                              isMe: st.username === currentUser?.username,
+                              extraBadges: rowIsTeacher ? (
+                                <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700/60 shrink-0">
+                                  <Crown className="w-2.5 h-2.5" /> GV
+                                </span>
+                              ) : null,
+                              subtitle: st.topicLabel || 'Tự Luyện Tập',
                               scoreText: `${Number(st.score || 0).toLocaleString('vi-VN')}đ`
                             };
                           })}
                         />
-                      </div>
-                    )}
-                  </>
-                );
-              })()}
-
-              {/* Review List of Words */}
-              <div className="max-w-xl w-full max-h-48 sm:max-h-56 overflow-y-auto bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-3.5 text-left space-y-2 mb-4 text-xs shrink-0">
-                {gameReviewLog.length === 0 ? (
-                  <p className="text-[#475569] dark:text-[#A1A1AA] text-center py-4">Chưa có từ vựng nào được ghi nhận.</p>
-                ) : (
-                  gameReviewLog.map((item, idx) => (
-                    <div key={idx} className="border-b border-[#E2E8F0] dark:border-[#27272A] pb-2 last:border-b-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-[11px] bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] px-1.5 py-0.5 rounded font-semibold border border-[#E2E8F0] dark:border-[#27272A]">V{item.round}</span>
-                        <span className={item.passed ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : 'text-rose-600 dark:text-rose-400 font-semibold'}>
-                          {item.passed ? 'Đạt' : 'Cần ôn'}
-                        </span>
-                        <b className="text-[#0369A1] dark:text-[#38BDF8]">{item.word}</b>
-                        <span className="text-[#475569] dark:text-[#A1A1AA] font-mono">{item.ipa}</span>
-                        <button
-                          type="button"
-                          onClick={() => speakWord(item.word)}
-                          className="ml-auto p-1 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] hover:bg-[#F0F9FF] dark:hover:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A] transition-colors"
-                          title={`Nghe phát âm "${item.word}"`}
-                        >
-                          <Volume2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                      <p className="text-[#0F172A] dark:text-[#FAFAFA] mt-0.5">{item.prompt}</p>
-                      <p className="text-xs text-[#475569] dark:text-[#A1A1AA] italic mt-0.5">"{item.example}"</p>
+                      )}
                     </div>
-                  ))
-                )}
-              </div>
-
-              <div className="flex gap-2.5 flex-wrap justify-center shrink-0">
-                {isPracticeGameSession ? (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEntryZone('practice');
-                        setGameSubState('JOIN');
-                        gameRuntimeRef.current.subState = 'JOIN';
-                      }}
-                      className="bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white font-semibold text-xs sm:text-sm px-4 py-2 rounded-md transition-colors flex items-center gap-2"
-                    >
-                      <RefreshCw className="w-4 h-4" /> Về Khu Luyện Tập &amp; Xem BXH
-                    </button>
-                    {isTeacher && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEntryZone('live');
-                          setGameSubState('LOBBY');
-                          gameRuntimeRef.current.subState = 'LOBBY';
-                        }}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm px-4 py-2 rounded-md transition-colors flex items-center gap-2"
-                      >
-                        <Users className="w-4 h-4" /> Về Quản Lý Phòng Live
-                      </button>
-                    )}
-                  </>
-                ) : isRoomHost ? (
-                  <>
-                    <button
-                      onClick={() => handleTeacherResetLobby(activePin)}
-                      className="bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white font-semibold text-xs sm:text-sm px-4 py-2 rounded-md transition-colors flex items-center gap-2"
-                    >
-                      <RefreshCw className="w-4 h-4" /> Mở Sảnh Chờ Ván Mới
-                    </button>
-                    {isTeacher && (
-                      <button
-                        onClick={() => initGameCampaign(activePin, currentUser)}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs sm:text-sm px-4 py-2 rounded-md transition-colors"
-                      >
-                        Chơi Thử Lại (GV)
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  <button
-                    onClick={() => {
-                      setGameSubState('LOBBY');
-                      gameRuntimeRef.current.subState = 'LOBBY';
-                    }}
-                    className="bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white font-semibold text-xs sm:text-sm px-4 py-2 rounded-md transition-colors flex items-center gap-2"
-                  >
-                    <Rocket className="w-4 h-4" /> Quay Lại Sảnh Chờ Phòng
-                  </button>
-                )}
-                <button
-                  onClick={exitGame}
-                  className="bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] font-semibold text-xs sm:text-sm px-4 py-2 rounded-md transition-colors border border-[#E2E8F0] dark:border-[#27272A]"
-                >
-                  {isTeacher ? 'Về Quản Trị' : 'Về Trang Chủ'}
-                </button>
+                  ) : (
+                    <>
+                      {gameoverTeamStandings.length > 0 && (
+                        <div className="shrink-0 bg-white dark:bg-[#18181B] border border-emerald-200 dark:border-emerald-800/60 rounded-xl p-3 text-left text-xs">
+                          <p className="text-xs font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 mb-2 flex items-center gap-1.5">
+                            <Trophy className="w-3.5 h-3.5" /> Xếp Hạng Đội - Phòng #{activePin} ({room.teamCount} Team)
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                            {gameoverTeamStandings.map((team, tIdx) => (
+                              <div
+                                key={team.teamId}
+                                className={`flex items-center justify-between px-2.5 py-1.5 rounded-md border ${team.meta.cardCls}`}
+                              >
+                                <div className="min-w-0">
+                                  <p className="font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">
+                                    #{tIdx + 1} {team.meta.dot} {team.meta.name}
+                                  </p>
+                                  <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA] truncate">
+                                    {team.members.length} thành viên
+                                  </p>
+                                </div>
+                                <span className="font-mono font-bold text-amber-600 dark:text-amber-400 ml-2 shrink-0 tabular-nums">
+                                  {team.totalScore}đ
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl p-3.5 sm:p-4 text-xs">
+                        <p className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-2.5 flex items-center gap-1.5 shrink-0">
+                          <Trophy className="w-3.5 h-3.5 shrink-0" />
+                          <span>Bảng Xếp Hạng Phòng #{activePin} (Top {topStandings.length})</span>
+                        </p>
+                        {topStandings.length === 0 ? (
+                          <p className="text-[#475569] dark:text-[#A1A1AA] text-center py-8">
+                            Chưa có dữ liệu xếp hạng cho phòng này.
+                          </p>
+                        ) : (
+                          <VerticalPodiumLeaderboard
+                            compact
+                            listMaxHeightClass="max-h-[280px] overflow-y-auto pr-1"
+                            items={topStandings.map((st, sIdx) => {
+                              const isMe = st.username === currentUser?.username || st.name === currentUser?.name;
+                              const stTitle = st.username
+                                ? resolveVisibleTitleBadge(
+                                    usersDb[st.username] || st,
+                                    attempts,
+                                    roomsDb,
+                                    customTitles,
+                                    paymentConfig,
+                                    {
+                                      gamePracticeLeaderboard,
+                                      dailyRankTitles,
+                                      usersDb
+                                    }
+                                  )
+                                : null;
+                              return {
+                                key: st.username || st.name || String(sIdx),
+                                userObj: usersDb[st.username] || st,
+                                name: st.name || st.username,
+                                isMe,
+                                extraBadges: (
+                                  <>
+                                    {stTitle && (
+                                      <span
+                                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${stTitle.gameBadgeClass}`}
+                                      >
+                                        {stTitle.icon} {stTitle.label}
+                                      </span>
+                                    )}
+                                    {(st.fastestWinsCount || 0) > 0 && (
+                                      <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400 shrink-0">
+                                        <Zap className="w-3 h-3" />
+                                        {st.fastestWinsCount}
+                                      </span>
+                                    )}
+                                  </>
+                                ),
+                                scoreText: `${Number(st.score || 0).toLocaleString('vi-VN')}đ`
+                              };
+                            })}
+                          />
+                        )}
+                      </div>
+                    </>
+                  )}
+                </div>
               </div>
             </div>
-          )}
-        </div>
-      </div>
+          </div>
+        );
+      })()}
 
       {/* Live Leaderboard Footer */}
       <div className="shrink-0 w-full bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800">
