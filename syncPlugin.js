@@ -12324,6 +12324,52 @@ export function attachSyncMiddleware(
     if (req && jsonStr.length >= 512 && (wantsBr || wantsGzip)) {
       const rawBuf = Buffer.from(jsonStr, 'utf8');
       const done = (encName) => (err, compressed) => {
+        if (!err && compressed && compressed.length < rawBuf.length) {
+          res.setHeader('Content-Encoding', encName);
+          if (!res.getHeader('Vary')) {
+            res.setHeader('Vary', 'Accept-Encoding');
+          }
+          res.setHeader('Content-Length', String(compressed.length));
+          res.end(compressed);
+        } else {
+          res.setHeader('Content-Length', String(rawBuf.length));
+          res.end(rawBuf);
+        }
+      };
+      if (wantsBr) {
+        zlib.brotliCompress(
+          rawBuf,
+          { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } },
+          done('br')
+        );
+      } else {
+        zlib.gzip(rawBuf, { level: 5 }, done('gzip'));
+      }
+      return;
+    }
+    res.end(jsonStr);
+  };
+
+  const refreshActiveSessionCookie = (req, res, viewerPayload, activeUser) => {
+    if (!activeUser?.username) return;
+    const nextVer = activeUser.tokenVersion || 1;
+    const viewerSid = viewerPayload?.sid || crypto.randomBytes(8).toString('hex');
+    const refreshedToken = signToken(
+      {
+        username: activeUser.username,
+        role: activeUser.role,
+        isSuperAdmin: Boolean(activeUser.isSuperAdmin),
+        tokenVersion: nextVer,
+        sid: viewerSid,
+        exp: Date.now() + SESSION_TTL_MS
+      },
+      store._authSecret
+    );
+    res.setHeader('Set-Cookie', buildSessionCookieHeader(req, refreshedToken, SESSION_TTL_MS / 1000));
+    if (viewerPayload?.sid) {
+      for (const sseRes of sseClients) {
+        const info = sseClientUsers.get(sseRes);
+        if (info && info.username === activeUser.username && info.sid === viewerPayload.sid) {
           info.tokenVersion = nextVer;
         }
       }
