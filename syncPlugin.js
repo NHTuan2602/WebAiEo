@@ -38,6 +38,7 @@ import {
   cleanAudioMimeType,
   inferAudioExtension,
   normalizeSpeakingEvaluation,
+  roundSpeakingBand,
   simulateAISpeakingGrading
 } from './src/utils/speakingAiEngine.js';
 import {
