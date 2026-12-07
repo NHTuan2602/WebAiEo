@@ -247,6 +247,109 @@ export function createTelegramNotifier({
     return sendMessage({ text, force: true });
   };
 
+  const formatVndSimple = (amount) => {
+    const num = Math.max(0, Math.round(Number(amount) || 0));
+    return `${num.toLocaleString('vi-VN')}đ`;
+  };
+
+  const notifyStudentPurchase = async ({
+    displayName = '',
+    username = '',
+    itemLabel = '',
+    itemType = '',
+    amountVnd = 0,
+    status = 'paid',
+    gatewayLabel = '',
+    orderCode = '',
+    txId = '',
+    note = ''
+  } = {}) => {
+    const now = nowFn();
+    const safeName = escapeTelegramHtml(displayName || username || 'Học viên');
+    const safeUser = escapeTelegramHtml(username || '');
+    const safeItem = escapeTelegramHtml(itemLabel || itemType || 'Sản phẩm');
+    const cleanAmt = Math.max(0, Math.round(Number(amountVnd) || 0));
+    const amtText = escapeTelegramHtml(formatVndSimple(cleanAmt));
+
+    let header = `💰 <b>[THANH TOÁN THÀNH CÔNG] +${amtText}</b>`;
+    if (itemType === 'credit_redeem') {
+      header = `🎫 <b>[MỞ ĐỀ BẰNG COMBO] Học viên dùng lượt thi</b>`;
+    } else if (itemType === 'voucher_redeem') {
+      header = `🎟️ <b>[ĐỔI VOUCHER] Học viên áp mã ưu đãi</b>`;
+    } else if (status !== 'paid') {
+      header = `🔔 <b>[BÁO CHUYỂN KHOẢN] ${amtText} (Chờ duyệt)</b>`;
+    }
+
+    const lines = [
+      header,
+      `• Học viên: <b>${safeName}</b>${safeUser ? ` (<code>@${safeUser}</code>)` : ''}`,
+      `• Gói / Mục: <b>${safeItem}</b>`
+    ];
+    if (cleanAmt > 0) {
+      lines.push(`• Số tiền: <b>${amtText}</b>`);
+    }
+    if (gatewayLabel || orderCode) {
+      const gwPart = gatewayLabel ? escapeTelegramHtml(gatewayLabel) : '';
+      const ordPart = orderCode ? ` · Mã đơn: <code>${escapeTelegramHtml(orderCode)}</code>` : '';
+      lines.push(`• Kênh: <code>${gwPart || 'Hệ thống'}</code>${ordPart}`);
+    }
+    if (note) {
+      lines.push(`• Lời nhắn: <i>${escapeTelegramHtml(String(note).slice(0, 300))}</i>`);
+    }
+    lines.push(`• Thời gian: <code>${escapeTelegramHtml(formatVietnamReadableTime(now))}</code>`);
+
+    const dedupKey = txId ? `purchase:${String(txId).slice(0, 80)}` : '';
+    return sendMessage({
+      text: lines.join('\n'),
+      dedupKey,
+      cooldownMs: 60_000,
+      force: !dedupKey
+    });
+  };
+
+  const notifyStudentFeedback = async ({
+    displayName = '',
+    username = '',
+    category = 'feature',
+    isPrivate = false,
+    content = '',
+    isReply = false,
+    topicPreview = ''
+  } = {}) => {
+    const now = nowFn();
+    const safeName = escapeTelegramHtml(displayName || username || 'Học viên');
+    const safeUser = escapeTelegramHtml(username || '');
+    const catMap = {
+      feature: 'Đề xuất tính năng',
+      bug: 'Báo lỗi',
+      ui: 'Giao diện / Trải nghiệm',
+      other: 'Góp ý khác'
+    };
+    const catLabel = catMap[category] || 'Góp ý';
+    const header = isReply
+      ? `💬 <b>[PHẢN HỒI GÓP Ý] Tin nhắn mới từ học viên</b>`
+      : `💬 <b>[GÓP Ý MỚI] Từ học viên</b>`;
+
+    const lines = [
+      header,
+      `• Học viên: <b>${safeName}</b>${safeUser ? ` (<code>@${safeUser}</code>)` : ''}`,
+      `• Phân loại: <code>${escapeTelegramHtml(catLabel)}</code>${isPrivate ? ' · 🔒 Riêng tư' : ''}`
+    ];
+    if (isReply && topicPreview) {
+      lines.push(`• Luồng gốc: <i>${escapeTelegramHtml(String(topicPreview).slice(0, 140))}</i>`);
+    }
+    const cleanBody = String(content || '').trim().slice(0, 1500);
+    if (cleanBody) {
+      lines.push(`• Nội dung:\n<blockquote>${escapeTelegramHtml(cleanBody)}</blockquote>`);
+    }
+    lines.push(`• Thời gian: <code>${escapeTelegramHtml(formatVietnamReadableTime(now))}</code>`);
+
+    return sendMessage({
+      text: lines.join('\n'),
+      force: true
+    });
+  };
+
   return {
     isConfigured,
     getStatus,
@@ -256,6 +359,8 @@ export function createTelegramNotifier({
     notifyRamWarning,
     sendTwoHourDigest,
     sendTestMessage,
+    notifyStudentPurchase,
+    notifyStudentFeedback,
     _clearDedupForTests: () => dedupState.clear()
   };
 }

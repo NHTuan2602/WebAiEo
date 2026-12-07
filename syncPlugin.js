@@ -3932,6 +3932,7 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
           _dailyRankCache,
           _bootId,
           _localMutated,
+          _notifier,
           ...serializableStore
         } = store;
         const serialized = JSON.stringify(serializableStore);
@@ -4404,6 +4405,26 @@ function recordPaymentTransactionAndNotifyAdmin(
       },
       null
     );
+  }
+
+  if (userKey !== SUPER_ADMIN_USERNAME) {
+    const activeNotifier = store?._notifier || telegramNotifier;
+    if (typeof activeNotifier?.notifyStudentPurchase === 'function') {
+      Promise.resolve(
+        activeNotifier.notifyStudentPurchase({
+          displayName,
+          username: userKey,
+          itemLabel: cleanLabel,
+          itemType: cleanItemType,
+          amountVnd: cleanAmount,
+          status: record.status,
+          gatewayLabel,
+          orderCode: cleanOrderCode,
+          txId: cleanTxId || record.id,
+          note: cleanNote
+        })
+      ).catch(() => {});
+    }
   }
 
   return record;
@@ -10173,6 +10194,19 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
           },
           viewer
         );
+        const activeNotifier = store?._notifier || telegramNotifier;
+        if (typeof activeNotifier?.notifyStudentFeedback === 'function') {
+          Promise.resolve(
+            activeNotifier.notifyStudentFeedback({
+              displayName: item.authorName,
+              username: viewer.username,
+              category,
+              isPrivate: item.isPrivate,
+              content,
+              isReply: false
+            })
+          ).catch(() => {});
+        }
       }
       changed = true;
       break;
@@ -10258,6 +10292,20 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
           },
           viewer
         );
+        const activeNotifier = store?._notifier || telegramNotifier;
+        if (typeof activeNotifier?.notifyStudentFeedback === 'function') {
+          Promise.resolve(
+            activeNotifier.notifyStudentFeedback({
+              displayName: senderName,
+              username: viewer.username,
+              category: prevFb.category || 'feature',
+              isPrivate: Boolean(prevFb.isPrivate),
+              content: text,
+              isReply: true,
+              topicPreview: String(prevFb.content || '').slice(0, 140)
+            })
+          ).catch(() => {});
+        }
       }
       changed = true;
       break;
@@ -11379,6 +11427,23 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         targetLabel: `${vch.code} ← @${uname}`,
         summary: `${userObj.name || uname} (@${uname}) đã đổi mã ${vch.code} (${vch.label})`
       });
+      if (uname && uname !== SUPER_ADMIN_USERNAME) {
+        const activeNotifier = store?._notifier || telegramNotifier;
+        if (typeof activeNotifier?.notifyStudentPurchase === 'function') {
+          Promise.resolve(
+            activeNotifier.notifyStudentPurchase({
+              displayName: userObj.name || uname,
+              username: uname,
+              itemLabel: `Voucher ${vch.code} (${vch.label || vch.kind})`,
+              itemType: 'voucher_redeem',
+              amountVnd: 0,
+              status: 'paid',
+              gatewayLabel: 'Mã Voucher',
+              orderCode: vch.code
+            })
+          ).catch(() => {});
+        }
+      }
       changed = true;
       break;
     }
@@ -12157,6 +12222,9 @@ export function attachSyncMiddleware(
     financeScheduler = null
   } = {}
 ) {
+  if (store && typeof store === 'object') {
+    store._notifier = notifier;
+  }
   const sseClientUsers = new WeakMap();
   let broadcastTimer = null;
   const activeTelemetry = telemetry || createSystemTelemetry();
