@@ -7,12 +7,14 @@ import zlib from 'node:zlib';
 import QRCode from 'qrcode';
 import {
   buildR2PublicUrl,
+  downloadBufferFromR2,
   getR2ConfigSummary,
   isR2Configured,
   r2ObjectExists,
   uploadBufferToR2
 } from './r2Storage.js';
 import {
+  decryptBackupPayload,
   getBackupConfigStatus,
   listR2Backups,
   runEncryptedBackupToR2
@@ -725,15 +727,8 @@ function releaseServerAiInFlight(store, lockKey) {
   }
 }
 
-function checkServerAiRateLimit(store, viewer, ip) {
-  const userKey = `ai_rpm_user:${String(viewer?.username || 'anon').toLowerCase()}`;
-  const ipKey = `ai_rpm_ip:${String(ip || 'unknown')}`;
-  if (!checkRateLimit(store._rateLimits, userKey, SERVER_AI_USER_RATE_LIMIT_PER_MIN, SERVER_AI_RATE_WINDOW_MS)) {
-    return false;
-  }
-  if (!checkRateLimit(store._rateLimits, ipKey, SERVER_AI_IP_RATE_LIMIT_PER_MIN, SERVER_AI_RATE_WINDOW_MS)) {
-    return false;
-  }
+function checkServerAiRateLimit(_store, _viewer, _ip) {
+  // AI rate-limit wait disabled per admin request so bulk PDF splitting & grading run without forced cooldowns
   return true;
 }
 
@@ -2200,6 +2195,7 @@ function createInitialStore(audioDir = '', mediaDir = '') {
     dailyFolderLabels: {},
     dailyCustomFolders: [],
     speakingForecast: createDefaultSpeakingForecastBank(),
+    speakingForecastHistory: [],
     customTitles: [],
     gamePracticeLeaderboard: [],
     knightPvpLeaderboard: [],
@@ -3290,6 +3286,11 @@ function applyParsedStoreSnapshot(store, parsed) {
   }
   if (parsed.speakingForecast && typeof parsed.speakingForecast === 'object') {
     store.speakingForecast = normalizeSpeakingForecastBank(parsed.speakingForecast);
+  }
+  if (Array.isArray(parsed.speakingForecastHistory)) {
+    store.speakingForecastHistory = parsed.speakingForecastHistory
+      .filter(h => h && h.id && h.bank && typeof h.bank === 'object')
+      .slice(0, 10);
   }
   if (Array.isArray(parsed.customTitles)) {
     store.customTitles = parsed.customTitles.filter(t => t?.id && t?.label).slice(0, 60);
@@ -9797,6 +9798,18 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
     case 'UPSERT_SPEAKING_FORECAST': {
       const nextBank = normalizeSpeakingForecastBank(payload?.bank || payload?.speakingForecast || payload);
+      if (store.speakingForecast && typeof store.speakingForecast === 'object') {
+        if (!Array.isArray(store.speakingForecastHistory)) store.speakingForecastHistory = [];
+        store.speakingForecastHistory = [
+          {
+            id: `sfh_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+            savedAt: Date.now(),
+            actor: viewer?.username || 'teacher',
+            bank: normalizeSpeakingForecastBank(store.speakingForecast)
+          },
+          ...store.speakingForecastHistory
+        ].slice(0, 10);
+      }
       store.speakingForecast = nextBank;
       changed = true;
       break;
@@ -14244,6 +14257,145 @@ export function attachSyncMiddleware(
           dedupKey: 'backup_r2_manual_error'
         });
         sendJsonResponse(res, 500, { ok: false, error: err?.message || 'Backup failed' }, req);
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && reqUrl === '/admin/speaking-forecast-backups') {
+      if (!viewer || viewer.role !== 'teacher') {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Giáo viên hoặc Quản trị mới được xem bản khôi phục Speaking.' }, req);
+        return;
+      }
+      try {
+        const listed = await listR2Backups();
+        const history = (Array.isArray(store.speakingForecastHistory) ? store.speakingForecastHistory : []).map(h => {
+          const b = h.bank?.forecast || {};
+          const countQs = (arr) =>
+            (Array.isArray(arr) ? arr : []).reduce(
+              (s, g) => s + (g.folders || []).reduce((fs, f) => fs + (f.questions?.length || 0), 0),
+              0
+            );
+          return {
+            id: h.id,
+            savedAt: h.savedAt,
+            actor: h.actor || 'teacher',
+            summary: `P1: ${countQs(b.part1)} câu · P2: ${countQs(b.part2)} câu · P3: ${countQs(b.part3)} câu`
+          };
+        });
+        const localBakPath = store._persistFile ? `${store._persistFile}.bak` : '';
+        const hasLocalBak = Boolean(localBakPath && fs.existsSync(localBakPath));
+        sendJsonResponse(
+          res,
+          200,
+          {
+            ok: true,
+            history,
+            r2Backups: listed.ok ? (listed.backups || []) : [],
+            r2Error: listed.ok ? null : (listed.reason || null),
+            hasLocalBak
+          },
+          req
+        );
+      } catch (err) {
+        sendJsonResponse(res, 500, { ok: false, error: err?.message || 'Không thể tải danh sách khôi phục Speaking.' }, req);
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/admin/restore-speaking-forecast') {
+      if (!viewer || viewer.role !== 'teacher') {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Giáo viên hoặc Quản trị mới được khôi phục Kho Speaking.' }, req);
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const source = String(body?.source || '').trim();
+        let restoredBank = null;
+        let sourceLabel = '';
+
+        if (source === 'history') {
+          const snapshotId = String(body?.snapshotId || '').trim();
+          const entry = (Array.isArray(store.speakingForecastHistory) ? store.speakingForecastHistory : []).find(
+            h => h && h.id === snapshotId
+          );
+          if (!entry?.bank) {
+            sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy mốc lịch sử Speaking này.' }, req);
+            return;
+          }
+          restoredBank = normalizeSpeakingForecastBank(entry.bank);
+          sourceLabel = `Lịch sử (${new Date(entry.savedAt).toLocaleString('vi-VN')})`;
+        } else if (source === 'r2_backup') {
+          const backupKey = String(body?.backupKey || '').trim();
+          if (!backupKey || !backupKey.startsWith('backups/') || !backupKey.endsWith('.json.gz.enc')) {
+            sendJsonResponse(res, 400, { ok: false, error: 'Mã file sao lưu R2 không hợp lệ.' }, req);
+            return;
+          }
+          const dl = await downloadBufferFromR2(backupKey);
+          if (!dl?.ok || !dl?.buffer) {
+            sendJsonResponse(res, 502, { ok: false, error: dl?.reason || 'Không tải được file sao lưu từ R2.' }, req);
+            return;
+          }
+          const rawJsonStr = decryptBackupPayload(dl.buffer);
+          const parsedSnap = JSON.parse(rawJsonStr);
+          if (!parsedSnap?.speakingForecast || typeof parsedSnap.speakingForecast !== 'object') {
+            sendJsonResponse(res, 404, { ok: false, error: 'Bản sao lưu này không chứa dữ liệu Speaking Forecast.' }, req);
+            return;
+          }
+          restoredBank = normalizeSpeakingForecastBank(parsedSnap.speakingForecast);
+          sourceLabel = `Bản sao lưu R2 (${backupKey.replace(/^backups\//, '')})`;
+        } else if (source === 'local_bak') {
+          const localBakPath = store._persistFile ? `${store._persistFile}.bak` : '';
+          if (!localBakPath || !fs.existsSync(localBakPath)) {
+            sendJsonResponse(res, 404, { ok: false, error: 'Không có file sao lưu cục bộ (.bak) trên máy chủ.' }, req);
+            return;
+          }
+          const parsedBak = JSON.parse(fs.readFileSync(localBakPath, 'utf8'));
+          if (!parsedBak?.speakingForecast || typeof parsedBak.speakingForecast !== 'object') {
+            sendJsonResponse(res, 404, { ok: false, error: 'File .bak không chứa dữ liệu Speaking Forecast.' }, req);
+            return;
+          }
+          restoredBank = normalizeSpeakingForecastBank(parsedBak.speakingForecast);
+          sourceLabel = 'File dự phòng cục bộ (.bak)';
+        } else {
+          sendJsonResponse(res, 400, { ok: false, error: 'Nguồn khôi phục không hợp lệ.' }, req);
+          return;
+        }
+
+        // Save current state into history before restoring so even the restore itself can be undone!
+        if (store.speakingForecast && typeof store.speakingForecast === 'object') {
+          if (!Array.isArray(store.speakingForecastHistory)) store.speakingForecastHistory = [];
+          store.speakingForecastHistory = [
+            {
+              id: `sfh_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+              savedAt: Date.now(),
+              actor: `${viewer.username} (trước khi khôi phục)`,
+              bank: normalizeSpeakingForecastBank(store.speakingForecast)
+            },
+            ...store.speakingForecastHistory
+          ].slice(0, 10);
+        }
+
+        store.speakingForecast = restoredBank;
+        store.version += 1;
+        store.catalogVersion = (Number(store.catalogVersion) || 0) + 1;
+        store._localMutated = true;
+        if (onFlush) onFlush(store);
+        else onChanged?.(store);
+        scheduleBroadcast(80, { scopes: ['catalog'], broadcastAll: true });
+
+        sendJsonResponse(
+          res,
+          200,
+          {
+            ok: true,
+            message: `Đã khôi phục chỉ riêng Kho Speaking từ ${sourceLabel} (toàn bộ dữ liệu bài thi & học viên khác được giữ nguyên)!`,
+            speakingForecast: restoredBank,
+            snapshot: getSnapshotForViewer(store, viewer, { scope: 'catalog' })
+          },
+          req
+        );
+      } catch (err) {
+        sendJsonResponse(res, 500, { ok: false, error: err?.message || 'Khôi phục Kho Speaking thất bại.' }, req);
       }
       return;
     }

@@ -11,6 +11,7 @@ import {
   FolderPlus,
   Globe,
   HardDrive,
+  History,
   LayoutGrid,
   List,
   Loader2,
@@ -96,6 +97,56 @@ export default function SpeakingForecastZone({
   // { scope: 'part' | 'group' | 'folder', groupId?: string, folderId?: string, label: string, count: number, unit: string, initialClassIds: string[] }
   const [assignModalTarget, setAssignModalTarget] = useState(null);
   const [autoSplitModalState, setAutoSplitModalState] = useState({ open: false, groupId: '' });
+  const [restoreModalOpen, setRestoreModalOpen] = useState(false);
+  const [restoreLoading, setRestoreLoading] = useState(false);
+  const [restoreSubmitting, setRestoreSubmitting] = useState('');
+  const [restoreSources, setRestoreSources] = useState({ history: [], r2Backups: [], hasLocalBak: false, r2Error: null });
+
+  const openRestoreSpeakingModal = async () => {
+    setRestoreModalOpen(true);
+    setRestoreLoading(true);
+    try {
+      const res = await fetch('/api/sync/admin/speaking-forecast-backups', { cache: 'no-store' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Không tải được danh sách bản khôi phục.');
+      }
+      setRestoreSources({
+        history: Array.isArray(data.history) ? data.history : [],
+        r2Backups: Array.isArray(data.r2Backups) ? data.r2Backups : [],
+        hasLocalBak: Boolean(data.hasLocalBak),
+        r2Error: data.r2Error || null
+      });
+    } catch (err) {
+      showToast?.(err?.message || 'Lỗi tải danh sách bản khôi phục Speaking.', 'error');
+    } finally {
+      setRestoreLoading(false);
+    }
+  };
+
+  const handleConfirmRestoreSpeaking = async (payload, keyLabel) => {
+    setRestoreSubmitting(keyLabel);
+    try {
+      const res = await fetch('/api/sync/admin/restore-speaking-forecast', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || 'Khôi phục Kho Speaking thất bại.');
+      }
+      if (data.speakingForecast) {
+        await onSaveBank?.(data.speakingForecast);
+      }
+      showToast?.(data.message || 'Đã hoàn tác / khôi phục Kho Speaking thành công!', 'success');
+      setRestoreModalOpen(false);
+    } catch (err) {
+      showToast?.(err?.message || 'Lỗi khi khôi phục Kho Speaking.', 'error');
+    } finally {
+      setRestoreSubmitting('');
+    }
+  };
 
   // Part 3 Random Practice states
   const [randomScopeGroupIds, setRandomScopeGroupIds] = useState([]);
@@ -736,6 +787,14 @@ export default function SpeakingForecastZone({
                       title={`Tự động chia đề PDF/văn bản, lọc Topic rồi đẩy câu hỏi lên ${partTitleLabel}`}
                     >
                       <Sparkles className="w-3.5 h-3.5" /> Tự Động Chia Đề &amp; Lọc Topic
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openRestoreSpeakingModal}
+                      className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] hover:border-amber-500 border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                      title="Hoàn tác / Khôi phục chỉ riêng Kho Speaking từ bản sao lưu R2 hôm qua hoặc lịch sử gần đây"
+                    >
+                      <History className="w-3.5 h-3.5 text-amber-500" /> Hoàn Tác / Khôi Phục
                     </button>
                     <button
                       type="button"
@@ -1421,6 +1480,151 @@ export default function SpeakingForecastZone({
             }
           }}
         />
+      )}
+
+      {/* Speaking Forecast Undo / Restore Backup Modal */}
+      {isTeacher && restoreModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => !restoreSubmitting && setRestoreModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[85vh] rounded-xl bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] shadow-2xl flex flex-col overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <History className="w-4 h-4 text-amber-500 shrink-0" />
+                <div>
+                  <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                    Hoàn Tác / Khôi Phục Kho Speaking
+                  </h3>
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+                    Chỉ khôi phục dữ liệu Kho Speaking — giữ nguyên 100% bài thi, điểm số &amp; tài khoản học sinh.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={Boolean(restoreSubmitting)}
+                onClick={() => setRestoreModalOpen(false)}
+                className="p-1.5 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+              {restoreLoading ? (
+                <div className="py-10 flex items-center justify-center gap-2 text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]">
+                  <Loader2 className="w-4 h-4 animate-spin text-[#0369A1]" />
+                  Đang tải danh sách bản sao lưu...
+                </div>
+              ) : (
+                <>
+                  {/* R2 Daily Backups (Yesterday's 03:00 backup lives right here!) */}
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[#0369A1] dark:text-[#38BDF8]">
+                      Bản Sao Lưu Hằng Ngày Trên R2 ({restoreSources.r2Backups.length})
+                    </h4>
+                    {restoreSources.r2Backups.length === 0 ? (
+                      <p className="text-xs text-[#64748B] dark:text-[#A1A1AA] italic">
+                        {restoreSources.r2Error || 'Chưa có bản sao lưu R2 nào.'}
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-[#E2E8F0] dark:divide-[#27272A] rounded-lg border border-[#E2E8F0] dark:border-[#27272A] overflow-hidden">
+                        {restoreSources.r2Backups.slice(0, 10).map(b => {
+                          const key = b.key || '';
+                          const busy = restoreSubmitting === key;
+                          return (
+                            <div
+                              key={key}
+                              className="px-3.5 py-2.5 bg-[#F8FAFC] dark:bg-[#09090B] flex flex-wrap items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">
+                                  {key.replace(/^backups\//, '')}
+                                </p>
+                                <p className="text-[11px] text-[#64748B] dark:text-[#A1A1AA]">
+                                  {b.lastModified ? new Date(b.lastModified).toLocaleString('vi-VN') : ''}
+                                  {b.size ? ` · ${(b.size / 1024).toFixed(0)} KB` : ''}
+                                </p>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={Boolean(restoreSubmitting)}
+                                onClick={() => handleConfirmRestoreSpeaking({ source: 'r2_backup', backupKey: key }, key)}
+                                className="px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-950 text-xs font-bold transition-colors shrink-0"
+                              >
+                                {busy ? 'Đang khôi phục...' : 'Khôi phục Speaking bản này'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Recent In-App Speaking Edit History */}
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA]">
+                      Lịch Sử Chỉnh Sửa Speaking Gần Đây ({restoreSources.history.length})
+                    </h4>
+                    {restoreSources.history.length === 0 ? (
+                      <p className="text-xs text-[#64748B] dark:text-[#A1A1AA] italic">
+                        Chưa có mốc lịch sử nào (từ giờ mỗi lần bạn đẩy/sửa Speaking, hệ thống sẽ tự lưu mốc hoàn tác tại đây).
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-[#E2E8F0] dark:divide-[#27272A] rounded-lg border border-[#E2E8F0] dark:border-[#27272A] overflow-hidden">
+                        {restoreSources.history.map(h => {
+                          const busy = restoreSubmitting === h.id;
+                          return (
+                            <div
+                              key={h.id}
+                              className="px-3.5 py-2.5 bg-white dark:bg-[#18181B] flex flex-wrap items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                                  {new Date(h.savedAt).toLocaleString('vi-VN')} · {h.actor}
+                                </p>
+                                <p className="text-[11px] text-[#64748B] dark:text-[#A1A1AA]">{h.summary}</p>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={Boolean(restoreSubmitting)}
+                                onClick={() => handleConfirmRestoreSpeaking({ source: 'history', snapshotId: h.id }, h.id)}
+                                className="px-3 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] disabled:opacity-50 text-white text-xs font-bold transition-colors shrink-0"
+                              >
+                                {busy ? 'Đang hoàn tác...' : 'Hoàn tác về mốc này'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Local .bak fallback */}
+                  {restoreSources.hasLocalBak && (
+                    <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#27272A] flex items-center justify-between gap-2">
+                      <span className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+                        File dự phòng cục bộ gần nhất trên máy chủ (<code>.bak</code>)
+                      </span>
+                      <button
+                        type="button"
+                        disabled={Boolean(restoreSubmitting)}
+                        onClick={() => handleConfirmRestoreSpeaking({ source: 'local_bak' }, 'local_bak')}
+                        className="px-3 py-1.5 rounded-md bg-white dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
+                      >
+                        {restoreSubmitting === 'local_bak' ? 'Đang khôi phục...' : 'Khôi phục từ .bak'}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Bulk Class Assignment Modal for Speaking Drive Folders */}
