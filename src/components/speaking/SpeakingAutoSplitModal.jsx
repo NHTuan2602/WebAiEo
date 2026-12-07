@@ -17,12 +17,17 @@ import {
   X
 } from 'lucide-react';
 import {
+  extractSpeakingDocxRichLines,
   extractSpeakingPdfRichLines,
   mapParsedGroupsToExistingFolders,
   mergeAutoSplitIntoPartGroups,
   parseSpeakingAutoSplit,
+  parseSpeakingAutoSplitMultiPart,
   splitSpeakingWithAi
 } from '../../utils/speakingAutoSplit';
+
+const PART_KEYS = ['part1', 'part2', 'part3'];
+const PART_LABELS = { part1: 'Part 1', part2: 'Part 2', part3: 'Part 3' };
 
 export default function SpeakingAutoSplitModal({
   aiApiKey = '',
@@ -33,15 +38,20 @@ export default function SpeakingAutoSplitModal({
   zoneData = {},
   onClose,
   onCommitPartGroups,
+  onCommitMultiPartGroups,
   showToast
 }) {
-  const [targetPartKey, setTargetPartKey] = useState(initialPartKey || 'part1');
+  // 'auto' = Tự nhận diện & chia nhiều Part cùng lúc (file gộp Part 1/2/3)
+  // 'part1' | 'part2' | 'part3' = Ép toàn bộ vào 1 Part cố định
+  const [targetPartKey, setTargetPartKey] = useState(initialGroupId ? initialPartKey || 'part1' : 'auto');
+  // Active Part tab shown in preview when targetPartKey === 'auto'
+  const [previewPartKey, setPreviewPartKey] = useState(initialPartKey || 'part1');
   // 'ai' = AI Chia Chuẩn (default, uses server OpenRouter/Gemini key) | 'fast' = Tách nhanh không cần AI
   const [splitEngine, setSplitEngine] = useState('ai');
   const [aiProgress, setAiProgress] = useState({ current: 0, total: 0, label: '' });
-  // '__auto_existing__' = map every topic into existing folders of the Part (exact old folder names!)
-  // '__pdf_groups__' = keep PDF's own group headers (PERSON, PLACE...)
-  // or a specific existing group.id = push all selected topics into that one folder
+  // '__auto_existing__' = map every topic into existing folders of each Part (exact old folder names!)
+  // '__pdf_groups__' = keep document's own group headers (PERSON, PLACE...)
+  // or a specific existing group.id = push all selected topics into that one folder (single-part mode)
   const [targetGroupMode, setTargetGroupMode] = useState(initialGroupId || '__auto_existing__');
   const [mergeDuplicateFolders, setMergeDuplicateFolders] = useState(true);
   const [rawInputText, setRawInputText] = useState('');
@@ -49,34 +59,40 @@ export default function SpeakingAutoSplitModal({
   const [parsingPdf, setParsingPdf] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  // Raw parsed structure from PDF/text (kept so switching Part or mapping mode re-maps instantly without re-uploading!)
-  const [rawParsedGroups, setRawParsedGroups] = useState([]);
-  // Displayed/editable structure: [{ id, name, targetExistingGroupId?, topics: [{ id, name, questions }] }]
-  const [parsedGroups, setParsedGroups] = useState([]);
+  // Raw parsed structure by Part: { part1: [...], part2: [...], part3: [...] }
+  const [rawParsedByPart, setRawParsedByPart] = useState({ part1: [], part2: [], part3: [] });
+  // Displayed/editable structure by Part: { part1: [...], part2: [...], part3: [...] }
+  const [parsedByPart, setParsedByPart] = useState({ part1: [], part2: [], part3: [] });
   const [selectedTopicIds, setSelectedTopicIds] = useState({});
   const [expandedTopicIds, setExpandedTopicIds] = useState({});
   const [filterQuery, setFilterQuery] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
-    setTargetPartKey(initialPartKey || 'part1');
+    const defaultTarget = initialGroupId ? initialPartKey || 'part1' : 'auto';
+    setTargetPartKey(defaultTarget);
+    setPreviewPartKey(initialPartKey || 'part1');
     setSplitEngine('ai');
     setAiProgress({ current: 0, total: 0, label: '' });
     setTargetGroupMode(initialGroupId || '__auto_existing__');
     setMergeDuplicateFolders(true);
     setRawInputText('');
     setSourceFileName('');
-    setRawParsedGroups([]);
-    setParsedGroups([]);
+    setRawParsedByPart({ part1: [], part2: [], part3: [] });
+    setParsedByPart({ part1: [], part2: [], part3: [] });
     setSelectedTopicIds({});
     setExpandedTopicIds({});
     setFilterQuery('');
   }, [isOpen, initialPartKey, initialGroupId]);
 
-  const targetPartNumber = targetPartKey === 'part1' ? 1 : targetPartKey === 'part2' ? 2 : 3;
-  const existingPartGroups = Array.isArray(zoneData?.[targetPartKey]) ? zoneData[targetPartKey] : [];
+  const isAutoPartMode = targetPartKey === 'auto';
+  const activeViewPartKey = isAutoPartMode ? previewPartKey : targetPartKey;
+  const targetPartNumber = activeViewPartKey === 'part1' ? 1 : activeViewPartKey === 'part2' ? 2 : 3;
+  const existingPartGroups = Array.isArray(zoneData?.[activeViewPartKey]) ? zoneData[activeViewPartKey] : [];
+  const parsedGroups = Array.isArray(parsedByPart?.[activeViewPartKey]) ? parsedByPart[activeViewPartKey] : [];
+  const hasAnyParsedData = PART_KEYS.some(pk => (parsedByPart[pk] || []).length > 0);
 
-  const buildDisplayedGroups = (rawGroups, mode, partGroups) => {
+  const buildDisplayedGroupsForPart = (rawGroups, mode, partGroups) => {
     if (!Array.isArray(rawGroups) || rawGroups.length === 0) return [];
     if (mode === '__auto_existing__' && partGroups.length > 0) {
       return mapParsedGroupsToExistingFolders(rawGroups, partGroups);
@@ -88,25 +104,66 @@ export default function SpeakingAutoSplitModal({
     }));
   };
 
-  const applyParsedResult = (result, label = '') => {
-    const groups = Array.isArray(result?.groups) ? result.groups : [];
-    setRawParsedGroups(groups);
-    const displayed = buildDisplayedGroups(groups, targetGroupMode, existingPartGroups);
-    setParsedGroups(displayed);
+  const buildDisplayedByPart = (rawMap, mode) => {
+    const out = { part1: [], part2: [], part3: [] };
+    for (const pk of PART_KEYS) {
+      const existing = Array.isArray(zoneData?.[pk]) ? zoneData[pk] : [];
+      out[pk] = buildDisplayedGroupsForPart(rawMap?.[pk] || [], mode, existing);
+    }
+    return out;
+  };
+
+  const applyParsedResult = (result, label = '', modePartKey = targetPartKey) => {
+    const rawMap = { part1: [], part2: [], part3: [] };
+    if (modePartKey === 'auto' && result?.byPart) {
+      rawMap.part1 = Array.isArray(result.byPart.part1) ? result.byPart.part1 : [];
+      rawMap.part2 = Array.isArray(result.byPart.part2) ? result.byPart.part2 : [];
+      rawMap.part3 = Array.isArray(result.byPart.part3) ? result.byPart.part3 : [];
+    } else {
+      const pk = modePartKey === 'part1' || modePartKey === 'part2' || modePartKey === 'part3' ? modePartKey : 'part3';
+      rawMap[pk] = Array.isArray(result?.groups)
+        ? result.groups
+        : Array.isArray(result?.byPart?.[pk])
+        ? result.byPart[pk]
+        : [];
+    }
+
+    setRawParsedByPart(rawMap);
+    const effectiveMode = modePartKey === 'auto' && targetGroupMode !== '__pdf_groups__' ? '__auto_existing__' : targetGroupMode;
+    const displayedMap = buildDisplayedByPart(rawMap, effectiveMode);
+    setParsedByPart(displayedMap);
+
     const nextSel = {};
-    displayed.forEach(g => {
-      (g.topics || []).forEach(t => {
-        nextSel[t.id] = true;
+    let totalFolders = 0;
+    const nonEmptyParts = [];
+    for (const pk of PART_KEYS) {
+      const gs = displayedMap[pk] || [];
+      if (gs.length > 0) {
+        nonEmptyParts.push(pk);
+        totalFolders += gs.length;
+      }
+      gs.forEach(g => {
+        (g.topics || []).forEach(t => {
+          nextSel[t.id] = true;
+        });
       });
-    });
+    }
     setSelectedTopicIds(nextSel);
     setExpandedTopicIds({});
     setFilterQuery('');
-    if (groups.length === 0) {
-      showToast?.('Không nhận diện được Topic / câu hỏi hợp lệ. Hãy kiểm tra lại nội dung hoặc chọn đúng Part.', 'error');
+
+    if (modePartKey === 'auto' && nonEmptyParts.length > 0) {
+      setPreviewPartKey(nonEmptyParts[0]);
+    }
+
+    if (nonEmptyParts.length === 0) {
+      showToast?.('Không nhận diện được Topic / câu hỏi hợp lệ. Hãy kiểm tra lại nội dung hoặc chế độ chia Part.', 'error');
     } else {
+      const partSummary = nonEmptyParts.map(pk => PART_LABELS[pk]).join(' + ');
       showToast?.(
-        `Đã tách tự động ${displayed.length} thư mục · ${result.totalTopics} topic · ${result.totalQuestions} câu hỏi${label ? ` từ ${label}` : ''}!`,
+        `Đã tách tự động (${partSummary}): ${totalFolders} thư mục · ${result.totalTopics} topic · ${result.totalQuestions} câu hỏi${
+          label ? ` từ ${label}` : ''
+        }!`,
         'success'
       );
     }
@@ -117,60 +174,100 @@ export default function SpeakingAutoSplitModal({
     setTargetPartKey(nextPartKey);
     const nextMode = '__auto_existing__';
     setTargetGroupMode(nextMode);
-    if (rawParsedGroups.length > 0) {
-      const nextExisting = Array.isArray(zoneData?.[nextPartKey]) ? zoneData[nextPartKey] : [];
-      setParsedGroups(buildDisplayedGroups(rawParsedGroups, nextMode, nextExisting));
+    if (nextPartKey !== 'auto') {
+      setPreviewPartKey(nextPartKey);
+      // If teacher had single-part or multi-part raw data, consolidate into the chosen single Part for preview
+      const combinedRaw = PART_KEYS.flatMap(pk => rawParsedByPart[pk] || []);
+      if (combinedRaw.length > 0) {
+        const nextRawMap = { part1: [], part2: [], part3: [], [nextPartKey]: combinedRaw };
+        setRawParsedByPart(nextRawMap);
+        setParsedByPart(buildDisplayedByPart(nextRawMap, nextMode));
+      }
+    } else if (hasAnyParsedData) {
+      setParsedByPart(buildDisplayedByPart(rawParsedByPart, nextMode));
     }
   };
 
   const handleChangeTargetGroupMode = (nextMode) => {
     setTargetGroupMode(nextMode);
-    if (rawParsedGroups.length > 0 && (nextMode === '__auto_existing__' || nextMode === '__pdf_groups__')) {
-      setParsedGroups(buildDisplayedGroups(rawParsedGroups, nextMode, existingPartGroups));
+    if (hasAnyParsedData && (nextMode === '__auto_existing__' || nextMode === '__pdf_groups__')) {
+      setParsedByPart(buildDisplayedByPart(rawParsedByPart, nextMode));
     }
   };
 
-  const handleUploadPdf = async (file) => {
+  const runExtraction = async ({ richLines = null, rawText = '', sourceLabel = '' }) => {
+    let result;
+    const isAuto = targetPartKey === 'auto';
+    const fixedPartNum = targetPartKey === 'part1' ? 1 : targetPartKey === 'part2' ? 2 : 3;
+    const existingGroupsByPart = {
+      part1: Array.isArray(zoneData?.part1) ? zoneData.part1 : [],
+      part2: Array.isArray(zoneData?.part2) ? zoneData.part2 : [],
+      part3: Array.isArray(zoneData?.part3) ? zoneData.part3 : []
+    };
+
+    if (splitEngine === 'ai') {
+      if (!aiApiKey?.trim() && !aiConfigured) {
+        showToast?.('Chưa cấu hình API Key AI trên máy chủ — tự chuyển sang chế độ Tách nhanh.', 'info');
+        result = isAuto
+          ? parseSpeakingAutoSplitMultiPart({ richLines, rawText })
+          : parseSpeakingAutoSplit({
+              richLines,
+              rawText,
+              partNumber: fixedPartNum,
+              defaultGroupName:
+                existingPartGroups.find(g => g.id === targetGroupMode)?.name || `Nhóm 1: Part ${fixedPartNum}`
+            });
+      } else {
+        result = await splitSpeakingWithAi({
+          richLines,
+          rawText,
+          partNumber: isAuto ? 'auto' : fixedPartNum,
+          existingGroups: isAuto ? [] : existingPartGroups,
+          existingGroupsByPart: isAuto ? existingGroupsByPart : null,
+          apiKey: aiApiKey,
+          onProgress: prog => setAiProgress(prog)
+        });
+      }
+    } else {
+      result = isAuto
+        ? parseSpeakingAutoSplitMultiPart({ richLines, rawText })
+        : parseSpeakingAutoSplit({
+            richLines,
+            rawText,
+            partNumber: fixedPartNum,
+            defaultGroupName:
+              existingPartGroups.find(g => g.id === targetGroupMode)?.name || `Nhóm 1: Part ${fixedPartNum}`
+          });
+    }
+    setSourceFileName(sourceLabel);
+    applyParsedResult(result, sourceLabel, targetPartKey);
+  };
+
+  const handleUploadFile = async (file) => {
     if (!file) return;
-    if (!file.name?.toLowerCase().endsWith('.pdf')) {
-      showToast?.('Vui lòng chọn file định dạng .PDF.', 'error');
+    const lowerName = String(file.name || '').toLowerCase();
+    const isPdf = lowerName.endsWith('.pdf');
+    const isDocx = lowerName.endsWith('.docx');
+    if (!isPdf && !isDocx) {
+      showToast?.('Vui lòng chọn file định dạng .PDF hoặc Word (.DOCX).', 'error');
       return;
     }
     setParsingPdf(true);
-    setAiProgress({ current: 0, total: 0, label: 'Đang đọc văn bản từ file PDF...' });
+    setAiProgress({
+      current: 0,
+      total: 0,
+      label: isDocx ? 'Đang đọc văn bản từ file Word (.docx)...' : 'Đang đọc văn bản từ file PDF...'
+    });
     try {
-      const { lines, numPages } = await extractSpeakingPdfRichLines(file);
-      let result;
-      if (splitEngine === 'ai') {
-        if (!aiApiKey?.trim() && !aiConfigured) {
-          showToast?.('Chưa cấu hình API Key AI trên máy chủ — tự chuyển sang chế độ Tách nhanh.', 'info');
-          result = parseSpeakingAutoSplit({
-            richLines: lines,
-            partNumber: targetPartNumber,
-            defaultGroupName:
-              existingPartGroups.find(g => g.id === targetGroupMode)?.name || `Nhóm 1: Part ${targetPartNumber}`
-          });
-        } else {
-          result = await splitSpeakingWithAi({
-            richLines: lines,
-            partNumber: targetPartNumber,
-            existingGroups: existingPartGroups,
-            apiKey: aiApiKey,
-            onProgress: prog => setAiProgress(prog)
-          });
-        }
-      } else {
-        result = parseSpeakingAutoSplit({
-          richLines: lines,
-          partNumber: targetPartNumber,
-          defaultGroupName:
-            existingPartGroups.find(g => g.id === targetGroupMode)?.name || `Nhóm 1: Part ${targetPartNumber}`
-        });
-      }
-      setSourceFileName(`${file.name} (${numPages} trang)`);
-      applyParsedResult(result, `${file.name} (${numPages} trang)`);
+      const { lines, numPages } = isDocx
+        ? await extractSpeakingDocxRichLines(file)
+        : await extractSpeakingPdfRichLines(file);
+      await runExtraction({
+        richLines: lines,
+        sourceLabel: isDocx ? `${file.name} (Word)` : `${file.name} (${numPages} trang)`
+      });
     } catch (err) {
-      showToast?.(err?.message || 'Lỗi khi đọc & chia đề từ file PDF.', 'error');
+      showToast?.(err?.message || 'Lỗi khi đọc & chia đề từ file.', 'error');
     } finally {
       setParsingPdf(false);
       setAiProgress({ current: 0, total: 0, label: '' });
@@ -182,35 +279,10 @@ export default function SpeakingAutoSplitModal({
     setParsingPdf(true);
     setAiProgress({ current: 0, total: 0, label: 'Đang phân tích văn bản...' });
     try {
-      let result;
-      if (splitEngine === 'ai') {
-        if (!aiApiKey?.trim() && !aiConfigured) {
-          showToast?.('Chưa cấu hình API Key AI trên máy chủ — tự chuyển sang chế độ Tách nhanh.', 'info');
-          result = parseSpeakingAutoSplit({
-            rawText: rawInputText,
-            partNumber: targetPartNumber,
-            defaultGroupName:
-              existingPartGroups.find(g => g.id === targetGroupMode)?.name || `Nhóm 1: Part ${targetPartNumber}`
-          });
-        } else {
-          result = await splitSpeakingWithAi({
-            rawText: rawInputText,
-            partNumber: targetPartNumber,
-            existingGroups: existingPartGroups,
-            apiKey: aiApiKey,
-            onProgress: prog => setAiProgress(prog)
-          });
-        }
-      } else {
-        result = parseSpeakingAutoSplit({
-          rawText: rawInputText,
-          partNumber: targetPartNumber,
-          defaultGroupName:
-            existingPartGroups.find(g => g.id === targetGroupMode)?.name || `Nhóm 1: Part ${targetPartNumber}`
-        });
-      }
-      setSourceFileName('Văn bản đã dán');
-      applyParsedResult(result, 'văn bản đã dán');
+      await runExtraction({
+        rawText: rawInputText,
+        sourceLabel: 'Văn bản đã dán'
+      });
     } catch (err) {
       showToast?.(err?.message || 'Lỗi khi AI phân tích văn bản.', 'error');
     } finally {
@@ -238,31 +310,63 @@ export default function SpeakingAutoSplitModal({
       .filter(g => g.topics.length > 0);
   }, [parsedGroups, normalizedFilter]);
 
+  const setParsedGroups = (updater) => {
+    setParsedByPart(prev => {
+      const currentList = Array.isArray(prev?.[activeViewPartKey]) ? prev[activeViewPartKey] : [];
+      const nextList = typeof updater === 'function' ? updater(currentList) : updater;
+      return { ...prev, [activeViewPartKey]: nextList };
+    });
+  };
+
+  const partStatsByKey = useMemo(() => {
+    const out = {};
+    for (const pk of PART_KEYS) {
+      let totalTopics = 0;
+      let selectedTopics = 0;
+      let selectedQuestions = 0;
+      (parsedByPart[pk] || []).forEach(g => {
+        (g.topics || []).forEach(t => {
+          totalTopics += 1;
+          if (selectedTopicIds[t.id]) {
+            selectedTopics += 1;
+            selectedQuestions += (t.questions || []).length;
+          }
+        });
+      });
+      out[pk] = { totalTopics, selectedTopics, selectedQuestions };
+    }
+    return out;
+  }, [parsedByPart, selectedTopicIds]);
+
   const stats = useMemo(() => {
+    if (!isAutoPartMode) {
+      return partStatsByKey[activeViewPartKey] || { totalTopics: 0, selectedTopics: 0, selectedQuestions: 0 };
+    }
     let totalTopics = 0;
     let selectedTopics = 0;
     let selectedQuestions = 0;
-    parsedGroups.forEach(g => {
-      (g.topics || []).forEach(t => {
-        totalTopics += 1;
-        if (selectedTopicIds[t.id]) {
-          selectedTopics += 1;
-          selectedQuestions += (t.questions || []).length;
-        }
-      });
-    });
+    for (const pk of PART_KEYS) {
+      totalTopics += partStatsByKey[pk]?.totalTopics || 0;
+      selectedTopics += partStatsByKey[pk]?.selectedTopics || 0;
+      selectedQuestions += partStatsByKey[pk]?.selectedQuestions || 0;
+    }
     return { totalTopics, selectedTopics, selectedQuestions };
-  }, [parsedGroups, selectedTopicIds]);
+  }, [isAutoPartMode, activeViewPartKey, partStatsByKey]);
 
   const setAllSelection = (checked, onlyFiltered = false) => {
     if (!onlyFiltered) {
-      const next = {};
-      parsedGroups.forEach(g => {
-        (g.topics || []).forEach(t => {
-          next[t.id] = checked;
-        });
+      setSelectedTopicIds(prev => {
+        const next = { ...prev };
+        const keysToUpdate = isAutoPartMode ? PART_KEYS : [activeViewPartKey];
+        for (const pk of keysToUpdate) {
+          (parsedByPart[pk] || []).forEach(g => {
+            (g.topics || []).forEach(t => {
+              next[t.id] = checked;
+            });
+          });
+        }
+        return next;
       });
-      setSelectedTopicIds(next);
       return;
     }
     setSelectedTopicIds(prev => {
@@ -372,35 +476,126 @@ export default function SpeakingAutoSplitModal({
     );
   };
 
-  const handlePushSelected = async () => {
-    const selectedPayload = parsedGroups
-      .map(g => ({
-        ...g,
-        topics: (g.topics || []).filter(t => Boolean(selectedTopicIds[t.id]) && (t.questions || []).length > 0)
-      }))
-      .filter(g => g.topics.length > 0);
+  const handleMoveTopicToPart = (fromGroupId, topicId, destPartKey) => {
+    if (!destPartKey || destPartKey === activeViewPartKey) return;
+    setParsedByPart(prev => {
+      let movedTopic = null;
+      let sourceGroupName = '';
+      const nextSource = (prev[activeViewPartKey] || [])
+        .map(g => {
+          if (g.id !== fromGroupId) return g;
+          const found = (g.topics || []).find(t => t.id === topicId);
+          if (found) {
+            movedTopic = { ...found, targetExistingGroupId: '' };
+            sourceGroupName = g.name;
+          }
+          return { ...g, topics: (g.topics || []).filter(t => t.id !== topicId) };
+        })
+        .filter(g => g.topics.length > 0);
+      if (!movedTopic) return prev;
 
-    if (selectedPayload.length === 0) {
+      const destExisting = Array.isArray(zoneData?.[destPartKey]) ? zoneData[destPartKey] : [];
+      const mappedDest =
+        targetGroupMode === '__auto_existing__' && destExisting.length > 0
+          ? mapParsedGroupsToExistingFolders(
+              [{ id: `mv_${Date.now()}`, name: sourceGroupName || 'Chuyển Part', topics: [movedTopic] }],
+              destExisting
+            )[0]
+          : { id: `mv_${Date.now()}`, targetExistingGroupId: '', name: sourceGroupName || `Nhóm 1: ${PART_LABELS[destPartKey]}`, topics: [movedTopic] };
+
+      const prevDest = Array.isArray(prev[destPartKey]) ? prev[destPartKey] : [];
+      const matchIdx = mappedDest.targetExistingGroupId
+        ? prevDest.findIndex(g => g.targetExistingGroupId === mappedDest.targetExistingGroupId)
+        : prevDest.findIndex(g => g.name.toLowerCase() === mappedDest.name.toLowerCase());
+      const nextDest =
+        matchIdx >= 0
+          ? prevDest.map((g, i) => (i === matchIdx ? { ...g, topics: [...g.topics, ...mappedDest.topics] } : g))
+          : [...prevDest, mappedDest];
+
+      return {
+        ...prev,
+        [activeViewPartKey]: nextSource,
+        [destPartKey]: nextDest
+      };
+    });
+  };
+
+  const handlePushSelected = async () => {
+    const keysToPush = isAutoPartMode ? PART_KEYS : [targetPartKey];
+    const payloadsByPart = {};
+    let totalSelectedGroups = 0;
+
+    for (const pk of keysToPush) {
+      const selectedPayload = (parsedByPart[pk] || [])
+        .map(g => ({
+          ...g,
+          topics: (g.topics || []).filter(t => Boolean(selectedTopicIds[t.id]) && (t.questions || []).length > 0)
+        }))
+        .filter(g => g.topics.length > 0);
+      if (selectedPayload.length > 0) {
+        payloadsByPart[pk] = selectedPayload;
+        totalSelectedGroups += selectedPayload.length;
+      }
+    }
+
+    if (totalSelectedGroups === 0) {
       showToast?.('Hãy chọn ít nhất 1 Topic trước khi đẩy câu hỏi lên.', 'error');
       return;
     }
 
     setSaving(true);
     try {
-      const explicitSingleGroupId =
-        targetGroupMode !== '__auto_existing__' && targetGroupMode !== '__pdf_groups__'
-          ? targetGroupMode
-          : '';
-      const merged = mergeAutoSplitIntoPartGroups(existingPartGroups, selectedPayload, {
-        targetGroupId: explicitSingleGroupId,
-        mergeDuplicateFolders,
-        partKey: targetPartKey
-      });
-      const summaryMsg = `Đã đẩy ${merged.addedTopicsCount} topic mới${
-        merged.mergedTopicsCount > 0 ? ` · gộp ${merged.mergedTopicsCount} topic trùng` : ''
-      } (${merged.addedQuestionsCount} câu hỏi) vào Speaking Part ${targetPartNumber}!`;
+      const touchedPartKeys = Object.keys(payloadsByPart);
+      if (touchedPartKeys.length === 1 && !isAutoPartMode) {
+        const pk = touchedPartKeys[0];
+        const pNum = pk === 'part1' ? 1 : pk === 'part2' ? 2 : 3;
+        const explicitSingleGroupId =
+          targetGroupMode !== '__auto_existing__' && targetGroupMode !== '__pdf_groups__'
+            ? targetGroupMode
+            : '';
+        const merged = mergeAutoSplitIntoPartGroups(zoneData?.[pk] || [], payloadsByPart[pk], {
+          targetGroupId: explicitSingleGroupId,
+          mergeDuplicateFolders,
+          partKey: pk
+        });
+        const summaryMsg = `Đã đẩy ${merged.addedTopicsCount} topic mới${
+          merged.mergedTopicsCount > 0 ? ` · gộp ${merged.mergedTopicsCount} topic trùng` : ''
+        } (${merged.addedQuestionsCount} câu hỏi) vào Speaking Part ${pNum}!`;
 
-      await onCommitPartGroups?.(targetPartKey, merged.nextGroups, summaryMsg, merged.firstTouchedGroupId);
+        await onCommitPartGroups?.(pk, merged.nextGroups, summaryMsg, merged.firstTouchedGroupId);
+      } else {
+        const nextGroupsByPart = {};
+        const partSummarySegments = [];
+        let firstTouchedPartKey = '';
+        let firstTouchedGroupId = '';
+
+        for (const pk of touchedPartKeys) {
+          const merged = mergeAutoSplitIntoPartGroups(zoneData?.[pk] || [], payloadsByPart[pk], {
+            targetGroupId: '',
+            mergeDuplicateFolders,
+            partKey: pk
+          });
+          nextGroupsByPart[pk] = merged.nextGroups;
+          if (!firstTouchedPartKey) {
+            firstTouchedPartKey = pk;
+            firstTouchedGroupId = merged.firstTouchedGroupId || '';
+          }
+          partSummarySegments.push(
+            `${PART_LABELS[pk]}: +${merged.addedTopicsCount} topic${
+              merged.mergedTopicsCount > 0 ? `/gộp ${merged.mergedTopicsCount}` : ''
+            } (${merged.addedQuestionsCount} câu)`
+          );
+        }
+
+        const summaryMsg = `Đã tự chia & đẩy đồng loạt — ${partSummarySegments.join(' · ')}!`;
+        if (onCommitMultiPartGroups) {
+          await onCommitMultiPartGroups(nextGroupsByPart, summaryMsg, firstTouchedPartKey, firstTouchedGroupId);
+        } else {
+          for (const pk of touchedPartKeys) {
+            await onCommitPartGroups?.(pk, nextGroupsByPart[pk], summaryMsg, firstTouchedGroupId);
+          }
+        }
+      }
       onClose?.();
     } catch (err) {
       showToast?.(err?.message || 'Có lỗi khi lưu câu hỏi lên máy chủ.', 'error');
@@ -431,7 +626,9 @@ export default function SpeakingAutoSplitModal({
                 Tự Động Chia Đề · Lọc Topic &amp; Đẩy Câu Hỏi Speaking
               </h3>
               <p className="text-xs text-[#475569] dark:text-[#A1A1AA] truncate">
-                Tải file PDF (hỗ trợ 50+ trang) hoặc dán văn bản → Tự tách Nhóm &amp; Topic → Lọc chọn rồi đẩy lên Part {targetPartNumber}.
+                {isAutoPartMode
+                  ? 'Tải file PDF / Word (.docx) (kể cả file gộp nhiều Part) hoặc dán văn bản → Tự chia Part 1/2/3, Nhóm & Topic → Đẩy đồng loạt.'
+                  : `Tải file PDF / Word (.docx) hoặc dán văn bản → Tự tách Nhóm & Topic → Lọc chọn rồi đẩy lên Part ${targetPartNumber}.`}
               </p>
             </div>
           </div>
@@ -454,8 +651,9 @@ export default function SpeakingAutoSplitModal({
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#475569] dark:text-[#A1A1AA] mb-1">
                 Part đích
               </label>
-              <div className="grid grid-cols-3 gap-1.5">
+              <div className="grid grid-cols-4 gap-1">
                 {[
+                  { id: 'auto', label: 'Tự chia' },
                   { id: 'part1', label: 'Part 1' },
                   { id: 'part2', label: 'Part 2' },
                   { id: 'part3', label: 'Part 3' }
@@ -464,9 +662,12 @@ export default function SpeakingAutoSplitModal({
                     key={p.id}
                     type="button"
                     onClick={() => handleChangeTargetPart(p.id)}
-                    className={`py-1.5 px-2 rounded-md text-xs font-semibold border transition-colors ${
+                    title={p.id === 'auto' ? 'Tự nhận diện & chia file gộp Part 1 / Part 2 / Part 3 cùng lúc' : `Ép toàn bộ vào ${p.label}`}
+                    className={`py-1.5 px-1.5 rounded-md text-xs font-semibold border transition-colors ${
                       targetPartKey === p.id
-                        ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                        ? p.id === 'auto'
+                          ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
+                          : 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
                         : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A]'
                     }`}
                   >
@@ -486,14 +687,17 @@ export default function SpeakingAutoSplitModal({
                 className="w-full px-2.5 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
               >
                 <option value="__auto_existing__">
-                  Tự phân loại vào {existingPartGroups.length} thư mục cũ (Giữ nguyên tên folder cũ)
+                  {isAutoPartMode
+                    ? 'Tự phân loại vào các thư mục cũ của từng Part (Giữ tên folder cũ)'
+                    : `Tự phân loại vào ${existingPartGroups.length} thư mục cũ (Giữ nguyên tên folder cũ)`}
                 </option>
-                <option value="__pdf_groups__">Giữ tên nhóm theo file PDF (PERSON, PLACE...)</option>
-                {existingPartGroups.map(g => (
-                  <option key={g.id} value={g.id}>
-                    Đẩy tất cả vào: {g.name}
-                  </option>
-                ))}
+                <option value="__pdf_groups__">Giữ tên nhóm theo file PDF / Word (PERSON, PLACE...)</option>
+                {!isAutoPartMode &&
+                  existingPartGroups.map(g => (
+                    <option key={g.id} value={g.id}>
+                      Đẩy tất cả vào: {g.name}
+                    </option>
+                  ))}
               </select>
             </div>
 
@@ -572,39 +776,43 @@ export default function SpeakingAutoSplitModal({
             </div>
           )}
 
-          {/* Step 1: PDF Upload or Paste Text */}
-          {parsedGroups.length === 0 ? (
+          {/* Step 1: PDF / Word Upload or Paste Text */}
+          {!hasAnyParsedData ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <label className="cursor-pointer rounded-xl border-2 border-dashed border-[#0369A1]/50 dark:border-[#38BDF8]/40 bg-sky-50/40 dark:bg-sky-950/15 hover:border-[#0369A1] dark:hover:border-[#38BDF8] p-6 flex flex-col items-center justify-center text-center gap-2.5 transition-colors">
                 {parsingPdf ? (
                   <>
                     <Loader2 className="w-7 h-7 text-[#0369A1] dark:text-[#38BDF8] animate-spin" />
                     <p className="text-sm font-bold text-[#0369A1] dark:text-[#38BDF8]">
-                      Đang quét PDF &amp; tách toàn bộ Nhóm / Topic...
+                      Đang quét file &amp; tách toàn bộ Part / Nhóm / Topic...
                     </p>
                   </>
                 ) : (
                   <>
                     <Upload className="w-7 h-7 text-[#0369A1] dark:text-[#38BDF8]" />
                     <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
-                      Tải file PDF Speaking Part {targetPartNumber}
+                      {isAutoPartMode
+                        ? 'Tải file PDF hoặc Word (.docx) — Tự chia Part 1/2/3'
+                        : `Tải file PDF hoặc Word (.docx) — Speaking Part ${targetPartNumber}`}
                     </p>
                     <p className="text-xs text-[#475569] dark:text-[#A1A1AA] max-w-xs leading-relaxed">
                       {splitEngine === 'ai'
-                        ? 'AI tự động chia nhỏ PDF (kể cả 40–50 trang), nhận diện chuẩn Nhóm, Topic, Cue Card Part 2 & câu hỏi để bạn lọc trước khi đẩy lên.'
+                        ? isAutoPartMode
+                          ? 'Hỗ trợ file gộp 2 hoặc 3 Part (VD: Part 2 + Part 3 chung 1 file). AI tự nhận diện Part, Nhóm, Topic & Cue Card để bạn lọc rồi đẩy đồng loạt.'
+                          : 'AI tự động chia nhỏ PDF/Word (kể cả 40–50 trang), nhận diện chuẩn Nhóm, Topic, Cue Card Part 2 & câu hỏi để bạn lọc trước khi đẩy lên.'
                         : 'Tách nhanh trực tiếp trên máy không cần AI (dự phòng khi chưa có kết nối AI).'}
                     </p>
                   </>
                 )}
                 <input
                   type="file"
-                  accept="application/pdf,.pdf"
+                  accept="application/pdf,.pdf,.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                   disabled={parsingPdf}
                   className="hidden"
                   onChange={e => {
                     const f = e.target.files?.[0];
                     e.target.value = '';
-                    if (f) handleUploadPdf(f);
+                    if (f) handleUploadFile(f);
                   }}
                 />
               </label>
@@ -672,8 +880,8 @@ export default function SpeakingAutoSplitModal({
                   <button
                     type="button"
                     onClick={() => {
-                      setRawParsedGroups([]);
-                      setParsedGroups([]);
+                      setRawParsedByPart({ part1: [], part2: [], part3: [] });
+                      setParsedByPart({ part1: [], part2: [], part3: [] });
                       setSelectedTopicIds({});
                       setSourceFileName('');
                     }}
@@ -683,6 +891,41 @@ export default function SpeakingAutoSplitModal({
                   </button>
                 </div>
               </div>
+
+              {/* Multi-Part Preview Tabs (when file contains merged Part 1 / Part 2 / Part 3) */}
+              {isAutoPartMode && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {PART_KEYS.map(pk => {
+                    const pStat = partStatsByKey[pk] || { totalTopics: 0, selectedTopics: 0, selectedQuestions: 0 };
+                    const isActive = previewPartKey === pk;
+                    return (
+                      <button
+                        key={pk}
+                        type="button"
+                        onClick={() => setPreviewPartKey(pk)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border inline-flex items-center gap-2 transition-colors ${
+                          isActive
+                            ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7] shadow-sm'
+                            : pStat.totalTopics > 0
+                            ? 'bg-white dark:bg-[#18181B] text-[#0F172A] dark:text-[#FAFAFA] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1]'
+                            : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#94A3B8] dark:text-zinc-500 border-[#E2E8F0] dark:border-[#27272A]'
+                        }`}
+                      >
+                        <span>{PART_LABELS[pk]}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[11px] tabular-nums ${
+                            isActive
+                              ? 'bg-white/20 text-white'
+                              : 'bg-[#F1F5F9] dark:bg-[#27272A] text-[#334155] dark:text-[#D4D4D8]'
+                          }`}
+                        >
+                          {pStat.selectedTopics}/{pStat.totalTopics} topic · {pStat.selectedQuestions} câu
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {/* Search Filter Input */}
               <div className="flex flex-wrap items-center gap-2">
@@ -717,7 +960,14 @@ export default function SpeakingAutoSplitModal({
               </div>
 
               {/* Groups -> Topics Accordion List */}
-              <div className="space-y-3">
+              {filteredViewGroups.length === 0 ? (
+                <div className="p-8 rounded-lg border border-dashed border-[#CBD5E1] dark:border-[#27272A] text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
+                  {normalizedFilter
+                    ? `Không tìm thấy Topic nào khớp "${filterQuery}" trong ${PART_LABELS[activeViewPartKey]}.`
+                    : `Không có câu hỏi nào thuộc ${PART_LABELS[activeViewPartKey]} trong file vừa tải lên.`}
+                </div>
+              ) : (
+                <div className="space-y-3">
                 {filteredViewGroups.map(g => {
                   const groupSelectedCount = (g.topics || []).filter(t => selectedTopicIds[t.id]).length;
                   const allGroupChecked = g.topics.length > 0 && groupSelectedCount === g.topics.length;
@@ -786,6 +1036,20 @@ export default function SpeakingAutoSplitModal({
                                   />
                                 </div>
                                 <div className="flex items-center gap-1.5 shrink-0">
+                                  {isAutoPartMode && (
+                                    <select
+                                      value={activeViewPartKey}
+                                      onChange={e => handleMoveTopicToPart(g.id, t.id, e.target.value)}
+                                      title="Chuyển Topic này sang Part khác"
+                                      className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 text-[11px] font-bold text-amber-800 dark:text-amber-300 cursor-pointer"
+                                    >
+                                      {PART_KEYS.map(pk => (
+                                        <option key={pk} value={pk}>
+                                          {PART_LABELS[pk]}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  )}
                                   {targetGroupMode === '__auto_existing__' && existingPartGroups.length > 1 && (
                                     <select
                                       value={g.targetExistingGroupId || ''}
@@ -856,6 +1120,7 @@ export default function SpeakingAutoSplitModal({
                   );
                 })}
               </div>
+              )}
             </div>
           )}
         </div>
@@ -863,9 +1128,15 @@ export default function SpeakingAutoSplitModal({
         {/* Footer */}
         <div className="px-5 py-3.5 border-t border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] flex flex-wrap items-center justify-between gap-2 shrink-0">
           <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
-            {parsedGroups.length > 0
-              ? `Sẵn sàng đẩy ${stats.selectedTopics} topic (${stats.selectedQuestions} câu hỏi) lên Speaking Part ${targetPartNumber}.`
-              : 'Hỗ trợ đầy đủ Part 1, Part 2 (Cue Card + bullets) và Part 3.'}
+            {hasAnyParsedData
+              ? isAutoPartMode
+                ? `Sẵn sàng đẩy ${stats.selectedTopics} topic (${stats.selectedQuestions} câu hỏi) đồng loạt lên ${
+                    PART_KEYS.filter(pk => (partStatsByKey[pk]?.selectedTopics || 0) > 0)
+                      .map(pk => PART_LABELS[pk])
+                      .join(' + ') || 'Speaking'
+                  }.`
+                : `Sẵn sàng đẩy ${stats.selectedTopics} topic (${stats.selectedQuestions} câu hỏi) lên Speaking Part ${targetPartNumber}.`
+              : 'Hỗ trợ file PDF / Word (.docx) gộp nhiều Part (Part 1, Part 2 Cue Card & Part 3).'}
           </p>
           <div className="flex items-center gap-2">
             <button
@@ -888,7 +1159,14 @@ export default function SpeakingAutoSplitModal({
                 </>
               ) : (
                 <>
-                  <Upload className="w-3.5 h-3.5" /> Đẩy {stats.selectedTopics} Topic ({stats.selectedQuestions} câu) Lên Part {targetPartNumber}
+                  <Upload className="w-3.5 h-3.5" /> Đẩy {stats.selectedTopics} Topic ({stats.selectedQuestions} câu){' '}
+                  {isAutoPartMode
+                    ? `Lên ${
+                        PART_KEYS.filter(pk => (partStatsByKey[pk]?.selectedTopics || 0) > 0)
+                          .map(pk => PART_LABELS[pk])
+                          .join(' + ') || 'Speaking'
+                      }`
+                    : `Lên Part ${targetPartNumber}`}
                 </>
               )}
             </button>

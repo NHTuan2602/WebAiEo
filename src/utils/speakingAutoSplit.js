@@ -128,6 +128,139 @@ export async function extractSpeakingPdfRichLines(file) {
   };
 }
 
+/**
+ * Extracts rich lines ({ text, fontSize, isBold, page, gapBefore }) from a Word (.docx) file
+ * directly in the browser using standard ZIP central directory + DecompressionStream('deflate-raw').
+ */
+export async function extractSpeakingDocxRichLines(file) {
+  const buf = file instanceof ArrayBuffer ? file : await file.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+
+  // Locate End of Central Directory (PK\x05\x06)
+  let eocdOffset = -1;
+  const minSearch = Math.max(0, bytes.length - 65557);
+  for (let i = bytes.length - 22; i >= minSearch; i -= 1) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) {
+    throw new Error('File Word (.docx) không hợp lệ hoặc bị hỏng. Hãy lưu lại dưới dạng .docx (Word 2007+).');
+  }
+
+  const cdCount = view.getUint16(eocdOffset + 10, true);
+  const cdOffset = view.getUint32(eocdOffset + 16, true);
+  const decoder = new TextDecoder('utf-8');
+
+  let xmlBytes = null;
+  let cursor = cdOffset;
+  for (let idx = 0; idx < cdCount && cursor + 46 <= bytes.length; idx += 1) {
+    if (view.getUint32(cursor, true) !== 0x02014b50) break;
+    const compressionMethod = view.getUint16(cursor + 10, true);
+    const compressedSize = view.getUint32(cursor + 20, true);
+    const nameLen = view.getUint16(cursor + 28, true);
+    const extraLen = view.getUint16(cursor + 30, true);
+    const commentLen = view.getUint16(cursor + 32, true);
+    const localHeaderOffset = view.getUint32(cursor + 42, true);
+    const entryName = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLen));
+    cursor += 46 + nameLen + extraLen + commentLen;
+
+    if (entryName.toLowerCase() === 'word/document.xml') {
+      const lhNameLen = view.getUint16(localHeaderOffset + 26, true);
+      const lhExtraLen = view.getUint16(localHeaderOffset + 28, true);
+      const dataStart = localHeaderOffset + 30 + lhNameLen + lhExtraLen;
+      const compressedSlice = bytes.subarray(dataStart, dataStart + compressedSize);
+      if (compressionMethod === 0) {
+        xmlBytes = compressedSlice;
+      } else if (compressionMethod === 8) {
+        if (typeof DecompressionStream !== 'function') {
+          throw new Error('Trình duyệt hiện tại không hỗ trợ giải nén file .docx. Hãy xuất sang PDF hoặc dán văn bản.');
+        }
+        const ds = new DecompressionStream('deflate-raw');
+        const writer = ds.writable.getWriter();
+        writer.write(compressedSlice);
+        writer.close();
+        const outBuf = await new Response(ds.readable).arrayBuffer();
+        xmlBytes = new Uint8Array(outBuf);
+      } else {
+        throw new Error(`Không hỗ trợ phương thức nén ZIP (${compressionMethod}) trong file .docx.`);
+      }
+      break;
+    }
+  }
+
+  if (!xmlBytes) {
+    throw new Error('Không tìm thấy nội dung văn bản (word/document.xml) trong file Word này.');
+  }
+
+  const xmlText = decoder.decode(xmlBytes);
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xmlText, 'application/xml');
+  const paragraphs = Array.from(doc.getElementsByTagNameNS('*', 'p'));
+  const lines = [];
+  let prevWasEmpty = true;
+
+  for (const p of paragraphs) {
+    const pStyleEl = p.getElementsByTagNameNS('*', 'pStyle')[0];
+    const pStyleVal = String(pStyleEl?.getAttribute('w:val') || pStyleEl?.getAttribute('val') || '');
+    const isHeadingStyle = /heading|title|subtitle/i.test(pStyleVal);
+    const headingLevelMatch = pStyleVal.match(/(\d)/);
+    const headingLevel = headingLevelMatch ? Number(headingLevelMatch[1]) : 0;
+
+    const runs = Array.from(p.getElementsByTagNameNS('*', 'r'));
+    let paraText = '';
+    let totalChars = 0;
+    let boldChars = 0;
+    let maxHalfPt = 0;
+
+    for (const r of runs) {
+      const rPr = r.getElementsByTagNameNS('*', 'rPr')[0];
+      const bEl = rPr ? rPr.getElementsByTagNameNS('*', 'b')[0] : null;
+      const bVal = bEl ? String(bEl.getAttribute('w:val') || bEl.getAttribute('val') || 'true') : '';
+      const runBold = Boolean(bEl && bVal !== '0' && bVal.toLowerCase() !== 'false');
+      const szEl = rPr ? rPr.getElementsByTagNameNS('*', 'sz')[0] : null;
+      const szVal = szEl ? Number(szEl.getAttribute('w:val') || szEl.getAttribute('val') || 0) : 0;
+      if (szVal > maxHalfPt) maxHalfPt = szVal;
+
+      const textNodes = Array.from(r.getElementsByTagNameNS('*', 't'));
+      const rText = textNodes.map(n => n.textContent || '').join('');
+      if (!rText) continue;
+      paraText += rText;
+      const trimmedLen = rText.trim().length;
+      totalChars += trimmedLen;
+      if (runBold) boldChars += trimmedLen;
+    }
+
+    const clean = cleanLineText(paraText);
+    if (!clean) {
+      prevWasEmpty = true;
+      continue;
+    }
+
+    let fontSize = maxHalfPt > 0 ? maxHalfPt / 2 : 11;
+    if (isHeadingStyle) {
+      fontSize = Math.max(fontSize, headingLevel === 1 ? 18 : headingLevel === 2 ? 15 : 13.5);
+    }
+    const isBold = isHeadingStyle || (totalChars > 0 && boldChars / totalChars >= 0.65);
+
+    lines.push({
+      text: clean,
+      fontSize: Number(fontSize.toFixed(1)),
+      isBold,
+      page: 1,
+      gapBefore: prevWasEmpty || isHeadingStyle ? 24 : 12
+    });
+    prevWasEmpty = false;
+  }
+
+  return {
+    numPages: Math.max(1, Math.ceil(lines.length / 42)),
+    lines
+  };
+}
+
 const NOISE_LINE_RE = /^(?:part\s*[123]|ielts\s+speaking(?:\s+part\s*[123])?|forecast(?:\s+speaking)?|page\s*\d+|\d+\s*\/\s*\d+|\?+|\.+|-+)$/i;
 
 const QUESTION_START_RE = /^(?:(?:follow[\s-]?up(?:\s+question)?|following\s+question)\s*:\s*)?(?:what|why|how|do|does|did|is|are|was|were|can|could|should|would|will|which|where|when|who|whom|whose|have|has|had|in\s+your\s+opinion|in\s+what\s+ways?|apart\s+from|besides|if\s+someone|if\s+a|some\s+people|whether|a\s+lot\s+of\s+people|is\s+it|are\s+there|do\s+you|would\s+you|have\s+you|at\s+what\s+age)\b/i;
@@ -1004,6 +1137,212 @@ export function mergeAutoSplitIntoPartGroups(
   };
 }
 
+const PART_HEADER_EXPLICIT_RE = /^(?:(?:ielts\s+)?speaking\s+)?part\s*([123])(?:\s*[:.\-–—(].*)?$/i;
+const PART2_AND_3_COMBINED_RE = /^(?:(?:ielts\s+)?speaking\s+)?part\s*2\s*(?:&|and|\+|\/)\s*(?:part\s*)?3\b/i;
+const PART3_FOLLOWUP_HEADER_RE = /^(?:part\s*3(?:\s*[:.\-–—]|$)|follow[\s-]?up\s+questions?\s*:?$|discussion\s+questions?\s*:?$)/i;
+
+/**
+ * Deterministic multi-part Speaking splitter for PDF / Word / pasted text that merges
+ * 2 or 3 parts in one file (e.g. Part 1 + Part 2 + Part 3, or Part 2 Cue Cards + Part 3 Follow-ups).
+ * Returns `{ byPart: { part1, part2, part3 }, totalTopics, totalQuestions }`.
+ */
+export function parseSpeakingAutoSplitMultiPart({
+  rawText = '',
+  richLines = null,
+  defaultGroupNameByPart = {}
+} = {}) {
+  let lines = [];
+  if (Array.isArray(richLines) && richLines.length > 0) {
+    lines = richLines
+      .map(l => ({
+        text: cleanLineText(l?.text || ''),
+        fontSize: Number(l?.fontSize) || 11,
+        isBold: Boolean(l?.isBold),
+        page: Number(l?.page) || 1,
+        gapBefore: Number(l?.gapBefore) || 0
+      }))
+      .filter(l => l.text.length > 0);
+  } else {
+    const rawLines = String(rawText || '').replace(/\r\n/g, '\n').split('\n');
+    let blankBefore = true;
+    for (const rl of rawLines) {
+      const text = cleanLineText(rl);
+      if (!text) {
+        blankBefore = true;
+        continue;
+      }
+      lines.push({
+        text,
+        fontSize: 11,
+        isBold: false,
+        page: 1,
+        gapBefore: blankBefore ? 24 : 12
+      });
+      blankBefore = false;
+    }
+  }
+
+  if (lines.length === 0) {
+    return { byPart: { part1: [], part2: [], part3: [] }, totalTopics: 0, totalQuestions: 0 };
+  }
+
+  const sortedSizes = lines.map(l => l.fontSize).sort((a, b) => a - b);
+  const medianFontSize = sortedSizes[Math.floor(sortedSizes.length / 2)] || 11;
+
+  const partBuckets = { 1: [], 2: [], 3: [] };
+  let activePart = 0; // 0 = auto-detect on the fly
+  let lastMajorGroupLine = null;
+  let lastCueTopicHeading = '';
+  let inPart2CueBullets = false;
+
+  for (let i = 0; i < lines.length; i += 1) {
+    const lineObj = lines[i];
+    const t = lineObj.text;
+
+    if (PART2_AND_3_COMBINED_RE.test(t)) {
+      activePart = 2;
+      inPart2CueBullets = false;
+      continue;
+    }
+
+    const explicitPartMatch = t.match(PART_HEADER_EXPLICIT_RE);
+    if (explicitPartMatch && !t.endsWith('?')) {
+      activePart = Number(explicitPartMatch[1]);
+      inPart2CueBullets = false;
+      if (lastMajorGroupLine) {
+        partBuckets[activePart].push(lastMajorGroupLine);
+      }
+      continue;
+    }
+
+    if (PART3_FOLLOWUP_HEADER_RE.test(t) && !t.endsWith('?')) {
+      activePart = 3;
+      inPart2CueBullets = false;
+      if (lastMajorGroupLine) partBuckets[3].push(lastMajorGroupLine);
+      if (lastCueTopicHeading) {
+        partBuckets[3].push({
+          text: lastCueTopicHeading,
+          fontSize: medianFontSize + 2,
+          isBold: true,
+          page: lineObj.page,
+          gapBefore: 24
+        });
+      }
+      continue;
+    }
+
+    const majorGroup = detectMajorGroupName(lineObj, medianFontSize);
+    if (majorGroup) {
+      lastMajorGroupLine = lineObj;
+      inPart2CueBullets = false;
+      if (activePart >= 1 && activePart <= 3) {
+        partBuckets[activePart].push(lineObj);
+      }
+      continue;
+    }
+
+    // Inline Part 2 Cue Card detection (even if we were in Part 3 or Part 1 or auto!)
+    if (PART2_CUE_START_RE.test(t)) {
+      activePart = 2;
+      inPart2CueBullets = false;
+      lastCueTopicHeading = makeShortPart2TopicName(t);
+      if (lastMajorGroupLine && partBuckets[2][partBuckets[2].length - 1]?.text !== lastMajorGroupLine.text) {
+        partBuckets[2].push(lastMajorGroupLine);
+      }
+      partBuckets[2].push(lineObj);
+      continue;
+    }
+
+    if (activePart === 2 && PART2_SAY_HEADER_RE.test(t)) {
+      inPart2CueBullets = true;
+      partBuckets[2].push(lineObj);
+      continue;
+    }
+
+    // If we are inside Part 2 Cue Card and hit an explicit English question ending in '?',
+    // that's almost always Part 3 follow-up questions attached right beneath the Cue Card!
+    if (activePart === 2 && t.endsWith('?') && !/^and\s+explain\b/i.test(t.replace(BULLET_PREFIX_RE, ''))) {
+      activePart = 3;
+      inPart2CueBullets = false;
+      if (lastMajorGroupLine && partBuckets[3][partBuckets[3].length - 1]?.text !== lastMajorGroupLine.text) {
+        partBuckets[3].push(lastMajorGroupLine);
+      }
+      if (lastCueTopicHeading) {
+        partBuckets[3].push({
+          text: lastCueTopicHeading,
+          fontSize: medianFontSize + 2,
+          isBold: true,
+          page: lineObj.page,
+          gapBefore: 24
+        });
+      }
+      partBuckets[3].push(lineObj);
+      continue;
+    }
+
+    if (activePart === 2) {
+      if (inPart2CueBullets && !/^[●•▪◦‣–—*-]/.test(t) && !/^and\s+explain\b/i.test(t) && looksLikeQuestionLine(t)) {
+        activePart = 3;
+        inPart2CueBullets = false;
+        if (lastCueTopicHeading) {
+          partBuckets[3].push({
+            text: lastCueTopicHeading,
+            fontSize: medianFontSize + 2,
+            isBold: true,
+            page: lineObj.page,
+            gapBefore: 24
+          });
+        }
+        partBuckets[3].push(lineObj);
+      } else {
+        partBuckets[2].push(lineObj);
+      }
+      continue;
+    }
+
+    // Default activePart when no header appeared yet: infer Part 1 if personal ("Do you..."), else Part 3
+    if (activePart === 0) {
+      activePart = /\bdo\s+you\b|\bhave\s+you\b|\bdid\s+you\b/i.test(t) ? 1 : 3;
+      if (lastMajorGroupLine) {
+        partBuckets[activePart].push(lastMajorGroupLine);
+      }
+    }
+    partBuckets[activePart].push(lineObj);
+  }
+
+  const p1 =
+    partBuckets[1].length > 0
+      ? parseSpeakingAutoSplit({
+          richLines: partBuckets[1],
+          partNumber: 1,
+          defaultGroupName: defaultGroupNameByPart.part1 || 'Nhóm 1: Part 1'
+        }).groups
+      : [];
+  const p2 =
+    partBuckets[2].length > 0
+      ? parseSpeakingAutoSplit({
+          richLines: partBuckets[2],
+          partNumber: 2,
+          defaultGroupName: defaultGroupNameByPart.part2 || 'Nhóm 1: Part 2 Cue Cards'
+        }).groups
+      : [];
+  const p3 =
+    partBuckets[3].length > 0
+      ? parseSpeakingAutoSplit({
+          richLines: partBuckets[3],
+          partNumber: 3,
+          defaultGroupName: defaultGroupNameByPart.part3 || 'Nhóm 1: Part 3'
+        }).groups
+      : [];
+
+  const byPart = { part1: p1, part2: p2, part3: p3 };
+  const allGroups = [...p1, ...p2, ...p3];
+  const totalTopics = allGroups.reduce((s, g) => s + g.topics.length, 0);
+  const totalQuestions = allGroups.reduce((s, g) => s + g.topics.reduce((qs, t) => qs + t.questions.length, 0), 0);
+
+  return { byPart, totalTopics, totalQuestions };
+}
+
 /**
  * Splits long Speaking syllabus text into clean line-aligned chunks (~3,500-4,500 chars each)
  * so AI extraction handles 40-50+ page PDFs accurately without hitting output token limits.
@@ -1068,18 +1407,25 @@ export async function splitSpeakingWithAi({
   richLines = null,
   partNumber = 3,
   existingGroups = [],
+  existingGroupsByPart = null,
   apiKey = '',
   aiCallFn = null,
   onProgress = null
 } = {}) {
-  const pNum = Number(partNumber) || 3;
+  const isAutoPart = partNumber === 'auto' || Number(partNumber) === 0;
+  const fixedPartNum = isAutoPart ? 3 : Number(partNumber) || 3;
   const formattedText =
     Array.isArray(richLines) && richLines.length > 0
       ? richLinesToAiFormattedText(richLines)
       : String(rawText || '').trim();
 
   if (!formattedText) {
-    return { groups: [], totalTopics: 0, totalQuestions: 0 };
+    return {
+      groups: [],
+      byPart: { part1: [], part2: [], part3: [] },
+      totalTopics: 0,
+      totalQuestions: 0
+    };
   }
 
   let invokeAi = aiCallFn;
@@ -1093,35 +1439,70 @@ export async function splitSpeakingWithAi({
     .map(g => String(g?.name || '').trim())
     .filter(Boolean);
 
-  const mergedGroupsMap = new Map(); // groupKey -> { id, name, topicsMap: Map<topicKey, topicObj> }
+  const mergedByPartMaps = {
+    part1: new Map(),
+    part2: new Map(),
+    part3: new Map()
+  };
+  let carryPart = isAutoPart ? 1 : fixedPartNum;
   let carryGroup = '';
   let carryTopic = '';
+
+  const buildMultiPartFolderHint = () => {
+    if (!existingGroupsByPart || typeof existingGroupsByPart !== 'object') return '';
+    const lines = [];
+    for (const [pk, label] of [
+      ['part1', 'Part 1'],
+      ['part2', 'Part 2'],
+      ['part3', 'Part 3']
+    ]) {
+      const names = (Array.isArray(existingGroupsByPart[pk]) ? existingGroupsByPart[pk] : [])
+        .map(g => String(g?.name || '').trim())
+        .filter(Boolean);
+      if (names.length > 0) {
+        lines.push(`${label} folders: ${names.join(' | ')}`);
+      }
+    }
+    return lines.length > 0
+      ? `\nExisting Drive folders by Part (prefer matching the exact folder name of that Part when appropriate):\n${lines.join('\n')}`
+      : '';
+  };
 
   for (let idx = 0; idx < chunks.length; idx += 1) {
     onProgress?.({
       current: idx + 1,
       total: chunks.length,
-      label: `AI đang chia phần ${idx + 1}/${chunks.length}...`
+      label: isAutoPart
+        ? `AI đang tự động nhận diện Part & chia phần ${idx + 1}/${chunks.length}...`
+        : `AI đang chia phần ${idx + 1}/${chunks.length}...`
     });
 
     const chunkText = chunks[idx];
     const carryContext =
       carryGroup || carryTopic
-        ? `\nContext carried from previous page/chunk:\n- Last active group: "${carryGroup || 'None'}"\n- Last active topic: "${carryTopic || 'None'}"\nIf this chunk begins with continuation questions before a new heading, attach them to the carried group & topic.`
+        ? `\nContext carried from previous page/chunk:\n- Last active part: Part ${carryPart}\n- Last active group: "${carryGroup || 'None'}"\n- Last active topic: "${carryTopic || 'None'}"\nIf this chunk begins with continuation questions before a new heading, attach them to the carried part, group & topic.`
         : '';
 
-    const existingListHint =
-      existingGroupNames.length > 0
-        ? `\nExisting Drive folder names for Part ${pNum} (prefer matching these exact group names when appropriate, or use the document's section name like PERSON, PLACE & EVENT, MEMORY & STORY, OBJECT):\n- ${existingGroupNames.join('\n- ')}`
-        : '';
+    const existingListHint = isAutoPart
+      ? buildMultiPartFolderHint()
+      : existingGroupNames.length > 0
+      ? `\nExisting Drive folder names for Part ${fixedPartNum} (prefer matching these exact group names when appropriate, or use the document's section name like PERSON, PLACE & EVENT, MEMORY & STORY, OBJECT):\n- ${existingGroupNames.join('\n- ')}`
+      : '';
 
-    const partSpecificRule =
-      pNum === 2
-        ? `- This is IELTS Speaking Part 2 (Cue Cards): for each cue card, put a clean concise topic title in "topic", put the main "Describe..." prompt in questions[0].prompt, and put all "You should say:" sub-points in questions[0].bullets (array of strings).`
-        : `- This is IELTS Speaking Part ${pNum}: put each clean, complete English question in questions[].prompt (join broken lines, split glued questions, strip numbering/bullets, leave bullets as []). Do NOT include section headings or sub-headings as questions.`;
+    const partSpecificRule = isAutoPart
+      ? `- AUTO-DETECT PART (1, 2, or 3) for EVERY item! A single file may contain 2 or 3 parts combined (e.g. Part 1 + Part 2 + Part 3, or Part 2 Cue Cards immediately followed by Part 3 discussion/follow-up questions):
+  * "part": 1 -> Short personal/everyday IELTS Speaking Part 1 questions (e.g. "Do you like...", "How often do you...", or under a Part 1 section). Put clean questions in questions[].prompt, bullets: [].
+  * "part": 2 -> IELTS Speaking Part 2 Cue Cards ("Describe...", "Talk about..." with "You should say:" sub-points). Put concise topic title in "topic", main "Describe..." prompt in questions[0].prompt, and sub-points in questions[0].bullets (array of strings).
+  * "part": 3 -> Abstract, societal, analytical IELTS Speaking Part 3 discussion questions (e.g. "Why do people...", "How has ... changed?", "What are the advantages...", or follow-up questions beneath a Part 2 Cue Card). Put clean questions in questions[].prompt, bullets: [].
+  * If a topic has BOTH a Part 2 Cue Card AND Part 3 follow-up questions together, emit TWO separate items with the same clean topic name: one with "part": 2 (the Cue Card + bullets) and one with "part": 3 (the discussion questions).`
+      : fixedPartNum === 2
+      ? `- This is IELTS Speaking Part 2 (Cue Cards): for each cue card, put a clean concise topic title in "topic", put the main "Describe..." prompt in questions[0].prompt, and put all "You should say:" sub-points in questions[0].bullets (array of strings).`
+      : `- This is IELTS Speaking Part ${fixedPartNum}: put each clean, complete English question in questions[].prompt (join broken lines, split glued questions, strip numbering/bullets, leave bullets as []). Do NOT include section headings or sub-headings as questions.`;
 
     const promptText = `You are an expert IELTS Speaking syllabus parser.
-Extract EVERY topic and EVERY question from the chunk below (chunk ${idx + 1}/${chunks.length}) for IELTS Speaking Part ${pNum}.
+Extract EVERY topic and EVERY question from the chunk below (chunk ${idx + 1}/${chunks.length})${
+      isAutoPart ? ' and classify each item into IELTS Speaking Part 1, Part 2, or Part 3' : ` for IELTS Speaking Part ${fixedPartNum}`
+    }.
 Rules:
 - Preserve ALL questions accurately without skipping or inventing questions.
 - Clean topic titles: remove stray leading numbering (e.g. "1.", "2.") and trailing punctuation.
@@ -1134,7 +1515,7 @@ Return STRICT JSON ONLY:
     {
       "group": "Group name (e.g. PERSON or existing folder name)",
       "topic": "Clean topic title",
-      "part": ${pNum},
+      "part": ${isAutoPart ? '1 or 2 or 3' : fixedPartNum},
       "questions": [
         { "prompt": "Complete English question or Cue Card prompt", "bullets": [] }
       ]
@@ -1161,11 +1542,6 @@ ${chunkText}`;
 
     for (const item of items) {
       if (!item || typeof item !== 'object') continue;
-      const gName = cleanLineText(item.group || carryGroup || `Nhóm 1: Part ${pNum}`);
-      const tName = cleanLineText(item.topic || item.name || carryTopic || `Topic Part ${pNum}`)
-        .replace(/^\d{1,3}[.)]\s*/, '')
-        .replace(/[.:]+$/, '')
-        .trim();
       const rawQs = Array.isArray(item.questions) ? item.questions : [];
       const cleanQs = rawQs
         .map((q, qIdx) => {
@@ -1184,25 +1560,49 @@ ${chunkText}`;
 
       if (cleanQs.length === 0) continue;
 
+      let resolvedPartNum = fixedPartNum;
+      if (isAutoPart) {
+        const parsedPart = Number(item.part);
+        if (parsedPart === 1 || parsedPart === 2 || parsedPart === 3) {
+          resolvedPartNum = parsedPart;
+        } else if (
+          cleanQs.some(q => (Array.isArray(q.bullets) && q.bullets.length > 0) || PART2_CUE_START_RE.test(q.prompt))
+        ) {
+          resolvedPartNum = 2;
+        } else {
+          resolvedPartNum = carryPart || 3;
+        }
+      }
+
+      const partKey = resolvedPartNum === 1 ? 'part1' : resolvedPartNum === 2 ? 'part2' : 'part3';
+      const targetGroupMap = mergedByPartMaps[partKey];
+
+      const gName = cleanLineText(item.group || carryGroup || `Nhóm 1: Part ${resolvedPartNum}`);
+      const tName = cleanLineText(item.topic || item.name || carryTopic || `Topic Part ${resolvedPartNum}`)
+        .replace(/^\d{1,3}[.)]\s*/, '')
+        .replace(/[.:]+$/, '')
+        .trim();
+
+      carryPart = resolvedPartNum;
       carryGroup = gName;
       carryTopic = tName;
 
       const gKey = normalizeMatchKey(gName) || gName.toLowerCase();
-      let gEntry = mergedGroupsMap.get(gKey);
+      let gEntry = targetGroupMap.get(gKey);
       if (!gEntry) {
         gEntry = {
-          id: `aig_${Date.now()}_${mergedGroupsMap.size}_${Math.random().toString(36).slice(2, 5)}`,
+          id: `aig_${partKey}_${Date.now()}_${targetGroupMap.size}_${Math.random().toString(36).slice(2, 5)}`,
           name: gName,
           topicsMap: new Map()
         };
-        mergedGroupsMap.set(gKey, gEntry);
+        targetGroupMap.set(gKey, gEntry);
       }
 
       const tKey = normalizeMatchKey(tName) || tName.toLowerCase();
       let tEntry = gEntry.topicsMap.get(tKey);
       if (!tEntry) {
         tEntry = {
-          id: `ait_${Date.now()}_${gEntry.topicsMap.size}_${Math.random().toString(36).slice(2, 5)}`,
+          id: `ait_${partKey}_${Date.now()}_${gEntry.topicsMap.size}_${Math.random().toString(36).slice(2, 5)}`,
           name: tName,
           questions: [],
           seenPrompts: new Set()
@@ -1219,15 +1619,27 @@ ${chunkText}`;
     }
   }
 
-  const finalGroups = Array.from(mergedGroupsMap.values())
-    .map(g => ({
-      id: g.id,
-      name: g.name,
-      topics: Array.from(g.topicsMap.values())
-        .map(({ seenPrompts: _omit, ...rest }) => rest)
-        .filter(t => t.questions.length > 0)
-    }))
-    .filter(g => g.topics.length > 0);
+  const finalizeMap = (map) =>
+    Array.from(map.values())
+      .map(g => ({
+        id: g.id,
+        name: g.name,
+        topics: Array.from(g.topicsMap.values())
+          .map(({ seenPrompts: _omit, ...rest }) => rest)
+          .filter(t => t.questions.length > 0)
+      }))
+      .filter(g => g.topics.length > 0);
+
+  const byPart = {
+    part1: finalizeMap(mergedByPartMaps.part1),
+    part2: finalizeMap(mergedByPartMaps.part2),
+    part3: finalizeMap(mergedByPartMaps.part3)
+  };
+
+  const singlePartKey = fixedPartNum === 1 ? 'part1' : fixedPartNum === 2 ? 'part2' : 'part3';
+  const finalGroups = isAutoPart
+    ? [...byPart.part1, ...byPart.part2, ...byPart.part3]
+    : byPart[singlePartKey];
 
   const totalTopics = finalGroups.reduce((s, g) => s + g.topics.length, 0);
   const totalQuestions = finalGroups.reduce(
@@ -1237,6 +1649,7 @@ ${chunkText}`;
 
   return {
     groups: finalGroups,
+    byPart,
     totalTopics,
     totalQuestions
   };

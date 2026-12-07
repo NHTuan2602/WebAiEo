@@ -3,6 +3,7 @@ import {
   mapParsedGroupsToExistingFolders,
   mergeAutoSplitIntoPartGroups,
   parseSpeakingAutoSplit,
+  parseSpeakingAutoSplitMultiPart,
   splitSpeakingTextIntoChunks,
   splitSpeakingWithAi
 } from '../src/utils/speakingAutoSplit.js';
@@ -234,5 +235,76 @@ const aiP2 = await splitSpeakingWithAi({
   })
 });
 assert.equal(aiP2.groups[0].topics[0].questions[0].bullets.length, 3);
+
+// 8. Test deterministic multi-part splitter on a merged Part 1 + Part 2 + Part 3 document
+const mergedDocText = `
+PART 1
+Watches
+1. Do you like wearing watches?
+2. Have you ever received a watch as a gift?
+
+PART 2 & 3
+I. PERSON
+Describe a famous person in your local area
+You should say:
+- Who this person is
+- How you know about them
+- What they are famous for
+and explain why you admire them.
+
+Follow-up questions:
+What kinds of people tend to become famous in your country?
+Why do many young people want to be famous nowadays?
+`;
+const multiFast = parseSpeakingAutoSplitMultiPart({ rawText: mergedDocText });
+assert.equal(multiFast.byPart.part1.length, 1, 'Multi-part fast splitter should extract Part 1');
+assert.equal(multiFast.byPart.part1[0].topics[0].questions.length, 2);
+assert.equal(multiFast.byPart.part2.length, 1, 'Multi-part fast splitter should extract Part 2 Cue Card');
+assert.equal(multiFast.byPart.part2[0].topics[0].questions[0].bullets.length, 4);
+assert.equal(multiFast.byPart.part3.length, 1, 'Multi-part fast splitter should extract Part 3 follow-up questions');
+assert.equal(multiFast.byPart.part3[0].topics[0].questions.length, 2);
+
+// 9. Test AI multi-part auto splitter (partNumber: 'auto')
+const multiAi = await splitSpeakingWithAi({
+  rawText: mergedDocText,
+  partNumber: 'auto',
+  aiCallFn: async () => ({
+    parsed: {
+      items: [
+        {
+          group: 'Nhóm 6: Objects & Shopping',
+          topic: 'Watches',
+          part: 1,
+          questions: [{ prompt: 'Do you like wearing watches?', bullets: [] }]
+        },
+        {
+          group: 'Nhóm 1: People',
+          topic: 'A famous person in your local area',
+          part: 2,
+          questions: [
+            {
+              prompt: 'Describe a famous person in your local area',
+              bullets: ['Who this person is', 'How you know about them']
+            }
+          ]
+        },
+        {
+          group: 'Nhóm 5: Society & Community',
+          topic: 'A famous person in your local area',
+          part: 3,
+          questions: [
+            { prompt: 'What kinds of people tend to become famous in your country?', bullets: [] },
+            { prompt: 'Why do many young people want to be famous nowadays?', bullets: [] }
+          ]
+        }
+      ]
+    }
+  })
+});
+assert.equal(multiAi.byPart.part1.length, 1);
+assert.equal(multiAi.byPart.part2.length, 1);
+assert.equal(multiAi.byPart.part3.length, 1);
+assert.equal(multiAi.byPart.part2[0].topics[0].questions[0].bullets.length, 2);
+assert.equal(multiAi.byPart.part3[0].topics[0].questions.length, 2);
 
 console.log('OK: all speakingAutoSplit unit tests passed');

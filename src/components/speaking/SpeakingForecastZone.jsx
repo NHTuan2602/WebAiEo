@@ -1479,6 +1479,23 @@ export default function SpeakingForecastZone({
               setOpenedGroupIdByPart(prev => ({ ...prev, [partKeyToUpdate]: firstTouchedGroupId }));
             }
           }}
+          onCommitMultiPartGroups={async (nextGroupsByPart, summaryMsg, firstTouchedPartKey, firstTouchedGroupId) => {
+            const nextBank = {
+              ...bank,
+              [zoneKey]: {
+                ...zoneData,
+                ...nextGroupsByPart
+              }
+            };
+            await onSaveBank?.(nextBank);
+            if (summaryMsg) showToast?.(summaryMsg, 'success');
+            if (firstTouchedPartKey && firstTouchedPartKey !== activePartKey) {
+              setPartTab(firstTouchedPartKey);
+            }
+            if (firstTouchedPartKey && firstTouchedGroupId) {
+              setOpenedGroupIdByPart(prev => ({ ...prev, [firstTouchedPartKey]: firstTouchedGroupId }));
+            }
+          }}
         />
       )}
 
