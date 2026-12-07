@@ -1003,3 +1003,241 @@ export function mergeAutoSplitIntoPartGroups(
     firstTouchedGroupId
   };
 }
+
+/**
+ * Splits long Speaking syllabus text into clean line-aligned chunks (~3,500-4,500 chars each)
+ * so AI extraction handles 40-50+ page PDFs accurately without hitting output token limits.
+ */
+export function splitSpeakingTextIntoChunks(rawText = '', maxChunkChars = 4200) {
+  const lines = String(rawText || '')
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map(l => l.trimEnd());
+
+  const chunks = [];
+  let buf = [];
+  let bufLen = 0;
+
+  for (const line of lines) {
+    const addLen = line.length + 1;
+    if (buf.length > 0 && bufLen + addLen > maxChunkChars) {
+      chunks.push(buf.join('\n').trim());
+      buf = [line];
+      bufLen = addLen;
+    } else {
+      buf.push(line);
+      bufLen += addLen;
+    }
+  }
+  if (buf.length > 0) {
+    const tail = buf.join('\n').trim();
+    if (tail) chunks.push(tail);
+  }
+  return chunks;
+}
+
+function richLinesToAiFormattedText(richLines = []) {
+  if (!Array.isArray(richLines) || richLines.length === 0) return '';
+  const sizes = richLines.map(l => Number(l?.fontSize) || 11).sort((a, b) => a - b);
+  const median = sizes[Math.floor(sizes.length / 2)] || 11;
+  const out = [];
+  for (const l of richLines) {
+    const t = cleanLineText(l?.text || '');
+    if (!t) continue;
+    if (Number(l.gapBefore) > median * 1.4 && out.length > 0) {
+      out.push('');
+    }
+    if (Number(l.fontSize) >= median + 3) {
+      out.push(`## ${t}`);
+    } else if (l.isBold && !t.endsWith('?')) {
+      out.push(`### ${t}`);
+    } else {
+      out.push(t);
+    }
+  }
+  return out.join('\n');
+}
+
+/**
+ * Chunked AI Speaking Splitter (uses server OpenRouter / Gemini key via callGeminiGenerateJson).
+ * Processes long 40-50 page PDFs or pasted text in sequential chunks, carrying active group/topic
+ * context across chunk boundaries and reporting live progress via `onProgress`.
+ */
+export async function splitSpeakingWithAi({
+  rawText = '',
+  richLines = null,
+  partNumber = 3,
+  existingGroups = [],
+  apiKey = '',
+  aiCallFn = null,
+  onProgress = null
+} = {}) {
+  const pNum = Number(partNumber) || 3;
+  const formattedText =
+    Array.isArray(richLines) && richLines.length > 0
+      ? richLinesToAiFormattedText(richLines)
+      : String(rawText || '').trim();
+
+  if (!formattedText) {
+    return { groups: [], totalTopics: 0, totalQuestions: 0 };
+  }
+
+  let invokeAi = aiCallFn;
+  if (!invokeAi) {
+    const mod = await import('./geminiGrader.js');
+    invokeAi = mod.callGeminiGenerateJson;
+  }
+
+  const chunks = splitSpeakingTextIntoChunks(formattedText, 4200);
+  const existingGroupNames = (Array.isArray(existingGroups) ? existingGroups : [])
+    .map(g => String(g?.name || '').trim())
+    .filter(Boolean);
+
+  const mergedGroupsMap = new Map(); // groupKey -> { id, name, topicsMap: Map<topicKey, topicObj> }
+  let carryGroup = '';
+  let carryTopic = '';
+
+  for (let idx = 0; idx < chunks.length; idx += 1) {
+    onProgress?.({
+      current: idx + 1,
+      total: chunks.length,
+      label: `AI đang chia phần ${idx + 1}/${chunks.length}...`
+    });
+
+    const chunkText = chunks[idx];
+    const carryContext =
+      carryGroup || carryTopic
+        ? `\nContext carried from previous page/chunk:\n- Last active group: "${carryGroup || 'None'}"\n- Last active topic: "${carryTopic || 'None'}"\nIf this chunk begins with continuation questions before a new heading, attach them to the carried group & topic.`
+        : '';
+
+    const existingListHint =
+      existingGroupNames.length > 0
+        ? `\nExisting Drive folder names for Part ${pNum} (prefer matching these exact group names when appropriate, or use the document's section name like PERSON, PLACE & EVENT, MEMORY & STORY, OBJECT):\n- ${existingGroupNames.join('\n- ')}`
+        : '';
+
+    const partSpecificRule =
+      pNum === 2
+        ? `- This is IELTS Speaking Part 2 (Cue Cards): for each cue card, put a clean concise topic title in "topic", put the main "Describe..." prompt in questions[0].prompt, and put all "You should say:" sub-points in questions[0].bullets (array of strings).`
+        : `- This is IELTS Speaking Part ${pNum}: put each clean, complete English question in questions[].prompt (join broken lines, split glued questions, strip numbering/bullets, leave bullets as []). Do NOT include section headings or sub-headings as questions.`;
+
+    const promptText = `You are an expert IELTS Speaking syllabus parser.
+Extract EVERY topic and EVERY question from the chunk below (chunk ${idx + 1}/${chunks.length}) for IELTS Speaking Part ${pNum}.
+Rules:
+- Preserve ALL questions accurately without skipping or inventing questions.
+- Clean topic titles: remove stray leading numbering (e.g. "1.", "2.") and trailing punctuation.
+- Keep sub-headings (like "1. Reasons for taking photos", "Age differences") merged inside their parent main topic rather than creating tiny broken topics.
+${partSpecificRule}${existingListHint}${carryContext}
+
+Return STRICT JSON ONLY:
+{
+  "items": [
+    {
+      "group": "Group name (e.g. PERSON or existing folder name)",
+      "topic": "Clean topic title",
+      "part": ${pNum},
+      "questions": [
+        { "prompt": "Complete English question or Cue Card prompt", "bullets": [] }
+      ]
+    }
+  ]
+}
+
+TEXT CHUNK ${idx + 1}/${chunks.length}:
+${chunkText}`;
+
+    const res = await invokeAi({
+      apiKey,
+      promptText,
+      temperature: 0.1,
+      maxOutputTokens: 8192,
+      taskType: 'parse_exam'
+    });
+
+    const items = Array.isArray(res?.parsed?.items)
+      ? res.parsed.items
+      : Array.isArray(res?.parsed?.topics)
+      ? res.parsed.topics
+      : [];
+
+    for (const item of items) {
+      if (!item || typeof item !== 'object') continue;
+      const gName = cleanLineText(item.group || carryGroup || `Nhóm 1: Part ${pNum}`);
+      const tName = cleanLineText(item.topic || item.name || carryTopic || `Topic Part ${pNum}`)
+        .replace(/^\d{1,3}[.)]\s*/, '')
+        .replace(/[.:]+$/, '')
+        .trim();
+      const rawQs = Array.isArray(item.questions) ? item.questions : [];
+      const cleanQs = rawQs
+        .map((q, qIdx) => {
+          const prompt = cleanLineText(typeof q === 'string' ? q : q?.prompt || q?.text || '');
+          if (!prompt || prompt.length < 4 || isNoiseLine(prompt)) return null;
+          const bullets = Array.isArray(q?.bullets)
+            ? q.bullets.map(b => cleanLineText(b)).filter(Boolean)
+            : [];
+          return {
+            id: `aiq_${Date.now()}_${idx}_${qIdx}_${Math.random().toString(36).slice(2, 5)}`,
+            prompt,
+            ...(bullets.length > 0 ? { bullets } : {})
+          };
+        })
+        .filter(Boolean);
+
+      if (cleanQs.length === 0) continue;
+
+      carryGroup = gName;
+      carryTopic = tName;
+
+      const gKey = normalizeMatchKey(gName) || gName.toLowerCase();
+      let gEntry = mergedGroupsMap.get(gKey);
+      if (!gEntry) {
+        gEntry = {
+          id: `aig_${Date.now()}_${mergedGroupsMap.size}_${Math.random().toString(36).slice(2, 5)}`,
+          name: gName,
+          topicsMap: new Map()
+        };
+        mergedGroupsMap.set(gKey, gEntry);
+      }
+
+      const tKey = normalizeMatchKey(tName) || tName.toLowerCase();
+      let tEntry = gEntry.topicsMap.get(tKey);
+      if (!tEntry) {
+        tEntry = {
+          id: `ait_${Date.now()}_${gEntry.topicsMap.size}_${Math.random().toString(36).slice(2, 5)}`,
+          name: tName,
+          questions: [],
+          seenPrompts: new Set()
+        };
+        gEntry.topicsMap.set(tKey, tEntry);
+      }
+
+      for (const qObj of cleanQs) {
+        const pKey = qObj.prompt.toLowerCase();
+        if (tEntry.seenPrompts.has(pKey)) continue;
+        tEntry.seenPrompts.add(pKey);
+        tEntry.questions.push(qObj);
+      }
+    }
+  }
+
+  const finalGroups = Array.from(mergedGroupsMap.values())
+    .map(g => ({
+      id: g.id,
+      name: g.name,
+      topics: Array.from(g.topicsMap.values())
+        .map(({ seenPrompts: _omit, ...rest }) => rest)
+        .filter(t => t.questions.length > 0)
+    }))
+    .filter(g => g.topics.length > 0);
+
+  const totalTopics = finalGroups.reduce((s, g) => s + g.topics.length, 0);
+  const totalQuestions = finalGroups.reduce(
+    (s, g) => s + g.topics.reduce((qs, t) => qs + t.questions.length, 0),
+    0
+  );
+
+  return {
+    groups: finalGroups,
+    totalTopics,
+    totalQuestions
+  };
+}

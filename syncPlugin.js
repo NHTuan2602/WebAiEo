@@ -11667,9 +11667,10 @@ async function callOpenRouterServerJson({
     }
     if (
       response.status === 404 ||
+      (response.status === 400 && /input_audio|audio.*not supported|unsupported.*audio|unsupported.*format|webm/i.test(errText)) ||
       /no endpoints found|not a valid model|model.*not found|does not support/i.test(errText)
     ) {
-      if (!notFoundErr) notFoundErr = new Error(`Model ${modelId} trên OpenRouter không khả dụng.`);
+      if (!notFoundErr) notFoundErr = new Error(`Model ${modelId} trên OpenRouter không khả dụng hoặc không hỗ trợ định dạng audio (${response.status}).`);
       continue;
     }
     if (SERVER_TRANSIENT_GEMINI_STATUSES.has(response.status)) {
@@ -11884,27 +11885,67 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
   }
 
   const hasAnyAudioBinary = preparedRecordings.some(r => r.hasAudioBinary);
+  const hasAnyTranscript = preparedRecordings.some(r => String(r.clientTranscript || '').trim().length >= 3);
   const promptText = buildSpeakingExaminerPrompt({
     testTitle,
     partMode,
     recordings: preparedRecordings
   });
   const requestParts = [{ text: promptText }, ...parts];
-  const { parsed, usedModel } = await callGeminiServerJson({
-    apiKey,
-    requestParts,
-    temperature: 0.12,
-    maxOutputTokens: AI_TASK_MAX_TOKENS.grade_speaking,
-    taskType: 'grade_speaking',
-    expectJson: true,
-    store,
-    actorUsername
-  });
+  const speakingMaxTokens = Math.max(8192, Number(AI_TASK_MAX_TOKENS.grade_speaking) || 8192);
+  let parsed;
+  let usedModel;
+  let effectiveGradedMode = hasAnyAudioBinary ? 'gemini_audio' : 'gemini_transcript_only';
+  let effectiveRecordings = preparedRecordings;
+  try {
+    const res = await callGeminiServerJson({
+      apiKey,
+      requestParts,
+      temperature: 0.12,
+      maxOutputTokens: speakingMaxTokens,
+      taskType: 'grade_speaking',
+      expectJson: true,
+      store,
+      actorUsername
+    });
+    parsed = res.parsed;
+    usedModel = res.usedModel;
+  } catch (audioErr) {
+    // If OpenRouter/Gemini rejected binary audio (e.g. webm input_audio 400) but student transcript exists,
+    // immediately retry AI grading in transcript-only mode using the SAME server OpenRouter/Gemini key!
+    if (hasAnyAudioBinary && hasAnyTranscript) {
+      console.warn(
+        `[AI Speaking Audio Retry -> Transcript] actor=${actorUsername || 'unknown'} reason="${audioErr?.message || audioErr}"`
+      );
+      const txOnlyRecordings = preparedRecordings.map(r => ({ ...r, hasAudioBinary: false }));
+      const txOnlyPrompt = buildSpeakingExaminerPrompt({
+        testTitle,
+        partMode,
+        recordings: txOnlyRecordings
+      });
+      const retryRes = await callGeminiServerJson({
+        apiKey,
+        requestParts: [{ text: txOnlyPrompt }],
+        temperature: 0.12,
+        maxOutputTokens: speakingMaxTokens,
+        taskType: 'grade_speaking',
+        expectJson: true,
+        store,
+        actorUsername
+      });
+      parsed = retryRes.parsed;
+      usedModel = retryRes.usedModel;
+      effectiveGradedMode = 'gemini_transcript_only';
+      effectiveRecordings = txOnlyRecordings;
+    } else {
+      throw audioErr;
+    }
+  }
   return normalizeSpeakingEvaluation({
     parsed,
-    recordings: preparedRecordings,
+    recordings: effectiveRecordings,
     usedModel,
-    gradedMode: hasAnyAudioBinary ? 'gemini_audio' : 'gemini_transcript_only'
+    gradedMode: effectiveGradedMode
   });
 }
 
@@ -14737,8 +14778,13 @@ export function attachSyncMiddleware(
               actorUsername: viewer.username
             });
           } catch (geminiErr) {
-            warning = geminiErr?.message || 'AI Speaking grading failed, fallback used';
+            warning = geminiErr?.message || 'AI Speaking grading failed';
+            console.error(
+              `[AI Speaking Error] actor=${viewer.username} provider=${isServerOpenRouterKey(effectiveKey) ? 'openrouter' : 'gemini'} err="${warning}"`
+            );
           }
+        } else {
+          console.warn(`[AI Speaking Warning] actor=${viewer.username} no server AI key configured`);
         }
 
         if (!evaluation) {
@@ -14746,7 +14792,12 @@ export function attachSyncMiddleware(
             const saved = r.audioId ? loadAudioRecord(store, r.audioId) : null;
             return { ...r, hasAudioBinary: Boolean(saved?.buffer?.length > 256 || r.inlineAudioBase64) };
           });
-          evaluation = simulateAISpeakingGrading({ testTitle, partMode, recordings: enriched });
+          evaluation = simulateAISpeakingGrading({
+            testTitle,
+            partMode,
+            recordings: enriched,
+            fallbackReason: warning
+          });
           if (warning) evaluation._fallbackReason = warning;
         }
 

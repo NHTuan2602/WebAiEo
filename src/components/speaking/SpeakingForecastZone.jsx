@@ -1403,6 +1403,8 @@ export default function SpeakingForecastZone({
       {/* Auto-Split & Topic Filter Modal (Part 1, Part 2, Part 3) */}
       {isTeacher && (
         <SpeakingAutoSplitModal
+          aiApiKey={aiApiKey}
+          aiConfigured={aiConfigured}
           isOpen={autoSplitModalState.open}
           initialPartKey={activePartKey}
           initialGroupId={autoSplitModalState.groupId || ''}

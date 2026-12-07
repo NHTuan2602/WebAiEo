@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import {
   mapParsedGroupsToExistingFolders,
   mergeAutoSplitIntoPartGroups,
-  parseSpeakingAutoSplit
+  parseSpeakingAutoSplit,
+  splitSpeakingTextIntoChunks,
+  splitSpeakingWithAi
 } from '../src/utils/speakingAutoSplit.js';
 
 // 1. Test Part 3 multi-group PDF structure (modeled directly on the 48-page Part 3 PDF)
@@ -154,5 +156,83 @@ assert.ok(byExistingId.p3_14?.topics.some(t => t.id === 't_sport'), 'Sports topi
 
 const mergedP3 = mergeAutoSplitIntoPartGroups(part3Existing, mappedP3, { partKey: 'part3' });
 assert.equal(mergedP3.nextGroups.length, part3Existing.length, 'Should NOT create extra folders when mapped to existing folders');
+
+// 6. Test chunked AI splitter (splitSpeakingTextIntoChunks + splitSpeakingWithAi with carry-over & dedup)
+const longText = Array.from({ length: 120 }, (_, i) => `Question ${i + 1}: What do you think about topic item ${i + 1}?`).join('\n');
+const chunks = splitSpeakingTextIntoChunks(longText, 1200);
+assert.ok(chunks.length >= 4, 'Long text should split cleanly into multiple chunks');
+
+const progressEvents = [];
+let callCount = 0;
+const aiRes = await splitSpeakingWithAi({
+  rawText: 'PERSON\nA famous person\nWhy do people want to be famous?\n\n' + 'More questions...\n'.repeat(320),
+  partNumber: 3,
+  existingGroups: part3Existing,
+  onProgress: ev => progressEvents.push(ev),
+  aiCallFn: async () => {
+    callCount += 1;
+    if (callCount === 1) {
+      return {
+        parsed: {
+          items: [
+            {
+              group: 'Nhóm 5: Society & Community',
+              topic: '1. A famous person in your local area',
+              part: 3,
+              questions: [
+                { prompt: 'Why do many people want to be famous?', bullets: [] },
+                { prompt: 'Do you think fame brings more advantages or disadvantages?', bullets: [] }
+              ]
+            }
+          ]
+        }
+      };
+    }
+    return {
+      parsed: {
+        items: [
+          {
+            group: 'Nhóm 5: Society & Community',
+            topic: 'A famous person in your local area',
+            part: 3,
+            questions: [
+              { prompt: 'Why do many people want to be famous?', bullets: [] }, // duplicate across chunk boundary
+              { prompt: 'Can ordinary people become famous overnight?', bullets: [] }
+            ]
+          }
+        ]
+      }
+    };
+  }
+});
+assert.ok(progressEvents.length >= 1, 'Should emit AI chunk progress events');
+assert.equal(aiRes.groups.length, 1);
+assert.equal(aiRes.groups[0].topics.length, 1, 'Same topic across chunks should merge cleanly');
+assert.equal(aiRes.groups[0].topics[0].name, 'A famous person in your local area', 'Should strip leading numbering from topic');
+assert.equal(aiRes.groups[0].topics[0].questions.length, 3, 'Should deduplicate repeated questions across chunks');
+
+// 7. Test AI splitter for Part 2 Cue Card + bullets
+const aiP2 = await splitSpeakingWithAi({
+  rawText: 'Describe a quiet place you like to visit',
+  partNumber: 2,
+  aiCallFn: async () => ({
+    parsed: {
+      items: [
+        {
+          group: 'Nhóm 2: Places',
+          topic: 'A quiet place you like to visit',
+          part: 2,
+          questions: [
+            {
+              prompt: 'Describe a quiet place you like to visit',
+              bullets: ['Where it is', 'How often you go there', 'What you do there']
+            }
+          ]
+        }
+      ]
+    }
+  })
+});
+assert.equal(aiP2.groups[0].topics[0].questions[0].bullets.length, 3);
 
 console.log('OK: all speakingAutoSplit unit tests passed');

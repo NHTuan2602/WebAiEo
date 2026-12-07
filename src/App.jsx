@@ -5693,8 +5693,10 @@ export default function App() {
           fluencyMetrics: ev?.fluencyMetrics || r.fluencyMetrics || null,
           feedback: ev?.feedback || r.feedback || '',
           grammarVocabularyFixes: ev?.grammarVocabularyFixes || r.grammarVocabularyFixes || [],
+          sentenceImprovements: ev?.sentenceImprovements || r.sentenceImprovements || [],
           vocabularyUpgrades: ev?.vocabularyUpgrades || r.vocabularyUpgrades || [],
-          upgradedSample: ev?.upgradedSample || r.upgradedSample || ''
+          upgradedSample: ev?.upgradedSample || r.upgradedSample || '',
+          naturalSample: ev?.naturalSample || r.naturalSample || ''
         };
       });
 

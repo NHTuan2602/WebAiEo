@@ -20,10 +20,13 @@ import {
   extractSpeakingPdfRichLines,
   mapParsedGroupsToExistingFolders,
   mergeAutoSplitIntoPartGroups,
-  parseSpeakingAutoSplit
+  parseSpeakingAutoSplit,
+  splitSpeakingWithAi
 } from '../../utils/speakingAutoSplit';
 
 export default function SpeakingAutoSplitModal({
+  aiApiKey = '',
+  aiConfigured = false,
   isOpen = false,
   initialPartKey = 'part1',
   initialGroupId = '',
@@ -33,6 +36,9 @@ export default function SpeakingAutoSplitModal({
   showToast
 }) {
   const [targetPartKey, setTargetPartKey] = useState(initialPartKey || 'part1');
+  // 'ai' = AI Chia Chuẩn (default, uses server OpenRouter/Gemini key) | 'fast' = Tách nhanh không cần AI
+  const [splitEngine, setSplitEngine] = useState('ai');
+  const [aiProgress, setAiProgress] = useState({ current: 0, total: 0, label: '' });
   // '__auto_existing__' = map every topic into existing folders of the Part (exact old folder names!)
   // '__pdf_groups__' = keep PDF's own group headers (PERSON, PLACE...)
   // or a specific existing group.id = push all selected topics into that one folder
@@ -54,6 +60,8 @@ export default function SpeakingAutoSplitModal({
   useEffect(() => {
     if (!isOpen) return;
     setTargetPartKey(initialPartKey || 'part1');
+    setSplitEngine('ai');
+    setAiProgress({ current: 0, total: 0, label: '' });
     setTargetGroupMode(initialGroupId || '__auto_existing__');
     setMergeDuplicateFolders(true);
     setRawInputText('');
@@ -129,33 +137,86 @@ export default function SpeakingAutoSplitModal({
       return;
     }
     setParsingPdf(true);
+    setAiProgress({ current: 0, total: 0, label: 'Đang đọc văn bản từ file PDF...' });
     try {
       const { lines, numPages } = await extractSpeakingPdfRichLines(file);
-      const result = parseSpeakingAutoSplit({
-        richLines: lines,
-        partNumber: targetPartNumber,
-        defaultGroupName:
-          existingPartGroups.find(g => g.id === targetGroupMode)?.name || `Nhóm 1: Part ${targetPartNumber}`
-      });
+      let result;
+      if (splitEngine === 'ai') {
+        if (!aiApiKey?.trim() && !aiConfigured) {
+          showToast?.('Chưa cấu hình API Key AI trên máy chủ — tự chuyển sang chế độ Tách nhanh.', 'info');
+          result = parseSpeakingAutoSplit({
+            richLines: lines,
+            partNumber: targetPartNumber,
+            defaultGroupName:
+              existingPartGroups.find(g => g.id === targetGroupMode)?.name || `Nhóm 1: Part ${targetPartNumber}`
+          });
+        } else {
+          result = await splitSpeakingWithAi({
+            richLines: lines,
+            partNumber: targetPartNumber,
+            existingGroups: existingPartGroups,
+            apiKey: aiApiKey,
+            onProgress: prog => setAiProgress(prog)
+          });
+        }
+      } else {
+        result = parseSpeakingAutoSplit({
+          richLines: lines,
+          partNumber: targetPartNumber,
+          defaultGroupName:
+            existingPartGroups.find(g => g.id === targetGroupMode)?.name || `Nhóm 1: Part ${targetPartNumber}`
+        });
+      }
       setSourceFileName(`${file.name} (${numPages} trang)`);
       applyParsedResult(result, `${file.name} (${numPages} trang)`);
     } catch (err) {
-      showToast?.(err?.message || 'Lỗi khi đọc file PDF.', 'error');
+      showToast?.(err?.message || 'Lỗi khi đọc & chia đề từ file PDF.', 'error');
     } finally {
       setParsingPdf(false);
+      setAiProgress({ current: 0, total: 0, label: '' });
     }
   };
 
-  const handleParsePastedText = () => {
+  const handleParsePastedText = async () => {
     if (!rawInputText.trim()) return;
-    const result = parseSpeakingAutoSplit({
-      rawText: rawInputText,
-      partNumber: targetPartNumber,
-      defaultGroupName:
-        existingPartGroups.find(g => g.id === targetGroupMode)?.name || `Nhóm 1: Part ${targetPartNumber}`
-    });
-    setSourceFileName('Văn bản đã dán');
-    applyParsedResult(result, 'văn bản đã dán');
+    setParsingPdf(true);
+    setAiProgress({ current: 0, total: 0, label: 'Đang phân tích văn bản...' });
+    try {
+      let result;
+      if (splitEngine === 'ai') {
+        if (!aiApiKey?.trim() && !aiConfigured) {
+          showToast?.('Chưa cấu hình API Key AI trên máy chủ — tự chuyển sang chế độ Tách nhanh.', 'info');
+          result = parseSpeakingAutoSplit({
+            rawText: rawInputText,
+            partNumber: targetPartNumber,
+            defaultGroupName:
+              existingPartGroups.find(g => g.id === targetGroupMode)?.name || `Nhóm 1: Part ${targetPartNumber}`
+          });
+        } else {
+          result = await splitSpeakingWithAi({
+            rawText: rawInputText,
+            partNumber: targetPartNumber,
+            existingGroups: existingPartGroups,
+            apiKey: aiApiKey,
+            onProgress: prog => setAiProgress(prog)
+          });
+        }
+      } else {
+        result = parseSpeakingAutoSplit({
+          rawText: rawInputText,
+          partNumber: targetPartNumber,
+          defaultGroupName:
+            existingPartGroups.find(g => g.id === targetGroupMode)?.name || `Nhóm 1: Part ${targetPartNumber}`
+        });
+      }
+      setSourceFileName('Văn bản đã dán');
+      applyParsedResult(result, 'văn bản đã dán');
+    } catch (err) {
+      showToast?.(err?.message || 'Lỗi khi AI phân tích văn bản.', 'error');
+    } finally {
+      setParsingPdf(false);
+      setAiProgress({ current: 0, total: 0, label: '' });
+    }
   };
 
   const normalizedFilter = filterQuery.trim().toLowerCase();
@@ -449,6 +510,68 @@ export default function SpeakingAutoSplitModal({
             </div>
           </div>
 
+          {/* Engine Mode Switcher: AI Chia Chuẩn (Default) vs Tách nhanh không cần AI */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A]">
+            <span className="text-xs font-semibold text-[#334155] dark:text-[#D4D4D8]">
+              Chế độ chia đề:
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                disabled={parsingPdf}
+                onClick={() => setSplitEngine('ai')}
+                className={`px-3 py-1.5 rounded-md text-xs font-bold border inline-flex items-center gap-1.5 transition-colors ${
+                  splitEngine === 'ai'
+                    ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                    : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A]'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                AI Chia Chuẩn (Khuyên dùng)
+              </button>
+              <button
+                type="button"
+                disabled={parsingPdf}
+                onClick={() => setSplitEngine('fast')}
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold border transition-colors ${
+                  splitEngine === 'fast'
+                    ? 'bg-amber-500 text-slate-950 border-amber-500'
+                    : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A]'
+                }`}
+              >
+                Tách nhanh không cần AI
+              </button>
+            </div>
+          </div>
+
+          {/* Live AI Chunk Progress Bar */}
+          {parsingPdf && (
+            <div className="p-3.5 rounded-lg bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#0369A1] dark:text-[#38BDF8]">
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                  {aiProgress.label || 'Đang xử lý & tách Topic...'}
+                </span>
+                {aiProgress.total > 0 && (
+                  <span className="tabular-nums">
+                    {Math.round((aiProgress.current / aiProgress.total) * 100)}%
+                  </span>
+                )}
+              </div>
+              <div className="w-full h-2 rounded-full bg-sky-200/70 dark:bg-sky-900/50 overflow-hidden">
+                <div
+                  className="h-full bg-[#0369A1] dark:bg-[#38BDF8] rounded-full transition-all duration-300"
+                  style={{
+                    width:
+                      aiProgress.total > 0
+                        ? `${Math.max(8, Math.round((aiProgress.current / aiProgress.total) * 100))}%`
+                        : '35%'
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
           {/* Step 1: PDF Upload or Paste Text */}
           {parsedGroups.length === 0 ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -467,7 +590,9 @@ export default function SpeakingAutoSplitModal({
                       Tải file PDF Speaking Part {targetPartNumber}
                     </p>
                     <p className="text-xs text-[#475569] dark:text-[#A1A1AA] max-w-xs leading-relaxed">
-                      Tự đọc trực tiếp file PDF (kể cả file 40–50 trang, 600+ câu hỏi) không cần chờ AI, tự chia Nhóm (PERSON, PLACE &amp; EVENT, MEMORY, OBJECT...) &amp; từng Topic để bạn lọc trước khi đẩy lên.
+                      {splitEngine === 'ai'
+                        ? 'AI tự động chia nhỏ PDF (kể cả 40–50 trang), nhận diện chuẩn Nhóm, Topic, Cue Card Part 2 & câu hỏi để bạn lọc trước khi đẩy lên.'
+                        : 'Tách nhanh trực tiếp trên máy không cần AI (dự phòng khi chưa có kết nối AI).'}
                     </p>
                   </>
                 )}
@@ -506,10 +631,10 @@ export default function SpeakingAutoSplitModal({
                   <button
                     type="button"
                     onClick={handleParsePastedText}
-                    disabled={!rawInputText.trim()}
+                    disabled={!rawInputText.trim() || parsingPdf}
                     className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-40 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                   >
-                    <Filter className="w-3.5 h-3.5" /> Phân Tích &amp; Lọc Topic
+                    <Filter className="w-3.5 h-3.5" /> {splitEngine === 'ai' ? 'AI Phân Tích & Lọc Topic' : 'Tách Nhanh & Lọc Topic'}
                   </button>
                 </div>
               </div>

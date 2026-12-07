@@ -326,7 +326,15 @@ Return ONLY strictly valid JSON matching this schema (no markdown fences):
         {
           "original": "very like",
           "corrected": "really enjoy",
-          "reason": "Dịch word-by-word từ tiếng Việt; không dùng 'very' trước động từ 'like'."
+          "reason": "Dịch word-by-word từ tiếng Việt; không dùng 'very' trước động từ 'like'.",
+          "criterion": "gra"
+        }
+      ],
+      "sentenceImprovements": [
+        {
+          "original": "Original weak sentence from the student transcript.",
+          "improved": "Natural Band 7.5-8.5 rewritten sentence keeping the student's idea.",
+          "reason": "Giải thích ngắn gọn lý do cải thiện bằng tiếng Việt."
         }
       ],
       "vocabularyUpgrades": [
@@ -337,7 +345,8 @@ Return ONLY strictly valid JSON matching this schema (no markdown fences):
           "meaning": "giúp tối ưu hóa việc đi lại hằng ngày"
         }
       ],
-      "upgradedSample": "Natural Band 8+ model response..."
+      "upgradedSample": "Natural Band 8+ model response based on the candidate's own ideas, wrapping 3-5 high-scoring collocations in **double asterisks** (e.g. **do your own thing**, **keep an eye on your belongings**).",
+      "naturalSample": "Warm, conversational Band 7.5-8.0 natural spoken version keeping the same ideas, also wrapping key natural phrases in **double asterisks**."
     }
   ]
 }`;
@@ -384,7 +393,8 @@ export function buildTranscriptCorrectionSegments(transcript = '', fixes = []) {
           idx,
           original: String(f?.original || '').trim(),
           corrected: String(f?.corrected || '').trim(),
-          reason: String(f?.reason || '').trim()
+          reason: String(f?.reason || '').trim(),
+          criterion: String(f?.criterion || '').trim().toLowerCase()
         }))
         .filter(f => f.original && f.corrected)
     : [];
@@ -447,6 +457,7 @@ export function buildTranscriptCorrectionSegments(transcript = '', fixes = []) {
       original: cand.fix.original,
       corrected: cand.fix.corrected,
       reason: cand.fix.reason,
+      criterion: cand.fix.criterion || '',
       idx: cand.fix.idx
     });
     pos = cand.end;
@@ -572,6 +583,27 @@ export function normalizeSpeakingEvaluation({ parsed, recordings = [], usedModel
         ? `${baseQFeedback} [${qCapInfo.reason} → giới hạn tối đa Band ${effectiveQCap.toFixed(1)}]`
         : baseQFeedback;
 
+    const inferFixCriterion = (fixObj) => {
+      const explicit = String(fixObj?.criterion || '').trim().toLowerCase();
+      if (['fc', 'lr', 'gra', 'pr'].includes(explicit)) return explicit;
+      const text = `${fixObj?.original || ''} ${fixObj?.reason || ''}`.toLowerCase();
+      if (/\b(um|uh|er|erm|pause|ngập ngừng|lặp từ|trôi chảy|mạch lạc|nối ý)\b/.test(text)) return 'fc';
+      if (/\b(phát âm|âm cuối|trọng âm|ngữ điệu|pronunciation|stress|intonation)\b/.test(text)) return 'pr';
+      if (/\b(collocation|từ vựng|word choice|tự nhiên hơn|lặp từ|paraphrase|lexical)\b/.test(text)) return 'lr';
+      return 'gra';
+    };
+
+    const sentenceImprovements = Array.isArray(matched.sentenceImprovements)
+      ? matched.sentenceImprovements
+          .filter(s => s && (s.original || s.improved))
+          .slice(0, 5)
+          .map(s => ({
+            original: String(s.original || '').trim(),
+            improved: String(s.improved || '').trim(),
+            reason: String(s.reason || '').trim()
+          }))
+      : [];
+
     return {
       questionId: rec.questionId,
       part: rec.part || 1,
@@ -586,15 +618,18 @@ export function normalizeSpeakingEvaluation({ parsed, recordings = [], usedModel
       grammarVocabularyFixes: Array.isArray(matched.grammarVocabularyFixes)
         ? matched.grammarVocabularyFixes
             .filter(f => f && (f.original || f.corrected))
-            .slice(0, 6)
+            .slice(0, 10)
             .map(f => ({
               original: String(f.original || '').trim(),
               corrected: String(f.corrected || '').trim(),
-              reason: String(f.reason || '').trim()
+              reason: String(f.reason || '').trim(),
+              criterion: inferFixCriterion(f)
             }))
         : [],
+      sentenceImprovements,
       vocabularyUpgrades,
-      upgradedSample: String(matched.upgradedSample || '').trim()
+      upgradedSample: String(matched.upgradedSample || '').trim(),
+      naturalSample: String(matched.naturalSample || '').trim()
     };
   });
 
@@ -657,8 +692,9 @@ export function normalizeSpeakingEvaluation({ parsed, recordings = [], usedModel
  * Strictly calibrated (conservative ceiling <= 5.5, hard cap 0.0-3.0 on short/junk/gibberish)
  * to avoid ever inflating scores without real AI audio review.
  */
-export function simulateAISpeakingGrading({ testTitle = '', partMode = 'full', recordings = [] }) {
+export function simulateAISpeakingGrading({ testTitle = '', partMode = 'full', recordings = [], fallbackReason = '' }) {
   const recList = Array.isArray(recordings) ? recordings : [];
+  const cleanFallbackReason = String(fallbackReason || '').trim();
   const validRecs = recList.filter(r => (Number(r.durationSec) || 0) >= 1 && (r.hasAudioBinary || Boolean(r.audioUrl) || String(r.clientTranscript || '').trim().length > 0));
 
   if (validRecs.length === 0) {
@@ -769,11 +805,21 @@ export function simulateAISpeakingGrading({ testTitle = '', partMode = 'full', r
           : 'Nhập Google Gemini API Key để AI nghe trực tiếp nhịp điệu, phát âm & điểm ngừng thực tế trong file âm thanh.'
       },
       feedback: rawWords.length > 0
-        ? `Ghi âm ${Math.round(dur)}s (${meaningfulWords.length} từ có nghĩa${wpm ? `, ~${wpm} từ/phút` : ''}). ${meaningfulWords.length >= 25 ? 'Điểm dự phòng được chấm thận trọng; cần cấu hình Gemini API để chấm sâu ngữ pháp, collocation và phát âm.' : 'Câu trả lời quá ngắn/ít từ có nghĩa nên bị trừ nặng theo chuẩn giám khảo nghiêm khắc.'}`
-        : `Đã lưu file ghi âm (${Math.round(dur)} giây). Chấm dự phòng thận trọng theo thời lượng vì chưa có transcript/Gemini Audio.`,
+        ? `Ghi âm ${Math.round(dur)}s (${meaningfulWords.length} từ có nghĩa${wpm ? `, ~${wpm} từ/phút` : ''}). ${
+            meaningfulWords.length >= 25
+              ? cleanFallbackReason
+                ? `Điểm dự phòng được chấm thận trọng do lỗi kết nối AI (${cleanFallbackReason}). Bấm "AI Chấm Lại" để chấm sâu.`
+                : 'Điểm dự phòng được chấm thận trọng; cần cấu hình API Key AI (OpenRouter / Gemini) trên máy chủ để chấm sâu ngữ pháp, collocation và phát âm.'
+              : 'Câu trả lời quá ngắn/ít từ có nghĩa nên bị trừ nặng theo chuẩn giám khảo nghiêm khắc.'
+          }`
+        : `Đã lưu file ghi âm (${Math.round(dur)} giây). Chấm dự phòng thận trọng theo thời lượng${cleanFallbackReason ? ` (${cleanFallbackReason})` : ' vì chưa có transcript/AI Audio'}.`,
       grammarVocabularyFixes: heuristicFixes,
+      sentenceImprovements: [],
       vocabularyUpgrades: [],
-      upgradedSample: 'Cấu hình Google Gemini API Key trong Tài khoản Giáo viên để AI nghe trực tiếp file ghi âm, chép lời chính xác, sửa từng lỗi dùng từ và gợi ý câu trả lời nâng band.'
+      upgradedSample: cleanFallbackReason
+        ? `Không thể tạo bài mẫu AI do lỗi tạm thời (${cleanFallbackReason}). Vui lòng bấm "AI Chấm Lại".`
+        : 'Cấu hình API Key AI (OpenRouter / Gemini) trong Tài khoản Giáo viên để AI chấm sâu, sửa từng lỗi và gợi ý bài mẫu nâng band.',
+      naturalSample: ''
     };
   });
 
