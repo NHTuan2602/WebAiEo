@@ -689,6 +689,452 @@ function isTfngLikeQuestion(question, options = []) {
   return upperOpts.includes('NOT GIVEN') && (upperOpts.includes('TRUE') || upperOpts.includes('YES'));
 }
 
+const UK_TO_US_SPELLING_MAP = {
+  colour: 'color', colours: 'colors', coloured: 'colored', colourful: 'colorful',
+  centre: 'center', centres: 'centers', centred: 'centered',
+  theatre: 'theater', theatres: 'theaters',
+  programme: 'program', programmes: 'programs',
+  neighbour: 'neighbor', neighbours: 'neighbors', neighbourhood: 'neighborhood', neighbourhoods: 'neighborhoods',
+  metre: 'meter', metres: 'meters', kilometre: 'kilometer', kilometres: 'kilometers',
+  centimetre: 'centimeter', centimetres: 'centimeters', millimetre: 'millimeter', millimetres: 'millimeters',
+  litre: 'liter', litres: 'liters',
+  favour: 'favor', favours: 'favors', favourite: 'favorite', favourites: 'favorites', favourable: 'favorable',
+  behaviour: 'behavior', behaviours: 'behaviors', behavioural: 'behavioral',
+  labour: 'labor', honour: 'honor', honours: 'honors', honoured: 'honored',
+  harbour: 'harbor', harbours: 'harbors', flavour: 'flavor', flavours: 'flavors',
+  humour: 'humor', rumour: 'rumor', rumours: 'rumors', armour: 'armor',
+  defence: 'defense', licence: 'license', licences: 'licenses', offence: 'offense', offences: 'offenses',
+  practise: 'practice', practised: 'practiced', practising: 'practicing',
+  grey: 'gray', tyre: 'tire', tyres: 'tires', cheque: 'check', cheques: 'checks',
+  jewellery: 'jewelry', catalogue: 'catalog', catalogues: 'catalogs',
+  dialogue: 'dialog', dialogues: 'dialogs', analogue: 'analog',
+  aeroplane: 'airplane', aeroplanes: 'airplanes', aluminium: 'aluminum', pyjamas: 'pajamas',
+  travelled: 'traveled', travelling: 'traveling', traveller: 'traveler', travellers: 'travelers',
+  cancelled: 'canceled', cancelling: 'canceling',
+  labelled: 'labeled', labelling: 'labeling',
+  modelled: 'modeled', modelling: 'modeling',
+  counselled: 'counseled', counselling: 'counseling', counsellor: 'counselor', counsellors: 'counselors',
+  enrolment: 'enrollment', enrolments: 'enrollments', enrol: 'enroll',
+  fulfil: 'fulfill', fulfilled: 'fulfilled', fulfilling: 'fulfilling', fulfilment: 'fulfillment',
+  skilful: 'skillful', wilful: 'willful', marvellous: 'marvelous', woollen: 'woolen',
+  sceptical: 'skeptical', manoeuvre: 'maneuver', manoeuvres: 'maneuvers',
+  artefact: 'artifact', artefacts: 'artifacts', ageing: 'aging',
+  judgement: 'judgment', judgements: 'judgments', acknowledgement: 'acknowledgment',
+  plough: 'plow', mould: 'mold', cosy: 'cozy', yoghurt: 'yogurt', doughnut: 'donut',
+  storey: 'story', storeys: 'stories', fibre: 'fiber', fibres: 'fibers',
+  paediatric: 'pediatric', anaemia: 'anemia', foetus: 'fetus', diarrhoea: 'diarrhea'
+};
+
+const IELTS_MONTH_MAP = {
+  jan: 1, january: 1,
+  feb: 2, february: 2,
+  mar: 3, march: 3,
+  apr: 4, april: 4,
+  may: 5,
+  jun: 6, june: 6,
+  jul: 7, july: 7,
+  aug: 8, august: 8,
+  sep: 9, sept: 9, september: 9,
+  oct: 10, october: 10,
+  nov: 11, november: 11,
+  dec: 12, december: 12
+};
+
+const CARDINAL_SMALL = {
+  zero: 0, oh: 0, nought: 0,
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9,
+  ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15,
+  sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19
+};
+
+const CARDINAL_TENS = {
+  twenty: 20, thirty: 30, forty: 40, fifty: 50,
+  sixty: 60, seventy: 70, eighty: 80, ninety: 90
+};
+
+const ORDINAL_WORDS = {
+  first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9,
+  tenth: 10, eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15,
+  sixteenth: 16, seventeenth: 17, eighteenth: 18, nineteenth: 19, twentieth: 20,
+  'twenty-first': 21, 'twenty first': 21, 'twenty-second': 22, 'twenty second': 22,
+  'twenty-third': 23, 'twenty third': 23, 'twenty-fourth': 24, 'twenty fourth': 24,
+  'twenty-fifth': 25, 'twenty fifth': 25, 'twenty-sixth': 26, 'twenty sixth': 26,
+  'twenty-seventh': 27, 'twenty seventh': 27, 'twenty-eighth': 28, 'twenty eighth': 28,
+  'twenty-ninth': 29, 'twenty ninth': 29, thirtieth: 30,
+  'thirty-first': 31, 'thirty first': 31
+};
+
+function normalizeClozeSurface(raw = '') {
+  return String(raw ?? '')
+    .replace(/[\u00a0\u200b-\u200d\ufeff]/g, ' ')
+    .replace(/[‘’`´]/g, "'")
+    .replace(/[“”]/g, '"')
+    .replace(/[–—−]/g, '-')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+function stripOuterClozePunctuation(str = '') {
+  return String(str || '')
+    .trim()
+    .replace(/^[,.;:!?'"()[\]]+|[,.;:!?'"]+$/g, '')
+    .trim();
+}
+
+function canonicalizeUkUsWord(word = '') {
+  if (!word) return '';
+  if (UK_TO_US_SPELLING_MAP[word]) return UK_TO_US_SPELLING_MAP[word];
+  if (word.length >= 6) {
+    if (word.endsWith('isations')) return `${word.slice(0, -8)}izations`;
+    if (word.endsWith('isation')) return `${word.slice(0, -7)}ization`;
+    if (word.endsWith('ising')) return `${word.slice(0, -5)}izing`;
+    if (word.endsWith('ised')) return `${word.slice(0, -4)}ized`;
+    if (word.endsWith('iser')) return `${word.slice(0, -4)}izer`;
+    if (word.endsWith('isers')) return `${word.slice(0, -5)}izers`;
+    if (word.endsWith('yses')) return `${word.slice(0, -4)}yzes`;
+    if (word.endsWith('ysed')) return `${word.slice(0, -4)}yzed`;
+    if (word.endsWith('ysing')) return `${word.slice(0, -5)}yzing`;
+    if (word.endsWith('yse')) return `${word.slice(0, -3)}yze`;
+    if (word.endsWith('ise') && !/(?:wise|rise|prise|cise|guise|bruise|cruise|noise|poise|praise|raise|mise|vise|tise)$/.test(word)) {
+      return `${word.slice(0, -3)}ize`;
+    }
+  }
+  return word;
+}
+
+function canonicalizeClozePhrase(str = '') {
+  const cleaned = stripOuterClozePunctuation(normalizeClozeSurface(str))
+    .replace(/\s*&\s*/g, ' and ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return '';
+  return cleaned
+    .split(' ')
+    .map(tok =>
+      tok
+        .split('-')
+        .map(sub => canonicalizeUkUsWord(sub))
+        .join('-')
+    )
+    .join(' ');
+}
+
+function parseEnglishCardinalNumber(raw = '') {
+  const cleaned = stripOuterClozePunctuation(normalizeClozeSurface(raw)).replace(/-/g, ' ');
+  if (!cleaned) return null;
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length === 0 || words.length > 7) return null;
+  if (words.length === 1 && words[0] === 'oh') return null;
+
+  let total = 0;
+  let current = 0;
+  let sawNumber = false;
+  for (const w of words) {
+    if (w === 'and') {
+      if (!sawNumber) return null;
+      continue;
+    }
+    if (w === 'a' && !sawNumber && (words.includes('hundred') || words.includes('thousand'))) {
+      current = 1;
+      sawNumber = true;
+      continue;
+    }
+    if (Object.prototype.hasOwnProperty.call(CARDINAL_SMALL, w)) {
+      current += CARDINAL_SMALL[w];
+      sawNumber = true;
+    } else if (Object.prototype.hasOwnProperty.call(CARDINAL_TENS, w)) {
+      current += CARDINAL_TENS[w];
+      sawNumber = true;
+    } else if (w === 'hundred') {
+      current = (current || 1) * 100;
+      sawNumber = true;
+    } else if (w === 'thousand') {
+      total += (current || 1) * 1000;
+      current = 0;
+      sawNumber = true;
+    } else {
+      return null;
+    }
+  }
+  return sawNumber ? total + current : null;
+}
+
+function parseEnglishOrdinal(raw = '') {
+  const cleaned = stripOuterClozePunctuation(normalizeClozeSurface(raw));
+  if (!cleaned) return null;
+  if (Object.prototype.hasOwnProperty.call(ORDINAL_WORDS, cleaned)) {
+    return ORDINAL_WORDS[cleaned];
+  }
+  const m = cleaned.match(/^(\d{1,2})(?:st|nd|rd|th)$/);
+  if (m) {
+    const n = Number(m[1]);
+    if (n >= 1 && n <= 31) return n;
+  }
+  return null;
+}
+
+function parseIeltsDate(raw = '') {
+  const cleaned = stripOuterClozePunctuation(normalizeClozeSurface(raw)).replace(/,/g, ' ').replace(/\s+/g, ' ');
+  if (!cleaned) return '';
+  // "14 October", "14th October", "14th of October", "14 Oct"
+  let m = cleaned.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+(?:of\s+)?([a-z]{3,9})\.?$/);
+  if (m && IELTS_MONTH_MAP[m[2]]) {
+    const day = Number(m[1]);
+    if (day >= 1 && day <= 31) return `date:${day}:${IELTS_MONTH_MAP[m[2]]}`;
+  }
+  // "October 14", "October 14th", "October the 14th", "Oct 14"
+  m = cleaned.match(/^([a-z]{3,9})\.?\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?$/);
+  if (m && IELTS_MONTH_MAP[m[1]]) {
+    const day = Number(m[2]);
+    if (day >= 1 && day <= 31) return `date:${day}:${IELTS_MONTH_MAP[m[1]]}`;
+  }
+  return '';
+}
+
+function parseIeltsTime(raw = '') {
+  const cleaned = stripOuterClozePunctuation(normalizeClozeSurface(raw));
+  if (!cleaned) return null;
+  // "4:45", "04:45", "4.45", "9.30 am", "9:30a.m.", "4 pm", "4:00 p.m.", "4 o'clock"
+  let m = cleaned.match(/^(\d{1,2})[:.](\d{2})(?:\s*(a\.?m\.?|p\.?m\.?))?$/);
+  if (m) {
+    const h = Number(m[1]);
+    const mm = Number(m[2]);
+    const ampm = m[3] ? m[3].replace(/\./g, '') : '';
+    if (h >= 0 && h <= 23 && mm >= 0 && mm <= 59) {
+      // Avoid misclassifying pure currency decimals like "15.50" as time unless ':' or am/pm is present, or h <= 12 & mm % 5 === 0
+      const hasColonOrMeridiem = cleaned.includes(':') || Boolean(ampm);
+      if (hasColonOrMeridiem || (h >= 1 && h <= 12 && mm % 5 === 0)) {
+        return { h, mm, ampm };
+      }
+    }
+  }
+  m = cleaned.match(/^(\d{1,2})\s*(a\.?m\.?|p\.?m\.?|o'?\s*clock)$/);
+  if (m) {
+    const h = Number(m[1]);
+    const suffix = m[2].replace(/[.\s']/g, '');
+    const ampm = suffix === 'am' || suffix === 'pm' ? suffix : '';
+    if (h >= 1 && h <= 12) {
+      return { h, mm: 0, ampm };
+    }
+  }
+  return null;
+}
+
+function parseIeltsNumericOrCurrency(raw = '') {
+  const cleaned = stripOuterClozePunctuation(normalizeClozeSurface(raw));
+  if (!cleaned) return null;
+  // Skip phone numbers with leading 0 and >= 6 digits (e.g. 07789 234512)
+  if (/^0\d[\d\s-]{4,}$/.test(cleaned)) return null;
+
+  let unit = '';
+  let core = cleaned;
+
+  if (/^£\s*/.test(core)) {
+    unit = 'gbp';
+    core = core.replace(/^£\s*/, '');
+  } else if (/^\$\s*/.test(core)) {
+    unit = 'usd';
+    core = core.replace(/^\$\s*/, '');
+  } else if (/^€\s*/.test(core)) {
+    unit = 'eur';
+    core = core.replace(/^€\s*/, '');
+  } else if (/\s*(?:pounds?|gbp)$/.test(core)) {
+    unit = 'gbp';
+    core = core.replace(/\s*(?:pounds?|gbp)$/, '');
+  } else if (/\s*(?:dollars?|usd)$/.test(core)) {
+    unit = 'usd';
+    core = core.replace(/\s*(?:dollars?|usd)$/, '');
+  } else if (/\s*(?:euros?|eur)$/.test(core)) {
+    unit = 'eur';
+    core = core.replace(/\s*(?:euros?|eur)$/, '');
+  } else if (/\s*(?:%|percent|per\s+cent)$/.test(core)) {
+    unit = 'pct';
+    core = core.replace(/\s*(?:%|percent|per\s+cent)$/, '');
+  }
+
+  core = core.trim();
+  if (!core) return null;
+
+  // Numeric with optional thousands comma/space: "1,500", "1 500", "15.00", "15.5"
+  if (/^\d{1,3}(?:[,\s]\d{3})+(?:\.\d+)?$/.test(core) || /^\d+(?:\.\d+)?$/.test(core)) {
+    const num = Number(core.replace(/[,\s]/g, ''));
+    if (Number.isFinite(num)) return { value: num, unit };
+  }
+
+  const wordNum = parseEnglishCardinalNumber(core);
+  if (wordNum !== null) {
+    return { value: wordNum, unit };
+  }
+  return null;
+}
+
+function extractCompactClozeCode(raw = '') {
+  const cleaned = stripOuterClozePunctuation(normalizeClozeSurface(raw));
+  if (!cleaned) return '';
+  // Phone number (>= 6 digits, only digits/spaces/hyphens)
+  if (/^[\d\s-]{6,22}$/.test(cleaned)) {
+    const digits = cleaned.replace(/[\s-]/g, '');
+    if (digits.length >= 6) return `phone:${digits}`;
+  }
+  // Alphanumeric postcode / reference code (e.g. "WS17 8GP" <-> "WS178GP", "AB-123" <-> "AB123")
+  if (/^[a-z0-9\s-]{3,16}$/.test(cleaned) && /[a-z]/.test(cleaned) && /\d/.test(cleaned)) {
+    const tokens = cleaned.split(/[\s-]+/).filter(Boolean);
+    const hasMixedToken = tokens.some(t => /[a-z]/.test(t) && /\d/.test(t));
+    const allShortCodeTokens = tokens.length <= 3 && tokens.every(t => t.length <= 4 && !IELTS_MONTH_MAP[t]);
+    if (hasMixedToken || allShortCodeTokens) {
+      return `alnum:${tokens.join('')}`;
+    }
+  }
+  return '';
+}
+
+function expandOptionalParentheses(text = '') {
+  const str = String(text || '').trim();
+  if (!str || !str.includes('(')) return [str];
+  const groupRegex = /\(([^()]{1,48})\)/;
+  let results = [str];
+  for (let step = 0; step < 5; step += 1) {
+    let anyExpanded = false;
+    const next = [];
+    for (const item of results) {
+      const m = item.match(groupRegex);
+      if (!m) {
+        next.push(item);
+        continue;
+      }
+      anyExpanded = true;
+      const before = item.slice(0, m.index);
+      const after = item.slice(m.index + m[0].length);
+      const insideParts = m[1]
+        .split('/')
+        .map(p => p.trim())
+        .filter(Boolean);
+      // Include omitted form AND each option inside (...)
+      const choices = ['', ...insideParts];
+      for (const ch of choices) {
+        const combined = `${before}${ch}${after}`.replace(/\s+/g, ' ').trim();
+        if (combined && !next.includes(combined)) {
+          next.push(combined);
+        }
+      }
+    }
+    results = next.slice(0, 48);
+    if (!anyExpanded) break;
+  }
+  return results;
+}
+
+function splitTopLevelClozeVariants(rawKey = '') {
+  const input = String(rawKey || '').trim();
+  if (!input) return [];
+  const rawParts = [];
+  let depth = 0;
+  let current = '';
+  const isPureNumericSlash = /^\d{1,4}\/\d{1,4}(?:\/\d{1,4})?$/.test(input);
+
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    if (ch === '(') depth += 1;
+    else if (ch === ')' && depth > 0) depth -= 1;
+
+    if (depth === 0 && (ch === '|' || ch === ';' || (ch === '/' && !isPureNumericSlash))) {
+      if (current.trim()) rawParts.push(current.trim());
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim()) rawParts.push(current.trim());
+
+  // Also split on standalone " or " outside parentheses
+  const expandedOr = [];
+  for (const part of rawParts) {
+    if (/\s+or\s+/i.test(part) && !/\([^)]*\bor\b[^)]*\)/i.test(part)) {
+      const sub = part.split(/\s+or\s+/i).map(s => s.trim()).filter(Boolean);
+      expandedOr.push(...sub);
+    } else {
+      expandedOr.push(part);
+    }
+  }
+
+  const finalSet = new Set();
+  if (input) finalSet.add(input);
+  for (const part of expandedOr) {
+    for (const expanded of expandOptionalParentheses(part)) {
+      if (expanded) finalSet.add(expanded);
+    }
+  }
+  return Array.from(finalSet);
+}
+
+function isClozeTextVariantMatch(userRaw, keyVariant) {
+  const normUser = normalizeClozeSurface(userRaw);
+  const normKey = normalizeClozeSurface(keyVariant);
+  if (!normUser || !normKey) return false;
+  if (normUser === normKey) return true;
+
+  const cleanUser = canonicalizeClozePhrase(normUser);
+  const cleanKey = canonicalizeClozePhrase(normKey);
+  if (!cleanUser || !cleanKey) return false;
+  if (cleanUser === cleanKey) return true;
+
+  // Hyphen <-> space equivalence (official IELTS Listening rule: "full-time" <-> "full time")
+  const spacedUser = cleanUser.replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+  const spacedKey = cleanKey.replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
+  if (spacedUser === spacedKey) return true;
+
+  // Hyphenated compound <-> joined word ("e-mail" <-> "email") when at least one side has a hyphen
+  if (cleanUser.includes('-') || cleanKey.includes('-')) {
+    if (cleanUser.replace(/[-\s]/g, '') === cleanKey.replace(/[-\s]/g, '')) return true;
+  }
+
+  // Date equivalence ("14 October" <-> "14th October" <-> "October 14" <-> "14 Oct")
+  const dateUser = parseIeltsDate(normUser);
+  const dateKey = parseIeltsDate(normKey);
+  if (dateUser && dateKey && dateUser === dateKey) return true;
+
+  // Standalone ordinal equivalence ("1st" <-> "first", "21st" <-> "twenty-first")
+  const ordUser = parseEnglishOrdinal(normUser);
+  const ordKey = parseEnglishOrdinal(normKey);
+  if (ordUser !== null && ordKey !== null && ordUser === ordKey) return true;
+
+  // Time equivalence ("4:45" <-> "04:45" <-> "4.45", "9.30 am" <-> "9:30 a.m." <-> "9:30")
+  const timeUser = parseIeltsTime(normUser);
+  const timeKey = parseIeltsTime(normKey);
+  if (
+    timeUser &&
+    timeKey &&
+    timeUser.h === timeKey.h &&
+    timeUser.mm === timeKey.mm &&
+    (timeUser.ampm === timeKey.ampm || !timeUser.ampm || !timeKey.ampm)
+  ) {
+    return true;
+  }
+
+  // Numeric / written number / currency / percentage equivalence
+  // ("1,500" <-> "1500", "15" <-> "fifteen", "£15" <-> "15" <-> "15.00" <-> "15 pounds", "20%" <-> "20")
+  const numUser = parseIeltsNumericOrCurrency(normUser);
+  const numKey = parseIeltsNumericOrCurrency(normKey);
+  if (
+    numUser &&
+    numKey &&
+    Math.abs(numUser.value - numKey.value) < 1e-9 &&
+    (numUser.unit === numKey.unit || !numUser.unit || !numKey.unit)
+  ) {
+    return true;
+  }
+
+  // Phone numbers & alphanumeric codes ("07789 234 512" <-> "07789234512", "WS17 8GP" <-> "WS178GP")
+  const codeUser = extractCompactClozeCode(normUser);
+  const codeKey = extractCompactClozeCode(normKey);
+  if (codeUser && codeKey && codeUser === codeKey) return true;
+
+  return false;
+}
+
 function isSingleObjectiveAnswerCorrect(question, userRaw) {
   const options = Array.isArray(question?.options) ? question.options : [];
   const expectedAnswers = getQuestionCorrectAnswers(question);
@@ -708,13 +1154,16 @@ function isSingleObjectiveAnswerCorrect(question, userRaw) {
     }
   }
 
-  const hasVariants = /[|/]/.test(normalizedKey);
-  if (hasVariants && question?.type !== 'mcq' && question?.type !== 'tfng') {
-    const acceptedVariants = normalizedKey
-      .split(/[|/]/)
-      .map(part => part.trim().replace(/\s+/g, ' '))
-      .filter(Boolean);
-    if (acceptedVariants.includes(normalizedUser)) return true;
+  const qType = String(question?.type || '').toLowerCase().trim();
+  const isChoiceLikeType =
+    options.length > 0 ||
+    ['mcq', 'matching', 'heading', 'map_label', 'summary_box', 'tfng'].includes(qType);
+
+  if (qType !== 'mcq' && qType !== 'tfng') {
+    const acceptedVariants = splitTopLevelClozeVariants(rawKey);
+    if (acceptedVariants.some(variant => isClozeTextVariantMatch(userRaw, variant))) {
+      return true;
+    }
     if (options.length > 0) {
       const matchedUser = matchChoiceOption(userRaw, options);
       if (matchedUser && acceptedVariants.some(variant => matchChoiceOption(variant, options) === matchedUser)) {
@@ -732,17 +1181,19 @@ function isSingleObjectiveAnswerCorrect(question, userRaw) {
     }
   }
 
-  // Fallback code shorthand (e.g. key "B" matches selected option "B. Heading Two" or "B plantings")
-  const allowSpaced = optionsUseSpaceSeparatedCodes(options) || options.length === 0;
-  const userCode = extractLeadingOptionCode(userRaw, { allowSpaceSeparated: allowSpaced });
-  const keyCode = extractLeadingOptionCode(rawKey, { allowSpaceSeparated: allowSpaced });
-  if (
-    userCode &&
-    keyCode &&
-    userCode === keyCode &&
-    (normalizedKey === keyCode || normalizedUser === userCode)
-  ) {
-    return true;
+  // Fallback code shorthand ONLY for choice/matching/heading questions (prevents "a" matching "a hotel" on fill blanks!)
+  if (isChoiceLikeType) {
+    const allowSpaced = optionsUseSpaceSeparatedCodes(options) || options.length === 0;
+    const userCode = extractLeadingOptionCode(userRaw, { allowSpaceSeparated: allowSpaced });
+    const keyCode = extractLeadingOptionCode(rawKey, { allowSpaceSeparated: allowSpaced });
+    if (
+      userCode &&
+      keyCode &&
+      userCode === keyCode &&
+      (normalizedKey === keyCode || normalizedUser === userCode)
+    ) {
+      return true;
+    }
   }
   return false;
 }

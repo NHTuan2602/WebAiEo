@@ -482,7 +482,23 @@ export function resolveQuestionForBlank(questions = [], blankNum, scopeField, sc
     const qEnd = Number(q?.questionEndNumber);
     return qNum === targetNum && !(Number.isFinite(qEnd) && qEnd > qNum);
   });
-  return byExactNumber || null;
+  if (byExactNumber) return byExactNumber;
+
+  // 5. Cross-scope rescue: if scoped search found nothing (e.g. trackIdx misaligned on imported Listening cloze),
+  //    recover ONLY when the full questions array has a unique exact blankNum/questionNumber match.
+  if (Array.isArray(questions) && questions.length > scoped.length) {
+    const globalMatches = questions.filter(q => {
+      if (!q || !isInlineClozeQuestion(q)) return false;
+      const qBlank = Number(q.blankNum);
+      const qNum = Number(q.questionNumber);
+      const qEnd = Number(q.questionEndNumber);
+      if (Number.isFinite(qEnd) && qEnd > qNum) return false;
+      return qBlank === targetNum || qNum === targetNum;
+    });
+    if (globalMatches.length === 1) return globalMatches[0];
+  }
+
+  return null;
 }
 
 export function getQuestionOrigin(question = {}) {
