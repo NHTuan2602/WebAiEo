@@ -29,10 +29,10 @@ import {
 } from 'lucide-react';
 import {
   formatViDateTime,
-  getListeningAudioKey,
   getListeningTracks,
   getReadingPassages,
-  normalizeExamConfig
+  normalizeExamConfig,
+  resolveListeningTrackAudio
 } from '../constants/seedData';
 import { extractBlankNumbers, isInlineClozeQuestion } from '../utils/clozeHelpers';
 import { getWordCount } from '../utils/examHelpers';
@@ -218,7 +218,10 @@ export default function ExamMode({
   const listeningTracks = getListeningTracks(activeTest.listening);
   const safeTrackIdx = Math.min(Math.max(0, examState.listeningTrackIdx || 0), listeningTracks.length - 1);
   const activeTrack = listeningTracks[safeTrackIdx];
-  const activeTrackPlayKey = getListeningAudioKey(activeTrack, safeTrackIdx);
+  const activeTrackAudio = resolveListeningTrackAudio(activeTest.listening, safeTrackIdx);
+  const activeTrackPlayKey = activeTrackAudio.audioKey;
+  const activeTrackPlayCount = examState.audioPlays?.[activeTrackPlayKey] || 0;
+  const isActiveTrackPlaying = isPlayingAudio && playingAudioKey === activeTrackPlayKey;
   const allListeningQs = activeTest.listening?.questions || [];
   const hasScopedListeningQs = allListeningQs.some(q => typeof q.trackIdx === 'number');
   const listeningDisplayBlocks = buildListeningDisplayBlocks({
@@ -921,15 +924,13 @@ export default function ExamMode({
                   onClick={() =>
                     handlePlayListeningAudio(
                       activeTrackPlayKey,
-                      activeTrack?.transcript || '',
-                      activeTrack?.audioUrl || ''
+                      activeTrackAudio.transcript,
+                      activeTrackAudio.audioUrl || undefined
                     )
                   }
-                  disabled={
-                    (examState.audioPlays?.[activeTrackPlayKey] || 0) >= activeTest.maxAudioPlays || isPlayingAudio
-                  }
+                  disabled={activeTrackPlayCount >= activeTest.maxAudioPlays || isPlayingAudio}
                   className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center gap-1.5 transition shrink-0 ${
-                    (examState.audioPlays?.[activeTrackPlayKey] || 0) >= activeTest.maxAudioPlays
+                    activeTrackPlayCount >= activeTest.maxAudioPlays && !isActiveTrackPlaying
                       ? 'bg-slate-200 dark:bg-[#2A2A2A] text-slate-400 cursor-not-allowed'
                       : isPlayingAudio
                       ? 'bg-amber-500/20 text-amber-600 dark:text-amber-300 border border-amber-500/40 animate-pulse cursor-wait'
@@ -938,13 +939,23 @@ export default function ExamMode({
                 >
                   {isPlayingAudio ? <Volume2 className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
                   <span>
-                    {isPlayingAudio && playingAudioKey === activeTrackPlayKey
+                    {isActiveTrackPlaying
                       ? 'Đang Phát'
-                      : (examState.audioPlays?.[activeTrackPlayKey] || 0) >= activeTest.maxAudioPlays
+                      : isPlayingAudio
+                      ? 'Đang phát phần khác'
+                      : activeTrackPlayCount >= activeTest.maxAudioPlays
                       ? 'Đã Nghe Hết'
                       : 'Phát Audio'}
                   </span>
                 </button>
+                {activeTrackAudio.isSharedAudio && listeningTracks.length > 1 && (
+                  <span
+                    title="Một file audio chung cho toàn bộ các Part trong đề Listening này"
+                    className="hidden md:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-50 dark:bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-500/30 shrink-0"
+                  >
+                    Audio chung {listeningTracks.length} Part
+                  </span>
+                )}
                 <div className="w-24 sm:w-36 h-1.5 bg-slate-200 dark:bg-[#303030] rounded-full overflow-hidden">
                   <div
                     className="h-full bg-[#2563EB] dark:bg-amber-400 rounded-full transition-all duration-300"
@@ -954,7 +965,7 @@ export default function ExamMode({
                 <span className="text-xs font-mono text-slate-600 dark:text-neutral-300 tabular-nums">
                   {audioProgress.duration > 0
                     ? `${formatTime(audioProgress.currentTime)} / ${formatTime(audioProgress.duration)}`
-                    : `${examState.audioPlays?.[activeTrackPlayKey] || 0}/${activeTest.maxAudioPlays}`}
+                    : `${activeTrackPlayCount}/${activeTest.maxAudioPlays}`}
                 </span>
               </div>
             )}

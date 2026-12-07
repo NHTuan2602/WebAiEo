@@ -3234,13 +3234,14 @@ Write ONE WORD AND/OR A NUMBER for each answer.
           if (tracks.length <= 1) return;
           const nextTracks = tracks.filter((_, i) => i !== removeIdx);
           const first = nextTracks[0] || {};
+          const firstAudioTrack = nextTracks.find(tr => String(tr?.audioUrl || '').trim()) || first;
           setTestForm(prev => ({
             ...prev,
             listening: {
               ...prev.listening,
               tracks: nextTracks,
-              audioUrl: first.audioUrl || '',
-              audioFileName: first.audioFileName || '',
+              audioUrl: firstAudioTrack.audioUrl || '',
+              audioFileName: firstAudioTrack.audioFileName || '',
               imageUrl: first.imageUrl || '',
               imageFileName: first.imageFileName || '',
               contextText: first.contextText || '',
@@ -3409,6 +3410,17 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                       </button>
                     </div>
                   )}
+                  {!activeTrack?.audioUrl &&
+                    tracks.length > 1 &&
+                    (() => {
+                      const sharedSourceIdx = tracks.findIndex(tr => Boolean(String(tr?.audioUrl || '').trim()));
+                      if (sharedSourceIdx < 0) return null;
+                      return (
+                        <div className="text-[11px] font-semibold text-[#0369A1] dark:text-[#38BDF8] bg-[#F0F9FF] dark:bg-[#0C4A6E]/25 border border-[#BAE6FD] dark:border-[#0369A1]/40 rounded-md px-2.5 py-2 leading-relaxed">
+                          Đề này đang có sẵn file audio ở Chủ đề #{sharedSourceIdx + 1} — học sinh ở mọi Part sẽ tự động nghe chung file này. Chỉ cần tải thêm nếu muốn tách riêng audio cho từng Part.
+                        </div>
+                      );
+                    })()}
                 </div>
               </div>
 

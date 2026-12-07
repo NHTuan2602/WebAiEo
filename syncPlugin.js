@@ -2790,6 +2790,16 @@ function externalizeTestMedia(store, testObj) {
       const r = externalizeDataUrl(store, nextL.imageUrl);
       if (r.changed) { nextL.imageUrl = r.url; lChanged = true; }
     }
+    if (typeof nextL.audioUrl === 'string') {
+      const trimmedRootAudio = nextL.audioUrl.trim();
+      if (/^blob:/i.test(trimmedRootAudio)) {
+        nextL.audioUrl = '';
+        lChanged = true;
+      } else if (trimmedRootAudio !== nextL.audioUrl) {
+        nextL.audioUrl = trimmedRootAudio;
+        lChanged = true;
+      }
+    }
     if (typeof nextL.audioUrl === 'string' && nextL.audioUrl.startsWith('data:')) {
       const r = externalizeDataUrl(store, nextL.audioUrl);
       if (r.changed) { nextL.audioUrl = r.url; lChanged = true; }
@@ -2804,13 +2814,39 @@ function externalizeTestMedia(store, testObj) {
           const r = externalizeDataUrl(store, tr.imageUrl);
           if (r.changed) { cloned = { ...cloned, imageUrl: r.url }; trChanged = true; }
         }
-        if (typeof tr.audioUrl === 'string' && tr.audioUrl.startsWith('data:')) {
-          const r = externalizeDataUrl(store, tr.audioUrl);
+        if (typeof cloned.audioUrl === 'string') {
+          const trimmedTrAudio = cloned.audioUrl.trim();
+          if (/^blob:/i.test(trimmedTrAudio)) {
+            cloned = { ...cloned, audioUrl: '' };
+            trChanged = true;
+          } else if (trimmedTrAudio !== cloned.audioUrl) {
+            cloned = { ...cloned, audioUrl: trimmedTrAudio };
+            trChanged = true;
+          }
+        }
+        if (typeof cloned.audioUrl === 'string' && cloned.audioUrl.startsWith('data:')) {
+          const r = externalizeDataUrl(store, cloned.audioUrl);
           if (r.changed) { cloned = { ...cloned, audioUrl: r.url }; trChanged = true; }
         }
         if (trChanged) tracksChanged = true;
         return cloned;
       });
+      // Keep root listening.audioUrl and tracks[0].audioUrl mutually consistent for single-file multi-part tests
+      const firstTrackWithAudio = nextTracks.find(tr => tr && typeof tr.audioUrl === 'string' && tr.audioUrl.trim());
+      if (!String(nextL.audioUrl || '').trim() && firstTrackWithAudio) {
+        nextL.audioUrl = firstTrackWithAudio.audioUrl.trim();
+        if (!nextL.audioFileName && firstTrackWithAudio.audioFileName) {
+          nextL.audioFileName = firstTrackWithAudio.audioFileName;
+        }
+        lChanged = true;
+      } else if (String(nextL.audioUrl || '').trim() && !firstTrackWithAudio && nextTracks[0] && typeof nextTracks[0] === 'object') {
+        nextTracks[0] = {
+          ...nextTracks[0],
+          audioUrl: nextL.audioUrl.trim(),
+          audioFileName: nextTracks[0].audioFileName || nextL.audioFileName || ''
+        };
+        tracksChanged = true;
+      }
       if (tracksChanged) {
         nextL.tracks = nextTracks;
         lChanged = true;
@@ -12288,52 +12324,6 @@ export function attachSyncMiddleware(
     if (req && jsonStr.length >= 512 && (wantsBr || wantsGzip)) {
       const rawBuf = Buffer.from(jsonStr, 'utf8');
       const done = (encName) => (err, compressed) => {
-        if (!err && compressed && compressed.length < rawBuf.length) {
-          res.setHeader('Content-Encoding', encName);
-          if (!res.getHeader('Vary')) {
-            res.setHeader('Vary', 'Accept-Encoding');
-          }
-          res.setHeader('Content-Length', String(compressed.length));
-          res.end(compressed);
-        } else {
-          res.setHeader('Content-Length', String(rawBuf.length));
-          res.end(rawBuf);
-        }
-      };
-      if (wantsBr) {
-        zlib.brotliCompress(
-          rawBuf,
-          { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } },
-          done('br')
-        );
-      } else {
-        zlib.gzip(rawBuf, { level: 5 }, done('gzip'));
-      }
-      return;
-    }
-    res.end(jsonStr);
-  };
-
-  const refreshActiveSessionCookie = (req, res, viewerPayload, activeUser) => {
-    if (!activeUser?.username) return;
-    const nextVer = activeUser.tokenVersion || 1;
-    const viewerSid = viewerPayload?.sid || crypto.randomBytes(8).toString('hex');
-    const refreshedToken = signToken(
-      {
-        username: activeUser.username,
-        role: activeUser.role,
-        isSuperAdmin: Boolean(activeUser.isSuperAdmin),
-        tokenVersion: nextVer,
-        sid: viewerSid,
-        exp: Date.now() + SESSION_TTL_MS
-      },
-      store._authSecret
-    );
-    res.setHeader('Set-Cookie', buildSessionCookieHeader(req, refreshedToken, SESSION_TTL_MS / 1000));
-    if (viewerPayload?.sid) {
-      for (const sseRes of sseClients) {
-        const info = sseClientUsers.get(sseRes);
-        if (info && info.username === activeUser.username && info.sid === viewerPayload.sid) {
           info.tokenVersion = nextVer;
         }
       }
@@ -14814,24 +14804,66 @@ export function attachSyncMiddleware(
     }
 
     if ((req.method === 'GET' || req.method === 'HEAD') && reqUrl.startsWith('/audio/')) {
-      if (!viewer) {
+      let rawId = '';
+      try {
+        rawId = decodeURIComponent(reqUrl.slice('/audio/'.length));
+      } catch {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Invalid audio id' }));
+        return;
+      }
+      const safeReqAudioId = sanitizeAudioId(rawId);
+      const audioPathNeedle = safeReqAudioId ? `/api/sync/audio/${safeReqAudioId}` : '';
+      const isReferencedInTestAudio = Boolean(
+        audioPathNeedle &&
+        Array.isArray(store.tests) &&
+        store.tests.some(t => {
+          if (!t || typeof t !== 'object') return false;
+          if (String(t.listening?.audioUrl || '').includes(audioPathNeedle)) return true;
+          if (
+            Array.isArray(t.listening?.tracks) &&
+            t.listening.tracks.some(tr => String(tr?.audioUrl || '').includes(audioPathNeedle))
+          ) {
+            return true;
+          }
+          if (t.speaking && typeof t.speaking === 'object') {
+            if (String(t.speaking.part2?.audioUrl || '').includes(audioPathNeedle)) return true;
+            for (const partKey of ['part1', 'part2', 'part3']) {
+              const pList = t.speaking[partKey]?.questions;
+              if (Array.isArray(pList) && pList.some(q => String(q?.audioUrl || '').includes(audioPathNeedle))) {
+                return true;
+              }
+            }
+          }
+          return false;
+        })
+      );
+      const isPublicExamAudio = rawId.startsWith('spk_prompt_') || isReferencedInTestAudio;
+      if (!viewer && !isPublicExamAudio) {
         res.statusCode = 401;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.end(JSON.stringify({ ok: false, error: 'Vui lòng đăng nhập để nghe audio.' }));
         return;
       }
-      const rawId = decodeURIComponent(reqUrl.slice('/audio/'.length));
       const record = loadAudioRecord(store, rawId);
       if (!record) {
         res.statusCode = 404;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
         res.end(JSON.stringify({ ok: false, error: 'Audio recording not found' }));
         return;
       }
-      const ownerName = record.meta?.username || '';
-      const ownerIsTeacher = Boolean(ownerName && store.users?.[ownerName]?.role === 'teacher');
-      const isQuestionPromptAudio = rawId.startsWith('spk_prompt_') || ownerIsTeacher;
-      if (viewer.role !== 'teacher' && !isQuestionPromptAudio && ownerName && ownerName !== viewer.username) {
+      const ownerName = String(record.meta?.username || '').trim();
+      const ownerKey = ownerName ? findUserKeyInStore(store, ownerName) : null;
+      const ownerIsTeacher = Boolean(ownerKey && store.users?.[ownerKey]?.role === 'teacher');
+      const isQuestionPromptAudio = isPublicExamAudio || ownerIsTeacher;
+      const isOwnerMatch = Boolean(
+        ownerName &&
+        viewer?.username &&
+        ownerName.toLowerCase() === String(viewer.username).toLowerCase()
+      );
+      if (!isQuestionPromptAudio && (!viewer || (viewer.role !== 'teacher' && ownerName && !isOwnerMatch))) {
         res.statusCode = 403;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.end(JSON.stringify({ ok: false, error: 'Bạn không có quyền truy cập bản ghi âm này.' }));

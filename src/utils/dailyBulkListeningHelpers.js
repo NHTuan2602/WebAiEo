@@ -211,6 +211,7 @@ export function buildDailyListeningTestObjects(
         'trackIdx'
       );
       const firstTrack = finalTracks[0] || {};
+      const firstAudioTrack = finalTracks.find(tr => String(tr?.audioUrl || '').trim()) || firstTrack;
       const durationMin = Math.max(5, Math.min(90, Number(it.durationMinutes) || 30));
       const base = createEmptySingleSkillTestForm('listening', {
         dailySubCategory: resolvedSubCat
@@ -246,7 +247,8 @@ export function buildDailyListeningTestObjects(
         sectionDurations: { listening: durationMin, reading: 20, writing: 20 },
         listening: {
           tracks: finalTracks,
-          audioUrl: firstTrack.audioUrl || '',
+          audioUrl: firstAudioTrack.audioUrl || '',
+          audioFileName: firstAudioTrack.audioFileName || '',
           transcript: firstTrack.transcript || '',
           clozeText: firstTrack.clozeText || '',
           questions: listeningQuestions

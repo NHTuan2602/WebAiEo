@@ -1222,12 +1222,39 @@ export const getReadingPassages = (readingObj) => {
   ];
 };
 
+export const normalizePlayableAudioUrl = (rawUrl) => {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return '';
+  if (/^blob:/i.test(trimmed)) return '';
+  // Normalize common Google Drive share links to direct audio stream
+  const gdriveFileMatch = trimmed.match(/^https?:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+  if (gdriveFileMatch) {
+    return `https://drive.google.com/uc?export=download&id=${gdriveFileMatch[1]}`;
+  }
+  const gdriveOpenMatch = trimmed.match(/^https?:\/\/drive\.google\.com\/open\?(?:[^#]*&)?id=([a-zA-Z0-9_-]+)/i);
+  if (gdriveOpenMatch) {
+    return `https://drive.google.com/uc?export=download&id=${gdriveOpenMatch[1]}`;
+  }
+  // Normalize Dropbox share links (?dl=0 -> ?raw=1)
+  if (/^https?:\/\/(?:www\.)?dropbox\.com\//i.test(trimmed)) {
+    if (/[?&]dl=0(?:&|$)/i.test(trimmed)) {
+      return trimmed.replace(/([?&])dl=0(?=&|$)/i, '$1raw=1');
+    }
+    if (!/[?&](?:raw|dl)=/i.test(trimmed)) {
+      return `${trimmed}${trimmed.includes('?') ? '&' : '?'}raw=1`;
+    }
+  }
+  return trimmed;
+};
+
 export const getListeningTracks = (listeningObj) => {
+  const rootAudioUrl = normalizePlayableAudioUrl(listeningObj?.audioUrl);
+  const rootAudioFileName = String(listeningObj?.audioFileName || '').trim();
   if (Array.isArray(listeningObj?.tracks) && listeningObj.tracks.length > 0) {
-    return listeningObj.tracks.map((tr, idx) => ({
+    const mapped = listeningObj.tracks.map((tr, idx) => ({
       id: tr.id || `track-${idx + 1}`,
       title: tr.title || `Chủ đề ${idx + 1}`,
-      audioUrl: tr.audioUrl || '',
+      audioUrl: normalizePlayableAudioUrl(tr.audioUrl),
       audioFileName: tr.audioFileName || '',
       imageUrl: tr.imageUrl || '',
       imageFileName: tr.imageFileName || '',
@@ -1235,13 +1262,22 @@ export const getListeningTracks = (listeningObj) => {
       clozeText: tr.clozeText || '',
       transcript: tr.transcript || ''
     }));
+    const anyTrackHasAudio = mapped.some(tr => Boolean(tr.audioUrl));
+    if (!anyTrackHasAudio && rootAudioUrl && mapped[0]) {
+      mapped[0] = {
+        ...mapped[0],
+        audioUrl: rootAudioUrl,
+        audioFileName: mapped[0].audioFileName || rootAudioFileName
+      };
+    }
+    return mapped;
   }
   return [
     {
       id: 'track-1',
       title: listeningObj?.audioTitle || 'Chủ đề 1',
-      audioUrl: listeningObj?.audioUrl || '',
-      audioFileName: listeningObj?.audioFileName || '',
+      audioUrl: rootAudioUrl,
+      audioFileName: rootAudioFileName,
       imageUrl: listeningObj?.imageUrl || '',
       imageFileName: listeningObj?.imageFileName || '',
       contextText: listeningObj?.contextText || '',
@@ -1255,6 +1291,79 @@ export const getListeningAudioKey = (track, idx) =>
   idx === 0 && (!track?.id || track.id === 'track-1')
     ? 'mainAudio'
     : `track_${track?.id || idx}`;
+
+export const resolveListeningTrackAudio = (listeningObj, trackIdx = 0) => {
+  const tracks = getListeningTracks(listeningObj);
+  const safeIdx = Math.min(Math.max(0, Number(trackIdx) || 0), Math.max(0, tracks.length - 1));
+  const activeTrack = tracks[safeIdx] || tracks[0] || {};
+  const rootAudioUrl = normalizePlayableAudioUrl(listeningObj?.audioUrl);
+  const trackUrls = tracks.map(tr => normalizePlayableAudioUrl(tr?.audioUrl));
+  const allDistinctUrls = Array.from(new Set([...trackUrls, rootAudioUrl].filter(Boolean)));
+  const fallbackTranscript = String(activeTrack?.transcript || listeningObj?.transcript || '').trim();
+
+  // Multi-part Listening test backed by a single full-test MP3 (e.g., Part 1 / root audio shared across Parts 1-4)
+  if (tracks.length > 1 && allDistinctUrls.length === 1) {
+    const sharedUrl = allDistinctUrls[0];
+    const sourceTrackIdx = trackUrls.findIndex(u => u === sharedUrl);
+    const sharedAudioKey =
+      sourceTrackIdx >= 0 ? getListeningAudioKey(tracks[sourceTrackIdx], sourceTrackIdx) : 'mainAudio';
+    return {
+      audioUrl: sharedUrl,
+      audioKey: sharedAudioKey,
+      isSharedAudio: true,
+      sourceTrackIdx,
+      transcript: fallbackTranscript,
+      trackCount: tracks.length
+    };
+  }
+
+  // Single-track Listening test
+  if (tracks.length <= 1) {
+    const resolvedUrl = trackUrls[0] || rootAudioUrl || '';
+    return {
+      audioUrl: resolvedUrl,
+      audioKey: getListeningAudioKey(activeTrack, 0),
+      isSharedAudio: false,
+      sourceTrackIdx: trackUrls[0] ? 0 : -1,
+      transcript: fallbackTranscript,
+      trackCount: tracks.length
+    };
+  }
+
+  // Multi-part Listening test with separate audio per Part
+  const ownUrl = trackUrls[safeIdx] || '';
+  if (ownUrl) {
+    return {
+      audioUrl: ownUrl,
+      audioKey: getListeningAudioKey(activeTrack, safeIdx),
+      isSharedAudio: false,
+      sourceTrackIdx: safeIdx,
+      transcript: String(activeTrack?.transcript || '').trim(),
+      trackCount: tracks.length
+    };
+  }
+
+  // If root holds a separate full-test audio distinct from partial track audios, fall back to it
+  if (rootAudioUrl && !trackUrls.includes(rootAudioUrl)) {
+    return {
+      audioUrl: rootAudioUrl,
+      audioKey: 'mainAudio',
+      isSharedAudio: true,
+      sourceTrackIdx: -1,
+      transcript: fallbackTranscript,
+      trackCount: tracks.length
+    };
+  }
+
+  return {
+    audioUrl: '',
+    audioKey: getListeningAudioKey(activeTrack, safeIdx),
+    isSharedAudio: false,
+    sourceTrackIdx: -1,
+    transcript: fallbackTranscript,
+    trackCount: tracks.length
+  };
+};
 
 export const createEmptyTestForm = () => ({
   title: '',

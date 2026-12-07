@@ -39,6 +39,8 @@ import {
   formatViDateTime,
   getReadingPassages,
   getListeningTracks,
+  normalizePlayableAudioUrl,
+  resolveListeningTrackAudio,
   createEmptyTestForm,
   createEmptySingleSkillTestForm,
   createDefaultSpeakingSection,
@@ -1295,6 +1297,7 @@ export default function App() {
   const [selectedPassageText, setSelectedPassageText] = useState('');
   const [selectionCoords, setSelectionCoords] = useState(null);
   const examAudioRef = useRef(null);
+  const examAudioSessionIdRef = useRef(0);
 
   // Dark Mode State
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('ielts_theme') === 'dark');
@@ -1753,7 +1756,7 @@ export default function App() {
     if (
       (snapScope === 'live' || snapScope === 'game') &&
       typeof snap.catalogVersion === 'number' &&
-      lastCatalogVersionRef.current > 0 &&
+      lastCatalogVersionRef.current >= 0 &&
       snap.catalogVersion > lastCatalogVersionRef.current
     ) {
       setTimeout(() => {
@@ -2339,7 +2342,7 @@ export default function App() {
           if (typeof ack?.version === 'number' && ack.version > lastSyncVersionRef.current) {
             lastSyncVersionRef.current = ack.version;
           }
-          if (typeof ack?.catalogVersion === 'number' && lastCatalogVersionRef.current > 0 && ack.catalogVersion > lastCatalogVersionRef.current) {
+          if (typeof ack?.catalogVersion === 'number' && lastCatalogVersionRef.current >= 0 && ack.catalogVersion > lastCatalogVersionRef.current) {
             scheduleDebouncedCatalogPull(jitterMs(300, 750));
           }
         } catch {}
@@ -2360,7 +2363,7 @@ export default function App() {
           const changedScopes = Array.isArray(meta?.changedScopes) ? meta.changedScopes : [];
           const catalogAdvanced =
             typeof meta?.catalogVersion === 'number' &&
-            lastCatalogVersionRef.current > 0 &&
+            lastCatalogVersionRef.current >= 0 &&
             meta.catalogVersion > lastCatalogVersionRef.current;
           const liveAdvanced =
             typeof meta?.liveVersion === 'number'
@@ -4878,8 +4881,19 @@ export default function App() {
   // EXAM HANDLERS
   // ==========================================
   const stopExamAudio = () => {
+    examAudioSessionIdRef.current += 1;
     if (examAudioRef.current) {
-      examAudioRef.current.pause();
+      const prevAudio = examAudioRef.current;
+      prevAudio.onloadedmetadata = null;
+      prevAudio.ontimeupdate = null;
+      prevAudio.onplaying = null;
+      prevAudio.onended = null;
+      prevAudio.onerror = null;
+      try {
+        prevAudio.pause();
+        prevAudio.removeAttribute('src');
+        prevAudio.load();
+      } catch (_err) {}
       examAudioRef.current = null;
     }
     if ('speechSynthesis' in window) {
@@ -5005,6 +5019,15 @@ export default function App() {
       resumeExamAntiCheatAfterCancel();
       requestExamFullscreen();
     }
+    // If a Listening exam currently has no audio URL in client state (e.g. teacher just attached MP3),
+    // trigger a background catalog refresh immediately so it is ready before the student clicks Play.
+    if (cfg.order.includes('listening')) {
+      const initialTrackIdx = restoredDraft?.listeningTrackIdx || 0;
+      const initialResolvedAudio = resolveListeningTrackAudio(test.listening, initialTrackIdx);
+      if (!initialResolvedAudio.audioUrl) {
+        pullServerSyncState(true, 'catalog').catch(() => {});
+      }
+    }
     setView('EXAM_MODE');
   };
 
@@ -5087,86 +5110,210 @@ export default function App() {
     }
   };
 
-  const handlePlayListeningAudio = (audioKey = 'mainAudio', transcript = '', customUrlOverride = undefined) => {
+  const handlePlayListeningAudio = async (audioKey = undefined, transcript = '', customUrlOverride = undefined) => {
     const activeTest = tests.find(t => t.id === selectedTestId);
+    const activeTrackIdx = Number(examState.listeningTrackIdx) || 0;
+    const resolvedLocal = resolveListeningTrackAudio(activeTest?.listening, activeTrackIdx);
+    let effectiveAudioKey = audioKey || resolvedLocal.audioKey || 'mainAudio';
+    let effectiveTranscript = String(transcript || resolvedLocal.transcript || '').trim();
+    let customAudioUrl = normalizePlayableAudioUrl(customUrlOverride) || resolvedLocal.audioUrl || '';
+
     const maxPlays = activeTest?.maxAudioPlays || 1;
-    const currentPlays = examState.audioPlays[audioKey] || 0;
+    const currentPlays = examState.audioPlays?.[effectiveAudioKey] || 0;
 
     if (currentPlays >= maxPlays) {
       showToast(`Bạn đã dùng hết số lần nghe cho phép (${maxPlays} lần).`, 'info');
       return;
     }
 
-    const customAudioUrl = customUrlOverride !== undefined ? customUrlOverride : activeTest?.listening?.audioUrl;
-    if (!customAudioUrl && !('speechSynthesis' in window && transcript)) {
-      alert('Phần nghe này chưa có file âm thanh hoặc transcript.');
+    // If local state has no audio URL yet, do a 1-shot fresh catalog pull in case the teacher just attached the MP3
+    let fetchedFreshAudio = false;
+    if (!customAudioUrl && activeTest?.id) {
+      try {
+        const freshSnap = await pullServerSyncState(true, 'catalog');
+        const freshTest = Array.isArray(freshSnap?.tests)
+          ? freshSnap.tests.find(t => t?.id === activeTest.id)
+          : null;
+        if (freshTest) {
+          const freshResolved = resolveListeningTrackAudio(freshTest.listening, activeTrackIdx);
+          if (freshResolved.audioUrl) {
+            customAudioUrl = freshResolved.audioUrl;
+            effectiveAudioKey = freshResolved.audioKey || effectiveAudioKey;
+            effectiveTranscript = freshResolved.transcript || effectiveTranscript;
+            fetchedFreshAudio = true;
+          }
+        }
+      } catch (_err) {}
+    }
+
+    const latestCurrentPlays = examState.audioPlays?.[effectiveAudioKey] || 0;
+    if (latestCurrentPlays >= maxPlays) {
+      showToast(`Bạn đã dùng hết số lần nghe cho phép (${maxPlays} lần).`, 'info');
+      return;
+    }
+
+    if (!customAudioUrl && !('speechSynthesis' in window && effectiveTranscript)) {
+      showToast('Phần nghe này chưa có file âm thanh hoặc transcript. Vui lòng báo giáo viên kiểm tra lại đề.', 'error');
       return;
     }
 
     stopExamAudio();
+    const sessionId = examAudioSessionIdRef.current;
+
+    if (customAudioUrl) {
+      let playbackStarted = false;
+      let retriedOnce = false;
+      let rolledBack = false;
+
+      const rollbackPlayCount = () => {
+        if (playbackStarted || rolledBack) return;
+        rolledBack = true;
+        setExamState(prev => {
+          const curVal = Number(prev.audioPlays?.[effectiveAudioKey]) || 0;
+          return {
+            ...prev,
+            audioPlays: {
+              ...prev.audioPlays,
+              [effectiveAudioKey]: Math.max(latestCurrentPlays, curVal - 1)
+            }
+          };
+        });
+      };
+
+      setExamState(prev => ({
+        ...prev,
+        audioPlays: { ...prev.audioPlays, [effectiveAudioKey]: latestCurrentPlays + 1 }
+      }));
+
+      const startAudioAttempt = (srcUrl) => {
+        if (examAudioSessionIdRef.current !== sessionId) return;
+        try {
+          const audio = new Audio(srcUrl);
+          audio.preload = 'auto';
+          examAudioRef.current = audio;
+          setIsPlayingAudio(true);
+          setPlayingAudioKey(effectiveAudioKey);
+          setAudioProgress({ currentTime: 0, duration: 0 });
+
+          audio.onplaying = () => {
+            if (examAudioSessionIdRef.current !== sessionId) return;
+            playbackStarted = true;
+          };
+          audio.onloadedmetadata = () => {
+            if (examAudioSessionIdRef.current !== sessionId) return;
+            setAudioProgress({
+              currentTime: audio.currentTime || 0,
+              duration: Number.isFinite(audio.duration) ? audio.duration : 0
+            });
+          };
+          audio.ontimeupdate = () => {
+            if (examAudioSessionIdRef.current !== sessionId) return;
+            if ((audio.currentTime || 0) > 0.25) playbackStarted = true;
+            setAudioProgress({
+              currentTime: audio.currentTime || 0,
+              duration: Number.isFinite(audio.duration) ? audio.duration : 0
+            });
+          };
+          audio.onended = () => {
+            if (examAudioSessionIdRef.current !== sessionId) return;
+            setIsPlayingAudio(false);
+            setPlayingAudioKey(null);
+            setAudioProgress({ currentTime: 0, duration: 0 });
+          };
+          audio.onerror = () => {
+            if (examAudioSessionIdRef.current !== sessionId) return;
+            const canRetry = !playbackStarted && !retriedOnce && /^(?:https?:\/\/|\/api\/)/i.test(customAudioUrl);
+            if (canRetry) {
+              retriedOnce = true;
+              const retrySep = customAudioUrl.includes('?') ? '&' : '?';
+              startAudioAttempt(`${customAudioUrl}${retrySep}_r=${Date.now()}`);
+              return;
+            }
+            setIsPlayingAudio(false);
+            setPlayingAudioKey(null);
+            setAudioProgress({ currentTime: 0, duration: 0 });
+            rollbackPlayCount();
+            showToast(
+              playbackStarted
+                ? 'Kết nối phát file âm thanh bị gián đoạn. Vui lòng kiểm tra mạng.'
+                : 'Không thể tải hoặc phát file âm thanh này. Lượt nghe đã được hoàn lại — vui lòng bấm "Phát Audio" để thử lại.',
+              'error'
+            );
+          };
+
+          const playResult = audio.play();
+          if (playResult && typeof playResult.then === 'function') {
+            playResult.catch(err => {
+              if (examAudioSessionIdRef.current !== sessionId) return;
+              if (err?.name === 'AbortError') return;
+              setIsPlayingAudio(false);
+              setPlayingAudioKey(null);
+              setAudioProgress({ currentTime: 0, duration: 0 });
+              rollbackPlayCount();
+              if (err?.name === 'NotAllowedError') {
+                showToast(
+                  fetchedFreshAudio
+                    ? 'Đã tải mới file âm thanh — vui lòng bấm lại nút "Phát Audio" để bắt đầu nghe.'
+                    : 'Trình duyệt tạm chặn tự phát âm thanh. Vui lòng bấm lại nút "Phát Audio".',
+                  'info'
+                );
+              } else {
+                const canRetry = !playbackStarted && !retriedOnce && /^(?:https?:\/\/|\/api\/)/i.test(customAudioUrl);
+                if (canRetry) {
+                  retriedOnce = true;
+                  const retrySep = customAudioUrl.includes('?') ? '&' : '?';
+                  startAudioAttempt(`${customAudioUrl}${retrySep}_r=${Date.now()}`);
+                  return;
+                }
+                showToast(
+                  'Không thể phát file âm thanh này. Lượt nghe đã được hoàn lại — vui lòng kiểm tra mạng hoặc bấm "Phát Audio" để thử lại.',
+                  'error'
+                );
+              }
+            });
+          }
+        } catch (_err) {
+          if (examAudioSessionIdRef.current !== sessionId) return;
+          setIsPlayingAudio(false);
+          setPlayingAudioKey(null);
+          setAudioProgress({ currentTime: 0, duration: 0 });
+          rollbackPlayCount();
+          showToast('Không thể phát file âm thanh này. Lượt nghe đã được hoàn lại — vui lòng thử lại.', 'error');
+        }
+      };
+
+      startAudioAttempt(customAudioUrl);
+      return;
+    }
 
     setExamState(prev => ({
       ...prev,
-      audioPlays: { ...prev.audioPlays, [audioKey]: currentPlays + 1 }
+      audioPlays: { ...prev.audioPlays, [effectiveAudioKey]: latestCurrentPlays + 1 }
     }));
-    if (customAudioUrl) {
-      try {
-        const audio = new Audio(customAudioUrl);
-        examAudioRef.current = audio;
-        setIsPlayingAudio(true);
-        setPlayingAudioKey(audioKey);
-        setAudioProgress({ currentTime: 0, duration: 0 });
-        audio.onloadedmetadata = () => {
-          setAudioProgress({
-            currentTime: audio.currentTime || 0,
-            duration: Number.isFinite(audio.duration) ? audio.duration : 0
-          });
-        };
-        audio.ontimeupdate = () => {
-          setAudioProgress({
-            currentTime: audio.currentTime || 0,
-            duration: Number.isFinite(audio.duration) ? audio.duration : 0
-          });
-        };
-        audio.onended = () => {
-          setIsPlayingAudio(false);
-          setPlayingAudioKey(null);
-          setAudioProgress({ currentTime: 0, duration: 0 });
-        };
-        audio.onerror = () => {
-          setIsPlayingAudio(false);
-          setPlayingAudioKey(null);
-          setAudioProgress({ currentTime: 0, duration: 0 });
-          alert('Không thể phát file âm thanh này. Vui lòng kiểm tra lại định dạng file.');
-        };
-        audio.play();
-        return;
-      } catch (_err) {
-        setIsPlayingAudio(false);
-        setPlayingAudioKey(null);
-      }
-    }
 
-    if ('speechSynthesis' in window && transcript) {
+    if ('speechSynthesis' in window && effectiveTranscript) {
       window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(transcript);
+      const utterance = new SpeechSynthesisUtterance(effectiveTranscript);
       utterance.rate = 0.9;
       utterance.lang = 'en-US';
       utterance.onstart = () => {
+        if (examAudioSessionIdRef.current !== sessionId) return;
         setIsPlayingAudio(true);
-        setPlayingAudioKey(audioKey);
+        setPlayingAudioKey(effectiveAudioKey);
       };
       utterance.onend = () => {
+        if (examAudioSessionIdRef.current !== sessionId) return;
         setIsPlayingAudio(false);
         setPlayingAudioKey(null);
       };
       utterance.onerror = () => {
+        if (examAudioSessionIdRef.current !== sessionId) return;
         setIsPlayingAudio(false);
         setPlayingAudioKey(null);
       };
       window.speechSynthesis.speak(utterance);
     } else {
-      alert('Phần nghe này chưa có file âm thanh hoặc transcript.');
+      showToast('Phần nghe này chưa có file âm thanh hoặc transcript. Vui lòng báo giáo viên kiểm tra lại đề.', 'error');
     }
   };
 
@@ -6882,13 +7029,14 @@ export default function App() {
       const tracks = getListeningTracks(prev.listening);
       const updatedTracks = tracks.map((tr, i) => (i === idx ? { ...tr, ...patch } : tr));
       const first = updatedTracks[0] || {};
+      const firstAudioTrack = updatedTracks.find(tr => String(tr?.audioUrl || '').trim()) || first;
       return {
         ...prev,
         listening: {
           ...prev.listening,
           tracks: updatedTracks,
-          audioUrl: first.audioUrl || '',
-          audioFileName: first.audioFileName || '',
+          audioUrl: firstAudioTrack.audioUrl || '',
+          audioFileName: firstAudioTrack.audioFileName || '',
           imageUrl: first.imageUrl || '',
           imageFileName: first.imageFileName || '',
           contextText: first.contextText || '',
@@ -7204,6 +7352,7 @@ export default function App() {
       clozeText: sortClozeTextSectionsByBlankNumber(tr.clozeText || '')
     }));
     const firstTrack = tracks[0] || {};
+    const firstAudioTrack = tracks.find(tr => String(tr?.audioUrl || '').trim()) || firstTrack;
     const passages = getReadingPassages(testForm.reading).map(ps => ({
       ...ps,
       clozeText: sortClozeTextSectionsByBlankNumber(ps.clozeText || '')
@@ -7308,8 +7457,8 @@ export default function App() {
         ...testForm.listening,
         tracks,
         questions: syncedListeningQs,
-        audioUrl: firstTrack.audioUrl || '',
-        audioFileName: firstTrack.audioFileName || '',
+        audioUrl: firstAudioTrack.audioUrl || '',
+        audioFileName: firstAudioTrack.audioFileName || '',
         imageUrl: firstTrack.imageUrl || '',
         imageFileName: firstTrack.imageFileName || '',
         contextText: firstTrack.contextText || '',
