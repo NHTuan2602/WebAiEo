@@ -37,7 +37,7 @@ import {
   stripLeadingQuestionNumber
 } from '../utils/examUiHelpers';
 import { renderWritingHighlightedTokens } from '../utils/writingHighlight';
-import SpeakingQuestionLuyennoiCard from '../components/speaking/SpeakingQuestionLuyennoiCard';
+import SpeakingAiResultView from '../components/SpeakingAiResultView';
 import VerticalPodiumLeaderboard from '../components/common/VerticalPodiumLeaderboard';
 
 export default function ResultView({
@@ -1559,23 +1559,20 @@ export default function ResultView({
             </div>
           )}
 
-          {/* Speaking Recordings, Transcript & Luyennoi-style AI Fixes Review */}
+          {/* Speaking Recordings, Transcript & 2-Column AI Speaking Result View */}
           {activeReviewTab === 'speaking' && (
             <div className="space-y-4">
-              {(attempt.speakingRecordings || []).length === 0 ? (
+              {(attempt.speakingRecordings || []).length === 0 && !attempt.aiSpeakingDetail ? (
                 <div className="p-8 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
                   Không có bản ghi âm nào được lưu cho lượt thi này.
                 </div>
-              ) : (attempt.speakingRecordings || []).map((rec, idx, arr) => (
-                <SpeakingQuestionLuyennoiCard
-                  key={rec.questionId || idx}
-                  rec={rec}
-                  idx={idx}
-                  totalCount={arr.length}
+              ) : (
+                <SpeakingAiResultView
+                  attempt={attempt}
+                  aiSpeakingDetail={attempt.aiSpeakingDetail || null}
                   canShowApprovedScores={canShowApprovedScores}
-                  attemptCriteria={attempt.scores?.speaking?.criteria || attempt.speakingAiDetails?.criteria || {}}
                 />
-              ))}
+              )}
             </div>
           )}
           </div>

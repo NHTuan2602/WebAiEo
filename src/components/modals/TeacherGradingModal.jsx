@@ -37,6 +37,7 @@ import {
   saveCustomTeacherSnippets
 } from '../../utils/teacherGradingSnippets';
 import TeacherWritingAiEditor from '../teacher/TeacherWritingAiEditor';
+import SpeakingAiResultView from '../SpeakingAiResultView';
 
 function sanitizeBandInput(val) {
   const parsed = parseFloat(val);
@@ -111,6 +112,7 @@ export default function TeacherGradingModal({
   const [snippetCategoryFilter, setSnippetCategoryFilter] = useState('all');
   const [customSnippets, setCustomSnippets] = useState(() => loadCustomTeacherSnippets());
   const [showAddSnippetForm, setShowAddSnippetForm] = useState(false);
+  const [showSpeakingAiPreview, setShowSpeakingAiPreview] = useState(true);
   const [newSnippetTitle, setNewSnippetTitle] = useState('');
   const [newSnippetCategory, setNewSnippetCategory] = useState('GR');
   const [newSnippetText, setNewSnippetText] = useState('');
@@ -826,6 +828,33 @@ export default function TeacherGradingModal({
                 <span>Cho phép nhập tay điểm tổng Speaking (mặc định tự làm tròn từ 4 tiêu chí: {autoSpeakingFromCriteria})</span>
               </label>
             </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-[#334155] dark:text-zinc-300">
+                Chi tiết ghi âm ({(gradingAttempt.speakingRecordings || []).length} câu)
+              </span>
+              {(gradingAttempt.aiSpeakingDetail || (gradingAttempt.speakingRecordings || []).some(r => r?.aiDetail || r?.transcript)) && (
+                <button
+                  type="button"
+                  onClick={() => setShowSpeakingAiPreview(v => !v)}
+                  className="text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8] hover:underline flex items-center gap-1"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{showSpeakingAiPreview ? 'Ẩn phân tích 2 cột AI' : 'Xem phân tích 2 cột AI Speaking'}</span>
+                </button>
+              )}
+            </div>
+
+            {showSpeakingAiPreview && (
+              <div className="pt-1">
+                <SpeakingAiResultView
+                  attempt={gradingAttempt}
+                  aiSpeakingDetail={gradingAttempt.aiSpeakingDetail || null}
+                  canShowApprovedScores={true}
+                  compact={true}
+                />
+              </div>
+            )}
 
             <div className="space-y-2.5 max-h-60 overflow-y-auto pr-1">
               {(gradingAttempt.speakingRecordings || []).map((rec, idx) => (

@@ -206,16 +206,22 @@ export function inferAudioExtension(mimeType = '') {
   return 'webm';
 }
 
-export function buildSpeakingExaminerPrompt({ testTitle = '', partMode = 'full', recordings = [] }) {
+export function buildSpeakingExaminerPrompt({
+  testTitle = '',
+  partMode = 'full',
+  recordings = [],
+  acousticSummary = ''
+}) {
   const itemsText = recordings
     .map((rec, idx) => {
       const partTag = rec.part ? `Part ${rec.part}` : 'Speaking';
       const dur = Math.round(Number(rec.durationSec) || 0);
       const hintLine = rec.clientTranscript ? `Draft browser STT caption (may be inaccurate/empty): "${rec.clientTranscript}"` : 'Draft browser STT caption: (none)';
       const audioAttached = rec.hasAudioBinary ? 'YES (actual recorded audio file attached in exact order)' : 'NO (empty / silent / missing audio)';
+      const acousticLine = rec.acousticNote ? `\nAcoustic telemetry (Azure Speech): ${rec.acousticNote}` : '';
       return `Question #${idx + 1} [id="${rec.questionId}", ${partTag}${rec.topic ? `, Topic: ${rec.topic}` : ''}, recorded duration: ${dur}s, audio attached: ${audioAttached}]
 Prompt: "${rec.prompt || 'General speaking question'}"
-${hintLine}`;
+${hintLine}${acousticLine}`;
     })
     .join('\n\n');
 
@@ -225,8 +231,11 @@ ${hintLine}`;
     .join('\n');
 
   const hasAnyAudioBinary = recordings.some(r => r.hasAudioBinary);
+  const acousticBlock = acousticSummary
+    ? `\nACOUSTIC PRONUNCIATION TELEMETRY (MEASURED DIRECTLY FROM AUDIO):\n${acousticSummary}\nUse these measured acoustic signals to anchor Pronunciation & Fluency scores and avoid hallucinating pronunciation praise.\n`
+    : '';
   const audioModeInstruction = hasAnyAudioBinary
-    ? `AUDIO INPUT STATUS: REAL AUDIO ATTACHED. Listen closely to EVERY audio clip for ending sounds (/s/, /z/, /t/, /d/, /ed/), word/sentence stress, intonation flatness, mother-tongue interference, audible hesitation ("uh", "um"), long silences, background noise, and speech clarity.`
+    ? `AUDIO INPUT STATUS: REAL AUDIO ATTACHED. Listen closely to EVERY audio clip for ending sounds (/s/, /z/, /t/, /d/, /ed/), word/sentence stress, intonation flatness, mother-tongue interference, audible hesitation ("uh", "um"), long silences, background noise, and speech clarity. Do NOT artificially cap Pronunciation at 5.0 when real audio is clear and natural — score Pronunciation honestly from 0.0 to 9.0 based on what you actually hear.${acousticBlock}`
     : `AUDIO INPUT STATUS: TRANSCRIPT-ONLY (NO REAL AUDIO ATTACHED). You CANNOT hear the candidate's voice. Therefore:
   - Explicitly note in Vietnamese inside "overallFeedback" and "criteriaEvidence.pr" that real audio was NOT provided so Pronunciation cannot be reliably verified.
   - NEVER invent a high Pronunciation score (7.0-9.0) without hearing audio. Cap "pr" conservatively at <= 5.0.`;
@@ -346,7 +355,71 @@ Return ONLY strictly valid JSON matching this schema (no markdown fences):
         }
       ],
       "upgradedSample": "Natural Band 8+ model response based on the candidate's own ideas, wrapping 3-5 high-scoring collocations in **double asterisks** (e.g. **do your own thing**, **keep an eye on your belongings**).",
-      "naturalSample": "Warm, conversational Band 7.5-8.0 natural spoken version keeping the same ideas, also wrapping key natural phrases in **double asterisks**."
+      "naturalSample": "Warm, conversational Band 7.5-8.0 natural spoken version keeping the same ideas, also wrapping key natural phrases in **double asterisks**.",
+      "criteriaAnnotations": {
+        "fluency": {
+          "summary": "Nhận xét ngắn gọn tiếng Việt về độ trôi chảy, ngập ngừng, tốc độ nói...",
+          "annotations": [
+            {
+              "exactText": "with um r",
+              "contextBefore": "You can face ",
+              "type": "delete",
+              "correction": "",
+              "explanation": "Lặp âm và ngập ngừng kéo dài khi tìm từ."
+            }
+          ]
+        },
+        "lexical": {
+          "summary": "Nhận xét ngắn gọn tiếng Việt về từ vựng & collocation...",
+          "annotations": [
+            {
+              "exactText": "big bucket",
+              "contextBefore": "like a ",
+              "type": "replace",
+              "correction": "pickpocket",
+              "explanation": "Nhầm từ 'pickpocket' (kẻ móc túi) thành 'big bucket'."
+            }
+          ]
+        },
+        "grammar": {
+          "summary": "Nhận xét ngắn gọn tiếng Việt về ngữ pháp...",
+          "annotations": [
+            {
+              "exactText": "in",
+              "contextBefore": "to sleep ",
+              "type": "replace",
+              "correction": "on",
+              "explanation": "Dùng giới từ 'on a bus / on public transport' thay vì 'in'."
+            }
+          ]
+        },
+        "pronunciation": {
+          "summary": "Nhận xét âm cuối, trọng âm, ngữ điệu nghe trực tiếp từ audio...",
+          "annotations": [
+            {
+              "exactText": "harassment",
+              "contextBefore": "or even ",
+              "type": "pronunciation",
+              "ipa": "/ˈhær.əs.mənt/",
+              "explanation": "Nhấn trọng âm chưa rõ ở âm tiết đầu."
+            }
+          ]
+        }
+      },
+      "improvedVersions": {
+        "sample": { "label": "Mẫu", "text": "Band 8.0+ model answer keeping candidate's exact ideas, wrapping 4-6 strong collocations in **double asterisks**." },
+        "concise": { "label": "Gọn gàng", "text": "Clean, concise Band 7.5 version (2-3 crisp sentences) with **key collocations** bolded." },
+        "natural": { "label": "Tự nhiên", "text": "Conversational, idiomatic native-like version with **natural phrases** bolded." },
+        "originalIdea": { "label": "Giữ ý gốc", "text": "Polished version keeping every single original point from the candidate with minimal restructuring and **upgraded phrases** bolded." }
+      },
+      "vocabCards": [
+        {
+          "phrase": "do your own thing",
+          "meaningVi": "Làm việc theo ý mình",
+          "ipa": "/duː jɔːr əʊn θɪŋ/",
+          "example": "You have more privacy and can do your own thing."
+        }
+      ]
     }
   ]
 }`;
@@ -496,7 +569,178 @@ export function buildFluencyHighlightSegments(transcript = '') {
   return segments;
 }
 
-export function normalizeSpeakingEvaluation({ parsed, recordings = [], usedModel = 'gemini-audio', gradedMode = 'gemini_audio' }) {
+function normalizeSingleAnnotation(ann, fallbackType = 'replace') {
+  if (!ann || typeof ann !== 'object') return null;
+  const exactText = String(ann.exactText || ann.original || '').trim();
+  if (!exactText) return null;
+  const rawType = String(ann.type || '').trim().toLowerCase();
+  const correction = String(ann.correction ?? ann.corrected ?? '').trim();
+  const type = ['delete', 'replace', 'pronunciation', 'fluency'].includes(rawType)
+    ? rawType
+    : fallbackType;
+  return {
+    exactText,
+    contextBefore: String(ann.contextBefore || '').slice(-60),
+    type,
+    correction,
+    ...(ann.ipa ? { ipa: String(ann.ipa).trim().slice(0, 80) } : {}),
+    explanation: String(ann.explanation || ann.reason || '').trim().slice(0, 320)
+  };
+}
+
+function buildQuestionAiDetail({
+  transcriptText,
+  hasAudio,
+  acousticEngine,
+  qBand,
+  qCriteria,
+  matched,
+  grammarVocabularyFixes,
+  vocabularyUpgrades,
+  fluencyMetrics,
+  feedback,
+  acousticForQ = null
+}) {
+  const rawCA = matched?.criteriaAnnotations && typeof matched.criteriaAnnotations === 'object'
+    ? matched.criteriaAnnotations
+    : {};
+
+  const mapFixesForCriterion = (critCode, defaultType) =>
+    (Array.isArray(grammarVocabularyFixes) ? grammarVocabularyFixes : [])
+      .filter(f => String(f?.criterion || '').toLowerCase() === critCode)
+      .map(f =>
+        normalizeSingleAnnotation(
+          {
+            exactText: f.original,
+            contextBefore: f.contextBefore || '',
+            type: f.corrected ? defaultType : 'delete',
+            correction: f.corrected || '',
+            explanation: f.reason || ''
+          },
+          defaultType
+        )
+      )
+      .filter(Boolean);
+
+  const normalizeAnnList = (rawList, fallbackList, defaultType) => {
+    const parsedList = Array.isArray(rawList)
+      ? rawList.map(a => normalizeSingleAnnotation(a, defaultType)).filter(Boolean)
+      : [];
+    if (parsedList.length > 0) return parsedList.slice(0, 12);
+    return fallbackList.slice(0, 12);
+  };
+
+  const azurePronAnns = Array.isArray(acousticForQ?.pronunciationAnnotations)
+    ? acousticForQ.pronunciationAnnotations.map(a => normalizeSingleAnnotation(a, 'pronunciation')).filter(Boolean)
+    : [];
+
+  const fluencyAnns = normalizeAnnList(
+    rawCA.fluency?.annotations,
+    mapFixesForCriterion('fc', 'fluency'),
+    'fluency'
+  );
+  const lexicalAnns = normalizeAnnList(
+    rawCA.lexical?.annotations,
+    mapFixesForCriterion('lr', 'replace'),
+    'replace'
+  );
+  const grammarAnns = normalizeAnnList(
+    rawCA.grammar?.annotations,
+    mapFixesForCriterion('gra', 'replace'),
+    'replace'
+  );
+  const pronAnns = normalizeAnnList(
+    rawCA.pronunciation?.annotations,
+    azurePronAnns.length > 0 ? azurePronAnns : mapFixesForCriterion('pr', 'pronunciation'),
+    'pronunciation'
+  );
+
+  const rawImp = matched?.improvedVersions && typeof matched.improvedVersions === 'object'
+    ? matched.improvedVersions
+    : {};
+  const sampleText = String(rawImp.sample?.text || matched?.upgradedSample || '').trim();
+  const naturalText = String(rawImp.natural?.text || matched?.naturalSample || sampleText).trim();
+  const conciseText = String(rawImp.concise?.text || naturalText || sampleText).trim();
+  const originalIdeaText = String(rawImp.originalIdea?.text || sampleText || naturalText).trim();
+
+  const improvedVersions = {
+    sample: { label: String(rawImp.sample?.label || 'Mẫu'), text: sampleText },
+    concise: { label: String(rawImp.concise?.label || 'Gọn gàng'), text: conciseText },
+    natural: { label: String(rawImp.natural?.label || 'Tự nhiên'), text: naturalText },
+    originalIdea: { label: String(rawImp.originalIdea?.label || 'Giữ ý gốc'), text: originalIdeaText }
+  };
+
+  const rawCards = Array.isArray(matched?.vocabCards) ? matched.vocabCards : [];
+  const vocabCards = [];
+  const seenPhrases = new Set();
+  const pushCard = (card) => {
+    const phrase = String(card?.phrase || card?.upgraded || '').trim();
+    if (!phrase) return;
+    const key = phrase.toLowerCase();
+    if (seenPhrases.has(key)) return;
+    seenPhrases.add(key);
+    vocabCards.push({
+      phrase,
+      meaningVi: String(card?.meaningVi || card?.meaning || '').trim() || 'Cụm từ ăn điểm Band cao',
+      ipa: String(card?.ipa || '').trim(),
+      example: String(card?.example || '').trim()
+    });
+  };
+  rawCards.forEach(pushCard);
+  (Array.isArray(vocabularyUpgrades) ? vocabularyUpgrades : []).forEach(pushCard);
+  const boldHits = sampleText.match(/\*\*([^*]{2,60})\*\*/g) || [];
+  boldHits.forEach(tok => {
+    if (vocabCards.length < 6) {
+      pushCard({ phrase: tok.slice(2, -2).trim(), meaningVi: 'Cụm từ / collocation nổi bật trong bài mẫu' });
+    }
+  });
+
+  const prSummaryFallback = hasAudio
+    ? (acousticForQ
+        ? `Độ rõ phát âm đo trực tiếp từ audio: ${Math.round(acousticForQ.accuracyScore || 0)}/100 (ngữ điệu ${Math.round(acousticForQ.prosodyScore || 0)}/100).`
+        : 'Đánh giá dựa trực tiếp trên file audio gốc của học viên (âm cuối, trọng âm và ngữ điệu).')
+    : SPEAKING_AUDIO_MISSING_NOTE;
+
+  return {
+    overallBand: qBand,
+    hasAudio: Boolean(hasAudio),
+    acousticEngine,
+    verbatimTranscript: transcriptText,
+    criteria: {
+      fluency: {
+        band: qCriteria.fc ?? qBand,
+        summary: String(rawCA.fluency?.summary || fluencyMetrics?.comment || fluencyMetrics?.paceNote || '').trim(),
+        annotations: fluencyAnns
+      },
+      lexical: {
+        band: qCriteria.lr ?? qBand,
+        summary: String(rawCA.lexical?.summary || '').trim(),
+        annotations: lexicalAnns
+      },
+      grammar: {
+        band: qCriteria.gra ?? qBand,
+        summary: String(rawCA.grammar?.summary || feedback || '').trim(),
+        annotations: grammarAnns
+      },
+      pronunciation: {
+        band: qCriteria.pr ?? qBand,
+        summary: String(rawCA.pronunciation?.summary || prSummaryFallback).trim(),
+        annotations: pronAnns
+      }
+    },
+    improvedVersions,
+    vocabCards: vocabCards.slice(0, 6)
+  };
+}
+
+export function normalizeSpeakingEvaluation({
+  parsed,
+  recordings = [],
+  usedModel = 'gemini-audio',
+  gradedMode = 'gemini_audio',
+  acousticByQid = null,
+  acousticAggregate = null
+}) {
   const recList = Array.isArray(recordings) ? recordings : [];
   const parsedEvalList = Array.isArray(parsed?.questionEvaluations) ? parsed.questionEvaluations : [];
   const parsedEvalMap = new Map(parsedEvalList.map(ev => [String(ev?.questionId || ''), ev]));
@@ -506,6 +750,11 @@ export function normalizeSpeakingEvaluation({ parsed, recordings = [], usedModel
   const globalCap = quality.maxBandCap;
   const prCap = quality.prMaxCap;
   const audioMissingNote = !quality.hasAnyAudioBinary && globalCap > 0 ? SPEAKING_AUDIO_MISSING_NOTE : '';
+  const acousticEngine = !quality.hasAnyAudioBinary
+    ? 'transcript_only'
+    : acousticAggregate
+    ? 'azure_hybrid'
+    : 'gemini_multimodal';
 
   const capBand = (val, limit = globalCap) => {
     const rounded = roundSpeakingBand(val);
@@ -514,10 +763,23 @@ export function normalizeSpeakingEvaluation({ parsed, recordings = [], usedModel
   };
 
   const rawCrit = parsed?.criteria || {};
-  const fc = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capBand(rawCrit.fc ?? parsed?.overallBand ?? 0, globalCap);
-  const lr = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capBand(rawCrit.lr ?? parsed?.overallBand ?? 0, globalCap);
-  const gra = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capBand(rawCrit.gra ?? parsed?.overallBand ?? 0, globalCap);
-  const pr = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capBand(rawCrit.pr ?? parsed?.overallBand ?? 0, prCap);
+  let fc = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capBand(rawCrit.fc ?? parsed?.overallBand ?? 0, globalCap);
+  let lr = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capBand(rawCrit.lr ?? parsed?.overallBand ?? 0, globalCap);
+  let gra = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capBand(rawCrit.gra ?? parsed?.overallBand ?? 0, globalCap);
+  let pr = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capBand(rawCrit.pr ?? parsed?.overallBand ?? 0, prCap);
+
+  // Hybrid calibration: blend Azure acoustic metrics when present & apply cross-criterion realism cap (PR <= 7.0 if any other < 6.0)
+  if (totalMeaningfulAudio > 0 && globalCap > 0 && quality.hasAnyAudioBinary) {
+    if (acousticAggregate?.mappedPronunBand > 0) {
+      pr = capBand(pr > 0 ? acousticAggregate.mappedPronunBand * 0.65 + pr * 0.35 : acousticAggregate.mappedPronunBand, globalCap);
+    }
+    if (acousticAggregate?.mappedFluencyBand > 0) {
+      fc = capBand(fc > 0 ? acousticAggregate.mappedFluencyBand * 0.45 + fc * 0.55 : acousticAggregate.mappedFluencyBand, globalCap);
+    }
+    if (fc < 6.0 || lr < 6.0 || gra < 6.0) {
+      pr = Math.min(pr, 7.0);
+    }
+  }
 
   const avgCriteria = roundSpeakingBand((fc + lr + gra + pr) / 4);
   const rawOverall = Number(parsed?.overallBand);
@@ -529,13 +791,14 @@ export function normalizeSpeakingEvaluation({ parsed, recordings = [], usedModel
   const questionEvaluations = recList.map((rec, idx) => {
     const qid = String(rec.questionId || `q_${idx + 1}`);
     const matched = parsedEvalMap.get(qid) || parsedEvalList[idx] || {};
+    const acousticForQ = acousticByQid instanceof Map ? acousticByQid.get(qid) : acousticByQid?.[qid] || null;
     const qCapInfo = quality.perQuestionCaps.get(qid) || { maxCap: globalCap, reason: '' };
     const effectiveQCap = Math.min(globalCap, qCapInfo.maxCap);
     const effectiveQPrCap = rec.hasAudioBinary ? effectiveQCap : Math.min(effectiveQCap, 5.0);
     const hasSpokenInput = effectiveQCap > 0 && (Number(rec.durationSec) || 0) >= 1 && (rec.hasAudioBinary || String(matched.transcript || rec.clientTranscript || '').trim().length >= 3);
 
     const rawQCrit = matched.criteria || {};
-    const qCriteria = hasSpokenInput
+    let qCriteria = hasSpokenInput
       ? {
           fc: capBand(rawQCrit.fc ?? matched.band ?? fc, effectiveQCap),
           lr: capBand(rawQCrit.lr ?? matched.band ?? lr, effectiveQCap),
@@ -543,10 +806,32 @@ export function normalizeSpeakingEvaluation({ parsed, recordings = [], usedModel
           pr: capBand(rawQCrit.pr ?? matched.band ?? pr, effectiveQPrCap)
         }
       : { fc: 0, lr: 0, gra: 0, pr: 0 };
+    if (hasSpokenInput && rec.hasAudioBinary) {
+      if (acousticForQ?.mappedPronunBand > 0) {
+        qCriteria.pr = capBand(
+          qCriteria.pr > 0 ? acousticForQ.mappedPronunBand * 0.65 + qCriteria.pr * 0.35 : acousticForQ.mappedPronunBand,
+          effectiveQCap
+        );
+      }
+      if (acousticForQ?.mappedFluencyBand > 0) {
+        qCriteria.fc = capBand(
+          qCriteria.fc > 0 ? acousticForQ.mappedFluencyBand * 0.45 + qCriteria.fc * 0.55 : acousticForQ.mappedFluencyBand,
+          effectiveQCap
+        );
+      }
+      if (qCriteria.fc < 6.0 || qCriteria.lr < 6.0 || qCriteria.gra < 6.0) {
+        qCriteria.pr = Math.min(qCriteria.pr, 7.0);
+      }
+    }
     const qAvg = roundSpeakingBand((qCriteria.fc + qCriteria.lr + qCriteria.gra + qCriteria.pr) / 4);
     const qBand = hasSpokenInput ? capBand(qAvg > 0 ? qAvg : (matched.band ?? overallBand), effectiveQCap) : 0;
 
-    const transcriptText = String(matched.transcript || rec.clientTranscript || (hasSpokenInput ? '(Đã ghi âm giọng nói)' : '(Chưa thu âm / Không có lời nói)')).trim();
+    const transcriptText = String(
+      matched.transcript ||
+      acousticForQ?.transcript ||
+      rec.clientTranscript ||
+      (hasSpokenInput ? '(Đã ghi âm giọng nói)' : '(Chưa thu âm / Không có lời nói)')
+    ).trim();
     const computedFluency = analyzeTranscriptFluency(transcriptText, rec.durationSec);
     const rawFm = matched.fluencyMetrics && typeof matched.fluencyMetrics === 'object' ? matched.fluencyMetrics : {};
     const fluencyMetrics = {
@@ -604,6 +889,32 @@ export function normalizeSpeakingEvaluation({ parsed, recordings = [], usedModel
           }))
       : [];
 
+    const normalizedFixes = Array.isArray(matched.grammarVocabularyFixes)
+      ? matched.grammarVocabularyFixes
+          .filter(f => f && (f.original || f.corrected))
+          .slice(0, 10)
+          .map(f => ({
+            original: String(f.original || '').trim(),
+            corrected: String(f.corrected || '').trim(),
+            reason: String(f.reason || '').trim(),
+            criterion: inferFixCriterion(f)
+          }))
+      : [];
+
+    const aiDetail = buildQuestionAiDetail({
+      transcriptText,
+      hasAudio: Boolean(rec.hasAudioBinary),
+      acousticEngine: rec.hasAudioBinary ? (acousticForQ ? 'azure_hybrid' : 'gemini_multimodal') : 'transcript_only',
+      qBand,
+      qCriteria,
+      matched,
+      grammarVocabularyFixes: normalizedFixes,
+      vocabularyUpgrades,
+      fluencyMetrics,
+      feedback: qFeedbackWithCap,
+      acousticForQ
+    });
+
     return {
       questionId: rec.questionId,
       part: rec.part || 1,
@@ -615,21 +926,14 @@ export function normalizeSpeakingEvaluation({ parsed, recordings = [], usedModel
       criteria: qCriteria,
       fluencyMetrics,
       feedback: qFeedbackWithCap,
-      grammarVocabularyFixes: Array.isArray(matched.grammarVocabularyFixes)
-        ? matched.grammarVocabularyFixes
-            .filter(f => f && (f.original || f.corrected))
-            .slice(0, 10)
-            .map(f => ({
-              original: String(f.original || '').trim(),
-              corrected: String(f.corrected || '').trim(),
-              reason: String(f.reason || '').trim(),
-              criterion: inferFixCriterion(f)
-            }))
-        : [],
+      grammarVocabularyFixes: normalizedFixes,
       sentenceImprovements,
       vocabularyUpgrades,
-      upgradedSample: String(matched.upgradedSample || '').trim(),
-      naturalSample: String(matched.naturalSample || '').trim()
+      upgradedSample: aiDetail.improvedVersions.sample.text || String(matched.upgradedSample || '').trim(),
+      naturalSample: aiDetail.improvedVersions.natural.text || String(matched.naturalSample || '').trim(),
+      improvedVersions: aiDetail.improvedVersions,
+      vocabCards: aiDetail.vocabCards,
+      aiDetail
     };
   });
 
@@ -670,6 +974,61 @@ export function normalizeSpeakingEvaluation({ parsed, recordings = [], usedModel
     improvements.push(audioMissingNote);
   }
 
+  const primaryQDetail = questionEvaluations.find(q => q?.aiDetail?.verbatimTranscript)?.aiDetail || questionEvaluations[0]?.aiDetail || null;
+  const aggregatedVocabCards = [];
+  const seenGlobalPhrases = new Set();
+  questionEvaluations.forEach(q => {
+    (q?.vocabCards || []).forEach(c => {
+      const k = String(c?.phrase || '').toLowerCase();
+      if (k && !seenGlobalPhrases.has(k) && aggregatedVocabCards.length < 6) {
+        seenGlobalPhrases.add(k);
+        aggregatedVocabCards.push(c);
+      }
+    });
+  });
+
+  const aiSpeakingDetail = {
+    overallBand,
+    hasAudio: quality.hasAnyAudioBinary,
+    acousticEngine,
+    verbatimTranscript: primaryQDetail?.verbatimTranscript || questionEvaluations.map(q => q.transcript).filter(Boolean).join('\n\n'),
+    criteria: {
+      fluency: {
+        band: fc,
+        summary: criteriaEvidence.fc || primaryQDetail?.criteria?.fluency?.summary || '',
+        annotations: primaryQDetail?.criteria?.fluency?.annotations || []
+      },
+      lexical: {
+        band: lr,
+        summary: criteriaEvidence.lr || primaryQDetail?.criteria?.lexical?.summary || '',
+        annotations: primaryQDetail?.criteria?.lexical?.annotations || []
+      },
+      grammar: {
+        band: gra,
+        summary: criteriaEvidence.gra || primaryQDetail?.criteria?.grammar?.summary || '',
+        annotations: primaryQDetail?.criteria?.grammar?.annotations || []
+      },
+      pronunciation: {
+        band: pr,
+        summary: criteriaEvidence.pr || primaryQDetail?.criteria?.pronunciation?.summary || audioMissingNote,
+        annotations: primaryQDetail?.criteria?.pronunciation?.annotations || []
+      }
+    },
+    improvedVersions: primaryQDetail?.improvedVersions || {
+      sample: { label: 'Mẫu', text: '' },
+      concise: { label: 'Gọn gàng', text: '' },
+      natural: { label: 'Tự nhiên', text: '' },
+      originalIdea: { label: 'Giữ ý gốc', text: '' }
+    },
+    vocabCards: aggregatedVocabCards,
+    questions: questionEvaluations.map(q => ({
+      questionId: q.questionId,
+      part: q.part,
+      prompt: q.prompt,
+      ...(q.aiDetail || {})
+    }))
+  };
+
   return {
     overallBand,
     criteria: { fc, lr, gra, pr },
@@ -678,12 +1037,16 @@ export function normalizeSpeakingEvaluation({ parsed, recordings = [], usedModel
     strengths,
     improvements,
     questionEvaluations,
+    aiSpeakingDetail,
     strictCapApplied: quality.strictCapApplied,
     strictCapReason: quality.reasonVi || '',
     hasAudioBinary: quality.hasAnyAudioBinary,
+    acousticEngine,
     audioMissingNote,
     _usedModel: usedModel,
-    _gradedMode: quality.hasAnyAudioBinary ? gradedMode : (gradedMode === 'gemini_audio' ? 'gemini_transcript_only' : gradedMode)
+    _gradedMode: quality.hasAnyAudioBinary
+      ? (acousticEngine === 'azure_hybrid' ? 'azure_hybrid' : gradedMode)
+      : (gradedMode === 'gemini_audio' ? 'gemini_transcript_only' : gradedMode)
   };
 }
 

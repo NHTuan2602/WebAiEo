@@ -20,6 +20,10 @@ import {
   runEncryptedBackupToR2
 } from './backupService.js';
 import { telegramNotifier } from './telegramNotifier.js';
+import {
+  assessPronunciationWithAzure,
+  isAzureSpeechConfigured
+} from './azurePronunciationService.js';
 import { createSystemTelemetry } from './systemTelemetry.js';
 import {
   buildFinanceSummary,
@@ -580,12 +584,13 @@ const MAX_SYNC_ACTION_BODY_BYTES = 32 * 1024 * 1024;
 const ALLOWED_AUDIO_MIMES = new Set(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/m4a', 'audio/mpeg', 'audio/mp3', 'audio/x-mpeg-3', 'audio/wav', 'audio/wave', 'audio/x-wav', 'audio/vnd.wave', 'audio/aac', 'audio/x-m4a', 'audio/flac']);
 
 const GEMINI_AUDIO_PREFERRED_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-2.5-pro',
   'gemini-3.1-flash-lite',
   'gemini-3.1-flash-lite-preview',
   'gemini-2.5-flash-lite',
-  'gemini-2.5-flash',
-  'gemini-flash-lite-latest',
-  'gemini-flash-latest'
+  'gemini-flash-latest',
+  'gemini-flash-lite-latest'
 ];
 
 const SERVER_GEMINI_GRADING_MODELS = [
@@ -1542,6 +1547,7 @@ function sanitizeAttemptForStudentViewer(att, testById = null) {
     teacherFeedback: '',
     aiDetails: null,
     speakingAiDetails: null,
+    aiSpeakingDetail: null,
     scores: sanitizedScores,
     ...(sanitizedRecordings !== undefined ? { speakingRecordings: sanitizedRecordings } : {})
   };
@@ -3933,6 +3939,7 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
           _bootId,
           _localMutated,
           _notifier,
+          _quickTranslateCache,
           ...serializableStore
         } = store;
         const serialized = JSON.stringify(serializableStore);
@@ -9677,6 +9684,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         };
         delete attempt.aiGradingTicket;
         delete attempt.aiWritingTicket;
+        delete attempt.aiSpeakingDetail;
         delete attempt.teacherOverride;
         delete attempt.teacherOverrideNote;
         delete attempt.manualObjectiveOverride;
@@ -12049,31 +12057,92 @@ async function callGeminiServerJson({
   throw primaryErr || notFoundErr || new Error('Không tìm thấy model Gemini khả dụng hoặc máy chủ AI tạm quá tải (503).');
 }
 
+async function loadAudioBufferForGrading(store, rec = {}) {
+  let audioBuffer = null;
+  let resolvedMime = cleanAudioMimeType(rec.mimeType);
+
+  const safeId = sanitizeAudioId(rec.audioId || '');
+  if (safeId) {
+    const saved = loadAudioRecord(store, safeId);
+    if (saved?.buffer?.length > 0) {
+      audioBuffer = saved.buffer;
+      resolvedMime = cleanAudioMimeType(saved.meta?.mimeType || resolvedMime);
+    }
+  }
+
+  // Fallback 1: Download stored audio directly from Cloudflare R2 when not cached on local disk/RAM
+  if (!audioBuffer && isR2Configured()) {
+    const candidateKeys = [];
+    const rawUrl = String(rec.audioUrl || '').trim();
+    const r2PathMatch = rawUrl.match(/\/(audio\/[a-zA-Z0-9._-]{4,160})(?:\?|$)/);
+    if (r2PathMatch?.[1]) {
+      candidateKeys.push(r2PathMatch[1]);
+    }
+    if (safeId) {
+      const preferredExt = inferAudioExtension(resolvedMime);
+      const exts = Array.from(new Set([preferredExt, 'webm', 'm4a', 'mp4', 'ogg', 'mp3', 'wav']));
+      for (const ext of exts) {
+        const key = `audio/${safeId}.${ext}`;
+        if (!candidateKeys.includes(key)) candidateKeys.push(key);
+      }
+    }
+    for (const key of candidateKeys) {
+      try {
+        const dl = await downloadBufferFromR2(key);
+        if (dl?.ok && Buffer.isBuffer(dl.buffer) && dl.buffer.length > 256) {
+          audioBuffer = dl.buffer;
+          resolvedMime = cleanAudioMimeType(dl.contentType || resolvedMime);
+          break;
+        }
+      } catch (_r2Err) {}
+    }
+  }
+
+  // Fallback 2: Fetch direct HTTPS public audio URL (e.g. R2 public domain) with strict 12s timeout
+  if (!audioBuffer && typeof rec.audioUrl === 'string' && /^https:\/\//i.test(rec.audioUrl.trim())) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12_000);
+    timer.unref?.();
+    try {
+      const resp = await fetch(rec.audioUrl.trim(), { signal: controller.signal });
+      if (resp.ok) {
+        const ab = await resp.arrayBuffer();
+        if (ab.byteLength > 256 && ab.byteLength <= SERVER_MAX_AI_AUDIO_TOTAL_BYTES) {
+          audioBuffer = Buffer.from(ab);
+          const ct = resp.headers.get('content-type');
+          if (ct) resolvedMime = cleanAudioMimeType(ct);
+        }
+      }
+    } catch (_fetchErr) {
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // Fallback 3: Inline base64 payload sent by client
+  if (!audioBuffer && rec.inlineAudioBase64) {
+    const rawB64 = String(rec.inlineAudioBase64).replace(/^data:[^;]+;base64,/, '');
+    if (rawB64) audioBuffer = Buffer.from(rawB64, 'base64');
+  }
+
+  return { audioBuffer, resolvedMime };
+}
+
 async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMode, recordings, actorUsername = '' }) {
   const parts = [];
   let totalAudioBytes = 0;
-  const preparedRecordings = recordings.map(rec => {
-    let audioBuffer = null;
-    let resolvedMime = cleanAudioMimeType(rec.mimeType);
+  const loadedItems = [];
 
-    if (rec.audioId) {
-      const saved = loadAudioRecord(store, rec.audioId);
-      if (saved?.buffer?.length > 0) {
-        audioBuffer = saved.buffer;
-        resolvedMime = cleanAudioMimeType(saved.meta?.mimeType || resolvedMime);
-      }
+  for (const rec of recordings) {
+    const { audioBuffer, resolvedMime } = await loadAudioBufferForGrading(store, rec);
+    let hasAudioBinary = Boolean(audioBuffer && audioBuffer.length > 256);
+    if (hasAudioBinary && totalAudioBytes + audioBuffer.length > SERVER_MAX_AI_AUDIO_TOTAL_BYTES) {
+      // Keep audio attachments within Gemini's 15MB budget instead of failing the entire evaluation
+      console.warn(`[AI Speaking] Audio cap reached at ${totalAudioBytes} bytes; omitting binary for q=${rec.questionId}`);
+      hasAudioBinary = false;
     }
-    if (!audioBuffer && rec.inlineAudioBase64) {
-      const rawB64 = String(rec.inlineAudioBase64).replace(/^data:[^;]+;base64,/, '');
-      if (rawB64) audioBuffer = Buffer.from(rawB64, 'base64');
-    }
-
-    const hasAudioBinary = Boolean(audioBuffer && audioBuffer.length > 256);
     if (hasAudioBinary) {
       totalAudioBytes += audioBuffer.length;
-      if (totalAudioBytes > SERVER_MAX_AI_AUDIO_TOTAL_BYTES) {
-        throw new Error('Tổng dung lượng ghi âm Speaking vượt quá giới hạn 15 MB mỗi lần chấm AI.');
-      }
       parts.push({
         inlineData: {
           mimeType: resolvedMime,
@@ -12081,7 +12150,71 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
         }
       });
     }
-    return { ...rec, hasAudioBinary, mimeType: resolvedMime };
+    loadedItems.push({
+      rec: { ...rec, hasAudioBinary, mimeType: resolvedMime },
+      audioBuffer: hasAudioBinary ? audioBuffer : null,
+      resolvedMime
+    });
+  }
+
+  // Option 1 Hybrid Acoustic Layer: run Azure Speech Pronunciation Assessment in parallel when configured
+  const acousticByQid = new Map();
+  let acousticAggregate = null;
+  let acousticSummary = '';
+  if (isAzureSpeechConfigured(store)) {
+    const acousticResults = await Promise.all(
+      loadedItems.map(async (item, idx) => {
+        if (!item.audioBuffer) return null;
+        const qid = String(item.rec.questionId || `q_${idx + 1}`);
+        const res = await assessPronunciationWithAzure({
+          buffer: item.audioBuffer,
+          mimeType: item.resolvedMime,
+          referenceText: item.rec.clientTranscript || '',
+          store
+        });
+        return res ? { qid, res } : null;
+      })
+    );
+    const validAcoustic = acousticResults.filter(Boolean);
+    if (validAcoustic.length > 0) {
+      const notes = [];
+      let sumPr = 0;
+      let sumFl = 0;
+      let prCount = 0;
+      let flCount = 0;
+      validAcoustic.forEach(({ qid, res }) => {
+        acousticByQid.set(qid, res);
+        if (res.mappedPronunBand > 0) {
+          sumPr += res.mappedPronunBand;
+          prCount += 1;
+        }
+        if (res.mappedFluencyBand > 0) {
+          sumFl += res.mappedFluencyBand;
+          flCount += 1;
+        }
+        const weakWords = (res.pronunciationAnnotations || []).map(a => a.exactText).slice(0, 4).join(', ');
+        notes.push(
+          `q=${qid}: Accuracy=${Math.round(res.accuracyScore)}/100, Fluency=${Math.round(res.fluencyScore)}/100, Prosody=${Math.round(res.prosodyScore)}/100, LongPauses=${res.longPauseCount}${weakWords ? `, WeakWords=[${weakWords}]` : ''}`
+        );
+      });
+      acousticAggregate = {
+        provider: 'azure_speech',
+        mappedPronunBand: prCount > 0 ? roundSpeakingBand(sumPr / prCount) : null,
+        mappedFluencyBand: flCount > 0 ? roundSpeakingBand(sumFl / flCount) : null
+      };
+      acousticSummary = notes.join('\n');
+    }
+  }
+
+  const preparedRecordings = loadedItems.map((item, idx) => {
+    const qid = String(item.rec.questionId || `q_${idx + 1}`);
+    const ac = acousticByQid.get(qid);
+    return ac
+      ? {
+          ...item.rec,
+          acousticNote: `Accuracy ${Math.round(ac.accuracyScore)}/100, Fluency ${Math.round(ac.fluencyScore)}/100, Prosody ${Math.round(ac.prosodyScore)}/100, Pauses ${ac.longPauseCount}`
+        }
+      : item.rec;
   });
 
   const meaningfulCount = preparedRecordings.filter(
@@ -12096,13 +12229,16 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
   const promptText = buildSpeakingExaminerPrompt({
     testTitle,
     partMode,
-    recordings: preparedRecordings
+    recordings: preparedRecordings,
+    acousticSummary
   });
   const requestParts = [{ text: promptText }, ...parts];
   const speakingMaxTokens = Math.max(8192, Number(AI_TASK_MAX_TOKENS.grade_speaking) || 8192);
   let parsed;
   let usedModel;
-  let effectiveGradedMode = hasAnyAudioBinary ? 'gemini_audio' : 'gemini_transcript_only';
+  let effectiveGradedMode = hasAnyAudioBinary
+    ? (acousticAggregate ? 'azure_hybrid' : 'gemini_audio')
+    : 'gemini_transcript_only';
   let effectiveRecordings = preparedRecordings;
   try {
     const res = await callGeminiServerJson({
@@ -12128,7 +12264,8 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
       const txOnlyPrompt = buildSpeakingExaminerPrompt({
         testTitle,
         partMode,
-        recordings: txOnlyRecordings
+        recordings: txOnlyRecordings,
+        acousticSummary
       });
       const retryRes = await callGeminiServerJson({
         apiKey,
@@ -12142,8 +12279,8 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
       });
       parsed = retryRes.parsed;
       usedModel = retryRes.usedModel;
-      effectiveGradedMode = 'gemini_transcript_only';
-      effectiveRecordings = txOnlyRecordings;
+      effectiveGradedMode = acousticAggregate ? 'azure_hybrid' : 'gemini_transcript_only';
+      effectiveRecordings = acousticAggregate ? preparedRecordings : txOnlyRecordings;
     } else {
       throw audioErr;
     }
@@ -12152,7 +12289,9 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
     parsed,
     recordings: effectiveRecordings,
     usedModel,
-    gradedMode: effectiveGradedMode
+    gradedMode: effectiveGradedMode,
+    acousticByQid,
+    acousticAggregate
   });
 }
 
@@ -15209,10 +15348,12 @@ export function attachSyncMiddleware(
         }
 
         if (!evaluation) {
-          const enriched = recordings.map(r => {
-            const saved = r.audioId ? loadAudioRecord(store, r.audioId) : null;
-            return { ...r, hasAudioBinary: Boolean(saved?.buffer?.length > 256 || r.inlineAudioBase64) };
-          });
+          const enriched = await Promise.all(
+            recordings.map(async r => {
+              const { audioBuffer } = await loadAudioBufferForGrading(store, r);
+              return { ...r, hasAudioBinary: Boolean(audioBuffer && audioBuffer.length > 256) };
+            })
+          );
           evaluation = simulateAISpeakingGrading({
             testTitle,
             partMode,
@@ -15244,6 +15385,99 @@ export function attachSyncMiddleware(
         res.end(JSON.stringify({ ok: false, error: err?.message || 'Speaking grading failed' }));
       } finally {
         releaseServerAiInFlight(store, speakLockKey);
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/speaking/quick-translate') {
+      if (!viewer) {
+        sendJsonResponse(res, 401, { ok: false, error: 'Vui lòng đăng nhập để sử dụng dịch nhanh.' });
+        return;
+      }
+      const ip = getClientIp(req);
+      const userRateKey = `quick_translate:${viewer.username.toLowerCase()}`;
+      const ipRateKey = `quick_translate_ip:${ip}`;
+      if (
+        !checkRateLimit(store._rateLimits, userRateKey, 40, 5 * 60 * 1000) ||
+        !checkRateLimit(store._rateLimits, ipRateKey, 60, 5 * 60 * 1000)
+      ) {
+        sendJsonResponse(res, 429, { ok: false, error: 'Bạn dịch nhanh quá nhiều lần liên tiếp. Vui lòng đợi ít phút.' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const phrase = String(body?.phrase || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+        const contextSentence = String(body?.contextSentence || '').replace(/\s+/g, ' ').trim().slice(0, 320);
+        const wordCount = phrase ? phrase.split(/\s+/).filter(Boolean).length : 0;
+        if (!phrase || wordCount < 1 || wordCount > 8) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Vui lòng bôi đen cụm từ dài 1–6 từ để dịch nhanh.' });
+          return;
+        }
+        if (!(store._quickTranslateCache instanceof Map)) {
+          store._quickTranslateCache = new Map();
+        }
+        const cacheKey = phrase.toLowerCase();
+        const cached = store._quickTranslateCache.get(cacheKey);
+        if (cached) {
+          sendJsonResponse(res, 200, { ok: true, ...cached, cached: true });
+          return;
+        }
+
+        const effectiveKey = getEffectiveGeminiKey(store);
+        let result = null;
+        if (effectiveKey) {
+          try {
+            const prompt = `Translate this English IELTS Speaking phrase into concise, natural Vietnamese for an IELTS learner.
+Phrase: "${phrase}"
+Context sentence: "${contextSentence || '(none)'}"
+Return ONLY strictly valid JSON (no markdown):
+{
+  "phrase": "${phrase}",
+  "meaningVi": "nghĩa tiếng Việt ngắn gọn, tự nhiên (tối đa 12 từ)",
+  "ipa": "/IPA chuẩn Anh-Anh hoặc Anh-Mỹ/",
+  "usageTip": "1 câu ngắn tiếng Việt hướng dẫn cách dùng tự nhiên trong IELTS Speaking"
+}`;
+            const { parsed } = await callGeminiServerJson({
+              apiKey: effectiveKey,
+              requestParts: [{ text: prompt }],
+              temperature: 0.1,
+              maxOutputTokens: 400,
+              taskType: 'quick_translate',
+              expectJson: true,
+              store,
+              actorUsername: viewer.username
+            });
+            if (parsed && typeof parsed === 'object') {
+              result = {
+                phrase: String(parsed.phrase || phrase).trim().slice(0, 120),
+                meaningVi: String(parsed.meaningVi || '').trim().slice(0, 180) || 'Cụm từ tiếng Anh hữu ích trong IELTS Speaking',
+                ipa: String(parsed.ipa || '').trim().slice(0, 100),
+                usageTip: String(parsed.usageTip || '').trim().slice(0, 240)
+              };
+            }
+          } catch (trErr) {
+            console.warn('[Speaking Quick Translate AI Error]', trErr?.message || trErr);
+          }
+        }
+
+        if (!result) {
+          result = {
+            phrase,
+            meaningVi: 'Đã lưu cụm từ (chưa có kết nối AI dịch tự động)',
+            ipa: '',
+            usageTip: contextSentence ? `Ngữ cảnh: "${contextSentence.slice(0, 160)}"` : 'Dùng cụm từ này để tăng điểm Lexical Resource.'
+          };
+        }
+
+        if (store._quickTranslateCache.size >= 500) {
+          const oldestKey = store._quickTranslateCache.keys().next().value;
+          if (oldestKey) store._quickTranslateCache.delete(oldestKey);
+        }
+        store._quickTranslateCache.set(cacheKey, result);
+
+        sendJsonResponse(res, 200, { ok: true, ...result, cached: false });
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Không thể dịch cụm từ lúc này.' });
       }
       return;
     }

@@ -5859,7 +5859,10 @@ export default function App() {
           sentenceImprovements: ev?.sentenceImprovements || r.sentenceImprovements || [],
           vocabularyUpgrades: ev?.vocabularyUpgrades || r.vocabularyUpgrades || [],
           upgradedSample: ev?.upgradedSample || r.upgradedSample || '',
-          naturalSample: ev?.naturalSample || r.naturalSample || ''
+          naturalSample: ev?.naturalSample || r.naturalSample || '',
+          improvedVersions: ev?.improvedVersions || r.improvedVersions || null,
+          vocabCards: ev?.vocabCards || r.vocabCards || [],
+          aiDetail: ev?.aiDetail || r.aiDetail || null
         };
       });
 
@@ -5879,6 +5882,7 @@ export default function App() {
         teacherGraded: wasAlreadyApproved,
         aiGraded: true,
         speakingRecordings: refreshedRecordings,
+        aiSpeakingDetail: evaluation?.aiSpeakingDetail || targetAttempt.aiSpeakingDetail || null,
         speakingAiDetails: {
           criteria,
           criteriaEvidence: evaluation?.criteriaEvidence || {},
@@ -5887,6 +5891,7 @@ export default function App() {
           strictCapApplied: Boolean(evaluation?.strictCapApplied),
           strictCapReason: evaluation?.strictCapReason || '',
           hasAudioBinary: evaluation?.hasAudioBinary,
+          acousticEngine: evaluation?.acousticEngine || '',
           audioMissingNote: evaluation?.audioMissingNote || '',
           _usedModel: evaluation?._usedModel || 'speaking-ai',
           _gradedMode: evaluation?._gradedMode || 'fallback',
