@@ -572,10 +572,11 @@ export default function KnightPvpArena({
   };
 
   // Hero-specific Finisher VFX on the killing blow of EVERY round (unique 5★ choreography, default 4★)
+  const oppSkinRef = useRef(null);
   const spawnCanvasSlowMoFinisher = (winner = 'me', winnerSkinObj = null) => {
     const resolvedSkin =
       winnerSkinObj ||
-      (winner === 'me' ? myHeroSkin : winner === 'opp' ? oppSkin : null);
+      (winner === 'me' ? myHeroSkin : winner === 'opp' ? oppSkinRef.current : null);
     const finisherSpec = winner === 'draw' ? resolveHeroFinisherSpec(null) : resolveHeroFinisherSpec(resolvedSkin);
     const baseDurMs = finisherSpec?.durationMs || KNIGHT_PVP_SLOWMO_KO_MS;
     const slowDurMs =
@@ -795,6 +796,14 @@ export default function KnightPvpArena({
     return 'p1';
   }, [serverMatch, vLower]);
   const oppSlotKey = mySlotKey === 'p1' ? 'p2' : 'p1';
+  const myFighterObj = serverMatch?.[mySlotKey] || {
+    name: currentUser?.name || username,
+    skinId: myHeroSkin.id,
+    rp: myPvpProfile.rp
+  };
+  const oppFighterObj = serverMatch?.[oppSlotKey] || null;
+  const oppSkin = resolveSkinObj(oppFighterObj?.skinId || 'knight_arthur');
+  oppSkinRef.current = oppSkin;
 
   const effectiveRound = serverMatch?.mode === 'ranked_npc' && npcCombat
     ? npcCombat.round
@@ -1019,13 +1028,6 @@ export default function KnightPvpArena({
   const myFreezeRemSec = Math.max(0, (myFrozenUntilMs - nowTickMs) / 1000);
   const isMeFrozen = myFreezeRemSec > 0.05;
 
-  const myFighterObj = serverMatch?.[mySlotKey] || {
-    name: currentUser?.name || username,
-    skinId: myHeroSkin.id,
-    rp: myPvpProfile.rp
-  };
-  const oppFighterObj = serverMatch?.[oppSlotKey] || null;
-  const oppSkin = resolveSkinObj(oppFighterObj?.skinId || 'knight_arthur');
   const oppTier = getKnightPvpRankTier(oppFighterObj?.rp || 0);
   const oppTitleBadge = useMemo(() => {
     if (!oppFighterObj) return null;

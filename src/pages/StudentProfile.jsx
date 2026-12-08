@@ -375,6 +375,16 @@ export default function StudentProfile({
   const mockStats = profileStats.mockTest;
   const dailyStats = profileStats.dailyZone;
 
+  const mockOnlyAttempts = studentAttempts.filter(a => a && a.testMode !== 'single_skill');
+  const approvedMockOnlyAttempts = mockOnlyAttempts.filter(isAttemptApprovedForViewer);
+  // Sort chronologically ascending (oldest to newest) for Mock Test progression timeline & growth highlights
+  const chronologicalAttempts = [...mockOnlyAttempts].reverse();
+  const latestAttempt = approvedMockOnlyAttempts[0] || mockOnlyAttempts[0] || null;
+  const firstAttempt =
+    (approvedMockOnlyAttempts.length > 0
+      ? approvedMockOnlyAttempts[approvedMockOnlyAttempts.length - 1]
+      : chronologicalAttempts[0]) || null;
+
   const totalAttempts = mockStats.totalAttempts;
   const approvedMockCount = mockStats.approvedCount;
   const highestBand = mockStats.highestBand;

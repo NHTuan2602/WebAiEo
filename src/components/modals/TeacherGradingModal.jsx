@@ -67,6 +67,8 @@ export default function TeacherGradingModal({
   const [draftAiDetails, setDraftAiDetails] = useState(() =>
     gradingAttempt?.aiDetails ? createEditableAiDetailsSnapshot(gradingAttempt.aiDetails) : null
   );
+  const [draftInlineAnnotations, setDraftInlineAnnotations] = useState([]);
+  const [inlineSelectionDraft, setInlineSelectionDraft] = useState(null);
 
   useEffect(() => {
     if (!gradingAttempt) {
@@ -107,8 +109,6 @@ export default function TeacherGradingModal({
     setInlineSelectionDraft(null);
   }, [gradingAttempt?.id, gradingAttempt?.aiDetails, gradingAttempt?.teacherOverride]);
 
-  const [draftInlineAnnotations, setDraftInlineAnnotations] = useState([]);
-  const [inlineSelectionDraft, setInlineSelectionDraft] = useState(null);
   const [snippetCategoryFilter, setSnippetCategoryFilter] = useState('all');
   const [customSnippets, setCustomSnippets] = useState(() => loadCustomTeacherSnippets());
   const [showAddSnippetForm, setShowAddSnippetForm] = useState(false);
