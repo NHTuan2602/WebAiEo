@@ -518,7 +518,6 @@ export function useExamAntiCheat({
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
-      notifyRestricted('Chức năng chuột phải đã bị khóa trong khi thi!');
       recordViolation('Thử mở menu chuột phải (Đã chặn)', {
         category: 'interaction',
         severity: 'medium',
@@ -676,7 +675,6 @@ export function useExamAntiCheat({
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
-      notifyRestricted('Chức năng kéo-thả văn bản đã bị khóa trong khi thi!');
       recordViolation('Thử kéo-thả văn bản vào bài thi (External Drop Blocked)', {
         category: 'interaction',
         severity: 'high',
