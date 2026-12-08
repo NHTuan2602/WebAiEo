@@ -2824,7 +2824,15 @@ export default function SkillPracticeHub({
   };
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] transition-colors">
+    <>
+    <div
+      className="apple-view-enter min-h-[calc(100vh-4rem)] bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] transition-colors"
+      onAnimationEnd={e => {
+        if (e.currentTarget === e.target) {
+          e.currentTarget.classList.remove('apple-view-enter');
+        }
+      }}
+    >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 py-6 flex flex-col lg:flex-row gap-6">
         {/* LEFT SIDEBAR */}
         <aside className="lg:w-64 shrink-0">
@@ -3609,8 +3617,9 @@ export default function SkillPracticeHub({
           )}
         </main>
       </div>
+    </div>
 
-      {/* Bulk AI Listening & Writing Task 1 / Task 2 Creator Modal */}
+      {/* Bulk AI Listening & Writing Task 1 / Task 2 Creator Modal (outside view transition wrapper) */}
       <DailyWritingBulkModal
         isOpen={bulkWritingModalState.open}
         initialMode={bulkWritingModalState.mode}
@@ -3858,6 +3867,6 @@ export default function SkillPracticeHub({
           </form>
         </div>
       )}
-    </div>
+    </>
   );
 }

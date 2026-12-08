@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowUpToLine,
   CheckSquare,
@@ -606,7 +607,7 @@ export default function SpeakingAutoSplitModal({
 
   if (!isOpen) return null;
 
-  return (
+  const modalContent = (
     <div
       className="apple-backdrop-enter fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
       onClick={() => !saving && !parsingPdf && onClose?.()}
@@ -1175,5 +1176,7 @@ export default function SpeakingAutoSplitModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }
 

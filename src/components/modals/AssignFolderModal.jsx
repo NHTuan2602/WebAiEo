@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { CalendarClock, Check, Clock, Folder, Globe, Lock, Send, Users, X } from 'lucide-react';
 import { formatClassDisplayName } from '../../utils/teacherAnalytics';
 
@@ -106,7 +107,7 @@ export default function AssignFolderModal({
     }
   };
 
-  return (
+  const modalContent = (
     <div
       className="apple-backdrop-enter fixed inset-0 z-[120] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
@@ -400,4 +401,6 @@ export default function AssignFolderModal({
       </form>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

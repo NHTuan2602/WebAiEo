@@ -827,7 +827,15 @@ export default function StudentProfile({
     'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-black/45 hover:bg-black/65 backdrop-blur-md border border-white/20 hover:border-white/35 text-white text-xs font-semibold transition-colors shadow-sm';
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-[#F8FAFC] dark:bg-[#09090B] transition-colors">
+    <>
+    <div
+      className="apple-view-enter min-h-[calc(100vh-4rem)] bg-[#F8FAFC] dark:bg-[#09090B] transition-colors"
+      onAnimationEnd={e => {
+        if (e.currentTarget === e.target) {
+          e.currentTarget.classList.remove('apple-view-enter');
+        }
+      }}
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
       {/* Navigation & Header Controls */}
       <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
@@ -3636,8 +3644,10 @@ export default function StudentProfile({
         );
       })()}
       </div>
+      </div>
+    </div>
 
-      {/* Modal: Bảng Danh Hiệu & Cách Đạt Được (Học viên, Giáo viên & Quản trị) */}
+      {/* Modal: Bảng Danh Hiệu & Cách Đạt Được (outside view transition wrapper) */}
       {showTitlesModal && titleSummary && (() => {
         const allTitleItems = titleSummary.itemsWithProgress || [];
         const easyCount = allTitleItems.filter(i => i.difficulty === 'Dễ' || i.difficulty === 'Khởi Đầu' || i.difficulty === 'Cơ Bản').length;
@@ -4568,7 +4578,6 @@ export default function StudentProfile({
           showToast={showToast}
         />
       )}
-      </div>
-    </div>
+    </>
   );
 }

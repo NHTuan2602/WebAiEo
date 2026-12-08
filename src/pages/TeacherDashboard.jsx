@@ -1138,7 +1138,15 @@ export default function TeacherDashboard({
   const allNavItems = navSections.flatMap(sec => sec.items);
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-7 pb-10 space-y-5 scroll-mt-20">
+    <>
+    <div
+      className="apple-view-enter max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-7 pb-10 space-y-5 scroll-mt-20"
+      onAnimationEnd={e => {
+        if (e.currentTarget === e.target) {
+          e.currentTarget.classList.remove('apple-view-enter');
+        }
+      }}
+    >
       {/* Compact Workspace Top Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E2E8F0] dark:border-[#27272A]">
         <div className="min-w-0">
@@ -3194,8 +3202,9 @@ export default function TeacherDashboard({
       )}
         </div>
       </div>
+    </div>
 
-      {/* Student Completion Status Modal for Any Test or Exercise */}
+      {/* Student Completion Status Modal for Any Test or Exercise (outside view transition wrapper) */}
       {completionModalTestId && (() => {
         const targetItem = (tests || []).find(item => item.id === completionModalTestId);
         if (!targetItem) return null;
@@ -3682,6 +3691,6 @@ export default function TeacherDashboard({
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

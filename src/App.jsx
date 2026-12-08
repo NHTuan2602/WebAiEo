@@ -9379,22 +9379,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Views — GPU fade+slide on standard pages, pure fade (0 CLS) on ExamMode, untouched on GameArena */}
-      <div
-        key={view === 'STUDENT_PROFILE' ? `${view}-${selectedProfileStudent || ''}` : view}
-        className={
-          view === 'GAME_ARENA'
-            ? ''
-            : view === 'EXAM_MODE'
-            ? 'ui-fade-enter'
-            : 'apple-view-enter'
-        }
-        onAnimationEnd={e => {
-          if (e.currentTarget === e.target) {
-            e.currentTarget.classList.remove('apple-view-enter', 'ui-fade-enter');
-          }
-        }}
-      >
+      {/* Main Views — rendered directly without outer key remount wrapper; standard hub pages animate their own content container only (modals stay outside; ExamMode & GameArena stay untouched) */}
       {view === 'AUTH' && (
         <AuthScreen
           authError={authError}
@@ -10014,7 +9999,6 @@ export default function App() {
           updateReadingPassageField={updateReadingPassageField}
         />
       )}
-      </div>
 
       <GlobalModals
         addStudentMode={addStudentMode}

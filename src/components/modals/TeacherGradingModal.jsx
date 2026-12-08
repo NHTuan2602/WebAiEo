@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   BookOpen,
@@ -503,7 +504,7 @@ export default function TeacherGradingModal({
     }));
   };
 
-  return (
+  const modalContent = (
     <div className="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto apple-backdrop-enter">
       <div className="bg-white dark:bg-[#18181B] rounded-xl max-w-5xl w-full max-h-[92vh] flex flex-col overflow-hidden shadow-lg border border-[#E2E8F0] dark:border-[#27272A] apple-modal-sheet">
         {/* Fixed Header */}
@@ -1355,4 +1356,6 @@ export default function TeacherGradingModal({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }

@@ -153,52 +153,52 @@ html.dark .apple-seg-indicator {
 }
 
 @keyframes appleModalEaseIn {
-  from {
+  0% {
     opacity: 0;
-    transform: translate3d(0, 6px, 0) scale(0.96);
+    transform: translateY(6px) scale(0.97);
   }
-  to {
+  100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
   }
 }
 
 @keyframes applePopoverOriginIn {
-  from {
+  0% {
     opacity: 0;
-    transform: translate3d(0, -4px, 0) scale(0.96);
+    transform: translateY(-4px) scale(0.97);
   }
-  to {
+  100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: none;
   }
 }
 
 @keyframes appleViewFlowIn {
-  from {
+  0% {
     opacity: 0;
-    transform: translate3d(0, 8px, 0);
+    transform: translateY(6px);
   }
-  to {
+  100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: none;
   }
 }
 
 @keyframes appleTabFlowIn {
-  from {
+  0% {
     opacity: 0;
-    transform: translate3d(0, 6px, 0);
+    transform: translateY(6px);
   }
-  to {
+  100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0);
+    transform: none;
   }
 }
 
 @keyframes uiPureFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+  0% { opacity: 0; }
+  100% { opacity: 1; }
 }
 
 @keyframes appleRouteBarSweep {
@@ -239,12 +239,12 @@ html.dark .apple-seg-indicator {
 }
 
 .apple-backdrop-enter {
-  animation: appleBackdropIn 150ms var(--ease-out) both;
+  animation: appleBackdropIn 150ms var(--ease-out) backwards;
 }
 
 .apple-modal-sheet {
   transform-origin: center center;
-  animation: appleModalEaseIn 200ms var(--ease-out) both;
+  animation: appleModalEaseIn 200ms var(--ease-out) backwards;
   box-shadow: 0 24px 60px -16px rgba(15, 23, 42, 0.28), 0 8px 20px -10px rgba(15, 23, 42, 0.14) !important;
 }
 
@@ -254,7 +254,7 @@ html.dark .apple-modal-sheet {
 
 .apple-popover-origin {
   transform-origin: top right;
-  animation: applePopoverOriginIn 180ms var(--ease-out) both;
+  animation: applePopoverOriginIn 180ms var(--ease-out) backwards;
   box-shadow: 0 20px 50px -14px rgba(15, 23, 42, 0.24), 0 4px 14px -4px rgba(15, 23, 42, 0.1) !important;
 }
 
@@ -263,15 +263,15 @@ html.dark .apple-popover-origin {
 }
 
 .apple-view-enter {
-  animation: appleViewFlowIn 230ms var(--ease-out) both;
+  animation: appleViewFlowIn 200ms var(--ease-out) backwards;
 }
 
 .apple-tab-enter {
-  animation: appleTabFlowIn 200ms var(--ease-out) both;
+  animation: appleTabFlowIn 200ms var(--ease-out) backwards;
 }
 
 .ui-fade-enter {
-  animation: uiPureFadeIn 200ms var(--ease-out) both;
+  animation: uiPureFadeIn 200ms var(--ease-out) backwards;
 }
 
 .motion-stagger > * {

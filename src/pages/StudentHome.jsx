@@ -211,7 +211,15 @@ export default function StudentHome({
   });
 
   return (
-    <div className="space-y-8">
+    <>
+    <div
+      className="apple-view-enter space-y-8"
+      onAnimationEnd={e => {
+        if (e.currentTarget === e.target) {
+          e.currentTarget.classList.remove('apple-view-enter');
+        }
+      }}
+    >
       {/* Daily Speaking Mandatory Alert Banner */}
       {!matchedFocusedTest && !isTeacher && dailyCompliance.myPendingDailyTests.length > 0 && (
         <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-4">
@@ -1372,8 +1380,9 @@ export default function StudentHome({
       <footer className="bg-white dark:bg-[#18181B] text-[#475569] dark:text-[#A1A1AA] border-t border-[#E2E8F0] dark:border-[#27272A] px-4 sm:px-6 py-8">
         <BrandContactFooter variant="full" />
       </footer>
+    </div>
 
-      {/* Confirmation Modal Before Deducting 1 Paid Combo Credit */}
+      {/* Confirmation Modal Before Deducting 1 Paid Combo Credit (outside view transition wrapper) */}
       {Boolean(confirmRedeemTest) && (
         <div
           className="apple-backdrop-enter fixed inset-0 z-[128] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm"
@@ -1468,6 +1477,6 @@ export default function StudentHome({
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }
