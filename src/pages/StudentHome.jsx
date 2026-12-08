@@ -17,6 +17,7 @@ import {
   X
 } from 'lucide-react';
 import { canUserAccessTest, canViewerSeeMember, evaluateSpeakingDailyCompliance, evaluateTestSchedule, formatViDateTime, getAssignedClassNames, getEffectiveTestHashtags, getListeningTracks, getReadingPassages, normalizeExamConfig } from '../constants/seedData';
+import { getDailyReadingRawStats, isDailyReadingRawOnlyAttempt } from '../utils/examHelpers';
 import { loadExamDraft } from '../utils/sessionPersistence';
 import { Users as ClassMembersIcon } from 'lucide-react';
 import AppleSegmentedControl from '../components/common/AppleSegmentedControl';
@@ -1162,7 +1163,9 @@ export default function StudentHome({
                             : '-'}
                         </td>
                         <td className="px-4 py-3.5 text-center font-semibold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
-                          {typeof att.scores?.reading?.band === 'number'
+                          {isDailyReadingRawOnlyAttempt(att)
+                            ? getDailyReadingRawStats(att).label
+                            : typeof att.scores?.reading?.band === 'number'
                             ? att.scores.reading.band
                             : '-'}
                         </td>
@@ -1182,7 +1185,10 @@ export default function StudentHome({
                         <td className="px-4 py-3.5 text-center font-semibold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
                           {canShowApprovedScore && att.scores?.speaking?.band !== null && att.scores?.speaking?.band !== undefined
                             ? att.scores.speaking.band
-                            : att.testMode === 'single_skill' && att.focusSkill !== 'speaking'
+                            : (att.testMode === 'single_skill' && att.focusSkill !== 'speaking') ||
+                              (att.testMode !== 'single_skill' &&
+                                !att.scores?.speaking &&
+                                (!Array.isArray(att.speakingRecordings) || att.speakingRecordings.length === 0))
                             ? '-'
                             : (
                               <span className="text-xs bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 px-2 py-0.5 rounded-md font-medium whitespace-nowrap">
@@ -1191,7 +1197,11 @@ export default function StudentHome({
                             )}
                         </td>
                         <td className="px-4 py-3.5 text-center">
-                          {canShowApprovedScore && att.overallBand !== null && att.overallBand !== undefined ? (
+                          {isDailyReadingRawOnlyAttempt(att) ? (
+                            <span className="text-xs font-bold text-[#0369A1] dark:text-[#38BDF8] bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/60 px-2.5 py-0.5 rounded-md tabular-nums whitespace-nowrap">
+                              {getDailyReadingRawStats(att).label}
+                            </span>
+                          ) : canShowApprovedScore && att.overallBand !== null && att.overallBand !== undefined ? (
                             <span className="text-sm font-bold text-[#0369A1] dark:text-[#38BDF8] bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/60 px-2.5 py-0.5 rounded-md tabular-nums">
                               {att.overallBand}
                             </span>

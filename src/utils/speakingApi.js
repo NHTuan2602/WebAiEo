@@ -1,6 +1,6 @@
-import { cleanAudioMimeType, simulateAISpeakingGrading } from './speakingAiEngine';
-import { simulateAIWritingGrading } from './geminiGrader';
-import { MAX_AUDIO_UPLOAD_BYTES } from '../constants/profileCustomization';
+import { cleanAudioMimeType, simulateAISpeakingGrading } from './speakingAiEngine.js';
+import { simulateAIWritingGrading } from './geminiGrader.js';
+import { MAX_AUDIO_UPLOAD_BYTES } from '../constants/profileCustomization.js';
 
 export function pickSupportedAudioMimeType() {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
@@ -48,6 +48,16 @@ export async function uploadSpeakingRecording({
 
 const IN_FLIGHT_GRADING_LOCKS = new Set();
 
+const NO_FALLBACK_HTTP_STATUSES = new Set([401, 402, 403, 413, 429, 502, 503]);
+const AI_GRADING_FETCH_TIMEOUT_MS = 150_000;
+
+function createNoFallbackError(message, status) {
+  const err = new Error(message);
+  err.noFallback = true;
+  err.status = status;
+  return err;
+}
+
 export async function requestAiSpeakingGrading({
   testTitle = '',
   partMode = 'full',
@@ -55,9 +65,10 @@ export async function requestAiSpeakingGrading({
 }) {
   const lockKey = `speaking:${testTitle}:${partMode}`;
   if (IN_FLIGHT_GRADING_LOCKS.has(lockKey)) {
-    throw new Error('Hệ thống đang chấm bài Speaking này. Vui lòng đợi hoàn tất.');
+    throw createNoFallbackError('Hệ thống đang chấm bài Speaking này. Vui lòng đợi hoàn tất.', 429);
   }
   IN_FLIGHT_GRADING_LOCKS.add(lockKey);
+  let fallbackReason = '';
   try {
     const res = await fetch('/api/sync/grade-speaking', {
       method: 'POST',
@@ -66,31 +77,42 @@ export async function requestAiSpeakingGrading({
         testTitle,
         partMode,
         recordings
-      })
+      }),
+      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(AI_GRADING_FETCH_TIMEOUT_MS) : undefined
     });
     if (res.ok) {
       const data = await res.json();
       if (data?.ok && data?.evaluation) {
         return data.evaluation;
       }
-    } else if (res.status === 429 || res.status === 413) {
+    } else if (NO_FALLBACK_HTTP_STATUSES.has(res.status)) {
       const errData = await res.json().catch(() => ({}));
-      throw new Error(errData?.error || 'Hệ thống đang bận hoặc dữ liệu quá lớn. Vui lòng thử lại sau.');
+      const defaultMsg =
+        res.status === 401 || res.status === 403
+          ? 'Phiên đăng nhập đã hết hạn hoặc không có quyền chấm AI Speaking. Vui lòng đăng nhập lại.'
+          : res.status === 413
+          ? 'Dữ liệu ghi âm quá lớn vượt giới hạn máy chủ.'
+          : res.status === 429
+          ? 'Hệ thống đang bận hoặc giới hạn tốc độ AI. Vui lòng đợi ít phút rồi thử lại.'
+          : `Máy chủ AI tạm gián đoạn (${res.status}). Vui lòng thử chấm lại sau giây lát.`;
+      throw createNoFallbackError(errData?.error || defaultMsg, res.status);
     }
   } catch (err) {
-    if (err?.message && /(giới hạn|đang chấm|vượt quá|quá lớn)/i.test(err.message)) {
+    if (err?.noFallback) {
       throw err;
     }
-    // Fall through cleanly to local fallback if server is temporarily unreachable
+    fallbackReason = err?.message || 'Không kết nối được máy chủ AI';
+    // Fall through cleanly to local fallback only on genuine network/offline failure
   } finally {
     IN_FLIGHT_GRADING_LOCKS.delete(lockKey);
   }
 
-  return simulateAISpeakingGrading({
+  const simulated = simulateAISpeakingGrading({
     testTitle,
     partMode,
     recordings
   });
+  return fallbackReason ? { ...simulated, _fallbackReason: fallbackReason } : simulated;
 }
 
 export async function verifySpeakingRoomPassword({ testId, password = '' }) {
@@ -135,9 +157,10 @@ export async function requestAiWritingGrading({
 }) {
   const lockKey = `writing:${attemptId || `${task1Text.length}_${task2Text.length}`}`;
   if (IN_FLIGHT_GRADING_LOCKS.has(lockKey)) {
-    throw new Error('Hệ thống đang chấm bài Writing này. Vui lòng đợi hoàn tất.');
+    throw createNoFallbackError('Hệ thống đang chấm bài Writing này. Vui lòng đợi hoàn tất.', 429);
   }
   IN_FLIGHT_GRADING_LOCKS.add(lockKey);
+  let fallbackReason = '';
   try {
     const res = await fetch('/api/sync/grade-writing', {
       method: 'POST',
@@ -149,7 +172,8 @@ export async function requestAiWritingGrading({
         task1Text,
         task2Prompt,
         task2Text
-      })
+      }),
+      signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(AI_GRADING_FETCH_TIMEOUT_MS) : undefined
     });
     if (res.ok) {
       const data = await res.json();
@@ -159,26 +183,36 @@ export async function requestAiWritingGrading({
           attempt: data.attempt || null
         };
       }
-    } else if (res.status === 429 || res.status === 413) {
+    } else if (NO_FALLBACK_HTTP_STATUSES.has(res.status)) {
       const errData = await res.json().catch(() => ({}));
-      throw new Error(errData?.error || 'Hệ thống đang bận. Vui lòng đợi 1 phút rồi thử lại.');
+      const defaultMsg =
+        res.status === 401 || res.status === 403
+          ? 'Phiên đăng nhập đã hết hạn hoặc không có quyền chấm AI Writing. Vui lòng đăng nhập lại.'
+          : res.status === 413
+          ? 'Bài viết quá dài vượt giới hạn máy chủ.'
+          : res.status === 429
+          ? 'Hệ thống đang bận hoặc giới hạn tốc độ AI. Vui lòng đợi 1 phút rồi thử lại.'
+          : `Máy chủ AI tạm gián đoạn (${res.status}). Vui lòng thử chấm lại sau giây lát.`;
+      throw createNoFallbackError(errData?.error || defaultMsg, res.status);
     }
   } catch (err) {
-    if (err?.message && /(giới hạn|đang chấm|vượt quá|quá lớn)/i.test(err.message)) {
+    if (err?.noFallback) {
       throw err;
     }
-    // Fall back to deterministic examiner analyzer when offline
+    fallbackReason = err?.message || 'Không kết nối được máy chủ AI';
+    // Fall back to deterministic examiner analyzer only when truly offline
   } finally {
     IN_FLIGHT_GRADING_LOCKS.delete(lockKey);
   }
 
+  const simulated = simulateAIWritingGrading({
+    _task1Prompt: task1Prompt,
+    task1Text,
+    _task2Prompt: task2Prompt,
+    task2Text
+  });
   return {
-    evaluation: simulateAIWritingGrading({
-      _task1Prompt: task1Prompt,
-      task1Text,
-      _task2Prompt: task2Prompt,
-      task2Text
-    }),
+    evaluation: fallbackReason ? { ...simulated, _fallbackReason: fallbackReason } : simulated,
     attempt: null
   };
 }

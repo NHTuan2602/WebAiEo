@@ -722,8 +722,8 @@ export function resolveKnightPvpTopicDraftStep(
         `${seed}:final_topic:${next.p1BannedTopicId || '_'}:${next.p2BannedTopicId || '_'}`
       );
       const winner = eligible[pickHash % eligible.length] || next.pool[0];
-      const spinDur = Math.max(0, Number(next.spinDurationMs) ?? KNIGHT_PVP_ROULETTE_SPIN_MS);
-      const revealDur = Math.max(0, Number(next.revealDurationMs) ?? KNIGHT_PVP_TOPIC_REVEAL_SEC * 1000);
+      const spinDur = Math.max(0, Number(next.spinDurationMs ?? KNIGHT_PVP_ROULETTE_SPIN_MS) || 0);
+      const revealDur = Math.max(0, Number(next.revealDurationMs ?? KNIGHT_PVP_TOPIC_REVEAL_SEC * 1000) || 0);
 
       next.phase = spinDur > 0 ? 'SPINNING' : revealDur > 0 ? 'REVEAL' : 'DONE';
       next.remainingTopicIds = eligible.map(t => t.id);

@@ -1878,7 +1878,21 @@ export async function runBulkListeningAiPipeline({
           parts: attachEmbeddedDocxImagesToListeningParts(rawExtracted.parts, compressedImgs)
         };
       } else if (job.kind === 'pdf_segment') {
-        const pageImgs = job.renderedPages || [];
+        const allPageImgs = Array.isArray(job.renderedPages) ? job.renderedPages : [];
+        // Server AI proxy enforces AI_MEDIA_LIMITS.maxImages = 10; cap smoothly while prioritizing pages with maps/diagrams
+        const MAX_LISTENING_AI_PAGES = 10;
+        let pageImgs = allPageImgs;
+        if (allPageImgs.length > MAX_LISTENING_AI_PAGES) {
+          const mapCuePages = allPageImgs.filter(p =>
+            /\b(map|plan|diagram|floor|layout|label|building|entrance|road|street|chart|figure)\b/i.test(String(p?.text || ''))
+          );
+          const pickedSet = new Set(mapCuePages.slice(0, MAX_LISTENING_AI_PAGES).map(p => p.pageNumber));
+          for (const p of allPageImgs) {
+            if (pickedSet.size >= MAX_LISTENING_AI_PAGES) break;
+            pickedSet.add(p.pageNumber);
+          }
+          pageImgs = allPageImgs.filter(p => pickedSet.has(p.pageNumber)).slice(0, MAX_LISTENING_AI_PAGES);
+        }
         const rawExtracted = await extractListeningExamFromStructuredContent({
           apiKey,
           textContent: job.rawText,

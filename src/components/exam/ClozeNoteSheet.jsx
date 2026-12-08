@@ -308,10 +308,11 @@ export default function ClozeNoteSheet({
       }
     };
 
-    const renderSegments = (segments) =>
+    const renderSegments = (segments, lineKey = '') =>
       segments.map((seg, idx) => {
         if (seg.type === 'text') {
-          return <span key={idx}>{typeof renderText === 'function' ? renderText(seg.value) : seg.value}</span>;
+          const segSubKey = `s${sectionIdx}:${lineKey || 'ln'}:g${idx}`;
+          return <span key={idx}>{typeof renderText === 'function' ? renderText(seg.value, segSubKey) : seg.value}</span>;
         }
 
         const linkedQ = resolveQuestionForBlank(questions, seg.blankNum, scopeField, scopeIdx);
@@ -518,7 +519,7 @@ export default function ClozeNoteSheet({
                         className="py-3.5 px-4 text-[14px] font-extrabold text-[#111827] dark:text-white align-middle text-left"
                       >
                         {cellLines.map((cl, lIdx) => (
-                          <div key={lIdx}>{renderSegments(cl.segments)}</div>
+                          <div key={lIdx}>{renderSegments(cl.segments, `th:${line.id}:c${cIdx}:l${lIdx}`)}</div>
                         ))}
                       </th>
                     ))}
@@ -544,10 +545,10 @@ export default function ClozeNoteSheet({
                               cl.isBullet ? (
                                 <div key={lIdx} className="flex items-start gap-2.5">
                                   <span className="mt-2 text-[14px] leading-none text-[#111827] dark:text-zinc-200 shrink-0">•</span>
-                                  <div className="flex-1">{renderSegments(cl.segments)}</div>
+                                  <div className="flex-1">{renderSegments(cl.segments, `td:${line.id}:r${rIdx}:c${cIdx}:l${lIdx}`)}</div>
                                 </div>
                               ) : (
-                                <div key={lIdx}>{renderSegments(cl.segments)}</div>
+                                <div key={lIdx}>{renderSegments(cl.segments, `td:${line.id}:r${rIdx}:c${cIdx}:l${lIdx}`)}</div>
                               )
                             )}
                           </div>
@@ -565,7 +566,7 @@ export default function ClozeNoteSheet({
         return (
           <div key={line.id} className="flex flex-wrap items-center gap-2 pt-2 pb-1 border-b border-slate-200 dark:border-[#32353E]">
             <h4 className="text-[17px] font-extrabold text-[#111827] dark:text-white">
-              {renderSegments(line.segments)}
+              {renderSegments(line.segments, `gh:${line.id}`)}
             </h4>
             <span className="text-xs font-extrabold uppercase tracking-wider px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/35">
               {sectionKindLabel}
@@ -577,7 +578,7 @@ export default function ClozeNoteSheet({
         return (
           <div key={line.id} className="pt-1 pb-1">
             <span className="inline-block px-2.5 py-1 rounded text-xs font-extrabold bg-amber-100 dark:bg-amber-500/20 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-500/30 uppercase tracking-wide">
-              {renderSegments(line.segments)}
+              {renderSegments(line.segments, `wl:${line.id}`)}
             </span>
           </div>
         );
@@ -585,7 +586,7 @@ export default function ClozeNoteSheet({
       if (line.kind === 'example') {
         return (
           <p key={line.id} className={`${fontSizeClass} italic text-slate-700 dark:text-zinc-300 leading-[1.8]`}>
-            {renderSegments(line.segments)}
+            {renderSegments(line.segments, `ex:${line.id}`)}
           </p>
         );
       }
@@ -595,14 +596,14 @@ export default function ClozeNoteSheet({
             key={line.id}
             className="text-[16px] font-bold text-center text-[#111827] dark:text-white pt-1.5 pb-1"
           >
-            {renderSegments(line.segments)}
+            {renderSegments(line.segments, `hd:${line.id}`)}
           </h4>
         );
       }
       if (line.kind === 'subheading') {
         return (
           <h5 key={line.id} className="text-[15px] font-extrabold text-[#111827] dark:text-white pt-2">
-            {renderSegments(line.segments)}
+            {renderSegments(line.segments, `sh:${line.id}`)}
           </h5>
         );
       }
@@ -613,13 +614,13 @@ export default function ClozeNoteSheet({
               key={line.id}
               className={`rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-[#191B21] px-5 py-3.5 text-center ${fontSizeClass} text-[#111827] dark:text-[#EDEDED] leading-[1.9] shadow-2xs`}
             >
-              {renderSegments(line.segments)}
+              {renderSegments(line.segments, `fc:${line.id}`)}
             </div>
           );
         }
         return (
           <div key={line.id} className={`${fontSizeClass} text-[#111827] dark:text-[#EDEDED] leading-[2.05] py-0.5`}>
-            {renderSegments(line.segments)}
+            {renderSegments(line.segments, `nl:${line.id}`)}
           </div>
         );
       }
@@ -630,7 +631,7 @@ export default function ClozeNoteSheet({
               key={line.id}
               className={`rounded-lg border border-slate-300 dark:border-zinc-700 bg-white dark:bg-[#191B21] px-5 py-3.5 text-center ${fontSizeClass} text-[#111827] dark:text-[#EDEDED] leading-[1.9] shadow-2xs`}
             >
-              {renderSegments(line.segments)}
+              {renderSegments(line.segments, `fc:${line.id}`)}
             </div>
           );
         }
@@ -640,7 +641,7 @@ export default function ClozeNoteSheet({
             className={`flex items-start gap-2.5 ${fontSizeClass} text-[#111827] dark:text-[#EDEDED] leading-[2.05] pl-0.5`}
           >
             <span className="mt-2.5 text-[14px] leading-none text-[#111827] dark:text-[#D1D5DB] shrink-0">•</span>
-            <div className="flex-1 leading-[2.05]">{renderSegments(line.segments)}</div>
+            <div className="flex-1 leading-[2.05]">{renderSegments(line.segments, `bl:${line.id}`)}</div>
           </div>
         );
       }
@@ -656,7 +657,7 @@ export default function ClozeNoteSheet({
       }
       return (
         <p key={line.id} className={`${fontSizeClass} text-[#111827] dark:text-[#EDEDED] leading-[2.05]`}>
-          {renderSegments(line.segments)}
+          {renderSegments(line.segments, `pl:${line.id}`)}
         </p>
       );
     };
@@ -715,7 +716,7 @@ export default function ClozeNoteSheet({
               }
               return (
                 <p key={line.id} className="text-[15px] font-medium text-[#111827] dark:text-[#E5E7EB] leading-[1.6]">
-                  {renderSegments(line.segments)}
+                  {renderSegments(line.segments, `pre:${line.id}`)}
                 </p>
               );
             })}
@@ -942,7 +943,7 @@ export default function ClozeNoteSheet({
                     <>
                       {flowchartTitleLine && (
                         <h4 className="text-[17px] font-extrabold text-center text-[#111827] dark:text-white pb-2">
-                          {renderSegments(flowchartTitleLine.segments)}
+                          {renderSegments(flowchartTitleLine.segments, `fct:${flowchartTitleLine.id}`)}
                         </h4>
                       )}
                       {flowSteps.map((stepItem, sIdx) =>
@@ -959,7 +960,7 @@ export default function ClozeNoteSheet({
                             className={`rounded-md border border-slate-200 dark:border-[#343434] bg-white dark:bg-[#191B21] px-5 py-3.5 text-center ${fontSizeClass} text-[#111827] dark:text-[#EDEDED] leading-[1.85] space-y-1 shadow-2xs`}
                           >
                             {stepItem.lines.map(l => (
-                              <div key={l.id}>{renderSegments(l.segments)}</div>
+                              <div key={l.id}>{renderSegments(l.segments, `fcs:${sIdx}:${l.id}`)}</div>
                             ))}
                           </div>
                         )

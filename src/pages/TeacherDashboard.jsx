@@ -1854,7 +1854,9 @@ export default function TeacherDashboard({
       {teacherHubTab === 'grading' && (() => {
         const pendingCount = attempts.filter(a => !a.teacherGraded).length;
         const highRiskCount = attempts.filter(a => (a.tabSwitchCount || 0) >= 3 || countExtensionCheatSignals(a.antiCheatLogs) > 0).length;
-        const gradedBands = attempts.filter(a => typeof a.overallBand === 'number').map(a => a.overallBand);
+        const gradedBands = attempts
+          .filter(a => a.testMode !== 'single_skill' && a.teacherGraded && typeof a.overallBand === 'number')
+          .map(a => a.overallBand);
         const avgBandDisplay = gradedBands.length > 0
           ? (gradedBands.reduce((acc, b) => acc + b, 0) / gradedBands.length).toFixed(1)
           : '-';
@@ -2814,7 +2816,9 @@ export default function TeacherDashboard({
                       const disableDelete = isSelfAccount || isSuperAdminAccount;
                       const isChecked = validSelectedUsernames.includes(account.username);
                       const studentAttempts = attempts.filter(a => a.studentId === account.username);
-                      const gradedStudentBands = studentAttempts.map(a => a.overallBand).filter(b => typeof b === 'number');
+                      const gradedStudentBands = studentAttempts
+                        .filter(a => a.testMode !== 'single_skill' && a.teacherGraded && typeof a.overallBand === 'number')
+                        .map(a => a.overallBand);
                       const bestBand = gradedStudentBands.length > 0
                         ? Math.max(...gradedStudentBands)
                         : null;

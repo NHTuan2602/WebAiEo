@@ -1199,7 +1199,7 @@ export async function parseMultiTestAnswerKeyBlocks(
         !nextMeaningful.fromTable &&
         isLikelyAnswerKeyTestTitleLine(nextMeaningful.text) &&
         nextAfterPeekNum === 1 &&
-        (!current || current.lines.length >= 15 || currentMaxExplicitNum >= 15)
+        (!current || currentMaxExplicitNum >= 38 || current.lines.length >= 40)
       ) {
         flushCurrent();
         startSection(`${trimmed} ${nextMeaningful.text}`, extractTestNumberTag(`${trimmed} ${nextMeaningful.text}`));

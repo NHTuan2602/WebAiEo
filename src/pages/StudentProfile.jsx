@@ -534,7 +534,9 @@ export default function StudentProfile({
 
   const bestBandByStudent = new Map();
   for (const att of attempts) {
-    if (!att?.studentId || typeof att.overallBand !== 'number') continue;
+    if (!att?.studentId || att.testMode === 'single_skill' || !att.teacherGraded || typeof att.overallBand !== 'number') {
+      continue;
+    }
     const prev = bestBandByStudent.get(att.studentId);
     if (prev === undefined || att.overallBand > prev) {
       bestBandByStudent.set(att.studentId, att.overallBand);
@@ -3085,12 +3087,12 @@ export default function StudentProfile({
                           <div>
                             <div className="flex justify-between text-[#475569] dark:text-[#A1A1AA] font-medium mb-1">
                               <span className="flex items-center gap-1">
-                                <PenTool className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> {att.singleSkill === 'speaking' ? 'Speaking' : (att.scores?.speaking ? 'Writing · Speaking' : 'Writing')}
+                                <PenTool className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> {att.focusSkill === 'speaking' ? 'Speaking' : (att.scores?.speaking ? 'Writing · Speaking' : 'Writing')}
                               </span>
                               <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
                                 {!showScores
                                   ? 'Ms. Như đang check'
-                                  : att.singleSkill === 'speaking'
+                                  : att.focusSkill === 'speaking'
                                     ? (att.scores?.speaking?.band ?? '-')
                                     : att.scores?.speaking
                                       ? `${att.scores?.writing?.overallBand ?? '-'} · ${att.scores?.speaking?.band ?? '-'}`
@@ -3100,7 +3102,7 @@ export default function StudentProfile({
                             <div className="h-1.5 w-full bg-[#E2E8F0] dark:bg-[#27272A] rounded-full overflow-hidden">
                               <div
                                 className="h-full bg-[#0369A1] dark:bg-[#38BDF8] rounded-full transition-all"
-                                style={{ width: `${showScores ? (((att.singleSkill === 'speaking' ? att.scores?.speaking?.band : att.scores?.writing?.overallBand) || 0) / 9) * 100 : 0}%` }}
+                                style={{ width: `${showScores ? (((att.focusSkill === 'speaking' ? att.scores?.speaking?.band : att.scores?.writing?.overallBand) || 0) / 9) * 100 : 0}%` }}
                               />
                             </div>
                           </div>

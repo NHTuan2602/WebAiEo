@@ -15,8 +15,30 @@ import {
 const toEpochMs = value => {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (!value) return 0;
-  const parsed = new Date(value).getTime();
+  const raw = String(value).trim();
+  // Parse Vietnamese DD/MM/YYYY formats ("HH:mm DD/MM/YYYY", "DD/MM/YYYY, HH:mm:ss", "HH:mm:ss DD/MM/YYYY")
+  const vnTimeFirst = raw.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s+(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (vnTimeFirst) {
+    const [, hh, mm, ss = '0', dd, mo, yyyy] = vnTimeFirst;
+    const ms = Date.UTC(Number(yyyy), Number(mo) - 1, Number(dd), Number(hh) - 7, Number(mm), Number(ss));
+    if (Number.isFinite(ms)) return ms;
+  }
+  const vnDateFirst = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:,?\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (vnDateFirst) {
+    const [, dd, mo, yyyy, hh = '0', mm = '0', ss = '0'] = vnDateFirst;
+    const ms = Date.UTC(Number(yyyy), Number(mo) - 1, Number(dd), Number(hh) - 7, Number(mm), Number(ss));
+    if (Number.isFinite(ms)) return ms;
+  }
+  const parsed = new Date(raw).getTime();
   return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const getAttemptEpochMs = att => {
+  if (!att || typeof att !== 'object') return 0;
+  if (typeof att.submittedAtMs === 'number' && Number.isFinite(att.submittedAtMs) && att.submittedAtMs > 0) {
+    return att.submittedAtMs;
+  }
+  return toEpochMs(att.submittedAt);
 };
 
 /** Avoid duplicate "Lớp Lớp 246" prefix when a class name already begins with "Lớp". */
@@ -113,9 +135,9 @@ export function computeClassItemAnalysis({
 
     const key = `${att.studentId}::${att.testId}`;
     const prev = latestAttemptByStudentTest.get(key);
-    const attMs = toEpochMs(att.submittedAt);
-    const prevMs = prev ? toEpochMs(prev.submittedAt) : -1;
-    if (!prev || attMs >= prevMs) {
+    const attMs = getAttemptEpochMs(att);
+    const prevMs = prev ? getAttemptEpochMs(prev) : -1;
+    if (!prev || attMs > prevMs) {
       latestAttemptByStudentTest.set(key, att);
     }
   }
@@ -139,7 +161,7 @@ export function computeClassItemAnalysis({
     let touchedObjectiveSkill = false;
     for (const sk of skillsToCheck) {
       if (skillFilter !== 'all' && sk !== skillFilter) continue;
-      const scopeField = sk === 'listening' ? 'partIdx' : 'passageIdx';
+      const scopeField = sk === 'listening' ? 'trackIdx' : 'passageIdx';
       const rawQuestions = test?.[sk]?.questions || [];
       const dedupedQuestions = dedupeCrossScopeGhostQuestions(rawQuestions, scopeField);
       if (dedupedQuestions.length === 0) continue;
@@ -323,7 +345,7 @@ export function computeClassDeadlineMatrix({
     if (!studentSet.has(att.studentId) || !colTestIds.has(att.testId)) continue;
     const key = `${att.studentId}::${att.testId}`;
     const prev = latestAttemptMap.get(key);
-    if (!prev || toEpochMs(att.submittedAt) >= toEpochMs(prev.submittedAt)) {
+    if (!prev || getAttemptEpochMs(att) > getAttemptEpochMs(prev)) {
       latestAttemptMap.set(key, att);
     }
   }
@@ -376,8 +398,10 @@ export function computeClassDeadlineMatrix({
       const att = latestAttemptMap.get(`${st.username}::${col.test.id}`);
       const cStat = columnStats.get(col.test.id);
       if (att) {
-        const subMs = toEpochMs(att.submittedAt);
-        const isLate = Boolean(col.sched.hasDue && col.sched.dueAt && subMs > col.sched.dueAt);
+        const subMs = getAttemptEpochMs(att);
+        const isLate = Boolean(
+          att.timelinessStatus === 'late' || (col.sched.hasDue && col.sched.dueAt && subMs > col.sched.dueAt)
+        );
         const needsGrading =
           !att.teacherGraded &&
           (att.overallBand == null ||

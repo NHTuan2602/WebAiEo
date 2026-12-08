@@ -1176,6 +1176,9 @@ export default function App() {
   const [selectionCoords, setSelectionCoords] = useState(null);
   const examAudioRef = useRef(null);
   const examAudioSessionIdRef = useRef(0);
+  const listeningAudioPlayLockRef = useRef(false);
+  const missingAudioCatalogCheckRef = useRef({});
+  const speakingBlobsRef = useRef({});
 
   // Dark Mode State
   const [darkMode, setDarkMode] = useState(() => safeLocalGet('ielts_theme', '') === 'dark');
@@ -2097,7 +2100,7 @@ export default function App() {
           if (sessionData.snapshot) {
             applyRemoteSnapshotData.current?.(sessionData.snapshot);
           }
-          if (cleanUser.role === 'teacher') {
+          if (cleanUser.role === 'teacher' && !sessionData.snapshot?.seeded) {
             await dispatchSyncAction('SEED_DEFAULTS', {
               customVocabTopics
             });
@@ -2416,14 +2419,19 @@ export default function App() {
     }
   }, [currentRoomPin]);
 
-  // Enforce strict Guest isolation across views
+  // Enforce strict role & Guest isolation across views
   useEffect(() => {
-    if (currentUser?.isGuest && currentUser.role !== 'teacher') {
+    if (!currentUser) return;
+    if (currentUser.role !== 'teacher' && ['TEACHER_DASHBOARD', 'EXAM_BUILDER'].includes(view)) {
+      setView('HOME');
+      return;
+    }
+    if (currentUser.isGuest && currentUser.role !== 'teacher') {
       if (['SKILL_HUB', 'GAME_ARENA', 'SPEAKING_MODE', 'TEACHER_DASHBOARD', 'EXAM_BUILDER'].includes(view)) {
         setView('HOME');
       }
     }
-  }, [currentUser?.isGuest, currentUser?.role, view]);
+  }, [currentUser, view]);
 
   // Persist active navigation view & context so F5 / browser lag restores the exact page
   useEffect(() => {
@@ -4366,6 +4374,7 @@ export default function App() {
       authEpochRef.current += 1;
       let serverResponded = false;
       let loggedInUser = null;
+      let loginSnap = null;
       try {
         const res = await fetch('/api/sync/auth/login', {
           method: 'POST',
@@ -4394,6 +4403,7 @@ export default function App() {
         bootSessionCheckedRef.current = true;
         resetSyncVersionRefs();
         loggedInUser = normalizeBrandTeacherUser(data.user);
+        loginSnap = data.snapshot || null;
         if (data.snapshot) {
           applyRemoteSnapshotData.current?.(data.snapshot);
         }
@@ -4458,7 +4468,15 @@ export default function App() {
       } else {
         setView('HOME');
         const pendingAttempt = loadPendingExamSubmit(loggedInUser.username);
-        if (pendingAttempt && serverResponded) {
+        const alreadySavedOnServer = Boolean(
+          pendingAttempt &&
+            Array.isArray(loginSnap?.attempts) &&
+            loginSnap.attempts.some(a => a?.id === pendingAttempt.id)
+        );
+        if (pendingAttempt && alreadySavedOnServer) {
+          clearPendingExamSubmit(loggedInUser.username, pendingAttempt.id);
+          clearExamDraft(loggedInUser.username, pendingAttempt.testId);
+        } else if (pendingAttempt && serverResponded) {
           const hydratedAttempt = {
             ...pendingAttempt,
             examUnlockToken: pendingAttempt.examUnlockToken || examUnlockTokens[pendingAttempt.testId] || undefined
@@ -4889,17 +4907,20 @@ export default function App() {
         accumulatedSeconds: 0
       });
     }
+    speakingBlobsRef.current = {};
     if (cfg.antiCheatEnabled && currentUser?.role !== 'teacher') {
       resumeExamAntiCheatAfterCancel();
       requestExamFullscreen();
     }
     // If a Listening exam currently has no audio URL in client state (e.g. teacher just attached MP3),
-    // trigger a background catalog refresh immediately so it is ready before the student clicks Play.
+    // trigger a throttled conditional (ETag/304) catalog refresh so it never wastes egress when unchanged.
     if (cfg.order.includes('listening')) {
       const initialTrackIdx = restoredDraft?.listeningTrackIdx || 0;
       const initialResolvedAudio = resolveListeningTrackAudio(test.listening, initialTrackIdx);
-      if (!initialResolvedAudio.audioUrl) {
-        pullServerSyncState(true, 'catalog').catch(() => {});
+      const lastCheckMs = Number(missingAudioCatalogCheckRef.current?.[test.id]) || 0;
+      if (!initialResolvedAudio.audioUrl && Date.now() - lastCheckMs > 30_000) {
+        missingAudioCatalogCheckRef.current[test.id] = Date.now();
+        pullServerSyncState(false, 'catalog').catch(() => {});
       }
     }
     setView('EXAM_MODE');
@@ -4985,6 +5006,9 @@ export default function App() {
   };
 
   const handlePlayListeningAudio = async (audioKey = undefined, transcript = '', customUrlOverride = undefined) => {
+    if (listeningAudioPlayLockRef.current) return;
+    listeningAudioPlayLockRef.current = true;
+    try {
     const activeTest = tests.find(t => t.id === selectedTestId);
     const activeTrackIdx = Number(examState.listeningTrackIdx) || 0;
     const resolvedLocal = resolveListeningTrackAudio(activeTest?.listening, activeTrackIdx);
@@ -5000,24 +5024,28 @@ export default function App() {
       return;
     }
 
-    // If local state has no audio URL yet, do a 1-shot fresh catalog pull in case the teacher just attached the MP3
+    // If local state has no audio URL yet, do a throttled conditional (ETag/304) catalog pull
     let fetchedFreshAudio = false;
     if (!customAudioUrl && activeTest?.id) {
-      try {
-        const freshSnap = await pullServerSyncState(true, 'catalog');
-        const freshTest = Array.isArray(freshSnap?.tests)
-          ? freshSnap.tests.find(t => t?.id === activeTest.id)
-          : null;
-        if (freshTest) {
-          const freshResolved = resolveListeningTrackAudio(freshTest.listening, activeTrackIdx);
-          if (freshResolved.audioUrl) {
-            customAudioUrl = freshResolved.audioUrl;
-            effectiveAudioKey = freshResolved.audioKey || effectiveAudioKey;
-            effectiveTranscript = freshResolved.transcript || effectiveTranscript;
-            fetchedFreshAudio = true;
+      const lastCheckMs = Number(missingAudioCatalogCheckRef.current?.[activeTest.id]) || 0;
+      if (Date.now() - lastCheckMs > 30_000) {
+        missingAudioCatalogCheckRef.current[activeTest.id] = Date.now();
+        try {
+          const freshSnap = await pullServerSyncState(false, 'catalog');
+          const freshTest = Array.isArray(freshSnap?.tests)
+            ? freshSnap.tests.find(t => t?.id === activeTest.id)
+            : null;
+          if (freshTest) {
+            const freshResolved = resolveListeningTrackAudio(freshTest.listening, activeTrackIdx);
+            if (freshResolved.audioUrl) {
+              customAudioUrl = freshResolved.audioUrl;
+              effectiveAudioKey = freshResolved.audioKey || effectiveAudioKey;
+              effectiveTranscript = freshResolved.transcript || effectiveTranscript;
+              fetchedFreshAudio = true;
+            }
           }
-        }
-      } catch (_err) {}
+        } catch (_err) {}
+      }
     }
 
     const latestCurrentPlays = examState.audioPlays?.[effectiveAudioKey] || 0;
@@ -5120,11 +5148,11 @@ export default function App() {
             playResult.catch(err => {
               if (examAudioSessionIdRef.current !== sessionId) return;
               if (err?.name === 'AbortError') return;
-              setIsPlayingAudio(false);
-              setPlayingAudioKey(null);
-              setAudioProgress({ currentTime: 0, duration: 0 });
-              rollbackPlayCount();
               if (err?.name === 'NotAllowedError') {
+                setIsPlayingAudio(false);
+                setPlayingAudioKey(null);
+                setAudioProgress({ currentTime: 0, duration: 0 });
+                rollbackPlayCount();
                 showToast(
                   fetchedFreshAudio
                     ? 'Đã tải mới file âm thanh — vui lòng bấm lại nút "Phát Audio" để bắt đầu nghe.'
@@ -5139,6 +5167,10 @@ export default function App() {
                   startAudioAttempt(`${customAudioUrl}${retrySep}_r=${Date.now()}`);
                   return;
                 }
+                setIsPlayingAudio(false);
+                setPlayingAudioKey(null);
+                setAudioProgress({ currentTime: 0, duration: 0 });
+                rollbackPlayCount();
                 showToast(
                   'Không thể phát file âm thanh này. Lượt nghe đã được hoàn lại — vui lòng kiểm tra mạng hoặc bấm "Phát Audio" để thử lại.',
                   'error'
@@ -5188,6 +5220,9 @@ export default function App() {
       window.speechSynthesis.speak(utterance);
     } else {
       showToast('Phần nghe này chưa có file âm thanh hoặc transcript. Vui lòng báo giáo viên kiểm tra lại đề.', 'error');
+    }
+    } finally {
+      listeningAudioPlayLockRef.current = false;
     }
   };
 
@@ -5275,12 +5310,13 @@ export default function App() {
         for (const rec of entries) {
           let finalAudioUrl = rec.audioUrl || '';
           let finalAudioId = String(rec.audioId || '');
-          if (!finalAudioUrl && rec.blob) {
+          const recBlob = rec.blob || speakingBlobsRef.current?.[rec.questionId || ''] || null;
+          if (!finalAudioUrl && recBlob) {
             try {
               const up = await uploadSpeakingRecording({
-                blob: rec.blob,
+                blob: recBlob,
                 audioId: finalAudioId || `sp4_${attemptId}_${rec.questionId || 'q'}`,
-                mimeType: rec.blob.type || 'audio/webm',
+                mimeType: recBlob.type || 'audio/webm',
                 attemptId,
                 questionId: rec.questionId || ''
               });
@@ -5371,6 +5407,7 @@ export default function App() {
       }
 
       if (syncedSnap) {
+        speakingBlobsRef.current = {};
         clearExamDraft(currentUser?.username, activeTest.id);
         clearPendingExamSubmit(currentUser?.username, newAttempt.id);
         if (
@@ -6614,19 +6651,55 @@ export default function App() {
             : range.endContainer?.parentElement;
         const startScopeEl = startEl?.closest?.('[data-highlight-scope]') || null;
         const endScopeEl = endEl?.closest?.('[data-highlight-scope]') || null;
-        if (startScopeEl && startScopeEl === endScopeEl) {
-          const scopeKey = startScopeEl.getAttribute('data-highlight-scope') || '';
-          const preRange = document.createRange();
-          preRange.selectNodeContents(startScopeEl);
-          preRange.setEnd(range.startContainer, range.startOffset);
-          const rawStart = preRange.toString().length;
-          const rawStr = range.toString();
-          const leadingWs = rawStr.length - rawStr.trimStart().length;
-          const startOffset = rawStart + leadingWs;
-          const endOffset = startOffset + selectedText.length;
-          if (scopeKey && endOffset > startOffset) {
-            rangeMeta = { scopeKey, startOffset, endOffset };
+        const computeScopedRange = (scopeEl, useRangeStart, useRangeEnd) => {
+          const scopeKey = scopeEl?.getAttribute?.('data-highlight-scope') || '';
+          if (!scopeKey) return null;
+          const totalLen = (scopeEl.textContent || '').length;
+          if (totalLen <= 0) return null;
+          let startOffset = 0;
+          let endOffset = totalLen;
+          if (useRangeStart) {
+            const preRange = document.createRange();
+            preRange.selectNodeContents(scopeEl);
+            preRange.setEnd(range.startContainer, range.startOffset);
+            startOffset = preRange.toString().length;
           }
+          if (useRangeEnd) {
+            const endPre = document.createRange();
+            endPre.selectNodeContents(scopeEl);
+            endPre.setEnd(range.endContainer, range.endOffset);
+            endOffset = endPre.toString().length;
+          }
+          const sliceRaw = (scopeEl.textContent || '').slice(startOffset, endOffset);
+          const leadingWs = sliceRaw.length - sliceRaw.trimStart().length;
+          const trailingWs = sliceRaw.length - sliceRaw.trimEnd().length;
+          const cleanStart = Math.max(0, startOffset + leadingWs);
+          const cleanEnd = Math.min(totalLen, endOffset - trailingWs);
+          if (cleanEnd <= cleanStart) return null;
+          return {
+            scopeKey,
+            startOffset: cleanStart,
+            endOffset: cleanEnd,
+            text: (scopeEl.textContent || '').slice(cleanStart, cleanEnd)
+          };
+        };
+
+        if (startScopeEl && startScopeEl === endScopeEl) {
+          const single = computeScopedRange(startScopeEl, true, true);
+          if (single) rangeMeta = { ranges: [single] };
+        } else if (!startScopeEl && endScopeEl) {
+          // Selection started on non-scoped prefix (e.g. bold paragraph letter "A") and ended inside paragraph scope
+          const clamped = computeScopedRange(endScopeEl, false, true);
+          if (clamped) rangeMeta = { ranges: [clamped] };
+        } else if (startScopeEl && !endScopeEl) {
+          const clamped = computeScopedRange(startScopeEl, true, false);
+          if (clamped) rangeMeta = { ranges: [clamped] };
+        } else if (startScopeEl && endScopeEl && startScopeEl !== endScopeEl) {
+          // Multi-paragraph selection: split cleanly across the intersected start & end scopes
+          const r1 = computeScopedRange(startScopeEl, true, false);
+          const r2 = computeScopedRange(endScopeEl, false, true);
+          const parts = [r1, r2].filter(Boolean);
+          if (parts.length > 0) rangeMeta = { ranges: parts };
         }
       }
     } catch (_e) {
@@ -6641,24 +6714,39 @@ export default function App() {
   const addHighlight = (color) => {
     if (!selectedPassageText) return;
     const rangeMeta = selectedPassageRangeRef.current;
-    if (!rangeMeta?.scopeKey) {
+    const incomingRanges = Array.isArray(rangeMeta?.ranges)
+      ? rangeMeta.ranges
+      : rangeMeta?.scopeKey
+      ? [{ ...rangeMeta, text: selectedPassageText }]
+      : [];
+    if (incomingRanges.length === 0) {
       dismissSelectionToolbar();
       return;
     }
-    setExamState(prev => ({
-      ...prev,
-      highlights: [
-        ...prev.highlights,
-        {
-          id: Date.now() + Math.floor(Math.random() * 1000),
-          text: selectedPassageText,
-          color,
-          scopeKey: rangeMeta.scopeKey,
-          startOffset: rangeMeta.startOffset,
-          endOffset: rangeMeta.endOffset
-        }
-      ]
-    }));
+    const baseId = Date.now() + Math.floor(Math.random() * 1000);
+    setExamState(prev => {
+      // Remove any existing highlights in the same scope that overlap the new range so ghost duplicates never accumulate
+      const kept = (prev.highlights || []).filter(existing => {
+        if (!existing?.scopeKey) return true;
+        return !incomingRanges.some(
+          nr =>
+            nr.scopeKey === existing.scopeKey &&
+            Math.max(Number(existing.startOffset), nr.startOffset) < Math.min(Number(existing.endOffset), nr.endOffset)
+        );
+      });
+      const added = incomingRanges.map((nr, idx) => ({
+        id: baseId + idx,
+        text: nr.text || selectedPassageText,
+        color,
+        scopeKey: nr.scopeKey,
+        startOffset: nr.startOffset,
+        endOffset: nr.endOffset
+      }));
+      return {
+        ...prev,
+        highlights: [...kept, ...added]
+      };
+    });
     dismissSelectionToolbar();
   };
 
@@ -9886,6 +9974,7 @@ export default function App() {
           setZoomedReadingImg={setZoomedReadingImg}
           showSubmitConfirmModal={showSubmitConfirmModal}
           showToast={showToast}
+          speakingBlobsRef={speakingBlobsRef}
           stopExamAudio={stopExamAudio}
           tests={tests}
         />
@@ -9918,7 +10007,7 @@ export default function App() {
         />
       )}
 
-      {view === 'TEACHER_DASHBOARD' && (
+      {view === 'TEACHER_DASHBOARD' && currentUser?.role === 'teacher' && (
         <TeacherDashboard
           adminAuditLogs={adminAuditLogs}
           attempts={attempts}
@@ -10009,7 +10098,7 @@ export default function App() {
         />
       )}
 
-      {view === 'EXAM_BUILDER' && (
+      {view === 'EXAM_BUILDER' && currentUser?.role === 'teacher' && (
         <ExamBuilder
           addQuestionToSkill={addQuestionToSkill}
           aiApiKey={aiApiKey}

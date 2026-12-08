@@ -393,7 +393,8 @@ function parsePart2AutoSplit(lines, medianFontSize, defaultGroupName) {
     pendingHeading = '';
   };
 
-  for (const lineObj of lines) {
+  for (let lineIdx = 0; lineIdx < lines.length; lineIdx += 1) {
+    const lineObj = lines[lineIdx];
     const t = lineObj.text;
     if (isNoiseLine(t)) continue;
 
@@ -417,6 +418,23 @@ function parsePart2AutoSplit(lines, medianFontSize, defaultGroupName) {
 
     if (currentCue && PART2_SAY_HEADER_RE.test(t)) {
       inBullets = true;
+      continue;
+    }
+
+    // If a standalone topic heading appears right before the next "Describe ..." cue card,
+    // flush the previous cue card instead of absorbing the heading as its last bullet!
+    const nextNonEmptyLine = lines.slice(lineIdx + 1).find(l => cleanLineText(l?.text || ''));
+    const nextIsNewCueStart = Boolean(nextNonEmptyLine && PART2_CUE_START_RE.test(cleanLineText(nextNonEmptyLine.text)));
+    if (
+      currentCue &&
+      inBullets &&
+      nextIsNewCueStart &&
+      !/^[●•▪◦‣–—*-]/.test(t) &&
+      !/^and\s+explain\b/i.test(t) &&
+      (lineObj.isBold || lineObj.fontSize >= medianFontSize + 1 || /^\d{1,3}[.)]\s+/.test(t) || t.length <= 90)
+    ) {
+      flushCue();
+      pendingHeading = t.replace(/^\d{1,3}[.)]\s*/, '').trim();
       continue;
     }
 
@@ -1259,9 +1277,23 @@ export function parseSpeakingAutoSplitMultiPart({
       continue;
     }
 
-    // If we are inside Part 2 Cue Card and hit an explicit English question ending in '?',
-    // that's almost always Part 3 follow-up questions attached right beneath the Cue Card!
-    if (activePart === 2 && t.endsWith('?') && !/^and\s+explain\b/i.test(t.replace(BULLET_PREFIX_RE, ''))) {
+    // If we are inside Part 2 Cue Card and hit an explicit non-bullet Part 3 follow-up question ending in '?',
+    // switch to Part 3 — but NEVER split Part 2 Cue Card bullet points (e.g. "• Who this person is?") into Part 3!
+    const startsWithBullet = BULLET_PREFIX_RE.test(t);
+    const cleanedNoBullet = t.replace(BULLET_PREFIX_RE, '').trim();
+    const isShortCueCardWhBullet =
+      inPart2CueBullets &&
+      /^(who|what|where|when|why|how|which|whose)\b/i.test(cleanedNoBullet) &&
+      cleanedNoBullet.length <= 72 &&
+      (Number(lineObj.gapBefore) || 0) < 18 &&
+      !/^(do|does|did|are|is|should|would|could|can|have|has|will)\b/i.test(cleanedNoBullet);
+    if (
+      activePart === 2 &&
+      t.endsWith('?') &&
+      !startsWithBullet &&
+      !isShortCueCardWhBullet &&
+      !/^and\s+explain\b/i.test(cleanedNoBullet)
+    ) {
       activePart = 3;
       inPart2CueBullets = false;
       if (lastMajorGroupLine && partBuckets[3][partBuckets[3].length - 1]?.text !== lastMajorGroupLine.text) {
@@ -1526,19 +1558,66 @@ Return STRICT JSON ONLY:
 TEXT CHUNK ${idx + 1}/${chunks.length}:
 ${chunkText}`;
 
-    const res = await invokeAi({
-      apiKey,
-      promptText,
-      temperature: 0.1,
-      maxOutputTokens: 8192,
-      taskType: 'parse_exam'
-    });
-
-    const items = Array.isArray(res?.parsed?.items)
-      ? res.parsed.items
-      : Array.isArray(res?.parsed?.topics)
-      ? res.parsed.topics
-      : [];
+    let items = [];
+    try {
+      let res = null;
+      try {
+        res = await invokeAi({
+          apiKey,
+          promptText,
+          temperature: 0.1,
+          maxOutputTokens: 8192,
+          taskType: 'parse_exam'
+        });
+      } catch (_firstChunkErr) {
+        // 1-shot retry before falling back to local deterministic parse for this chunk only
+        res = await invokeAi({
+          apiKey,
+          promptText,
+          temperature: 0.1,
+          maxOutputTokens: 8192,
+          taskType: 'parse_exam'
+        });
+      }
+      items = Array.isArray(res?.parsed?.items)
+        ? res.parsed.items
+        : Array.isArray(res?.parsed?.topics)
+        ? res.parsed.topics
+        : [];
+    } catch (_chunkAiErr) {
+      // Preserve all other chunks & gracefully fallback to deterministic local parser for this chunk
+      if (isAutoPart) {
+        const localMulti = parseSpeakingAutoSplitMultiPart({ rawText: chunkText });
+        [1, 2, 3].forEach(pNum => {
+          const pk = pNum === 1 ? 'part1' : pNum === 2 ? 'part2' : 'part3';
+          (localMulti?.byPart?.[pk] || []).forEach(g => {
+            (g.topics || []).forEach(t => {
+              items.push({
+                group: g.name || carryGroup || 'GENERAL',
+                topic: t.name || carryTopic || 'General',
+                part: pNum,
+                questions: t.questions || []
+              });
+            });
+          });
+        });
+      } else {
+        const localSingle = parseSpeakingAutoSplit({
+          rawText: chunkText,
+          partNumber: fixedPartNum
+        });
+        (localSingle?.groups || []).forEach(g => {
+          (g.topics || []).forEach(t => {
+            items.push({
+              group: g.name || carryGroup || 'GENERAL',
+              topic: t.name || carryTopic || 'General',
+              part: fixedPartNum,
+              questions: t.questions || []
+            });
+          });
+        });
+      }
+    }
 
     for (const item of items) {
       if (!item || typeof item !== 'object') continue;

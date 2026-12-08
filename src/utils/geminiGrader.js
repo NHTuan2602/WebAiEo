@@ -529,11 +529,17 @@ async function callOpenRouterGenerate({
                   }
                 ]
               : `${String(content || '')}\n\n[COMPACT JSON RETRY]: Previous output was truncated (finish_reason=length). Return COMPLETE strictly valid JSON now. Keep every comment/note concise (max 1 short sentence) so the JSON closes cleanly.`;
+            const compactReasoning =
+              reqOpts.reasoning ||
+              (String(modelId || '').toLowerCase().includes('gemini-3')
+                ? { effort: 'minimal' }
+                : { enabled: false });
             const compactPayload = {
               model: modelId,
               messages: [{ role: 'user', content: compactContent }],
               temperature: Math.min(0.15, temperature),
               max_tokens: effectiveMaxTokens,
+              ...(compactReasoning ? { reasoning: compactReasoning } : {}),
               ...(reqOpts.useJsonFormat ? { response_format: { type: 'json_object' } } : {})
             };
             const retryRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -2843,7 +2849,7 @@ export function normalizeRawExtractedListeningParts(
               fromKeyRange.push(...fromKey);
             }
           }
-          if (fromKeyRange.length > 0 && (rawCorrectList.length === 0 || fromKeyRange.length > rawCorrectList.length)) {
+          if (fromKeyRange.length > 0) {
             rawCorrectList = fromKeyRange;
           }
         }

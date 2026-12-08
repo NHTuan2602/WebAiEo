@@ -28,7 +28,7 @@ import {
 } from '../../utils/geminiGrader';
 import { attachAutoCroppedListeningMaps } from '../../utils/pdfImageCropper';
 
-const MAX_READING_PDF_BYTES = 14 * 1024 * 1024;
+const MAX_READING_PDF_BYTES = 10 * 1024 * 1024;
 
 function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {

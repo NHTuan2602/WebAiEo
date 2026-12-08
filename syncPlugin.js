@@ -619,7 +619,7 @@ const SERVER_OPENROUTER_GRADING_MODELS = [
 const SERVER_AI_USER_RATE_LIMIT_PER_MIN = 10;
 const SERVER_AI_IP_RATE_LIMIT_PER_MIN = 120;
 const SERVER_AI_RATE_WINDOW_MS = 60 * 1000;
-const SERVER_AI_INFLIGHT_STALE_MS = 130 * 1000;
+const SERVER_AI_INFLIGHT_STALE_MS = 240 * 1000;
 const SERVER_MAX_AI_AUDIO_TOTAL_BYTES = 15 * 1024 * 1024;
 const SERVER_AI_USAGE_LOG_LIMIT = 100;
 
@@ -734,19 +734,31 @@ function validateServerAiMediaParts(requestParts = []) {
   return { ok: true };
 }
 
-function acquireServerAiInFlight(store, lockKey) {
+function acquireServerAiInFlight(store, lockKey, maxConcurrent = 1) {
   if (!store._aiInFlight) store._aiInFlight = new Map();
   const now = Date.now();
-  const existing = store._aiInFlight.get(lockKey);
-  if (existing && now - existing < SERVER_AI_INFLIGHT_STALE_MS) {
+  const limit = Math.max(1, Number(maxConcurrent) || 1);
+  const raw = store._aiInFlight.get(lockKey);
+  const activeList = (Array.isArray(raw) ? raw : typeof raw === 'number' ? [raw] : []).filter(
+    ts => typeof ts === 'number' && now - ts < SERVER_AI_INFLIGHT_STALE_MS
+  );
+  if (activeList.length >= limit) {
+    store._aiInFlight.set(lockKey, activeList);
     return false;
   }
-  store._aiInFlight.set(lockKey, now);
+  activeList.push(now);
+  store._aiInFlight.set(lockKey, activeList);
   return true;
 }
 
 function releaseServerAiInFlight(store, lockKey) {
-  if (store?._aiInFlight) {
+  if (!store?._aiInFlight) return;
+  const raw = store._aiInFlight.get(lockKey);
+  if (Array.isArray(raw)) {
+    raw.pop();
+    if (raw.length === 0) store._aiInFlight.delete(lockKey);
+    else store._aiInFlight.set(lockKey, raw);
+  } else {
     store._aiInFlight.delete(lockKey);
   }
 }
@@ -2009,6 +2021,7 @@ const CATALOG_ACTION_TYPES = new Set([
   'UPSERT_TESTS_BULK',
   'DELETE_TEST',
   'RESTORE_DELETED_TEST',
+  'PURGE_DELETED_TEST',
   'TOGGLE_TEST_ANSWERS',
   'TOGGLE_TEST_VISIBILITY',
   'UPSERT_CLASS',
@@ -5991,7 +6004,8 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
             hiddenPresetVocabKeys: Array.isArray(store.hiddenPresetVocabKeys) ? store.hiddenPresetVocabKeys : [],
             dailyFolderLabels: store.dailyFolderLabels && typeof store.dailyFolderLabels === 'object' ? store.dailyFolderLabels : {},
             dailyCustomFolders: Array.isArray(store.dailyCustomFolders) ? store.dailyCustomFolders : [],
-            speakingForecast: normalizeSpeakingForecastBank(store.speakingForecast)
+            speakingForecast: normalizeSpeakingForecastBank(store.speakingForecast),
+            deletedTests: pruneExpiredDeletedTests(store.deletedTests || [], nowMs)
           }
         : {}),
       ...(includeGame
@@ -6018,7 +6032,6 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
             teacherNotes: store.teacherNotes || {},
             users: sanitizedUsers,
             customTitles: Array.isArray(store.customTitles) ? store.customTitles : [],
-            deletedTests: pruneExpiredDeletedTests(store.deletedTests || [], nowMs),
             adminAuditLogs: (Array.isArray(store.adminAuditLogs) ? store.adminAuditLogs : []).slice(0, 250),
             vouchers: Array.isArray(store.vouchers) ? store.vouchers : [],
             paymentConfig: getPublicPaymentConfigSummary(store),
@@ -10949,7 +10962,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
       m[mySlotKey].accepted = true;
       m.updatedAtMs = nowMs;
-      if (m.p2?.isNpc && !m.p2.accepted && nowMs >= (Number(m.npcAcceptAtMs) || 0)) {
+      if (m.p2?.isNpc && !m.p2.accepted) {
         m.p2.accepted = true;
       }
       if (m.p1?.accepted && m.p2?.accepted) {
@@ -11594,24 +11607,59 @@ async function discoverServerGeminiModels(cleanKey, taskType = 'parse_exam') {
   return finalList;
 }
 
+function extractBalancedJsonObject(str = '') {
+  const start = str.indexOf('{');
+  if (start === -1) return '';
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < str.length; i += 1) {
+    const ch = str[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        return str.slice(start, i + 1);
+      }
+    }
+  }
+  const fallbackMatch = str.match(/\{[\s\S]*\}/);
+  return fallbackMatch ? fallbackMatch[0] : '';
+}
+
 function safeParseServerAiJson(rawText = '') {
   const cleaned = String(rawText || '')
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/```\s*$/i, '')
     .trim();
-  const match = cleaned.match(/\{[\s\S]*\}/);
-  if (!match) return null;
-  try {
-    return JSON.parse(match[0]);
-  } catch {
+  const candidate = extractBalancedJsonObject(cleaned);
+  if (!candidate) return null;
+  const tryParse = (s) => {
     try {
-      const sanitized = match[0].replace(/,\s*([}\]])/g, '$1');
-      return JSON.parse(sanitized);
+      return JSON.parse(s);
     } catch {
       return null;
     }
-  }
+  };
+  return (
+    tryParse(candidate) ||
+    tryParse(candidate.replace(/,\s*([}\]])/g, '$1')) ||
+    tryParse(candidate.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ' ').replace(/,\s*([}\]])/g, '$1'))
+  );
 }
 
 const SERVER_OPENROUTER_MODELS_CACHE = new Map();
@@ -11826,11 +11874,17 @@ async function callOpenRouterServerJson({
             const compactContent = Array.isArray(content)
               ? [...content, { type: 'text', text: compactNote }]
               : `${String(content || '')}${compactNote}`;
+            const retryReasoning =
+              reqOpts.reasoning ||
+              (String(modelId || '').toLowerCase().includes('gemini-3')
+                ? { effort: 'minimal' }
+                : { enabled: false });
             const retryPayload = {
               model: modelId,
               messages: [{ role: 'user', content: compactContent }],
               temperature: Math.min(0.12, temperature),
               max_tokens: effectiveMaxTokens,
+              ...(retryReasoning ? { reasoning: retryReasoning } : {}),
               ...(reqOpts.useJsonFormat ? { response_format: { type: 'json_object' } } : {})
             };
             const retryRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -11882,28 +11936,33 @@ async function callOpenRouterServerJson({
     }
 
     const errText = await response.text();
+    const makeHttpErr = (msg, status) => {
+      const e = new Error(msg);
+      e.httpStatus = status;
+      return e;
+    };
     if (response.status === 401) {
-      throw new Error('API Key OpenRouter trên máy chủ không hợp lệ hoặc đã bị thu hồi.');
+      throw makeHttpErr('API Key OpenRouter trên máy chủ không hợp lệ hoặc đã bị thu hồi.', 401);
     }
     if (response.status === 402) {
-      throw new Error('Tài khoản OpenRouter đã hết credit (số dư). Vui lòng nạp thêm tại openrouter.ai/credits.');
+      throw makeHttpErr('Tài khoản OpenRouter đã hết credit (số dư). Vui lòng nạp thêm tại openrouter.ai/credits.', 402);
     }
     if (response.status === 403) {
-      throw new Error(`OpenRouter từ chối quyền truy cập (${errText.slice(0, 180)}).`);
+      throw makeHttpErr(`OpenRouter từ chối quyền truy cập (${errText.slice(0, 180)}).`, 403);
     }
     if (
       response.status === 404 ||
       (response.status === 400 && /input_audio|audio.*not supported|unsupported.*audio|unsupported.*format|webm/i.test(errText)) ||
       /no endpoints found|not a valid model|model.*not found|does not support/i.test(errText)
     ) {
-      if (!notFoundErr) notFoundErr = new Error(`Model ${modelId} trên OpenRouter không khả dụng hoặc không hỗ trợ định dạng audio (${response.status}).`);
+      if (!notFoundErr) notFoundErr = makeHttpErr(`Model ${modelId} trên OpenRouter không khả dụng hoặc không hỗ trợ định dạng audio (${response.status}).`, 503);
       continue;
     }
     if (SERVER_TRANSIENT_GEMINI_STATUSES.has(response.status)) {
-      primaryErr = new Error(`OpenRouter tạm quá tải (${response.status}), đã thử model ${modelId}.`);
+      primaryErr = makeHttpErr(`OpenRouter tạm quá tải (${response.status}), đã thử model ${modelId}.`, response.status);
       continue;
     }
-    throw new Error(`OpenRouter API lỗi (${response.status}): ${errText.slice(0, 220)}`);
+    throw makeHttpErr(`OpenRouter API lỗi (${response.status}): ${errText.slice(0, 220)}`, response.status >= 400 ? response.status : 502);
   }
 
   throw primaryErr || notFoundErr || new Error('Không tìm thấy model Gemini khả dụng trên OpenRouter.');
@@ -12314,16 +12373,25 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
   }
 
   const batchResults = new Array(batches.length);
+  const batchErrors = [];
   const CONCURRENCY = 2;
   let nextBatchCursor = 0;
   const runWorker = async () => {
     while (nextBatchCursor < batches.length) {
       const idx = nextBatchCursor;
       nextBatchCursor += 1;
-      batchResults[idx] = await gradeBatch(batches[idx]);
+      try {
+        batchResults[idx] = await gradeBatch(batches[idx]);
+      } catch (batchErr) {
+        batchErrors.push(batchErr);
+        batchResults[idx] = null;
+      }
     }
   };
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batches.length) }, () => runWorker()));
+  await Promise.allSettled(Array.from({ length: Math.min(CONCURRENCY, batches.length) }, () => runWorker()));
+  if (batchResults.every(r => !r?.parsed) && batchErrors.length > 0) {
+    throw batchErrors[0];
+  }
 
   const evalByQid = new Map();
   const transcriptOnlyQids = new Set();
@@ -12522,6 +12590,7 @@ const IMMEDIATE_PERSIST_ACTIONS = new Set([
   'ADMIN_SET_GACHA_BANNER_CONFIG',
   'DELETE_TEST',
   'RESTORE_DELETED_TEST',
+  'PURGE_DELETED_TEST',
   'PURGE_DELETED_TEST',
   'UPSERT_VOUCHER',
   'TOGGLE_VOUCHER',
@@ -13159,12 +13228,17 @@ export function attachSyncMiddleware(
           includeStaff: false,
           targetUsernames: [viewer.username]
         });
-        sendJsonResponse(res, 200, {
-          ok: true,
-          message: 'Đổi mật khẩu thành công!',
-          user: sanitizeUserForViewer(updated, updated),
-          snapshot: getSnapshotForViewer(store, updated)
-        });
+        sendJsonResponse(
+          res,
+          200,
+          {
+            ok: true,
+            message: 'Đổi mật khẩu thành công!',
+            user: sanitizeUserForViewer(updated, updated),
+            snapshot: getSnapshotForViewer(store, updated, { scope: 'live' })
+          },
+          req
+        );
       } catch (err) {
         sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Không thể đổi mật khẩu.' });
       }
@@ -13305,12 +13379,17 @@ export function attachSyncMiddleware(
           includeStaff: true,
           targetUsernames: [viewer.username]
         });
-        sendJsonResponse(res, 200, {
-          ok: true,
-          message: `Đã xác minh & liên kết email ${maskEmailAddress(updated.email)} thành công!`,
-          user: sanitizeUserForViewer(updated, updated),
-          snapshot: getSnapshotForViewer(store, updated)
-        });
+        sendJsonResponse(
+          res,
+          200,
+          {
+            ok: true,
+            message: `Đã xác minh & liên kết email ${maskEmailAddress(updated.email)} thành công!`,
+            user: sanitizeUserForViewer(updated, updated),
+            snapshot: getSnapshotForViewer(store, updated, { scope: 'live' })
+          },
+          req
+        );
       } catch (err) {
         sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Xác minh OTP thất bại.' });
       }
@@ -13342,12 +13421,17 @@ export function attachSyncMiddleware(
           includeStaff: true,
           targetUsernames: [viewer.username]
         });
-        sendJsonResponse(res, 200, {
-          ok: true,
-          message: 'Đã gỡ liên kết email khôi phục.',
-          user: sanitizeUserForViewer(updated, updated),
-          snapshot: getSnapshotForViewer(store, updated)
-        });
+        sendJsonResponse(
+          res,
+          200,
+          {
+            ok: true,
+            message: 'Đã gỡ liên kết email khôi phục.',
+            user: sanitizeUserForViewer(updated, updated),
+            snapshot: getSnapshotForViewer(store, updated, { scope: 'live' })
+          },
+          req
+        );
       } catch (err) {
         sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Không thể gỡ liên kết email.' });
       }
@@ -13718,7 +13802,8 @@ export function attachSyncMiddleware(
         const expectJson = body?.expectJson !== false;
 
         lockKey = `${viewer.username.toLowerCase()}:${taskType}`;
-        if (!acquireServerAiInFlight(store, lockKey)) {
+        const maxSlots = taskType === 'parse_exam' ? 3 : 1;
+        if (!acquireServerAiInFlight(store, lockKey, maxSlots)) {
           sendJsonResponse(res, 429, {
             ok: false,
             error: 'Hệ thống đang xử lý yêu cầu AI trước đó của bạn. Vui lòng chờ hoàn tất rồi thử lại.'
@@ -13789,7 +13874,11 @@ export function attachSyncMiddleware(
           usage: result.usage || null
         });
       } catch (err) {
-        sendJsonResponse(res, 502, { ok: false, error: err?.message || 'Gọi AI qua máy chủ thất bại.' });
+        const rawStatus = Number(err?.httpStatus || err?.status || 0);
+        const mappedStatus = [400, 401, 402, 403, 413, 429, 502, 503, 504].includes(rawStatus)
+          ? rawStatus
+          : 502;
+        sendJsonResponse(res, mappedStatus, { ok: false, error: err?.message || 'Gọi AI qua máy chủ thất bại.' });
       } finally {
         if (lockKey) releaseServerAiInFlight(store, lockKey);
       }
@@ -16126,8 +16215,10 @@ Return ONLY strictly valid JSON (no markdown):
           const delayMs = broadcastMeta.gameChanged ? 120 : 100;
           scheduleBroadcast(delayMs, broadcastMeta);
         }
+        const effectiveResponseScope =
+          !changed && body.type === 'SEED_DEFAULTS' ? 'live' : broadcastMeta.responseScope || 'live';
         const actionSnapshot = getSnapshotForViewer(store, activeViewer, {
-          scope: broadcastMeta.responseScope || 'live'
+          scope: effectiveResponseScope
         });
         // If a student just submitted an exam with allowViewAnswers=true, attach ONLY that single unlocked test
         // so ResultView can display answer keys immediately without downloading 600+ other tests!

@@ -10,6 +10,7 @@ import {
   Search
 } from 'lucide-react';
 import { formatViDateTime } from '../../constants/seedData';
+import { getDailyReadingRawStats, isDailyReadingRawOnlyAttempt } from '../../utils/examHelpers';
 import { computeClassDeadlineMatrix, countClassOfficialStudents } from '../../utils/teacherAnalytics';
 
 export default function ClassDeadlineMatrixPanel({
@@ -333,7 +334,11 @@ export default function ClassDeadlineMatrixPanel({
                               title="Bấm để xem hoặc chấm điểm bài nộp này"
                             >
                               {cell.status === 'submitted_late' ? 'Trễ' : cell.status === 'submitted_pending' ? 'Chờ chấm' : 'Xong'}
-                              {cell.band != null ? ` · ${cell.band}` : ''}
+                              {cell.attempt && isDailyReadingRawOnlyAttempt(cell.attempt)
+                                ? ` · ${getDailyReadingRawStats(cell.attempt).shortLabel}`
+                                : cell.band != null
+                                ? ` · ${cell.band}`
+                                : ''}
                             </button>
                           </td>
                         );

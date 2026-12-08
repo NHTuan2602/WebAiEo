@@ -886,7 +886,7 @@ export default function KnightPvpArena({
       setNpcCombat(prev => {
         if (!prev || prev.finished || prev.roundEnding) return prev;
         const npcObj = serverMatch?.p2;
-        const styleR = prev.round === 5 ? Number(serverMatch?.demonRoundType) || 1 : prev.round;
+        const styleR = prev.round === 5 ? Number(prev.demonRoundType ?? serverMatch?.demonRoundType) || 1 : prev.round;
         const pool = sharedQueues[styleR] || sharedQueues[1] || [];
         const curQ = pool[prev.questionIdx % Math.max(1, pool.length)];
         return {
@@ -1632,7 +1632,7 @@ export default function KnightPvpArena({
       const nextSectorIdx =
         (prevSectorIdx + 1 + Math.floor(Math.random() * 3)) % DEMON_KING_ROULETTE_SECTORS.length;
       const nextSector = DEMON_KING_ROULETTE_SECTORS[nextSectorIdx] || DEMON_KING_ROULETTE_SECTORS[0];
-      const nextStyle5 = Number(nextSector.round) || 1;
+      const nextStyle5 = Number(nextSector.roundType) || 1;
       const pool5 = sharedQueues[nextStyle5] || sharedQueues[1] || [];
       const nextQIdx = (prev.questionIdx || 0) + 1;
       return {
@@ -1755,7 +1755,7 @@ export default function KnightPvpArena({
 
       const rawP1 = cur.p1Lives - 1;
       const rawP2 = cur.p2Lives - 1;
-      const styleR = cur.round === 5 ? Number(serverMatch.demonRoundType) || 1 : cur.round;
+      const styleR = cur.round === 5 ? Number(cur.demonRoundType ?? serverMatch.demonRoundType) || 1 : cur.round;
       const pool = sharedQueues[styleR] || sharedQueues[1] || [];
 
       if (rawP1 <= 0 && rawP2 <= 0) {
@@ -1851,7 +1851,7 @@ export default function KnightPvpArena({
       if (now < cur.p2FrozenUntilMs) return;
       if (now < cur.npcNextActionAtMs) return;
 
-      const styleRound = cur.round === 5 ? Number(serverMatch.demonRoundType) || 1 : cur.round;
+      const styleRound = cur.round === 5 ? Number(cur.demonRoundType ?? serverMatch.demonRoundType) || 1 : cur.round;
       const pool = sharedQueues[styleRound] || sharedQueues[1] || [];
       const acc = Math.min(0.96, Math.max(0.45, Number(npcObj?.accuracy) || 0.65));
       const oppHits = Math.random() < acc;
@@ -1928,7 +1928,8 @@ export default function KnightPvpArena({
         triggerNpcRoundSlowMoFinisher(updatedBase, 'p1', npcObj);
       } else {
         const nextQIdx = npcCombat.questionIdx + 1;
-        const styleRound = npcCombat.round === 5 ? Number(serverMatch.demonRoundType) || 1 : npcCombat.round;
+        const styleRound =
+          npcCombat.round === 5 ? Number(npcCombat.demonRoundType ?? serverMatch.demonRoundType) || 1 : npcCombat.round;
         const pool = sharedQueues[styleRound] || sharedQueues[1] || [];
         const nextQ = pool[nextQIdx % Math.max(1, pool.length)];
         setCombatAlert({

@@ -90,7 +90,7 @@ export default function ExamQuestionList({
   showScopeBadge = false
 }) {
   const [dragOverQuestionId, setDragOverQuestionId] = useState(null);
-  const formatText = (val) => (typeof renderText === 'function' ? renderText(val) : val);
+  const formatText = (val, subKey = '') => (typeof renderText === 'function' ? renderText(val, subKey) : val);
   if (!Array.isArray(questions) || questions.length === 0) return null;
 
   const grouped = groupQuestionsForRendering(questions, baseOffset);
@@ -189,7 +189,7 @@ export default function ExamQuestionList({
               </h4>
             )}
             <p className="text-[15px] font-semibold text-[#1F2937] dark:text-[#E5E7EB]">
-              {formatText(multiSelect ? multiSelectInstruction : q.instruction)}
+              {formatText(multiSelect ? multiSelectInstruction : q.instruction, `${q.id}:inst`)}
             </p>
             {q.hasNB && (
               <p className="text-xs font-extrabold text-amber-700 dark:text-amber-400">
@@ -253,11 +253,11 @@ export default function ExamQuestionList({
                         className="inline-block align-baseline mx-1.5 my-0.5 w-44 sm:w-56 h-[32px] px-2.5 rounded-md text-center text-[14.5px] font-extrabold transition outline-none border border-dashed bg-[#F1F5F9]/95 dark:bg-[#2A2D36] text-[#111827] dark:text-white border-[#94A3B8] dark:border-[#64748B] focus:border-solid focus:bg-[#FFFDF7] dark:focus:bg-[#23262E] focus:border-[#A16207] dark:focus:border-[#EAB308] placeholder:text-[#111827] dark:placeholder:text-slate-200 placeholder:text-xs placeholder:font-extrabold"
                       />
                     ) : (
-                      <span key={partIdx}>{formatText(part.value)}</span>
+                      <span key={partIdx}>{formatText(part.value, `${q.id}:p:${partIdx}`)}</span>
                     )
                   )
                 ) : (
-                  formatText(cleanPrompt)
+                  formatText(cleanPrompt, `${q.id}:prompt`)
                 )}
               </div>
             </div>
@@ -342,7 +342,7 @@ export default function ExamQuestionList({
                     className="mt-1 w-4 h-4 accent-[#2563EB] shrink-0"
                   />
                   <span className={`${fontSizeClass}`}>
-                    {formatText(opt)}
+                    {formatText(opt, `${q.id}:opt:${optIdx}`)}
                   </span>
                 </label>
               );
@@ -412,7 +412,7 @@ export default function ExamQuestionList({
                 </div>
                 {instructionText && (
                   <p className="text-[15px] font-semibold text-[#1F2937] dark:text-[#E5E7EB] whitespace-pre-line">
-                    {formatText(instructionText)}
+                    {formatText(instructionText, `grp:${block.key}:inst`)}
                   </p>
                 )}
                 {block.groupType === 'matching_headings' && (
@@ -501,7 +501,7 @@ export default function ExamQuestionList({
                                     {displayNum}
                                   </span>
                                   <span className={`${fontSizeClass} leading-snug text-[#1F2937] dark:text-[#E5E7EB] font-medium`}>
-                                    {formatText(cleanPrompt)}
+                                    {formatText(cleanPrompt, `${q.id}:mPrompt`)}
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
@@ -652,7 +652,7 @@ export default function ExamQuestionList({
                 </div>
                 {instructionText && (
                   <p className="text-[15px] font-semibold text-[#1F2937] dark:text-[#E5E7EB] whitespace-pre-line">
-                    {formatText(instructionText)}
+                    {formatText(instructionText, `grp:${block.key}:inst`)}
                   </p>
                 )}
                 {block.hasNB && (
@@ -885,12 +885,12 @@ export default function ExamQuestionList({
                                     part.type === 'slot' ? (
                                       <span key={partIdx}>{slotControl}</span>
                                     ) : (
-                                      <span key={partIdx}>{formatText(part.value)}</span>
+                                      <span key={partIdx}>{formatText(part.value, `${q.id}:fp:${partIdx}`)}</span>
                                     )
                                   )
                                 ) : (
                                   <span>
-                                    <span className="font-medium">{formatText(cleanPrompt)}</span> {slotControl}
+                                    <span className="font-medium">{formatText(cleanPrompt, `${q.id}:fPrompt`)}</span> {slotControl}
                                   </span>
                                 )}
                               </div>
@@ -938,12 +938,12 @@ export default function ExamQuestionList({
                                     part.type === 'slot' ? (
                                       <span key={partIdx}>{slotControl}</span>
                                     ) : (
-                                      <span key={partIdx}>{formatText(part.value)}</span>
+                                      <span key={partIdx}>{formatText(part.value, `${q.id}:bp:${partIdx}`)}</span>
                                     )
                                   )
                                 ) : (
                                   <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 max-w-xl">
-                                    <span className="font-medium">{formatText(cleanPrompt)}</span>
+                                    <span className="font-medium">{formatText(cleanPrompt, `${q.id}:bPrompt`)}</span>
                                     {slotControl}
                                   </div>
                                 )}
@@ -1001,7 +1001,7 @@ export default function ExamQuestionList({
                 </div>
                 {instructionText && (
                   <p className="text-[15px] font-semibold text-[#1F2937] dark:text-[#E5E7EB] whitespace-pre-line">
-                    {formatText(instructionText)}
+                    {formatText(instructionText, `grp:${block.key}:inst`)}
                   </p>
                 )}
                 {block.hasNB && (

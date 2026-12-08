@@ -294,9 +294,10 @@ export default function SkillPracticeHub({
     return haystack.includes(normalizedQuery);
   };
   const mySpeakingAttempts = myAttempts.filter(
-    a => a.focusSkill === 'speaking' || Boolean(a.scores?.speaking)
+    a => a.testMode === 'single_skill' && a.focusSkill === 'speaking'
   );
   const gradedSpeakingBands = mySpeakingAttempts
+    .filter(a => isTeacher || Boolean(a.teacherGraded))
     .map(a => a.scores?.speaking?.band ?? a.overallBand)
     .filter(b => typeof b === 'number' && b >= 0);
   const bestSpeakingBand = gradedSpeakingBands.length > 0 ? Math.max(...gradedSpeakingBands) : null;
@@ -3544,7 +3545,7 @@ export default function SkillPracticeHub({
                     {mySpeakingAttempts.map(att => {
                       const canShowApproved = isTeacher || Boolean(att.teacherGraded);
                       const band = canShowApproved ? (att.scores?.speaking?.band ?? att.overallBand) : null;
-                      const formattedBand = typeof band === 'number' ? String(Math.round(band)) : '...';
+                      const formattedBand = typeof band === 'number' ? Number(band).toFixed(1) : '...';
                       const modeLabel =
                         att.speakingPartMode && att.speakingPartMode !== 'full'
                           ? `TEST ${att.speakingPartMode.toUpperCase()}`

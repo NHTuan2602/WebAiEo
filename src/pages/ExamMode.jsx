@@ -100,6 +100,7 @@ export default function ExamMode({
   setZoomedReadingImg,
   showSubmitConfirmModal,
   showToast,
+  speakingBlobsRef = null,
   stopExamAudio,
   tests
 }) {
@@ -452,6 +453,8 @@ export default function ExamMode({
               onClick={
                 run.highlightId && typeof removeHighlight === 'function'
                   ? e => {
+                      const activeSel = typeof window !== 'undefined' ? window.getSelection?.()?.toString?.().trim() : '';
+                      if (activeSel) return;
                       e.stopPropagation();
                       removeHighlight(run.highlightId);
                     }
@@ -473,6 +476,31 @@ export default function ExamMode({
         )}
       </span>
     );
+  };
+
+  const switchNonSequentialSkill = (targetSkill, targetIdx, { resetPartIndices = false } = {}) => {
+    if (!targetSkill) return;
+    stopExamAudio();
+    setActiveBlankNum(null);
+    setActiveQuestionId(null);
+    setExamState(prev => {
+      const prevSkill = prev.skill;
+      const prevMap = prev.skillTimeRemaining && typeof prev.skillTimeRemaining === 'object' ? prev.skillTimeRemaining : {};
+      const nextMap = { ...prevMap, [prevSkill]: Math.max(0, Number(prev.timeRemaining) || 0) };
+      const targetTime =
+        typeof nextMap[targetSkill] === 'number'
+          ? nextMap[targetSkill]
+          : (cfg.durations[targetSkill] || 15) * 60;
+      return {
+        ...prev,
+        skill: targetSkill,
+        sectionIdx: targetIdx,
+        timeRemaining: targetTime,
+        skillTimeRemaining: nextMap,
+        visitedSkills: Array.from(new Set([...(prev.visitedSkills || [prev.skill]), targetSkill])),
+        ...(resetPartIndices ? { listeningTrackIdx: 0, readingPassageIdx: 0 } : {})
+      };
+    });
   };
 
   const audioPercent =
@@ -609,15 +637,7 @@ export default function ExamMode({
                 }
                 onClick={() => {
                   if (isLocked || isCurrent) return;
-                  stopExamAudio();
-                  setActiveBlankNum(null);
-                  setActiveQuestionId(null);
-                  setExamState(prev => ({
-                    ...prev,
-                    skill: sId,
-                    sectionIdx: idx,
-                    visitedSkills: Array.from(new Set([...(prev.visitedSkills || [prev.skill]), sId]))
-                  }));
+                  switchNonSequentialSkill(sId, idx);
                 }}
                 className={`px-3 py-1.5 rounded-md font-bold flex items-center gap-1.5 transition whitespace-nowrap ${
                   isCurrent
@@ -739,15 +759,7 @@ export default function ExamMode({
               disabled={isLocked}
               onClick={() => {
                 if (isLocked || isCurrent) return;
-                stopExamAudio();
-                setActiveBlankNum(null);
-                setActiveQuestionId(null);
-                setExamState(prev => ({
-                  ...prev,
-                  skill: sId,
-                  sectionIdx: idx,
-                  visitedSkills: Array.from(new Set([...(prev.visitedSkills || [prev.skill]), sId]))
-                }));
+                switchNonSequentialSkill(sId, idx);
               }}
               className={`px-2.5 py-1 rounded-md text-xs font-bold flex items-center gap-1 whitespace-nowrap ${
                 isCurrent
@@ -1132,7 +1144,12 @@ export default function ExamMode({
                           onToggleBookmark={toggleBookmarkQuestion}
                           onZoomImage={setZoomedReadingImg}
                           questions={block.scopeQuestions || allReadingQs}
-                          renderText={(t) => renderHighlightRuns(t, `reading:cloze:${block.passageIdx}`)}
+                          renderText={(t, subKey) =>
+                            renderHighlightRuns(
+                              t,
+                              subKey ? `reading:cloze:${block.passageIdx}:${subKey}` : `reading:cloze:${block.passageIdx}`
+                            )
+                          }
                           scopeField="passageIdx"
                           scopeIdx={block.passageIdx}
                         />
@@ -1166,7 +1183,12 @@ export default function ExamMode({
                         onZoomImage={setZoomedReadingImg}
                         questionCardRefs={questionCardRefs}
                         questions={block.questions}
-                        renderText={(t) => renderHighlightRuns(t, `reading:q:${block.key}`)}
+                        renderText={(t, subKey) =>
+                          renderHighlightRuns(
+                            t,
+                            subKey ? `reading:q:${block.key}:${subKey}` : `reading:q:${block.key}`
+                          )
+                        }
                         scopeLabelPrefix="Passage"
                         scopeType="reading"
                         showScopeBadge={examState.showAllReadingQs && readingPassages.length > 1}
@@ -1271,7 +1293,12 @@ export default function ExamMode({
                       onToggleBookmark={toggleBookmarkQuestion}
                       onZoomImage={setZoomedReadingImg}
                       questions={block.scopeQuestions || allListeningQs}
-                      renderText={(t) => renderHighlightRuns(t, `listening:cloze:${block.trackIdx}`)}
+                      renderText={(t, subKey) =>
+                        renderHighlightRuns(
+                          t,
+                          subKey ? `listening:cloze:${block.trackIdx}:${subKey}` : `listening:cloze:${block.trackIdx}`
+                        )
+                      }
                       scopeField="trackIdx"
                       scopeIdx={block.trackIdx}
                     />
@@ -1304,7 +1331,12 @@ export default function ExamMode({
                     onZoomImage={setZoomedReadingImg}
                     questionCardRefs={questionCardRefs}
                     questions={block.questions}
-                    renderText={(t) => renderHighlightRuns(t, `listening:q:${block.key}`)}
+                    renderText={(t, subKey) =>
+                      renderHighlightRuns(
+                        t,
+                        subKey ? `listening:q:${block.key}:${subKey}` : `listening:q:${block.key}`
+                      )
+                    }
                     scopeLabelPrefix="Part"
                     scopeType="listening"
                     showScopeBadge={examState.showAllListeningQs && listeningTracks.length > 1}
@@ -1449,6 +1481,9 @@ export default function ExamMode({
               }))
             }
             onUpdateRecording={(qId, recData) => {
+              if (speakingBlobsRef?.current && recData?.blob) {
+                speakingBlobsRef.current[qId] = recData.blob;
+              }
               setSpeakingRecordingsMap(prev => {
                 const merged = { ...(prev[qId] || {}), ...recData };
                 return { ...prev, [qId]: merged };
@@ -1939,15 +1974,7 @@ export default function ExamMode({
                       openEarlyNextConfirmModal();
                     } else {
                       const nextSkill = cfg.order[currentSectionIdx + 1];
-                      setExamState(prev => ({
-                        ...prev,
-                        sectionIdx: currentSectionIdx + 1,
-                        skill: nextSkill,
-                        timeRemaining: (cfg.durations[nextSkill] || 15) * 60,
-                        visitedSkills: Array.from(new Set([...(prev.visitedSkills || [prev.skill]), nextSkill])),
-                        listeningTrackIdx: 0,
-                        readingPassageIdx: 0
-                      }));
+                      switchNonSequentialSkill(nextSkill, currentSectionIdx + 1, { resetPartIndices: true });
                     }
                   }}
                   className="px-4 py-2 rounded-lg text-xs font-extrabold bg-[#2563EB] hover:bg-[#1D4ED8] text-white transition flex items-center gap-1.5"
