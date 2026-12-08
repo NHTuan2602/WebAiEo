@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { safeLocalGet, safeLocalSet } from '../utils/safeStorage';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -106,20 +107,14 @@ export default function ExamMode({
   const [activeQuestionId, setActiveQuestionId] = useState(null);
   const [splitPercent, setSplitPercent] = useState(50);
   const [fontSizeMode, setFontSizeMode] = useState(() => {
-    try {
-      const saved = localStorage.getItem('ielts_exam_font_size');
-      return saved && FONT_SIZE_CLASSES[saved] ? saved : 'regular';
-    } catch {
-      return 'regular';
-    }
+    const saved = safeLocalGet('ielts_exam_font_size', '');
+    return saved && FONT_SIZE_CLASSES[saved] ? saved : 'regular';
   });
 
   const updateFontSizeMode = (modeOrFn) => {
     setFontSizeMode(prev => {
       const next = typeof modeOrFn === 'function' ? modeOrFn(prev) : modeOrFn;
-      try {
-        localStorage.setItem('ielts_exam_font_size', next);
-      } catch {}
+      safeLocalSet('ielts_exam_font_size', next, { maxBytes: 64 });
       return next;
     });
   };

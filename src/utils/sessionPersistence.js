@@ -1,4 +1,5 @@
-import { normalizeExamConfig } from '../constants/seedData';
+import { normalizeExamConfig } from '../constants/seedData.js';
+import { safeLocalGet, safeLocalRemove, safeLocalSetJson } from './safeStorage.js';
 
 const NAV_SESSION_KEY = 'ielts_nav_session_v1';
 const EXAM_DRAFT_PREFIX = 'ielts_exam_draft_';
@@ -59,7 +60,7 @@ const VALID_EXAM_SKILLS = ['listening', 'reading', 'writing', 'speaking'];
 export function loadExamDraft(username, testId, testsList = []) {
   if (!testId) return null;
   try {
-    const raw = localStorage.getItem(getExamDraftKey(username, testId));
+    const raw = safeLocalGet(getExamDraftKey(username, testId), null);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     const activeTest = Array.isArray(testsList) ? testsList.find(t => t.id === testId) : null;
@@ -150,22 +151,21 @@ export function saveExamDraft(username, testId, examState) {
         };
       });
     }
-    localStorage.setItem(
+    safeLocalSetJson(
       getExamDraftKey(username, testId),
-      JSON.stringify({
+      {
         ...examState,
         ...(cleanSpeakingRecordings ? { speakingRecordings: cleanSpeakingRecordings } : {}),
         savedAt: Date.now()
-      })
+      },
+      { maxBytes: 1536 * 1024, allowEvictBuilderDrafts: true }
     );
   } catch (_err) {}
 }
 
 export function clearExamDraft(username, testId) {
   if (!testId) return;
-  try {
-    localStorage.removeItem(getExamDraftKey(username, testId));
-  } catch (_err) {}
+  safeLocalRemove(getExamDraftKey(username, testId));
 }
 
 export function getPendingExamSubmitKey(username) {
@@ -174,27 +174,26 @@ export function getPendingExamSubmitKey(username) {
 
 export function savePendingExamSubmit(username, attempt) {
   if (!username || !attempt?.id || !attempt?.testId) return;
-  try {
-    localStorage.setItem(
-      getPendingExamSubmitKey(username),
-      JSON.stringify({
-        attempt,
-        savedAt: Date.now()
-      })
-    );
-  } catch (_err) {}
+  safeLocalSetJson(
+    getPendingExamSubmitKey(username),
+    {
+      attempt,
+      savedAt: Date.now()
+    },
+    { maxBytes: 1536 * 1024, allowEvictBuilderDrafts: true }
+  );
 }
 
 export function loadPendingExamSubmit(username) {
   if (!username) return null;
   try {
-    const raw = localStorage.getItem(getPendingExamSubmitKey(username));
+    const raw = safeLocalGet(getPendingExamSubmitKey(username), null);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed?.attempt?.id || !parsed?.attempt?.testId) return null;
     // Expire stale pending submits older than 24h
     if (parsed.savedAt && Date.now() - Number(parsed.savedAt) > 24 * 60 * 60 * 1000) {
-      localStorage.removeItem(getPendingExamSubmitKey(username));
+      safeLocalRemove(getPendingExamSubmitKey(username));
       return null;
     }
     return parsed.attempt;
@@ -211,7 +210,7 @@ export function clearPendingExamSubmit(username, attemptId = null) {
       const existing = loadPendingExamSubmit(username);
       if (existing && existing.id !== attemptId) return;
     }
-    localStorage.removeItem(key);
+    safeLocalRemove(key);
   } catch (_err) {}
 }
 
@@ -221,7 +220,7 @@ export function loadNavSession(user) {
   }
   const defaultView = user.role === 'teacher' ? 'TEACHER_DASHBOARD' : 'HOME';
   try {
-    const raw = localStorage.getItem(NAV_SESSION_KEY);
+    const raw = safeLocalGet(NAV_SESSION_KEY, null);
     if (!raw) return { view: defaultView };
     const parsed = JSON.parse(raw);
     if (!parsed || parsed.username !== user.username) {
@@ -284,28 +283,25 @@ export function loadNavSession(user) {
 
 export function saveNavSession(username, snapshot) {
   if (!username || !snapshot) return;
-  try {
-    localStorage.setItem(
-      NAV_SESSION_KEY,
-      JSON.stringify({
-        username,
-        ...snapshot,
-        updatedAt: Date.now()
-      })
-    );
-  } catch (_err) {}
+  safeLocalSetJson(
+    NAV_SESSION_KEY,
+    {
+      username,
+      ...snapshot,
+      updatedAt: Date.now()
+    },
+    { maxBytes: 16 * 1024 }
+  );
 }
 
 export function clearNavSession() {
-  try {
-    localStorage.removeItem(NAV_SESSION_KEY);
-  } catch (_err) {}
+  safeLocalRemove(NAV_SESSION_KEY);
 }
 
 export function loadBuilderDraft(username) {
   if (!username) return null;
   try {
-    const raw = localStorage.getItem(`${BUILDER_DRAFT_PREFIX}${username}`);
+    const raw = safeLocalGet(`${BUILDER_DRAFT_PREFIX}${username}`, null);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || !parsed.testForm) return null;
@@ -317,24 +313,21 @@ export function loadBuilderDraft(username) {
 
 export function saveBuilderDraft(username, draft) {
   if (!username || !draft?.testForm) return;
-  try {
-    localStorage.setItem(
-      `${BUILDER_DRAFT_PREFIX}${username}`,
-      JSON.stringify({
-        editingTest: draft.editingTest || null,
-        builderTab: draft.builderTab || 'general',
-        builderListeningIdx: draft.builderListeningIdx || 0,
-        builderReadingIdx: draft.builderReadingIdx || 0,
-        testForm: draft.testForm,
-        updatedAt: Date.now()
-      })
-    );
-  } catch (_err) {}
+  safeLocalSetJson(
+    `${BUILDER_DRAFT_PREFIX}${username}`,
+    {
+      editingTest: draft.editingTest || null,
+      builderTab: draft.builderTab || 'general',
+      builderListeningIdx: draft.builderListeningIdx || 0,
+      builderReadingIdx: draft.builderReadingIdx || 0,
+      testForm: draft.testForm,
+      updatedAt: Date.now()
+    },
+    { maxBytes: 768 * 1024 }
+  );
 }
 
 export function clearBuilderDraft(username) {
   if (!username) return;
-  try {
-    localStorage.removeItem(`${BUILDER_DRAFT_PREFIX}${username}`);
-  } catch (_err) {}
+  safeLocalRemove(`${BUILDER_DRAFT_PREFIX}${username}`);
 }

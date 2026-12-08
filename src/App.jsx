@@ -118,6 +118,17 @@ import TitleUnlockedCelebrationModal from './components/modals/TitleUnlockedCele
 import CoverCheckoutModal from './components/modals/CoverCheckoutModal';
 import RealExamPricingModal from './components/modals/RealExamPricingModal';
 import VipPromoPopupModal from './components/modals/VipPromoPopupModal';
+import {
+  purgeLegacyHeavyStorage,
+  safeLocalGet,
+  safeLocalGetJson,
+  safeLocalRemove,
+  safeLocalSet,
+  safeLocalSetJson,
+  safeSessionGet,
+  safeSessionSet,
+  stripHeavyUserFieldsForStorage
+} from './utils/safeStorage';
 import AuthScreen from './pages/AuthScreen';
 import StudentHome from './pages/StudentHome';
 import SkillPracticeHub from './pages/SkillPracticeHub';
@@ -133,22 +144,15 @@ const REMEMBERED_LOGINS_KEY = 'ielts_remembered_logins_v1';
 const REMEMBER_PREF_KEY = 'ielts_remember_password_pref_v1';
 
 const loadRememberedLogins = () => {
-  try {
-    const raw = localStorage.getItem(REMEMBERED_LOGINS_KEY);
-    const parsed = raw ? JSON.parse(raw) : [];
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(item => item && typeof item.username === 'string' && item.username.trim() && typeof item.password === 'string' && item.password)
-      .slice(0, 5);
-  } catch {
-    return [];
-  }
+  const parsed = safeLocalGetJson(REMEMBERED_LOGINS_KEY, []);
+  if (!Array.isArray(parsed)) return [];
+  return parsed
+    .filter(item => item && typeof item.username === 'string' && item.username.trim() && typeof item.password === 'string' && item.password)
+    .slice(0, 5);
 };
 
 const persistRememberedLogins = (list) => {
-  try {
-    localStorage.setItem(REMEMBERED_LOGINS_KEY, JSON.stringify((Array.isArray(list) ? list : []).slice(0, 5)));
-  } catch {}
+  safeLocalSetJson(REMEMBERED_LOGINS_KEY, (Array.isArray(list) ? list : []).slice(0, 5), { maxBytes: 16 * 1024 });
 };
 
 const SEEN_TITLES_PREFIX = 'ielts_seen_titles_v1_';
@@ -156,156 +160,48 @@ const SEEN_TITLES_PREFIX = 'ielts_seen_titles_v1_';
 const loadLocalSeenTitles = (username) => {
   const uname = String(username || '').trim().toLowerCase();
   if (!uname) return { hasBaseline: false, ids: [] };
-  try {
-    const raw = localStorage.getItem(`${SEEN_TITLES_PREFIX}${uname}`);
-    if (!raw) return { hasBaseline: false, ids: [] };
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return { hasBaseline: false, ids: [] };
-    return { hasBaseline: true, ids: parsed.map(x => String(x || '').trim()).filter(Boolean) };
-  } catch {
-    return { hasBaseline: false, ids: [] };
-  }
+  const parsed = safeLocalGetJson(`${SEEN_TITLES_PREFIX}${uname}`, null);
+  if (!Array.isArray(parsed)) return { hasBaseline: false, ids: [] };
+  return { hasBaseline: true, ids: parsed.map(x => String(x || '').trim()).filter(Boolean) };
 };
 
 const persistLocalSeenTitles = (username, ids) => {
   const uname = String(username || '').trim().toLowerCase();
   if (!uname) return;
-  try {
-    const clean = Array.from(new Set((Array.isArray(ids) ? ids : []).map(x => String(x || '').trim()).filter(Boolean))).slice(0, 60);
-    localStorage.setItem(`${SEEN_TITLES_PREFIX}${uname}`, JSON.stringify(clean));
-  } catch {}
-};
-
-const sanitizeCachedTestAnswers = (test) => {
-  if (!test || typeof test !== 'object') return test;
-  const cleanQuestions = (questions) => (Array.isArray(questions) ? questions.map(question => {
-    if (!question || typeof question !== 'object') return question;
-    const clean = { ...question };
-    if (clean.type === 'mcq') {
-      clean.requiredSelections = Math.max(
-        1,
-        Number(question.requiredSelections) || 0,
-        getQuestionCorrectAnswers(question).length
-      );
-    }
-    delete clean.correctAnswer;
-    delete clean.correctAnswers;
-    delete clean.acceptableAnswers;
-    delete clean.explanation;
-    return clean;
-  }) : questions);
-  const clean = { ...test };
-  if (clean.listening) clean.listening = { ...clean.listening, questions: cleanQuestions(clean.listening.questions) };
-  if (clean.reading) clean.reading = { ...clean.reading, questions: cleanQuestions(clean.reading.questions) };
-  if (clean.writing) {
-    clean.writing = {
-      ...clean.writing,
-      task1: clean.writing.task1 ? { ...clean.writing.task1, modelAnswer: '' } : clean.writing.task1,
-      task2: clean.writing.task2 ? { ...clean.writing.task2, modelAnswer: '' } : clean.writing.task2
-    };
-  }
-  if (clean.speaking && typeof clean.speaking === 'object') {
-    const roomPassword = String(clean.speaking.roomPassword || '').trim();
-    clean.speaking = {
-      ...clean.speaking,
-      roomPassword: '',
-      hasRoomPassword: Boolean(clean.speaking.hasRoomPassword || roomPassword)
-    };
-  }
-  return clean;
+  const clean = Array.from(new Set((Array.isArray(ids) ? ids : []).map(x => String(x || '').trim()).filter(Boolean))).slice(0, 60);
+  safeLocalSetJson(`${SEEN_TITLES_PREFIX}${uname}`, clean, { maxBytes: 16 * 1024 });
 };
 
 // ==========================================
 // 2. MAIN APPLICATION COMPONENT
 // ==========================================
 export default function App() {
-  // Accounts Database (LocalStorage initialized)
-  const [usersDb, setUsersDb] = useState(() => {
-    const saved = localStorage.getItem('ielts_users_db_v2');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
-          return Object.fromEntries(Object.entries(parsed).map(([k, v]) => {
-            const normalized = normalizeBrandTeacherUser(v);
-            if (normalized && typeof normalized === 'object') {
-              delete normalized.pass;
-              delete normalized.passwordHash;
-            }
-            return [k, normalized];
-          }));
-        }
-      } catch (_e) {}
-    }
-    return {};
+  // Ensure legacy heavy localStorage keys are purged once if App mounts outside main.jsx (e.g. tests)
+  useState(() => {
+    purgeLegacyHeavyStorage();
+    return true;
   });
 
-  // Current Logged-in User (NULL = Must Login First)
+  // Server-backed datasets stay in React RAM (hydrated from /api/sync/state) — NEVER written to localStorage
+  const [usersDb, setUsersDb] = useState(() => ({}));
+
+  // Current Logged-in User (lightweight session metadata cached in localStorage; NULL = Must Login First)
   const [currentUser, setCurrentUser] = useState(() => {
-    const saved = localStorage.getItem('ielts_current_user');
-    if (saved) {
-      try {
-        const normalized = normalizeBrandTeacherUser(JSON.parse(saved));
-        if (normalized && typeof normalized === 'object' && typeof normalized.username === 'string' && normalized.username.trim()) {
-          delete normalized.pass;
-          delete normalized.passwordHash;
-          return normalized;
-        }
-      } catch (_e) {}
+    const parsed = safeLocalGetJson('ielts_current_user', null);
+    if (parsed && typeof parsed === 'object') {
+      const normalized = normalizeBrandTeacherUser(parsed);
+      const slim = stripHeavyUserFieldsForStorage(normalized);
+      if (slim) return slim;
     }
     return null; // Forces login screen
   });
 
-  // Tests & Attempts states (loaded before navigation/exam draft restoration)
-  const [tests, setTests] = useState(() => {
-    const saved = localStorage.getItem('ielts_tests');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed
-            .filter(test => test && typeof test === 'object')
-            .map(test => ({
-              ...sanitizeCachedTestAnswers(test),
-              allowViewAnswers: test?.allowViewAnswers ?? false
-            }));
-        }
-      } catch (_e) {}
-    }
-    return [];
-  });
+  // Tests, Attempts & Rooms live in RAM (hydrated from /api/sync/state — avoids 5 MB localStorage quota crash)
+  const [tests, setTests] = useState(() => []);
 
-  const [attempts, setAttempts] = useState(() => {
-    const saved = localStorage.getItem('ielts_attempts');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.filter(a => a && typeof a === 'object');
-        }
-      } catch (_e) {}
-    }
-    return [];
-  });
+  const [attempts, setAttempts] = useState(() => []);
 
-  // Room PIN Database for Game Arena (Among Us Lobby + Leaderboard)
-  const [roomsDb, setRoomsDb] = useState(() => {
-    const saved = localStorage.getItem('ielts_rooms_db_v2');
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === 'object') {
-          const normalized = {};
-          Object.entries(parsed).forEach(([k, v]) => {
-            normalized[k] = normalizeRoomObject(v, k);
-          });
-          if (Object.keys(normalized).length > 0) return normalized;
-        }
-      } catch (_e) {}
-    }
-    localStorage.setItem('ielts_rooms_db_v2', JSON.stringify(DEFAULT_ROOMS));
-    return DEFAULT_ROOMS;
-  });
+  const [roomsDb, setRoomsDb] = useState(() => DEFAULT_ROOMS);
 
   // Restore exact active page & session state across F5 / tab reload / lag recovery
   const [initialSession] = useState(() => {
@@ -325,25 +221,16 @@ export default function App() {
   const [roomJoinError, setRoomJoinError] = useState('');
   const [spaceStarterGiftUnlocked, setSpaceStarterGiftUnlocked] = useState(false);
   const [myCrewColor, setMyCrewColor] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('ielts_game_pilot_prefs') || '{}').colorId || 'cyan';
-    } catch {
-      return 'cyan';
-    }
+    const prefs = safeLocalGetJson('ielts_game_pilot_prefs', {});
+    return prefs?.colorId || 'cyan';
   });
   const [myAnimalId, setMyAnimalId] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('ielts_game_pilot_prefs') || '{}').animalId || 'cat';
-    } catch {
-      return 'cat';
-    }
+    const prefs = safeLocalGetJson('ielts_game_pilot_prefs', {});
+    return prefs?.animalId || 'cat';
   });
   const [myAccessoryId, setMyAccessoryId] = useState(() => {
-    try {
-      return JSON.parse(localStorage.getItem('ielts_game_pilot_prefs') || '{}').accessoryId || 'crown';
-    } catch {
-      return 'crown';
-    }
+    const prefs = safeLocalGetJson('ielts_game_pilot_prefs', {});
+    return prefs?.accessoryId || 'crown';
   });
   const avatarImageRef = useRef(null);
   const [lobbyCountdown, setLobbyCountdown] = useState(null);
@@ -361,8 +248,8 @@ export default function App() {
   const [speakingUnlockTokens, setSpeakingUnlockTokens] = useState(() => {
     try {
       const raw =
-        sessionStorage.getItem('ielts_speaking_unlock_tokens_v1') ||
-        localStorage.getItem('ielts_speaking_unlock_tokens_v1');
+        safeSessionGet('ielts_speaking_unlock_tokens_v1', null) ||
+        safeLocalGet('ielts_speaking_unlock_tokens_v1', null);
       return raw ? JSON.parse(raw) : {};
     } catch {
       return {};
@@ -371,8 +258,8 @@ export default function App() {
   const [examUnlockTokens, setExamUnlockTokens] = useState(() => {
     try {
       const raw =
-        sessionStorage.getItem('ielts_exam_unlock_tokens_v1') ||
-        localStorage.getItem('ielts_exam_unlock_tokens_v1');
+        safeSessionGet('ielts_exam_unlock_tokens_v1', null) ||
+        safeLocalGet('ielts_exam_unlock_tokens_v1', null);
       return raw ? JSON.parse(raw) : {};
     } catch {
       return {};
@@ -381,15 +268,15 @@ export default function App() {
   useEffect(() => {
     try {
       const serialized = JSON.stringify(speakingUnlockTokens || {});
-      sessionStorage.setItem('ielts_speaking_unlock_tokens_v1', serialized);
-      localStorage.setItem('ielts_speaking_unlock_tokens_v1', serialized);
+      safeSessionSet('ielts_speaking_unlock_tokens_v1', serialized);
+      safeLocalSet('ielts_speaking_unlock_tokens_v1', serialized, { maxBytes: 32 * 1024 });
     } catch {}
   }, [speakingUnlockTokens]);
   useEffect(() => {
     try {
       const serialized = JSON.stringify(examUnlockTokens || {});
-      sessionStorage.setItem('ielts_exam_unlock_tokens_v1', serialized);
-      localStorage.setItem('ielts_exam_unlock_tokens_v1', serialized);
+      safeSessionSet('ielts_exam_unlock_tokens_v1', serialized);
+      safeLocalSet('ielts_exam_unlock_tokens_v1', serialized, { maxBytes: 32 * 1024 });
     } catch {}
   }, [examUnlockTokens]);
   const [examPasswordModal, setExamPasswordModal] = useState(null);
@@ -445,15 +332,10 @@ export default function App() {
   const [dailyRankTitles, setDailyRankTitles] = useState(null);
   const [syncHydrated, setSyncHydrated] = useState(false);
   const [localSeenTitlesMap, setLocalSeenTitlesMap] = useState(() => {
-    try {
-      const rawUser = localStorage.getItem('ielts_current_user');
-      const parsed = rawUser ? JSON.parse(rawUser) : null;
-      if (!parsed?.username) return {};
-      const local = loadLocalSeenTitles(parsed.username);
-      return local.hasBaseline ? { [parsed.username.toLowerCase()]: local.ids } : {};
-    } catch {
-      return {};
-    }
+    const parsed = safeLocalGetJson('ielts_current_user', null);
+    if (!parsed?.username) return {};
+    const local = loadLocalSeenTitles(parsed.username);
+    return local.hasBaseline ? { [parsed.username.toLowerCase()]: local.ids } : {};
   });
   const titleBaselinePersistedRef = useRef('');
   const [liveRankDeltas, setLiveRankDeltas] = useState({});
@@ -487,13 +369,7 @@ export default function App() {
   const [deletedTests, setDeletedTests] = useState([]);
   const [adminAuditLogs, setAdminAuditLogs] = useState([]);
   const [vouchers, setVouchers] = useState([]);
-  const [teacherNotes, setTeacherNotes] = useState(() => {
-    const saved = localStorage.getItem('ielts_teacher_notes');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (_e) {}
-    }
-    return {};
-  });
+  const [teacherNotes, setTeacherNotes] = useState(() => ({}));
   const [tempNoteText, setTempNoteText] = useState('');
   const [globalToast, setGlobalToast] = useState({ text: '', visible: false, type: 'success' });
   const globalToastTimerRef = useRef(null);
@@ -1302,11 +1178,11 @@ export default function App() {
   const examAudioSessionIdRef = useRef(0);
 
   // Dark Mode State
-  const [darkMode, setDarkMode] = useState(() => localStorage.getItem('ielts_theme') === 'dark');
+  const [darkMode, setDarkMode] = useState(() => safeLocalGet('ielts_theme', '') === 'dark');
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
-    localStorage.setItem('ielts_theme', darkMode ? 'dark' : 'light');
+    safeLocalSet('ielts_theme', darkMode ? 'dark' : 'light');
     if (gameRuntimeRef.current) {
       gameRuntimeRef.current.darkMode = darkMode;
     }
@@ -1342,27 +1218,16 @@ export default function App() {
   const [isGradingAI, setIsGradingAI] = useState(false);
   const [aiGradingStep, setAiGradingStep] = useState('');
   const [aiApiKey, setAiApiKey] = useState(() => {
-    try {
-      localStorage.removeItem('ielts_ai_key');
-    } catch (_e) {}
+    safeLocalRemove('ielts_ai_key');
     return '';
   });
   const [showApiKeyModal, setShowApiKeyModal] = useState(false);
 
   // Auth Form State (Login-only, accounts created strictly by Teachers)
-  const [rememberPassword, setRememberPassword] = useState(() => {
-    try {
-      return localStorage.getItem(REMEMBER_PREF_KEY) !== 'false';
-    } catch {
-      return true;
-    }
-  });
+  const [rememberPassword, setRememberPassword] = useState(() => safeLocalGet(REMEMBER_PREF_KEY, 'true') !== 'false');
   const [rememberedLogins, setRememberedLogins] = useState(() => loadRememberedLogins());
   const [authForm, setAuthForm] = useState(() => {
-    let shouldRemember = true;
-    try {
-      shouldRemember = localStorage.getItem(REMEMBER_PREF_KEY) !== 'false';
-    } catch {}
+    const shouldRemember = safeLocalGet(REMEMBER_PREF_KEY, 'true') !== 'false';
     const list = loadRememberedLogins();
     if (shouldRemember && list[0]) {
       return { username: list[0].username, password: list[0].password, fullName: '' };
@@ -1375,9 +1240,7 @@ export default function App() {
   const authSubmittingRef = useRef(false);
 
   useEffect(() => {
-    try {
-      localStorage.setItem(REMEMBER_PREF_KEY, rememberPassword ? 'true' : 'false');
-    } catch {}
+    safeLocalSet(REMEMBER_PREF_KEY, rememberPassword ? 'true' : 'false');
   }, [rememberPassword]);
 
   // Teacher Hub Sub-Tab ('tests', 'grading', 'game_room', 'accounts')
@@ -1393,29 +1256,11 @@ export default function App() {
   const [editingStudentAccount, setEditingStudentAccount] = useState(null);
   const [studentPasswordDraft, setStudentPasswordDraft] = useState('');
 
-  // Vocab Modal in Teacher View
+  // Vocab Modal in Teacher View (server-backed; hydrated via /api/sync/state)
   const [showVocabModal, setShowVocabModal] = useState(false);
   const [customVocabInput, setCustomVocabInput] = useState(DEFAULT_VOCAB_TEXT);
-  const [customVocabTopics, setCustomVocabTopics] = useState(() => {
-    try {
-      const saved = localStorage.getItem('ielts_custom_vocab_topics_v1');
-      const parsed = saved ? JSON.parse(saved) : [];
-      return Array.isArray(parsed)
-        ? parsed.filter(t => t?.id && t?.label && typeof t?.text === 'string')
-        : [];
-    } catch (_e) {
-      return [];
-    }
-  });
-  const [hiddenPresetVocabKeys, setHiddenPresetVocabKeys] = useState(() => {
-    try {
-      const saved = localStorage.getItem('ielts_hidden_preset_vocab_keys_v1');
-      const parsed = saved ? JSON.parse(saved) : [];
-      return Array.isArray(parsed) ? parsed.map(k => String(k || '').trim()).filter(Boolean) : [];
-    } catch (_e) {
-      return [];
-    }
-  });
+  const [customVocabTopics, setCustomVocabTopics] = useState(() => []);
+  const [hiddenPresetVocabKeys, setHiddenPresetVocabKeys] = useState(() => []);
   const [speakingForecast, setSpeakingForecast] = useState(() => createDefaultSpeakingForecastBank());
   const [dailyFolderLabels, setDailyFolderLabels] = useState({});
   const [dailyCustomFolders, setDailyCustomFolders] = useState([]);
@@ -1526,7 +1371,7 @@ export default function App() {
     isPractice: false,
     practiceMeta: null,
     paused: false,
-    darkMode: typeof localStorage !== 'undefined' && localStorage.getItem('ielts_theme') === 'dark',
+    darkMode: safeLocalGet('ielts_theme', '') === 'dark',
     crewColorId: 'cyan',
     animalId: 'cat',
     accessoryId: 'crown',
@@ -1534,13 +1379,8 @@ export default function App() {
     questionResolved: false
   });
 
-  // Sync state to local storage + cross-tab BroadcastChannel
+  // Cross-tab BroadcastChannel sync ONLY for heavy server-backed datasets (NEVER persisted to 5 MB localStorage)
   useEffect(() => {
-    try {
-      localStorage.setItem('ielts_tests', JSON.stringify(tests));
-    } catch (_e) {
-      // Ignore QuotaExceededError when large test banks or temporary base64 images are in memory
-    }
     if (skipNextTestsBroadcastRef.current) {
       skipNextTestsBroadcastRef.current = false;
       return;
@@ -1551,54 +1391,54 @@ export default function App() {
   }, [tests]);
 
   useEffect(() => {
-    localStorage.setItem('ielts_attempts', JSON.stringify(attempts));
     if (skipNextAttemptsBroadcastRef.current) {
       skipNextAttemptsBroadcastRef.current = false;
       return;
     }
-    syncChannelRef.current?.postMessage({ key: 'ielts_attempts', payload: attempts });
+    try {
+      syncChannelRef.current?.postMessage({ key: 'ielts_attempts', payload: attempts });
+    } catch (_e) {}
   }, [attempts]);
 
   useEffect(() => {
-    localStorage.setItem('ielts_users_db_v2', JSON.stringify(usersDb));
     if (skipNextUsersBroadcastRef.current) {
       skipNextUsersBroadcastRef.current = false;
       return;
     }
-    syncChannelRef.current?.postMessage({ key: 'ielts_users_db_v2', payload: usersDb });
+    try {
+      syncChannelRef.current?.postMessage({ key: 'ielts_users_db_v2', payload: usersDb });
+    } catch (_e) {}
   }, [usersDb]);
 
   useEffect(() => {
-    localStorage.setItem('ielts_rooms_db_v2', JSON.stringify(roomsDb));
     if (skipNextRoomBroadcastRef.current) {
       skipNextRoomBroadcastRef.current = false;
       return;
     }
-    syncChannelRef.current?.postMessage({ key: 'ielts_rooms_db_v2', payload: roomsDb });
+    try {
+      syncChannelRef.current?.postMessage({ key: 'ielts_rooms_db_v2', payload: roomsDb });
+    } catch (_e) {}
   }, [roomsDb]);
 
   useEffect(() => {
-    localStorage.setItem('ielts_custom_vocab_topics_v1', JSON.stringify(customVocabTopics));
     if (skipNextVocabTopicsBroadcastRef.current) {
       skipNextVocabTopicsBroadcastRef.current = false;
       return;
     }
-    syncChannelRef.current?.postMessage({ key: 'ielts_custom_vocab_topics_v1', payload: customVocabTopics });
+    try {
+      syncChannelRef.current?.postMessage({ key: 'ielts_custom_vocab_topics_v1', payload: customVocabTopics });
+    } catch (_e) {}
   }, [customVocabTopics]);
 
-  useEffect(() => {
-    localStorage.setItem('ielts_hidden_preset_vocab_keys_v1', JSON.stringify(hiddenPresetVocabKeys));
-  }, [hiddenPresetVocabKeys]);
-
-  useEffect(() => {
-    localStorage.setItem('ielts_teacher_notes', JSON.stringify(teacherNotes));
-  }, [teacherNotes]);
-
+  // Persist ONLY compact session metadata for currentUser (base64 avatars/covers & heavy arrays stay in RAM/server)
   useEffect(() => {
     if (currentUser) {
-      localStorage.setItem('ielts_current_user', JSON.stringify(currentUser));
+      const slimUser = stripHeavyUserFieldsForStorage(currentUser);
+      if (slimUser) {
+        safeLocalSetJson('ielts_current_user', slimUser, { maxBytes: 16 * 1024 });
+      }
     } else {
-      localStorage.removeItem('ielts_current_user');
+      safeLocalRemove('ielts_current_user');
     }
   }, [currentUser]);
 
@@ -7624,12 +7464,11 @@ export default function App() {
     gameRuntimeRef.current.crewColorId = myCrewColor;
     gameRuntimeRef.current.animalId = myAnimalId;
     gameRuntimeRef.current.accessoryId = myAccessoryId;
-    try {
-      localStorage.setItem(
-        'ielts_game_pilot_prefs',
-        JSON.stringify({ colorId: myCrewColor, animalId: myAnimalId, accessoryId: myAccessoryId })
-      );
-    } catch {}
+    safeLocalSetJson(
+      'ielts_game_pilot_prefs',
+      { colorId: myCrewColor, animalId: myAnimalId, accessoryId: myAccessoryId },
+      { maxBytes: 4 * 1024 }
+    );
   }, [myCrewColor, myAnimalId, myAccessoryId]);
 
   useEffect(() => {

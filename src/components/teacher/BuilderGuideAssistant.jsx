@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { safeLocalGet, safeLocalSet } from '../../utils/safeStorage';
 import {
   BookOpen,
   Camera,
@@ -407,22 +408,12 @@ export default function BuilderGuideBanner({
   onOpenGuideModal,
   testForm
 }) {
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem('lexiprep_builder_guide_collapsed') === '1';
-    } catch {
-      return false;
-    }
-  });
+  const [collapsed, setCollapsed] = useState(() => safeLocalGet('lexiprep_builder_guide_collapsed', '0') === '1');
 
   const toggleCollapsed = () => {
     setCollapsed(prev => {
       const next = !prev;
-      try {
-        localStorage.setItem('lexiprep_builder_guide_collapsed', next ? '1' : '0');
-      } catch {
-        // Ignore storage restrictions
-      }
+      safeLocalSet('lexiprep_builder_guide_collapsed', next ? '1' : '0', { maxBytes: 16 });
       return next;
     });
   };

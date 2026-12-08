@@ -3,8 +3,12 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import './anti-ai-reset.css'
 import { installCanvasRoundRectPolyfill } from './utils/canvasCompat.js'
+import { purgeLegacyHeavyStorage } from './utils/safeStorage.js'
 import App from './App.jsx'
 import AppErrorBoundary from './components/common/AppErrorBoundary.jsx'
+
+// Immediately free legacy 5MB+ localStorage caches (ielts_users_db_v2, ielts_tests, ielts_attempts, etc.) before React mounts
+purgeLegacyHeavyStorage();
 
 installCanvasRoundRectPolyfill();
 

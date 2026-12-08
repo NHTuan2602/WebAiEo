@@ -4,6 +4,8 @@
 // 10k (4★) / 200k (5★) Duplicate Hero Refunds & Class-Matched Cosmetic Weapons
 // ==========================================
 
+import { safeLocalGetJson, safeLocalSetJson } from '../utils/safeStorage.js';
+
 export const KNIGHT_STORAGE_KEY_PREFIX = 'ielts_knight_rpg_profile_v1';
 
 export const KNIGHT_HINT_SCORE_COST = 300;
@@ -2789,8 +2791,7 @@ export function loadLocalKnightRpgProfile(username = 'guest', userRecord = null,
   }
   try {
     const key = `${KNIGHT_STORAGE_KEY_PREFIX}:${String(username || 'guest').toLowerCase()}`;
-    const rawStr = window.localStorage.getItem(key);
-    const parsedLocal = rawStr ? JSON.parse(rawStr) : null;
+    const parsedLocal = safeLocalGetJson(key, null);
     const localProfile = parsedLocal ? normalizeKnightRpgProfile(parsedLocal, nowMs, { unlockAllHeroes }) : null;
     if (!localProfile && !serverProfile) return applyServerPurchasedWishes({}, userRecord, nowMs, username);
     if (!localProfile) return applyServerPurchasedWishes(serverProfile, userRecord, nowMs, username);
@@ -2867,10 +2868,8 @@ export function saveLocalKnightRpgProfile(username = 'guest', profile = {}, user
   const unlockAllHeroes = isAdminUnlockAllHeroesUser(username, userRecord);
   const normalized = normalizeKnightRpgProfile(profile, Date.now(), { unlockAllHeroes });
   if (typeof window !== 'undefined') {
-    try {
-      const key = `${KNIGHT_STORAGE_KEY_PREFIX}:${String(username || 'guest').toLowerCase()}`;
-      window.localStorage.setItem(key, JSON.stringify(normalized));
-    } catch {}
+    const key = `${KNIGHT_STORAGE_KEY_PREFIX}:${String(username || 'guest').toLowerCase()}`;
+    safeLocalSetJson(key, normalized, { maxBytes: 128 * 1024 });
   }
   return normalized;
 }

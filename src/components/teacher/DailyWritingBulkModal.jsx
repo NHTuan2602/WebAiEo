@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { safeLocalGetJson, safeLocalRemove, safeLocalSetJson } from '../../utils/safeStorage';
 import {
   AlertTriangle,
   Check,
@@ -67,40 +68,24 @@ function formatBytes(bytes = 0) {
 const BULK_LISTENING_DRAFTS_CACHE_KEY = 'ielts_bulk_listening_drafts_v1';
 
 function loadCachedListeningDrafts() {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
-  try {
-    const raw = window.localStorage.getItem(BULK_LISTENING_DRAFTS_CACHE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(d => d && Array.isArray(d.parts) && d.parts.length > 0) : [];
-  } catch {
-    return [];
-  }
+  const parsed = safeLocalGetJson(BULK_LISTENING_DRAFTS_CACHE_KEY, []);
+  return Array.isArray(parsed) ? parsed.filter(d => d && Array.isArray(d.parts) && d.parts.length > 0) : [];
 }
 
 function saveCachedListeningDrafts(drafts) {
-  if (typeof window === 'undefined' || !window.localStorage) return;
-  try {
-    if (!Array.isArray(drafts) || drafts.length === 0) {
-      window.localStorage.removeItem(BULK_LISTENING_DRAFTS_CACHE_KEY);
-      return;
-    }
-    window.localStorage.setItem(BULK_LISTENING_DRAFTS_CACHE_KEY, JSON.stringify(drafts));
-  } catch {
-    // Fallback when embedded map images exceed localStorage quota: keep all text/questions/transcripts
-    try {
-      const compact = (Array.isArray(drafts) ? drafts : []).map(d => ({
-        ...d,
-        parts: (Array.isArray(d.parts) ? d.parts : []).map(p => ({
-          ...p,
-          imageUrl: String(p?.imageUrl || '').startsWith('data:') ? '' : p?.imageUrl || ''
-        }))
-      }));
-      window.localStorage.setItem(BULK_LISTENING_DRAFTS_CACHE_KEY, JSON.stringify(compact));
-    } catch {
-      // Ignore storage quota errors
-    }
+  if (!Array.isArray(drafts) || drafts.length === 0) {
+    safeLocalRemove(BULK_LISTENING_DRAFTS_CACHE_KEY);
+    return;
   }
+  // Always strip inline base64 data URIs before caching drafts so localStorage stays compact (< 5 MB)
+  const compact = drafts.map(d => ({
+    ...d,
+    parts: (Array.isArray(d.parts) ? d.parts : []).map(p => ({
+      ...p,
+      imageUrl: String(p?.imageUrl || '').startsWith('data:') ? '' : p?.imageUrl || ''
+    }))
+  }));
+  safeLocalSetJson(BULK_LISTENING_DRAFTS_CACHE_KEY, compact, { maxBytes: 512 * 1024 });
 }
 
 function normalizeBulkMode(raw) {

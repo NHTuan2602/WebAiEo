@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { safeLocalGetJson, safeLocalSetJson } from '../utils/safeStorage';
 import {
   AlertTriangle,
   Bookmark,
@@ -114,19 +115,12 @@ function buildWaveformBars(seedStr = '', count = 54) {
 }
 
 function loadJsonArrayLocal(key) {
-  try {
-    const raw = localStorage.getItem(key);
-    const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  const parsed = safeLocalGetJson(key, []);
+  return Array.isArray(parsed) ? parsed : [];
 }
 
 function persistJsonArrayLocal(key, list, limit = 120) {
-  try {
-    localStorage.setItem(key, JSON.stringify((list || []).slice(0, limit)));
-  } catch {}
+  safeLocalSetJson(key, (list || []).slice(0, limit), { maxBytes: 128 * 1024 });
 }
 
 function loadSavedVocabLocal() {

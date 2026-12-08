@@ -2,6 +2,8 @@
  * Thư viện nhận xét nhanh & bộ xử lý Inline Diff cho chấm Writing / Speaking.
  */
 
+import { safeLocalGetJson, safeLocalSetJson } from './safeStorage.js';
+
 export const TEACHER_SNIPPETS_STORAGE_KEY = 'ielts_teacher_comment_snippets_v1';
 
 export const TEACHER_SNIPPET_CATEGORIES = [
@@ -65,35 +67,22 @@ export const DEFAULT_TEACHER_SNIPPETS = [
 ];
 
 export const loadCustomTeacherSnippets = (storageKey = TEACHER_SNIPPETS_STORAGE_KEY) => {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return [];
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed
-      .filter(item => item && typeof item.title === 'string' && typeof item.text === 'string')
-      .map(item => ({
-        id: String(item.id || `custom_${Math.random().toString(36).slice(2, 8)}`),
-        category: String(item.category || 'GR'),
-        title: item.title.trim(),
-        text: item.text.trim(),
-        isCustom: true
-      }))
-      .filter(item => item.title && item.text);
-  } catch {
-    return [];
-  }
+  const parsed = safeLocalGetJson(storageKey, []);
+  if (!Array.isArray(parsed)) return [];
+  return parsed
+    .filter(item => item && typeof item.title === 'string' && typeof item.text === 'string')
+    .map(item => ({
+      id: String(item.id || `custom_${Math.random().toString(36).slice(2, 8)}`),
+      category: String(item.category || 'GR'),
+      title: item.title.trim(),
+      text: item.text.trim(),
+      isCustom: true
+    }))
+    .filter(item => item.title && item.text);
 };
 
 export const saveCustomTeacherSnippets = (list, storageKey = TEACHER_SNIPPETS_STORAGE_KEY) => {
-  try {
-    if (typeof window === 'undefined' || !window.localStorage) return false;
-    window.localStorage.setItem(storageKey, JSON.stringify(Array.isArray(list) ? list : []));
-    return true;
-  } catch {
-    return false;
-  }
+  return safeLocalSetJson(storageKey, Array.isArray(list) ? list : [], { maxBytes: 128 * 1024 });
 };
 
 export const appendSnippetFeedback = (existingFeedback, snippetText) => {

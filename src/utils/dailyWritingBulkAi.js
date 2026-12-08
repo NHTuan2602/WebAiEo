@@ -1,4 +1,5 @@
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { safeLocalGetJson, safeLocalRemove, safeLocalSetJson } from './safeStorage.js';
 import {
   DAILY_WRITING_T1_SUBCATEGORIES,
   DAILY_WRITING_T2_QUESTION_TYPES,
@@ -2012,54 +2013,34 @@ export async function runBulkListeningAiPipeline({
 export const BULK_IMPORT_HISTORY_STORAGE_KEY = 'ielts_bulk_writing_import_history_v1';
 
 export function loadBulkWritingImportHistory() {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
-  try {
-    const raw = window.localStorage.getItem(BULK_IMPORT_HISTORY_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (_err) {
-    return [];
-  }
+  const parsed = safeLocalGetJson(BULK_IMPORT_HISTORY_STORAGE_KEY, []);
+  return Array.isArray(parsed) ? parsed : [];
 }
 
 export function appendBulkWritingImportHistory(entry = {}) {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
-  try {
-    const current = loadBulkWritingImportHistory();
-    const record = {
-      id: entry.id || `imp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      createdAt: entry.createdAt || new Date().toISOString(),
-      mode: entry.mode === 'listening' ? 'listening' : entry.mode === 'task1' ? 'task1' : 'task2',
-      summaryLabel: String(entry.summaryLabel || '').trim(),
-      totalSaved: Number(entry.totalSaved || 0),
-      warningItems: Array.isArray(entry.warningItems) ? entry.warningItems : [],
-      generalWarnings: Array.isArray(entry.generalWarnings) ? entry.generalWarnings : []
-    };
-    const next = [record, ...current].slice(0, 35);
-    window.localStorage.setItem(BULK_IMPORT_HISTORY_STORAGE_KEY, JSON.stringify(next));
-    return next;
-  } catch (_err) {
-    return loadBulkWritingImportHistory();
-  }
+  const current = loadBulkWritingImportHistory();
+  const record = {
+    id: entry.id || `imp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    createdAt: entry.createdAt || new Date().toISOString(),
+    mode: entry.mode === 'listening' ? 'listening' : entry.mode === 'task1' ? 'task1' : 'task2',
+    summaryLabel: String(entry.summaryLabel || '').trim(),
+    totalSaved: Number(entry.totalSaved || 0),
+    warningItems: Array.isArray(entry.warningItems) ? entry.warningItems : [],
+    generalWarnings: Array.isArray(entry.generalWarnings) ? entry.generalWarnings : []
+  };
+  const next = [record, ...current].slice(0, 35);
+  safeLocalSetJson(BULK_IMPORT_HISTORY_STORAGE_KEY, next, { maxBytes: 128 * 1024 });
+  return next;
 }
 
 export function deleteBulkWritingImportHistoryEntry(entryId) {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
-  try {
-    const next = loadBulkWritingImportHistory().filter(item => item?.id !== entryId);
-    window.localStorage.setItem(BULK_IMPORT_HISTORY_STORAGE_KEY, JSON.stringify(next));
-    return next;
-  } catch (_err) {
-    return [];
-  }
+  const next = loadBulkWritingImportHistory().filter(item => item?.id !== entryId);
+  safeLocalSetJson(BULK_IMPORT_HISTORY_STORAGE_KEY, next, { maxBytes: 128 * 1024 });
+  return next;
 }
 
 export function clearBulkWritingImportHistory() {
-  if (typeof window === 'undefined' || !window.localStorage) return [];
-  try {
-    window.localStorage.removeItem(BULK_IMPORT_HISTORY_STORAGE_KEY);
-  } catch (_err) {}
+  safeLocalRemove(BULK_IMPORT_HISTORY_STORAGE_KEY);
   return [];
 }
 
