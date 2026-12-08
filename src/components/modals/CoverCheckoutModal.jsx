@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Award, CheckCircle2, ImagePlus, Loader2, QrCode, RefreshCw, Sparkles, X } from 'lucide-react';
 import {
   formatRemainingSubscriptionText,
@@ -33,6 +33,10 @@ export default function CoverCheckoutModal({
 }) {
   const [order, setOrder] = useState(null);
   const [livePayCfg, setLivePayCfg] = useState(null);
+  const onPullSyncRef = useRef(onPullSync);
+  useEffect(() => {
+    onPullSyncRef.current = onPullSync;
+  }, [onPullSync]);
   const [requestingManual, setRequestingManual] = useState(false);
   const [checkingNow, setCheckingNow] = useState(false);
   const [error, setError] = useState('');
@@ -144,7 +148,7 @@ export default function CoverCheckoutModal({
         if (data.paymentConfig) setLivePayCfg(data.paymentConfig);
         if (data.order) setOrder(data.order);
         if (data.alreadyUnlocked) {
-          onPullSync?.();
+          onPullSyncRef.current?.();
         }
       })
       .catch(() => {
@@ -155,7 +159,7 @@ export default function CoverCheckoutModal({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, isUnlocked, itemType, isTitleOrder, isTestOrder, itemId, renew, onPullSync]);
+  }, [isOpen, isUnlocked, itemType, isTitleOrder, isTestOrder, itemId, renew]);
 
   // Poll order status every 5s while checkout modal stays open & tab is visible (backup alongside instant SSE)
   useEffect(() => {
@@ -168,7 +172,7 @@ export default function CoverCheckoutModal({
         const data = await res.json();
         if (data?.unlocked || data?.order?.status === 'paid') {
           if (data?.order?.status === 'paid') setOrderPaidConfirmed(true);
-          await onPullSync?.();
+          await onPullSyncRef.current?.();
         }
       } catch {}
     };
@@ -187,7 +191,7 @@ export default function CoverCheckoutModal({
         document.removeEventListener('visibilitychange', handleVisibility);
       }
     };
-  }, [isOpen, isUnlocked, order?.orderCode, onPullSync]);
+  }, [isOpen, isUnlocked, order?.orderCode]);
 
   if (!isOpen) return null;
 

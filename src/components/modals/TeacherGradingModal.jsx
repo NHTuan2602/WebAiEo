@@ -70,6 +70,7 @@ export default function TeacherGradingModal({
   );
   const [draftInlineAnnotations, setDraftInlineAnnotations] = useState([]);
   const [inlineSelectionDraft, setInlineSelectionDraft] = useState(null);
+  const [savingOverride, setSavingOverride] = useState(false);
 
   useEffect(() => {
     if (!gradingAttempt) {
@@ -1200,18 +1201,26 @@ export default function TeacherGradingModal({
                   {saveTeacherScoreOverride && (
                     <button
                       type="button"
-                      onClick={() =>
-                        saveTeacherScoreOverride({
-                          includeSpeaking: isSpeakingAttempt,
-                          includeWriting: showWritingBlock,
-                          writingTaskScope,
-                          publishToStudent: true
-                        })
-                      }
-                      className="px-3.5 py-2 text-xs font-bold bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white rounded-md transition-colors flex items-center gap-1.5 shrink-0"
+                      disabled={savingOverride || isGradingAI}
+                      onClick={async () => {
+                        if (savingOverride || isGradingAI) return;
+                        setSavingOverride(true);
+                        try {
+                          await saveTeacherScoreOverride({
+                            includeSpeaking: isSpeakingAttempt,
+                            includeWriting: showWritingBlock,
+                            writingTaskScope,
+                            publishToStudent: true
+                          });
+                        } finally {
+                          setSavingOverride(false);
+                        }
+                      }}
+                      className="px-3.5 py-2 text-xs font-bold bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-55 text-white rounded-md transition-colors flex items-center gap-1.5 shrink-0"
                       title="Lưu nhanh riêng 4 tiêu chí + điểm tổng Speaking/Writing & nhận xét bổ sung (nút Cập Nhật ở dưới cũng tự động lưu đầy đủ 4 tiêu chí này)"
                     >
-                      <Save className="w-3.5 h-3.5" /> Lưu nhanh điểm điều chỉnh
+                      {savingOverride ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}{' '}
+                      {savingOverride ? 'Đang lưu...' : 'Lưu nhanh điểm điều chỉnh'}
                     </button>
                   )}
                 </div>
@@ -1246,6 +1255,17 @@ export default function TeacherGradingModal({
                 onSyncTaskBand={(field, nextBand) =>
                   setGradingScores(prev => ({ ...prev, [field]: nextBand }))
                 }
+                onSyncCriterion={(taskField, critKey, nextVal) => {
+                  const taskNum = taskField === 'task1Criteria' ? 1 : 2;
+                  const stateKeyMap =
+                    taskNum === 1
+                      ? { ta: 't1Ta', cc: 't1Cc', lr: 't1Lr', gra: 't1Gra' }
+                      : { tr: 't2Tr', cc: 't2Cc', lr: 't2Lr', gra: 't2Gra' };
+                  const targetKey = stateKeyMap[critKey];
+                  if (targetKey) {
+                    handleWritingCriterionChange(taskNum, targetKey, nextVal);
+                  }
+                }}
                 onRunAiGrade={() => handleTeacherAIGrade(gradingAttempt)}
                 isGradingAI={isGradingAI}
                 isPublishedToStudent={Boolean(gradingAttempt.teacherGraded)}
@@ -1313,15 +1333,17 @@ export default function TeacherGradingModal({
           {!gradingAttempt.teacherGraded && (showWritingBlock || isSpeakingAttempt) && (
             <button
               type="button"
+              disabled={isGradingAI || savingOverride}
               onClick={() =>
                 saveTeacherGrading({
                   includeWriting: showWritingBlock,
+                  writingTaskScope,
                   publishToStudent: false,
                   editedAiDetails: draftAiDetails,
                   inlineAnnotations: draftInlineAnnotations
                 })
               }
-              className="px-3.5 py-2 text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60 rounded-md transition-colors flex items-center gap-1.5"
+              className="px-3.5 py-2 text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/60 disabled:opacity-55 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60 rounded-md transition-colors flex items-center gap-1.5"
               title="Lưu toàn bộ điểm số, lời phê và bảng chỉnh sửa AI dưới dạng bản nháp (Học sinh CHƯA nhìn thấy)"
             >
               <Save className="w-3.5 h-3.5" /> Lưu Nháp (HS Chưa Thấy)
@@ -1330,8 +1352,9 @@ export default function TeacherGradingModal({
           {!gradingAttempt.teacherGraded && !isSingleSpeakingOnly && showListeningBlock && showReadingBlock && (
             <button
               type="button"
-              onClick={() => saveTeacherGrading({ includeWriting: false, publishToStudent: false })}
-              className="px-3.5 py-2 text-xs font-semibold bg-white dark:bg-[#18181B] hover:bg-slate-100 dark:hover:bg-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] rounded-md transition-colors flex items-center gap-1.5"
+              disabled={isGradingAI || savingOverride}
+              onClick={() => saveTeacherGrading({ includeWriting: false, writingTaskScope, publishToStudent: false })}
+              className="px-3.5 py-2 text-xs font-semibold bg-white dark:bg-[#18181B] hover:bg-slate-100 dark:hover:bg-[#27272A] disabled:opacity-55 text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] rounded-md transition-colors flex items-center gap-1.5"
               title="Lưu riêng điểm Listening & Reading đã sửa, giữ nguyên trạng thái Chờ Duyệt"
             >
               <Save className="w-3.5 h-3.5" /> Chỉ Lưu L &amp; R
@@ -1339,15 +1362,17 @@ export default function TeacherGradingModal({
           )}
           <button
             type="button"
+            disabled={isGradingAI || savingOverride}
             onClick={() =>
               saveTeacherGrading({
                 includeWriting: showWritingBlock,
+                writingTaskScope,
                 publishToStudent: true,
                 editedAiDetails: draftAiDetails,
                 inlineAnnotations: draftInlineAnnotations
               })
             }
-            className="px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-md transition-colors flex items-center gap-1.5"
+            className="px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-55 text-white rounded-md transition-colors flex items-center gap-1.5"
           >
             <Save className="w-3.5 h-3.5" />{' '}
             {gradingAttempt.teacherGraded ? 'Cập Nhật & Lưu Thay Đổi' : 'Duyệt & Trả Điểm Cho Học Sinh'}

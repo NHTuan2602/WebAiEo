@@ -8,7 +8,7 @@ import {
   Trash2,
   XCircle
 } from 'lucide-react';
-import { roundDownIeltsHalfBand, roundWholeBand } from '../../utils/examHelpers';
+import { roundIeltsBand } from '../../utils/examHelpers';
 import {
   createEditableAiDetailsSnapshot
 } from '../../utils/writingHighlight';
@@ -20,6 +20,7 @@ export default function TeacherWritingAiEditor({
   task1Band = 0,
   task2Band = 0,
   onSyncTaskBand,
+  onSyncCriterion = null,
   onRunAiGrade,
   isGradingAI = false,
   isPublishedToStudent = false
@@ -71,12 +72,12 @@ export default function TeacherWritingAiEditor({
 
   const updateCriterion = (taskField, key, rawVal) => {
     const isScore = key !== 'comment';
-    const nextVal = isScore ? roundWholeBand(Math.max(0, Math.min(9, Number(rawVal) || 0))) : rawVal;
+    const nextVal = isScore ? roundIeltsBand(Math.max(0, Math.min(9, Number(rawVal) || 0))) : rawVal;
     setDraftAiDetails(prev => {
       if (!prev) return prev;
       const curTask = prev[taskField] || {};
       const nextTask = { ...curTask, [key]: nextVal };
-      if (isScore && onSyncTaskBand) {
+      if (isScore && !onSyncCriterion && onSyncTaskBand) {
         const firstKey = taskField === 'task1Criteria' ? 'ta' : 'tr';
         const avg = (
           (Number(nextTask[firstKey]) || 0) +
@@ -84,11 +85,14 @@ export default function TeacherWritingAiEditor({
           (Number(nextTask.lr) || 0) +
           (Number(nextTask.gra) || 0)
         ) / 4;
-        const computedBand = avg > 0 ? roundDownIeltsHalfBand(avg) : 0;
+        const computedBand = avg > 0 ? roundIeltsBand(avg) : 0;
         onSyncTaskBand(taskField === 'task1Criteria' ? 'task1Band' : 'task2Band', computedBand);
       }
       return { ...prev, [taskField]: nextTask };
     });
+    if (isScore && onSyncCriterion) {
+      onSyncCriterion(taskField, key, nextVal);
+    }
   };
 
   const updateListFieldItem = (listKey, idx, field, val) => {
@@ -211,7 +215,7 @@ export default function TeacherWritingAiEditor({
                     <span className="font-bold text-xs text-[#0369A1] dark:text-[#38BDF8] flex items-center gap-1.5 tabular-nums">
                       <PenTool className="w-3.5 h-3.5" /> Task 1 Criteria (Band {task1Band})
                     </span>
-                    <span className="text-[11px] font-semibold text-[#64748B] dark:text-[#A1A1AA]">Điểm chẵn 0–9</span>
+                    <span className="text-[11px] font-semibold text-[#64748B] dark:text-[#A1A1AA]">Bước 0.5 (0–9)</span>
                   </div>
                   <div className="grid grid-cols-4 gap-2 text-center">
                     {[
@@ -227,7 +231,7 @@ export default function TeacherWritingAiEditor({
                             type="number"
                             min="0"
                             max="9"
-                            step="1"
+                            step="0.5"
                             value={draftAiDetails.task1Criteria?.[c.k] ?? 0}
                             onChange={e => updateCriterion('task1Criteria', c.k, e.target.value)}
                             className="w-full min-w-0 text-center py-1 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs font-extrabold tabular-nums text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
@@ -265,7 +269,7 @@ export default function TeacherWritingAiEditor({
                     <span className="font-bold text-xs text-[#0369A1] dark:text-[#38BDF8] flex items-center gap-1.5 tabular-nums">
                       <PenTool className="w-3.5 h-3.5" /> Task 2 Criteria (Band {task2Band})
                     </span>
-                    <span className="text-[11px] font-semibold text-[#64748B] dark:text-[#A1A1AA]">Điểm chẵn 0–9</span>
+                    <span className="text-[11px] font-semibold text-[#64748B] dark:text-[#A1A1AA]">Bước 0.5 (0–9)</span>
                   </div>
                   <div className="grid grid-cols-4 gap-2 text-center">
                     {[
@@ -281,7 +285,7 @@ export default function TeacherWritingAiEditor({
                             type="number"
                             min="0"
                             max="9"
-                            step="1"
+                            step="0.5"
                             value={draftAiDetails.task2Criteria?.[c.k] ?? 0}
                             onChange={e => updateCriterion('task2Criteria', c.k, e.target.value)}
                             className="w-full min-w-0 text-center py-1 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-[#27272A] rounded-md text-xs font-extrabold tabular-nums text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]/30 focus:border-[#0369A1] dark:focus:border-[#38BDF8]"

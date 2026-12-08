@@ -1554,6 +1554,10 @@ function sanitizeAttemptForStudentViewer(att, testById = null) {
   };
   delete result.aiDraftBand;
   delete result.aiDraftFeedback;
+  delete result.teacherOverride;
+  delete result.teacherOverrideNote;
+  delete result.aiOriginalScores;
+  delete result.inlineAnnotations;
   return result;
 }
 
@@ -6699,8 +6703,14 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
         if (existingAtt && att.studentId !== undefined && String(att.studentId) !== String(existingAtt.studentId || '')) {
           return { allowed: false, status: 403, error: 'Không được phép thay đổi mã học viên của bài làm đã tồn tại.' };
         }
-        if (existingAtt?.teacherGraded) {
-          return { allowed: false, status: 403, error: 'Bài đã chấm điểm không thể tự ý chỉnh sửa.' };
+        if (existingAtt) {
+          return {
+            allowed: false,
+            status: 403,
+            error: existingAtt.teacherGraded
+              ? 'Bài đã chấm điểm không thể tự ý chỉnh sửa.'
+              : 'Bài làm đã nộp không thể tự ý chỉnh sửa.'
+          };
         }
         const test = (store.tests || []).find(t => t.id === att.testId);
         const viewerRecord = store.users?.[viewer.username] || viewer;
@@ -12668,6 +12678,13 @@ export function attachSyncMiddleware(
   let pendingIncludeStaff = false;
   let pendingTargetUsers = new Set();
 
+  const bumpStoreScopeVersions = ({ catalog = false, live = false, game = false } = {}) => {
+    store.version = (Number(store.version) || 0) + 1;
+    if (catalog) store.catalogVersion = (Number(store.catalogVersion) || 1) + 1;
+    if (live) store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+    if (game) store.gameVersion = (Number(store.gameVersion) || 1) + 1;
+  };
+
   const broadcast = (batch = null) => {
     const todayKey = getVietnamDateKey(Date.now());
     const changedScopes = batch?.scopes?.length ? batch.scopes : ['live'];
@@ -12917,9 +12934,14 @@ export function attachSyncMiddleware(
         if (unameRateKey) store._rateLimits?.delete(userRateKey);
 
         if (recordUserLoginDay(store, user)) {
-          store.version += 1;
+          bumpStoreScopeVersions({ live: true });
           onChanged?.(store);
-          scheduleBroadcast(50);
+          scheduleBroadcast(50, {
+            scopes: ['live'],
+            broadcastAll: false,
+            includeStaff: true,
+            targetUsernames: [user.username]
+          });
         }
 
         const sid = crypto.randomBytes(8).toString('hex');
@@ -13002,11 +13024,16 @@ export function attachSyncMiddleware(
         };
         store.users[rawUsername] = guestUser;
         recordUserLoginDay(store, guestUser);
-        store.version += 1;
+        bumpStoreScopeVersions({ live: true });
         store._localMutated = true;
         if (onFlush) onFlush(store);
         else onChanged?.(store);
-        scheduleBroadcast(50);
+        scheduleBroadcast(50, {
+          scopes: ['live'],
+          broadcastAll: false,
+          includeStaff: true,
+          targetUsernames: [guestUser.username]
+        });
 
         const sid = crypto.randomBytes(8).toString('hex');
         const token = signToken(
@@ -13039,11 +13066,11 @@ export function attachSyncMiddleware(
 
     if (req.method === 'POST' && reqUrl === '/auth/logout') {
       if (viewer?.username && removeUserFromGameRooms(store, viewer.username)) {
-        store.version += 1;
+        bumpStoreScopeVersions({ live: true, game: true });
         store._localMutated = true;
         if (onFlush) onFlush(store);
         else onChanged?.(store);
-        scheduleBroadcast(20);
+        scheduleBroadcast(20, { scopes: ['live', 'game'], broadcastAll: true });
       }
       res.setHeader('Set-Cookie', buildSessionCookieHeader(req, '', 0));
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -13059,9 +13086,14 @@ export function attachSyncMiddleware(
         refreshActiveSessionCookie(req, res, viewerPayload, viewer);
       }
       if (viewer && recordUserLoginDay(store, viewer)) {
-        store.version += 1;
+        bumpStoreScopeVersions({ live: true });
         onChanged?.(store);
-        scheduleBroadcast(50);
+        scheduleBroadcast(50, {
+          scopes: ['live'],
+          broadcastAll: false,
+          includeStaff: true,
+          targetUsernames: [viewer.username]
+        });
       }
       sendJsonResponse(
         res,
@@ -13115,13 +13147,18 @@ export function attachSyncMiddleware(
         };
         delete updated.pass;
         store.users[viewer.username] = updated;
-        store.version += 1;
+        bumpStoreScopeVersions({ live: true });
         store._localMutated = true;
         clearLoginLimitsForUsername(viewer.username);
         if (onFlush) onFlush(store);
         else onChanged?.(store);
         refreshActiveSessionCookie(req, res, viewerPayload, updated);
-        scheduleBroadcast(50);
+        scheduleBroadcast(50, {
+          scopes: ['live'],
+          broadcastAll: false,
+          includeStaff: false,
+          targetUsernames: [viewer.username]
+        });
         sendJsonResponse(res, 200, {
           ok: true,
           message: 'Đổi mật khẩu thành công!',
@@ -13258,11 +13295,16 @@ export function attachSyncMiddleware(
           emailVerifiedAt: now
         };
         store.users[viewer.username] = updated;
-        store.version += 1;
+        bumpStoreScopeVersions({ live: true });
         store._localMutated = true;
         if (onFlush) onFlush(store);
         else onChanged?.(store);
-        scheduleBroadcast(50);
+        scheduleBroadcast(50, {
+          scopes: ['live'],
+          broadcastAll: false,
+          includeStaff: true,
+          targetUsernames: [viewer.username]
+        });
         sendJsonResponse(res, 200, {
           ok: true,
           message: `Đã xác minh & liên kết email ${maskEmailAddress(updated.email)} thành công!`,
@@ -13290,11 +13332,16 @@ export function attachSyncMiddleware(
         }
         const updated = { ...target, email: '', emailVerified: false, emailVerifiedAt: null };
         store.users[viewer.username] = updated;
-        store.version += 1;
+        bumpStoreScopeVersions({ live: true });
         store._localMutated = true;
         if (onFlush) onFlush(store);
         else onChanged?.(store);
-        scheduleBroadcast(50);
+        scheduleBroadcast(50, {
+          scopes: ['live'],
+          broadcastAll: false,
+          includeStaff: true,
+          targetUsernames: [viewer.username]
+        });
         sendJsonResponse(res, 200, {
           ok: true,
           message: 'Đã gỡ liên kết email khôi phục.',
@@ -13433,12 +13480,17 @@ export function attachSyncMiddleware(
         };
         delete updated.pass;
         store.users[matchedKey] = updated;
-        store.version += 1;
+        bumpStoreScopeVersions({ live: true });
         store._localMutated = true;
         clearLoginLimitsForUsername(matchedKey);
         if (onFlush) onFlush(store);
         else onChanged?.(store);
-        scheduleBroadcast(50);
+        scheduleBroadcast(50, {
+          scopes: ['live'],
+          broadcastAll: false,
+          includeStaff: false,
+          targetUsernames: [matchedKey]
+        });
         sendJsonResponse(res, 200, {
           ok: true,
           username: matchedKey,
@@ -13489,11 +13541,16 @@ export function attachSyncMiddleware(
           fromEmail: body?.fromEmail !== undefined ? String(body.fromEmail).trim() : (prev.fromEmail || ''),
           fromName: body?.fromName !== undefined ? String(body.fromName).trim() : (prev.fromName || 'IELTS Nha Trang — Ms. Như')
         };
-        store.version += 1;
+        bumpStoreScopeVersions({ live: true });
         store._localMutated = true;
         if (onFlush) onFlush(store);
         else onChanged?.(store);
-        scheduleBroadcast(50);
+        scheduleBroadcast(50, {
+          scopes: ['live'],
+          broadcastAll: false,
+          includeStaff: true,
+          targetUsernames: []
+        });
         sendJsonResponse(res, 200, { ok: true, config: getPublicMailConfigSummary(store) });
       } catch (err) {
         sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Lưu cấu hình email thất bại.' });
@@ -13572,11 +13629,11 @@ export function attachSyncMiddleware(
             ? ''
             : (String(body?.payosChecksumKey || '').trim() || prevSec.payosChecksumKey || '')
         };
-        store.version += 1;
+        bumpStoreScopeVersions({ live: true });
         store._localMutated = true;
         if (onFlush) onFlush(store);
         else onChanged?.(store);
-        scheduleBroadcast(50);
+        scheduleBroadcast(50, { scopes: ['live'], broadcastAll: true });
         sendJsonResponse(res, 200, { ok: true, config: getAdminPaymentConfigSummary(store) });
       } catch (err) {
         sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Lưu cấu hình QR thanh toán thất bại.' });
@@ -14151,11 +14208,16 @@ export function attachSyncMiddleware(
               balanceAfter: fulfillDonate.balanceAfter,
               paidAt: nowMs
             });
-            store.version += 1;
+            bumpStoreScopeVersions({ live: true });
             store._localMutated = true;
             if (onFlush) onFlush(store);
             else onChanged?.(store);
-            scheduleBroadcast(10);
+            scheduleBroadcast(10, {
+              scopes: ['live'],
+              broadcastAll: false,
+              includeStaff: true,
+              targetUsernames: matchedDonateUserKey ? [matchedDonateUserKey] : []
+            });
             sendJsonResponse(res, 200, {
               error: 0,
               success: true,
@@ -14231,11 +14293,16 @@ export function attachSyncMiddleware(
           });
         }
 
-        store.version += 1;
+        bumpStoreScopeVersions({ live: true });
         store._localMutated = true;
         if (onFlush) onFlush(store);
         else onChanged?.(store);
-        scheduleBroadcast(10);
+        scheduleBroadcast(10, {
+          scopes: ['live'],
+          broadcastAll: false,
+          includeStaff: true,
+          targetUsernames: targetKey ? [targetKey] : (matchedOrder.username ? [matchedOrder.username] : [])
+        });
         sendJsonResponse(res, 200, {
           error: 0,
           success: true,
@@ -15234,6 +15301,15 @@ export function attachSyncMiddleware(
     }
 
     if ((req.method === 'GET' || req.method === 'HEAD') && reqUrl === '/tts') {
+      if (!viewer) {
+        sendJsonResponse(res, 401, { ok: false, error: 'Vui lòng đăng nhập để sử dụng đọc phát âm.' });
+        return;
+      }
+      const ttsIp = getClientIp(req);
+      if (!checkRateLimit(store._rateLimits, `tts:${viewer.username.toLowerCase()}:${ttsIp}`, 90, 5 * 60 * 1000)) {
+        sendJsonResponse(res, 429, { ok: false, error: 'Bạn yêu cầu đọc phát âm quá nhanh. Vui lòng thử lại sau ít phút.' });
+        return;
+      }
       const fullUrl = new URL(req.url || '/tts', 'http://localhost');
       const rawText = String(fullUrl.searchParams.get('text') || '')
         .replace(/\s+/g, ' ')
@@ -15819,9 +15895,14 @@ Return ONLY strictly valid JSON (no markdown):
                 teacherFeedback: evaluation.feedback || targetAtt.teacherFeedback || ''
               };
               store.attempts[attIdx] = updatedAttempt;
-              store.version += 1;
+              bumpStoreScopeVersions({ live: true });
               onChanged?.(store);
-              scheduleBroadcast(40);
+              scheduleBroadcast(40, {
+                scopes: ['live'],
+                broadcastAll: false,
+                includeStaff: true,
+                targetUsernames: targetAtt.studentId ? [targetAtt.studentId] : []
+              });
             }
           }
         }

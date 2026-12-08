@@ -395,12 +395,7 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
     if (syncHandler) {
       req.originalUrl = rawUrl;
       req.url = rawUrl.slice(syncHandler.route.length) || '/';
-      try {
-        syncHandler.fn(req, res, () => {
-          res.statusCode = 404;
-          res.end(JSON.stringify({ ok: false, error: 'Not found' }));
-        });
-      } catch (_err) {
+      const handleSyncMiddlewareError = (_err) => {
         notifier?.notifyCriticalError?.({
           source: 'HTTP 500 Sync Middleware',
           message: _err?.message || String(_err),
@@ -412,6 +407,17 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify({ ok: false, error: MAINTENANCE_MESSAGE }));
         }
+      };
+      try {
+        const maybePromise = syncHandler.fn(req, res, () => {
+          res.statusCode = 404;
+          res.end(JSON.stringify({ ok: false, error: 'Not found' }));
+        });
+        if (maybePromise && typeof maybePromise.catch === 'function') {
+          maybePromise.catch(handleSyncMiddlewareError);
+        }
+      } catch (_err) {
+        handleSyncMiddlewareError(_err);
       }
       return;
     }
@@ -475,6 +481,7 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
           const report = await migrateStoreMediaToR2(store);
           if (report?.rewrittenRefs > 0 || report?.externalizedInlineCount > 0) {
             store.version = (store.version || 0) + 1;
+            store.catalogVersion = (Number(store.catalogVersion) || 1) + 1;
             flushPersist?.();
           }
           console.log('[R2 Auto-Migrate] Completed:', JSON.stringify(report));

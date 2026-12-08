@@ -5965,8 +5965,12 @@ export default function App() {
 
     try {
       const aiResult = await runWritingGradingEngine(targetAttempt);
+      const nextTeacherOverrideAfterAi = targetAttempt.teacherOverride
+        ? { ...targetAttempt.teacherOverride, writing: undefined }
+        : undefined;
       const updatedWithAi = {
         ...targetAttempt,
+        ...(nextTeacherOverrideAfterAi ? { teacherOverride: nextTeacherOverrideAfterAi } : {}),
         aiGraded: true,
         aiDetails: aiResult,
         aiWritingTicket: aiResult.aiWritingTicket || targetAttempt.aiWritingTicket || undefined
@@ -6029,26 +6033,41 @@ export default function App() {
     if (includeWriting) {
       const useManualWr = Boolean(gradingScores.writingUseManualOverall);
       const manualWrVal = sanitizeBandScore(gradingScores.writingManualOverall);
+      const t1Ta = sanitizeBandScore(gradingScores.t1Ta);
+      const t1Cc = sanitizeBandScore(gradingScores.t1Cc);
+      const t1Lr = sanitizeBandScore(gradingScores.t1Lr);
+      const t1Gra = sanitizeBandScore(gradingScores.t1Gra);
+      const t1AutoBand = roundIeltsBand((t1Ta + t1Cc + t1Lr + t1Gra) / 4);
+      const t1InputBand = sanitizeBandScore(gradingScores.task1Band);
+      const t2Tr = sanitizeBandScore(gradingScores.t2Tr);
+      const t2Cc = sanitizeBandScore(gradingScores.t2Cc);
+      const t2Lr = sanitizeBandScore(gradingScores.t2Lr);
+      const t2Gra = sanitizeBandScore(gradingScores.t2Gra);
+      const t2AutoBand = roundIeltsBand((t2Tr + t2Cc + t2Lr + t2Gra) / 4);
+      const t2InputBand = sanitizeBandScore(gradingScores.task2Band);
+
       payload.writing = {
         writingTaskScope,
         ...(writingTaskScope !== 'task2'
           ? {
               task1Criteria: {
-                ta: sanitizeBandScore(gradingScores.t1Ta),
-                cc: sanitizeBandScore(gradingScores.t1Cc),
-                lr: sanitizeBandScore(gradingScores.t1Lr),
-                gra: sanitizeBandScore(gradingScores.t1Gra)
-              }
+                ta: t1Ta,
+                cc: t1Cc,
+                lr: t1Lr,
+                gra: t1Gra
+              },
+              ...(t1InputBand !== t1AutoBand ? { task1ManualBand: t1InputBand } : {})
             }
           : {}),
         ...(writingTaskScope !== 'task1'
           ? {
               task2Criteria: {
-                tr: sanitizeBandScore(gradingScores.t2Tr),
-                cc: sanitizeBandScore(gradingScores.t2Cc),
-                lr: sanitizeBandScore(gradingScores.t2Lr),
-                gra: sanitizeBandScore(gradingScores.t2Gra)
-              }
+                tr: t2Tr,
+                cc: t2Cc,
+                lr: t2Lr,
+                gra: t2Gra
+              },
+              ...(t2InputBand !== t2AutoBand ? { task2ManualBand: t2InputBand } : {})
             }
           : {}),
         useManualOverall: useManualWr,
@@ -6057,12 +6076,19 @@ export default function App() {
     }
 
     const res = await dispatchSyncAction('TEACHER_OVERRIDE_ATTEMPT_SCORE', payload);
-    if (res && res.ok === false) {
-      showToast(res.error || 'Không thể lưu điểm điều chỉnh.', 'error');
+    if (!res) {
+      if (!lastSyncRejectionStatusRef.current) {
+        showToast('Không thể kết nối máy chủ để lưu điểm điều chỉnh.', 'error');
+      }
       return;
     }
-    const updatedFromServer = Array.isArray(res?.snapshot?.attempts)
-      ? res.snapshot.attempts.find(a => a?.id === gradingAttempt.id)
+    const snapshotAttempts = Array.isArray(res?.attempts)
+      ? res.attempts
+      : Array.isArray(res?.snapshot?.attempts)
+      ? res.snapshot.attempts
+      : null;
+    const updatedFromServer = snapshotAttempts
+      ? snapshotAttempts.find(a => a?.id === gradingAttempt.id) || null
       : null;
     if (updatedFromServer) {
       setAttempts(prev => prev.map(att => (att.id === gradingAttempt.id ? updatedFromServer : att)));
@@ -6075,6 +6101,7 @@ export default function App() {
 
   const saveTeacherGrading = ({
     includeWriting = true,
+    writingTaskScope: explicitWritingScope = '',
     publishToStudent = true,
     editedAiDetails = undefined,
     inlineAnnotations = undefined
@@ -6117,7 +6144,17 @@ export default function App() {
     const isFullExamAttempt = gradingAttempt.testMode !== 'single_skill';
     const linkedTest = tests.find(t => t.id === gradingAttempt.testId);
     const linkedCfg = linkedTest ? normalizeExamConfig(linkedTest) : null;
-    const writingScope = gradingAttempt.writingTaskScope || linkedCfg?.writingTaskScope || 'both';
+    const inferredDailySubScope = String(gradingAttempt.dailySubCategory || '').startsWith('w1_')
+      ? 'task1'
+      : String(gradingAttempt.dailySubCategory || '') === 'w2_essay'
+      ? 'task2'
+      : '';
+    const writingScope =
+      explicitWritingScope ||
+      gradingAttempt.writingTaskScope ||
+      inferredDailySubScope ||
+      linkedCfg?.writingTaskScope ||
+      'both';
     const hasIntegratedSpeaking =
       isFullExamAttempt &&
       (Array.isArray(gradingAttempt.speakingRecordings) && gradingAttempt.speakingRecordings.length > 0 ||
@@ -6325,11 +6362,20 @@ export default function App() {
       const finalOverall = computeAttemptFinalOverall(nextScores, writingOverall, gradingAttempt);
       updatedAttemptObj = {
         ...gradingAttempt,
+        writingTaskScope: writingScope,
         aiOriginalScores: preservedAiOriginal,
         teacherOverride: nextTeacherOverride,
         teacherOverrideNote: teacherOverrideNoteClean,
         teacherGraded: nextTeacherGraded,
         ...(syncedAiDetails ? { aiGraded: true, aiDetails: syncedAiDetails } : {}),
+        ...(hasIntegratedSpeaking && nextScores.speaking?.criteria
+          ? {
+              speakingAiDetails: {
+                ...(gradingAttempt.speakingAiDetails || {}),
+                criteria: nextScores.speaking.criteria
+              }
+            }
+          : {}),
         scores: nextScores,
         overallBand: finalOverall,
         teacherFeedback: gradingScores.feedback
