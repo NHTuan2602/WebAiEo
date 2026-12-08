@@ -950,9 +950,38 @@ export function parseCsvRows(csvText = '') {
 }
 
 function rowsToAnswerKeyLines(rows = []) {
+  const rawRows = Array.isArray(rows) ? rows : [];
+  const normalizedRows = rawRows.map(row =>
+    (Array.isArray(row) ? row : []).map(c => String(c || '').trim()).filter(Boolean)
+  );
+
+  // Detect 1-column unnumbered answer table (e.g. 35..42 rows where each row has <= 1 cell, possibly with 1-3 blank rows).
+  // Emitting explicit 1-based numbering preserves exact alignment for Q11..Q40 when an interior cell (e.g. Q10) is blank!
+  const nonEmptyRowsCount = normalizedRows.filter(r => r.length > 0).length;
+  const maxColsInAnyRow = normalizedRows.reduce((m, r) => Math.max(m, r.length), 0);
+  const firstNonEmptyText = normalizedRows.find(r => r.length > 0)?.[0] || '';
+  const startsWithHeaderCell = /^(?:answers?(?:\s*key)?|đáp\s*án|key|stt|no\.?|question)$/i.test(firstNonEmptyText);
+  const hasExplicitLeadingNums = normalizedRows.some(
+    r => r.length > 0 && /^(?:Q|Câu)?\s*\d{1,2}\s*[.):\-]\s*\S/i.test(r[0])
+  );
+  const hasBlankInteriorRow =
+    normalizedRows.length >= 25 &&
+    normalizedRows.length <= 45 &&
+    nonEmptyRowsCount >= 24 &&
+    normalizedRows.length - nonEmptyRowsCount >= 1 &&
+    normalizedRows.length - nonEmptyRowsCount <= 4;
+
+  if (maxColsInAnyRow === 1 && !hasExplicitLeadingNums && !startsWithHeaderCell && hasBlankInteriorRow) {
+    const numberedLines = [];
+    normalizedRows.forEach((nonEmpty, rIdx) => {
+      if (nonEmpty.length === 0) return;
+      numberedLines.push(`${rIdx + 1}. ${nonEmpty[0]}`);
+    });
+    return numberedLines;
+  }
+
   const lines = [];
-  for (const row of rows) {
-    const nonEmpty = (Array.isArray(row) ? row : []).map(c => String(c || '').trim()).filter(Boolean);
+  for (const nonEmpty of normalizedRows) {
     if (nonEmpty.length === 0) continue;
     // Detect horizontal pairs like ["1", "Garden", "11", "B", "21", "C"]
     let pairedAll = nonEmpty.length >= 2 && nonEmpty.length % 2 === 0;
@@ -990,13 +1019,14 @@ function isLikelyAnswerKeyTestTitleLine(line = '') {
   if (!clean || clean.length < 3 || clean.length > 140) return false;
   if (ANSWER_KEY_SUBHEADER_NOISE_REGEX.test(clean)) return false;
   if (/^\d+\s*[.):]/.test(clean)) return false;
+  if (/^\d{1,2}\s+\S/.test(clean)) return false;
   if (/^[A-I](?:\s*[,/&]\s*[A-I])*$/i.test(clean)) return false;
   if (/^(?:TRUE|FALSE|YES|NO|NOT GIVEN)$/i.test(clean)) return false;
   if (/^[\d.,:/$£€%\-\s]+$/.test(clean)) return false;
   return /[a-zA-Z\u00C0-\u1EF9]{2,}/.test(clean);
 }
 
-function detectAnswerStreamItemQuestionNum(item, nextItem = null) {
+function detectAnswerStreamItemQuestionNum(item, nextItem = null, prevExplicitNum = 0) {
   if (!item || item.kind !== 'line') return null;
   if (item.isNumberedListItem && Number.isInteger(item.listNumber) && item.listNumber > 0) {
     return item.listNumber;
@@ -1005,28 +1035,34 @@ function detectAnswerStreamItemQuestionNum(item, nextItem = null) {
   if (parsed) {
     return parsed.kind === 'range' ? parsed.startNum : parsed.num;
   }
-  // Compact digit-led dot like "1.1995" or "16.1422" when immediately followed by N+1
+  // Compact digit-led dot like "1.1995" or "16.1422" when immediately followed by N+1 or continuing prev+1
   const compactDot = item.text.match(/^(\d{1,3})\.(\d.*)$/);
   if (compactDot) {
     const cand = Number(compactDot[1]);
-    if (cand >= 1 && cand <= 45 && nextItem?.kind === 'line') {
-      const nextParsed = parseExplicitNumberedToken(nextItem.text);
-      const nextCompact = nextItem.text.match(/^(\d{1,3})\.(\d.*)$/);
-      const nextNum = nextParsed
-        ? (nextParsed.kind === 'range' ? nextParsed.startNum : nextParsed.num)
-        : nextCompact
-        ? Number(nextCompact[1])
-        : null;
-      if (nextNum === cand + 1) return cand;
+    if (cand >= 1 && cand <= 45) {
+      if (prevExplicitNum > 0 && cand === prevExplicitNum + 1) return cand;
+      if (nextItem?.kind === 'line') {
+        const nextParsed = parseExplicitNumberedToken(nextItem.text);
+        const nextCompact = nextItem.text.match(/^(\d{1,3})\.(\d.*)$/);
+        const nextNum = nextParsed
+          ? (nextParsed.kind === 'range' ? nextParsed.startNum : nextParsed.num)
+          : nextCompact
+          ? Number(nextCompact[1])
+          : null;
+        if (nextNum === cand + 1) return cand;
+      }
     }
   }
-  // Space-separated "1 JAMIESON" when immediately followed by "2 ..."
+  // Space-separated "1 JAMIESON" .. "40 GRAVITY" when followed by N+1 or continuing prev+1
   const spaceNum = item.text.match(/^(\d{1,2})\s+(\S.*)$/);
   if (spaceNum) {
     const cand = Number(spaceNum[1]);
-    if (cand >= 1 && cand <= 45 && nextItem?.kind === 'line') {
-      const nextM = nextItem.text.match(/^(\d{1,2})(?:\s*[.):]|\s+)\S/);
-      if (nextM && Number(nextM[1]) === cand + 1) return cand;
+    if (cand >= 1 && cand <= 45) {
+      if (prevExplicitNum > 0 && cand === prevExplicitNum + 1) return cand;
+      if (nextItem?.kind === 'line') {
+        const nextM = nextItem.text.match(/^(\d{1,2})(?:\s*[.):]|\s+)\S/);
+        if (nextM && Number(nextM[1]) === cand + 1) return cand;
+      }
     }
   }
   return null;
@@ -1042,13 +1078,26 @@ export async function parseMultiTestAnswerKeyBlocks(
   { fallbackTitle = 'Answer Key', ocrImageFn = null } = {}
 ) {
   // Flatten blocks into an ordered stream of lines & images for lookahead boundary detection
+  // Preserve `fromTable` + `tableBlockIndex` so .docx headings outside answer tables split multi-test files cleanly!
   const items = [];
+  let tableBlockCounter = 0;
   for (const blk of Array.isArray(blocks) ? blocks : []) {
     if (blk.type === 'table' && Array.isArray(blk.rows)) {
       const tableLines = rowsToAnswerKeyLines(blk.rows);
+      const tIdx = tableBlockCounter;
+      tableBlockCounter += 1;
       for (const line of tableLines) {
         const trimmed = String(line || '').trim();
-        if (trimmed) items.push({ kind: 'line', text: trimmed, isNumberedListItem: false, listNumber: null });
+        if (trimmed) {
+          items.push({
+            kind: 'line',
+            text: trimmed,
+            isNumberedListItem: false,
+            listNumber: null,
+            fromTable: true,
+            tableBlockIndex: tIdx
+          });
+        }
       }
     } else if (blk.type === 'text') {
       const rawLines = String(blk.text || '').split('\n');
@@ -1059,11 +1108,13 @@ export async function parseMultiTestAnswerKeyBlocks(
           kind: 'line',
           text: trimmed,
           isNumberedListItem: Boolean(blk.isNumberedListItem && lineIdx === 0),
-          listNumber: blk.isNumberedListItem && lineIdx === 0 ? blk.listNumber ?? null : null
+          listNumber: blk.isNumberedListItem && lineIdx === 0 ? blk.listNumber ?? null : null,
+          fromTable: false,
+          tableBlockIndex: -1
         });
       });
     } else if (blk.type === 'image' && blk.dataUrl) {
-      items.push({ kind: 'image', block: blk });
+      items.push({ kind: 'image', block: blk, fromTable: false, tableBlockIndex: -1 });
     }
   }
 
@@ -1108,7 +1159,7 @@ export async function parseMultiTestAnswerKeyBlocks(
       continue;
     }
 
-    const explicitNum = detectAnswerStreamItemQuestionNum(item, items[idx + 1]);
+    const explicitNum = detectAnswerStreamItemQuestionNum(item, items[idx + 1], currentMaxExplicitNum);
 
     // 2. Non-"TEST" plain heading line (e.g. "Job Application Form", "English Courses For International Students")
     if (explicitNum === null && isLikelyAnswerKeyTestTitleLine(trimmed)) {
@@ -1127,9 +1178,32 @@ export async function parseMultiTestAnswerKeyBlocks(
         : null;
 
       // 2a. Heading immediately followed by Question 1 ("1. JAMIESON" / Word numbered #1 / "1.A")
+      // Also handles 2-line titles like "Millennium Office Supplies" + "CUSTOMER ORDER FORM" before Q1!
+      const nextAfterPeek = items[peekIdx + 1];
+      const nextAfterPeekNum = nextAfterPeek
+        ? detectAnswerStreamItemQuestionNum(nextAfterPeek, items[peekIdx + 2])
+        : null;
       if (nextNum === 1) {
+        if (current && current.lines.length === 0 && current.images.length === 0 && current.title) {
+          current.title = `${current.title} ${trimmed}`.trim();
+          current.testNumber = current.testNumber ?? extractTestNumberTag(current.title);
+        } else {
+          flushCurrent();
+          startSection(trimmed, extractTestNumberTag(trimmed));
+        }
+        continue;
+      }
+      if (
+        !item.fromTable &&
+        nextMeaningful?.kind === 'line' &&
+        !nextMeaningful.fromTable &&
+        isLikelyAnswerKeyTestTitleLine(nextMeaningful.text) &&
+        nextAfterPeekNum === 1 &&
+        (!current || current.lines.length >= 15 || currentMaxExplicitNum >= 15)
+      ) {
         flushCurrent();
-        startSection(trimmed, extractTestNumberTag(trimmed));
+        startSection(`${trimmed} ${nextMeaningful.text}`, extractTestNumberTag(`${trimmed} ${nextMeaningful.text}`));
+        idx = peekIdx;
         continue;
       }
 
@@ -1140,6 +1214,38 @@ export async function parseMultiTestAnswerKeyBlocks(
       ) {
         flushCurrent();
         startSection(trimmed, extractTestNumberTag(trimmed));
+        continue;
+      }
+
+      // 2b-table. In .docx files, a plain paragraph heading outside a table immediately followed by an answer table
+      // (e.g. "Hostel accommodation" -> 1-column 40-row answer table, "Writing competition" -> table, "Goodbye Party for John" -> table)
+      if (
+        !item.fromTable &&
+        nextMeaningful?.kind === 'line' &&
+        nextMeaningful.fromTable &&
+        (!current || current.lines.length >= 15 || currentMaxExplicitNum >= 15)
+      ) {
+        if (current && current.lines.length === 0 && current.images.length === 0 && current.title) {
+          current.title = `${current.title} ${trimmed}`.trim();
+          current.testNumber = current.testNumber ?? extractTestNumberTag(current.title);
+        } else {
+          flushCurrent();
+          startSection(trimmed, extractTestNumberTag(trimmed));
+        }
+        continue;
+      }
+      if (
+        !item.fromTable &&
+        nextMeaningful?.kind === 'line' &&
+        !nextMeaningful.fromTable &&
+        isLikelyAnswerKeyTestTitleLine(nextMeaningful.text) &&
+        nextAfterPeek?.kind === 'line' &&
+        nextAfterPeek.fromTable &&
+        (!current || current.lines.length >= 15 || currentMaxExplicitNum >= 15)
+      ) {
+        flushCurrent();
+        startSection(`${trimmed} ${nextMeaningful.text}`, extractTestNumberTag(`${trimmed} ${nextMeaningful.text}`));
+        idx = peekIdx;
         continue;
       }
 
@@ -1175,6 +1281,27 @@ export async function parseMultiTestAnswerKeyBlocks(
       // 2d. Previous numbered test already completed (>= Q38) -> a non-numbered heading starts the next test
       // even if the next test uses unnumbered bare lines!
       if (current && currentMaxExplicitNum >= 38 && (/\s/.test(trimmed) || trimmed.length >= 10)) {
+        flushCurrent();
+        startSection(trimmed, extractTestNumberTag(trimmed));
+        continue;
+      }
+
+      // 2e. Previous UNNUMBERED 1-column test already completed (40 bare lines, e.g. PDF with 5 unnumbered answer tables)
+      // -> the next heading line (followed by >= 10 more answer lines) starts the next test!
+      const remainingLinesAfter = items.length - idx - 1;
+      if (
+        !item.fromTable &&
+        current &&
+        currentMaxExplicitNum === 0 &&
+        remainingLinesAfter >= 10 &&
+        (
+          (current.lines.length >= 40 && (/\s/.test(trimmed) || trimmed.length >= 8)) ||
+          (current.lines.length === 39 &&
+            remainingLinesAfter >= 20 &&
+            /\s/.test(trimmed) &&
+            /^[A-Z\u00C0-\u1EF9]/.test(trimmed))
+        )
+      ) {
         flushCurrent();
         startSection(trimmed, extractTestNumberTag(trimmed));
         continue;

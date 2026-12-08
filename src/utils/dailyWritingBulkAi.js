@@ -1542,7 +1542,7 @@ function attachEmbeddedDocxImagesToListeningParts(parts = [], images = []) {
  */
 export async function parseUploadedListeningAnswerKeyFiles(
   answerKeyFiles = [],
-  { apiKey = '', onProgress = null, signal = null } = {}
+  { apiKey = '', onProgress = null, signal = null, expectedTestCount = 0 } = {}
 ) {
   const files = Array.from(answerKeyFiles || []).filter(Boolean);
   const allBundles = [];
@@ -1609,9 +1609,11 @@ export async function parseUploadedListeningAnswerKeyFiles(
         });
         const totalLocalAnswers = localBundles.reduce((s, b) => s + b.answerCount, 0);
         const hasSparseSection = localBundles.some(b => b.answerCount < 15);
+        const missingExpectedBundles =
+          Number(expectedTestCount) > 1 && localBundles.length < Number(expectedTestCount);
 
-        // If PDF has image-based answer pages or sparse text sections, run Gemini Vision multi-test key OCR
-        if (totalLocalAnswers < 15 || hasSparseSection) {
+        // If PDF has image-based answer pages, sparse text sections, or fewer bundles than expected tests, run Gemini Vision multi-test key OCR
+        if (totalLocalAnswers < 15 || hasSparseSection || missingExpectedBundles) {
           onProgress?.({
             phase: 'answer_key',
             done: i,
@@ -1688,7 +1690,8 @@ export async function applyUploadedAnswerKeyFilesToListeningDrafts({
   const parsedKeys = await parseUploadedListeningAnswerKeyFiles(answerKeyFiles, {
     apiKey,
     onProgress,
-    signal
+    signal,
+    expectedTestCount: Array.isArray(drafts) ? drafts.length : 0
   });
   const matched = matchAnswerKeyBundlesToListeningDrafts(drafts, parsedKeys.bundles);
   return {

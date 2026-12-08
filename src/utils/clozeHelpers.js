@@ -736,13 +736,26 @@ export function parseAnswerKeyText(rawText = '') {
     }
     return Boolean(parseExplicitNumberedToken(line));
   }).length;
-  const sequentialSpaceCount = nonEmptyLines.filter(line => {
-    if (TIME_OR_DECIMAL_VALUE_REGEX.test(line)) return false;
+  const spaceNumberedCandidates = [];
+  nonEmptyLines.forEach((line, lineIdx) => {
+    if (TIME_OR_DECIMAL_VALUE_REGEX.test(line)) return;
     const m = line.match(/^(\d+)\s+(.+)$/);
-    if (!m) return false;
+    if (!m) return;
     const n = Number(m[1]);
-    return n >= 1 && n <= 100 && !UNIT_AFTER_NUMBER_REGEX.test(m[2].trim());
-  }).length;
+    if (n >= 1 && n <= 100 && !UNIT_AFTER_NUMBER_REGEX.test(m[2].trim())) {
+      spaceNumberedCandidates.push({ lineIdx, n });
+    }
+  });
+  // Only count space-separated lines as question numbers when they actually form a sequential numbering pattern
+  // (e.g. "1 CLASSIC" / "2 JONATHAN"), NOT isolated quantity answers like "20 balloons" & "50 people" inside a 40-line bare table!
+  let sequentialSpaceCount = 0;
+  for (let i = 0; i < spaceNumberedCandidates.length; i += 1) {
+    const cur = spaceNumberedCandidates[i];
+    const next = spaceNumberedCandidates[i + 1];
+    if (next && next.n === cur.n + 1 && next.lineIdx - cur.lineIdx <= 3) {
+      sequentialSpaceCount += 2;
+    }
+  }
   const isBareSequentialMode = explicitNumberedCount === 0 && sequentialSpaceCount < 2;
 
   const ANSWER_KEY_SECTION_SUBHEADER_REGEX =
