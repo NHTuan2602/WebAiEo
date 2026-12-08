@@ -1600,6 +1600,20 @@ export default function App() {
     }
   }, [currentUser]);
 
+  // Smooth scroll to top when switching main views (respects prefers-reduced-motion; untouched on GameArena/ExamMode)
+  useEffect(() => {
+    if (typeof window === 'undefined' || view === 'GAME_ARENA' || view === 'EXAM_MODE') return;
+    if (window.scrollY <= 8) return;
+    const prefersReduced =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    try {
+      window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
+    } catch {
+      window.scrollTo(0, 0);
+    }
+  }, [view, selectedProfileStudent]);
+
   // Reset client-side game room state cleanly on logout, auth reset, or session expiry
   const resetActiveGameSession = (usernameToRemove = '') => {
     clearTimeout(autoNextTimerRef.current);
@@ -9499,7 +9513,7 @@ export default function App() {
         />
       )}
 
-      {/* Route Transition Progress Bar & Tactile Page Hold Pill (Student, Teacher & SuperAdmin) */}
+      {/* Route Transition Progress Bar (crisp 2px GPU sweep — zero spinner noise) */}
       {view !== 'EXAM_MODE' && view !== 'GAME_ARENA' && (
         <div
           key={`route-loader-${view}-${
@@ -9519,20 +9533,22 @@ export default function App() {
           aria-hidden="true"
         >
           <div className="apple-route-progress-bar" />
-          <div className="apple-route-pill flex items-center gap-2 px-3 py-1 rounded-full bg-white/95 dark:bg-[#18181B]/95 border border-slate-200 dark:border-zinc-700 text-[#0F172B] dark:text-zinc-100 text-xs font-bold">
-            <span className="w-3 h-3 rounded-full border-2 border-[#007A7A] border-t-transparent animate-spin" />
-            <span>Đang chuyển trang...</span>
-          </div>
         </div>
       )}
 
-      {/* Main Views */}
+      {/* Main Views — GPU fade+slide on standard pages, pure fade (0 CLS) on ExamMode, untouched on GameArena */}
       <div
         key={view === 'STUDENT_PROFILE' ? `${view}-${selectedProfileStudent || ''}` : view}
-        className={view === 'EXAM_MODE' || view === 'GAME_ARENA' ? '' : 'apple-view-enter'}
+        className={
+          view === 'GAME_ARENA'
+            ? ''
+            : view === 'EXAM_MODE'
+            ? 'ui-fade-enter'
+            : 'apple-view-enter'
+        }
         onAnimationEnd={e => {
           if (e.currentTarget === e.target) {
-            e.currentTarget.classList.remove('apple-view-enter');
+            e.currentTarget.classList.remove('apple-view-enter', 'ui-fade-enter');
           }
         }}
       >
@@ -10303,11 +10319,11 @@ export default function App() {
 
       {Boolean(examPasswordModal && currentUser) && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="apple-backdrop-enter fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => !examPasswordModal.verifying && setExamPasswordModal(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-500/40 shadow-2xl overflow-hidden"
+            className="apple-modal-sheet w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-500/40 shadow-2xl overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
             <div className="p-5 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">

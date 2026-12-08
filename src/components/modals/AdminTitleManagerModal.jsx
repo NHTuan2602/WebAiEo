@@ -127,7 +127,7 @@ export default function AdminTitleManagerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="apple-backdrop-enter fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={onClose}
     >
       <div
@@ -135,7 +135,7 @@ export default function AdminTitleManagerModal({
         aria-modal="true"
         aria-label="Quản Trị Tạo & Tặng Danh Hiệu"
         onClick={e => e.stopPropagation()}
-        className="bg-white dark:bg-[#18181B] border border-slate-200 dark:border-zinc-800 rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
+        className="apple-modal-sheet bg-white dark:bg-[#18181B] border border-slate-200 dark:border-zinc-800 rounded-2xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
       >
         <div className="px-6 py-4 bg-zinc-900 text-white border-b border-zinc-800 flex items-center justify-between gap-3">
           <div>

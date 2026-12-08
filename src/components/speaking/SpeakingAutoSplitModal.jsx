@@ -608,11 +608,11 @@ export default function SpeakingAutoSplitModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      className="apple-backdrop-enter fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
       onClick={() => !saving && !parsingPdf && onClose?.()}
     >
       <div
-        className="w-full max-w-5xl max-h-[92vh] rounded-xl bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] shadow-2xl flex flex-col overflow-hidden"
+        className="apple-modal-sheet w-full max-w-5xl max-h-[92vh] rounded-xl bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] shadow-2xl flex flex-col overflow-hidden"
         onClick={e => e.stopPropagation()}
       >
         {/* Header */}

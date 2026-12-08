@@ -225,12 +225,12 @@ function ImageCropperDialog({
 
   return (
     <div
-      className="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm"
+      className="apple-backdrop-enter fixed inset-0 z-[130] flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="image-cropper-title"
     >
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-xl p-5 sm:p-6 shadow-2xl space-y-4">
+      <div className="apple-modal-sheet bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl w-full max-w-xl p-5 sm:p-6 shadow-2xl space-y-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#EDFFFD] dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 flex items-center justify-center text-[#007A7A] dark:text-[#1EE1D6] shrink-0">

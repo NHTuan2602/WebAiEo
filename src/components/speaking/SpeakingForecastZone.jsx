@@ -576,7 +576,15 @@ export default function SpeakingForecastZone({
       </div>
 
       {/* DRIVE CONTENT BODY */}
-      <div className="p-4 sm:p-5 space-y-4">
+      <div
+        key={`sfz-tab-${partTab}-${activeGroup?.id || 'root'}`}
+        className="apple-tab-enter p-4 sm:p-5 space-y-4"
+        onAnimationEnd={e => {
+          if (e.currentTarget === e.target) {
+            e.currentTarget.classList.remove('apple-tab-enter');
+          }
+        }}
+      >
         {partTab === 'part3_random' ? (
           /* SPECIAL MODE: PART 3 RANDOM PRACTICE */
           <div className="space-y-4">
@@ -1502,11 +1510,11 @@ export default function SpeakingForecastZone({
       {/* Speaking Forecast Undo / Restore Backup Modal */}
       {isTeacher && restoreModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="apple-backdrop-enter fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => !restoreSubmitting && setRestoreModalOpen(false)}
         >
           <div
-            className="w-full max-w-2xl max-h-[85vh] rounded-xl bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] shadow-2xl flex flex-col overflow-hidden"
+            className="apple-modal-sheet w-full max-w-2xl max-h-[85vh] rounded-xl bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] shadow-2xl flex flex-col overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
             <div className="px-5 py-3.5 border-b border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] flex items-center justify-between gap-3">

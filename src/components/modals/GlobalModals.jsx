@@ -123,8 +123,8 @@ export default function GlobalModals({
     <>
     {/* AI Key Configuration Modal (Strictly Teacher Only) */}
     {showApiKeyModal && currentUser?.role === 'teacher' && (
-      <div className="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 dark:border-slate-700 p-6">
+      <div className="apple-backdrop-enter fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="apple-modal-sheet bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 dark:border-slate-700 p-6">
           <div className="flex justify-between items-center pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
               <Key className="w-4 h-4 text-indigo-600 dark:text-indigo-400" /> Cấu Hình Gemini / OpenRouter API Key
@@ -277,7 +277,7 @@ export default function GlobalModals({
 
     {/* Shared Modal: Edit Account Info / Role / Target Band & Study Goal */}
     {editingTargetUser && (currentUser?.role === 'teacher' || editingTargetUser.username === currentUser?.username) && (
-      <div className="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div className="apple-backdrop-enter fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <form
           onSubmit={e => {
             e.preventDefault();
@@ -294,7 +294,7 @@ export default function GlobalModals({
             });
             setEditingTargetUser(null);
           }}
-          className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 dark:border-slate-700 p-6"
+          className="apple-modal-sheet bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 dark:border-slate-700 p-6"
         >
           <div className="flex justify-between items-center pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
@@ -548,7 +548,7 @@ export default function GlobalModals({
     {zoomedReadingImg && (
       <div
         onClick={() => setZoomedReadingImg('')}
-        className="fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-[60] flex flex-col items-center justify-center p-4"
+        className="apple-backdrop-enter fixed inset-0 bg-slate-950/90 backdrop-blur-sm z-[60] flex flex-col items-center justify-center p-4"
       >
         <div className="max-w-5xl w-full flex justify-end mb-2">
           <button
@@ -563,15 +563,15 @@ export default function GlobalModals({
           src={zoomedReadingImg}
           alt="Zoomed Reading Passage"
           onClick={e => e.stopPropagation()}
-          className="max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl bg-white dark:bg-slate-900 p-2"
+          className="apple-modal-sheet max-w-full max-h-[85vh] object-contain rounded-2xl shadow-2xl bg-white dark:bg-slate-900 p-2"
         />
       </div>
     )}
 
     {/* Teacher, VIP, or 5k Ticket Friend Room Creation Modal */}
     {showCreateRoomModal && (currentUser?.role === 'teacher' || canCreateFriendRoomNow(currentUser)) && (
-      <div className="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <form onSubmit={handleCreateRoom} className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 dark:border-slate-700 p-6">
+      <div className="apple-backdrop-enter fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <form onSubmit={handleCreateRoom} className="apple-modal-sheet bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 dark:border-slate-700 p-6">
           <div className="flex justify-between items-center pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
               <Rocket className="w-4 h-4 text-emerald-500" />
@@ -814,8 +814,8 @@ export default function GlobalModals({
       const bulkParsedCount = parseBulkStudentsText(bulkStudentsText).length;
       const isCreatingTeacher = (newStudentForm.role || 'student') === 'teacher';
       return (
-      <div className="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
-        <form onSubmit={handleSaveNewStudents} className="bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 dark:border-slate-700 p-6">
+      <div className="apple-backdrop-enter fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+        <form onSubmit={handleSaveNewStudents} className="apple-modal-sheet bg-white dark:bg-slate-900 rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 dark:border-slate-700 p-6">
           <div className="flex justify-between items-center pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
               <UserPlus className="w-4 h-4 text-[#007A7A] dark:text-[#1EE1D6]" /> Tạo Tài Khoản Mới
@@ -969,8 +969,8 @@ export default function GlobalModals({
 
     {/* Teacher Reset Account Password Modal */}
     {editingStudentAccount && currentUser?.role === 'teacher' && (
-      <div className="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <form onSubmit={handleResetStudentPassword} className="bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full shadow-2xl border border-slate-200 dark:border-slate-700 p-6">
+      <div className="apple-backdrop-enter fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <form onSubmit={handleResetStudentPassword} className="apple-modal-sheet bg-white dark:bg-slate-900 rounded-3xl max-w-sm w-full shadow-2xl border border-slate-200 dark:border-slate-700 p-6">
           <div className="flex justify-between items-center pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
               <Key className="w-4 h-4 text-amber-500" /> Đặt Lại Mật Khẩu Tài Khoản
@@ -1027,8 +1027,8 @@ export default function GlobalModals({
     )}
     {/* Account Avatar Upload & In-Game Head Preview Modal */}
     {showAvatarModal && currentUser && (
-      <div className="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <div className="bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 dark:border-slate-700 p-6">
+      <div className="apple-backdrop-enter fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div className="apple-modal-sheet bg-white dark:bg-slate-900 rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 dark:border-slate-700 p-6">
           <div className="flex justify-between items-center pb-3 border-b border-slate-200 dark:border-slate-800 mb-4">
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
               <Camera className="w-4 h-4 text-indigo-500" /> Ảnh Đại Diện & Nhân Vật Game

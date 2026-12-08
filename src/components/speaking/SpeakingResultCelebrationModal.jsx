@@ -35,8 +35,8 @@ export default function SpeakingResultCelebrationModal({
   const partLabelMap = { part1: 'Part 1', part2: 'Part 2', part3: 'Part 3' };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-[#2E2C38] rounded-3xl p-6 sm:p-8 text-center shadow-2xl space-y-5">
+    <div className="apple-backdrop-enter fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="apple-modal-sheet w-full max-w-md bg-white dark:bg-[#0F172B] border border-slate-200 dark:border-[#2E2C38] rounded-3xl p-6 sm:p-8 text-center shadow-2xl space-y-5">
         <div className="flex justify-center">
           <img
             src={BRAND_INFO.avatarUrl}

@@ -97,12 +97,12 @@ export default function TitleUnlockedCelebrationModal({
 
   return (
     <div
-      className="fixed inset-0 z-[70] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="apple-backdrop-enter fixed inset-0 z-[70] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="title-unlock-celebration-heading"
     >
-      <div className="w-full max-w-md bg-white dark:bg-[#161722] border border-slate-200 dark:border-slate-700/80 rounded-3xl overflow-hidden shadow-2xl relative animate-[fadeIn_0.25s_ease-out]">
+      <div className="apple-modal-sheet w-full max-w-md bg-white dark:bg-[#161722] border border-slate-200 dark:border-slate-700/80 rounded-3xl overflow-hidden shadow-2xl relative">
         <div className={`h-2 w-full bg-gradient-to-r ${accent.topBar}`} />
 
         <button

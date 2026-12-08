@@ -1056,12 +1056,12 @@ export default function DailyWritingBulkModal({
     <div
       data-testid="daily-writing-bulk-modal"
       onPaste={handlePasteInModal}
-      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
+      className="apple-backdrop-enter fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto"
       onClick={handleCloseModal}
     >
       <div
         onClick={e => e.stopPropagation()}
-        className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl max-w-6xl w-full max-h-[94vh] flex flex-col shadow-xl overflow-hidden text-[#0F172A] dark:text-[#FAFAFA]"
+        className="apple-modal-sheet bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl max-w-6xl w-full max-h-[94vh] flex flex-col shadow-xl overflow-hidden text-[#0F172A] dark:text-[#FAFAFA]"
       >
         {/* Modal Header */}
         <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] dark:border-[#27272A] flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#18181B]">

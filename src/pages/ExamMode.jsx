@@ -1864,11 +1864,11 @@ export default function ExamMode({
       {/* Modal hướng dẫn khi bấm Nộp bài nhưng chưa đi qua đủ các kỹ năng */}
       {showSubmitLockedModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="apple-backdrop-enter fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setShowSubmitLockedModal(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#181818] border border-[#D5D9E0] dark:border-[#333333] shadow-2xl overflow-hidden"
+            className="apple-modal-sheet w-full max-w-md rounded-2xl bg-white dark:bg-[#181818] border border-[#D5D9E0] dark:border-[#333333] shadow-2xl overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
             <div className="p-6 border-b border-[#E5E7EB] dark:border-[#2C2C2C] flex items-start justify-between gap-3">
@@ -1969,11 +1969,11 @@ export default function ExamMode({
       {/* Modal xác nhận Tạm Thoát (Chỉ mở khi Thi thử hoặc Giáo viên xem trước) */}
       {showExitConfirmModal && canTemporaryExit && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="apple-backdrop-enter fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setShowExitConfirmModal(false)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#181818] border border-[#D5D9E0] dark:border-[#333333] shadow-2xl overflow-hidden"
+            className="apple-modal-sheet w-full max-w-md rounded-2xl bg-white dark:bg-[#181818] border border-[#D5D9E0] dark:border-[#333333] shadow-2xl overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
             <div className="p-6 border-b border-[#E5E7EB] dark:border-[#2C2C2C] flex items-start justify-between gap-3">
@@ -2036,11 +2036,11 @@ export default function ExamMode({
       {/* Modal Xác Nhận Nộp Bài Thi */}
       {showSubmitConfirmModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="apple-backdrop-enter fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setShowSubmitConfirmModal(false)}
         >
           <div
-            className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#181818] border border-[#D5D9E0] dark:border-[#333333] shadow-2xl overflow-hidden"
+            className="apple-modal-sheet w-full max-w-lg rounded-2xl bg-white dark:bg-[#181818] border border-[#D5D9E0] dark:border-[#333333] shadow-2xl overflow-hidden"
             onClick={e => e.stopPropagation()}
           >
             <div className="p-6 border-b border-[#E5E7EB] dark:border-[#2C2C2C] flex items-start justify-between gap-4">
@@ -2174,11 +2174,11 @@ export default function ExamMode({
 
         return (
           <div
-            className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            className="apple-backdrop-enter fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
             onClick={() => setEarlyNextConfirmOpen(false)}
           >
             <div
-              className="w-full max-w-md rounded-2xl bg-white dark:bg-[#181818] border border-amber-400/50 dark:border-amber-500/40 shadow-2xl overflow-hidden"
+              className="apple-modal-sheet w-full max-w-md rounded-2xl bg-white dark:bg-[#181818] border border-amber-400/50 dark:border-amber-500/40 shadow-2xl overflow-hidden"
               onClick={e => e.stopPropagation()}
             >
               <div className="p-5 sm:p-6 border-b border-[#E5E7EB] dark:border-[#2C2C2C] flex items-start justify-between gap-3">

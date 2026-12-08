@@ -843,7 +843,7 @@ export default function SpeakingAiResultView({
 
             {/* Inline Vietnamese Explanation Card when user clicks any highlighted token */}
             {activeAnnotation && (
-              <div className="mt-3.5 p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-zinc-700 text-xs space-y-1.5">
+              <div className="apple-tab-enter mt-3.5 p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-zinc-700 text-xs space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="px-1.5 py-0.5 rounded bg-rose-100 dark:bg-rose-500/20 text-rose-700 dark:text-rose-300 font-semibold line-through">
@@ -979,7 +979,7 @@ export default function SpeakingAiResultView({
 
           {/* Expandable Sentence-by-Sentence Improvement Panel */}
           {showImproveSentences && sentenceImprovementsList.length > 0 && (
-            <div className="bg-white dark:bg-[#18181B] rounded-xl border border-[#E2E8F0] dark:border-[#27272A] p-3.5 space-y-2.5 shadow-sm">
+            <div className="apple-tab-enter bg-white dark:bg-[#18181B] rounded-xl border border-[#E2E8F0] dark:border-[#27272A] p-3.5 space-y-2.5 shadow-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-extrabold text-[#0F172A] dark:text-white flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-[#4F46E5] dark:text-[#818CF8]" />
@@ -1219,7 +1219,7 @@ export default function SpeakingAiResultView({
       {/* Pronunciation Practice Mini-Modal */}
       {practiceCard && (
         <div
-          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+          className="apple-backdrop-enter fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
           onClick={() => {
             try {
               recognitionRef.current?.stop();
@@ -1229,7 +1229,7 @@ export default function SpeakingAiResultView({
           }}
         >
           <div
-            className="w-full max-w-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-2xl p-5 shadow-xl space-y-4"
+            className="apple-modal-sheet w-full max-w-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-2xl p-5 shadow-xl space-y-4"
             onClick={e => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-2">
