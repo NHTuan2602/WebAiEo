@@ -52,9 +52,26 @@ export const OPENROUTER_GRADING_MODELS = [
   'google/gemini-3-flash-preview'
 ];
 
+export const GEMINI_SOLVE_READING_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-2.5-flash-lite'
+];
+
+export const OPENROUTER_SOLVE_READING_MODELS = [
+  'google/gemini-2.5-flash',
+  'google/gemini-3-flash-preview',
+  'google/gemini-3.1-flash-lite',
+  'google/gemini-3.1-flash-lite-preview',
+  'google/gemini-2.5-flash-lite'
+];
+
 export const AI_TASK_MAX_TOKENS = {
   verify_key: 64,
   parse_exam: 32768,
+  solve_reading: 8192,
   grade_writing: 8192,
   grade_speaking: 8192
 };
@@ -72,8 +89,8 @@ const isGradingTaskType = (taskType = 'parse_exam') =>
 
 export function resolveTaskMaxOutputTokens(taskType = 'parse_exam', requested = 0) {
   const cap = AI_TASK_MAX_TOKENS[taskType] || AI_TASK_MAX_TOKENS.parse_exam;
-  // Never let a stale client bundle clamp parse_exam or grading tasks below their safe server cap.
-  if (taskType === 'parse_exam' || taskType === 'grade_writing' || taskType === 'grade_speaking') {
+  // Never let a stale client bundle clamp parse_exam, solve_reading, or grading tasks below their safe server cap.
+  if (taskType === 'parse_exam' || taskType === 'solve_reading' || taskType === 'grade_writing' || taskType === 'grade_speaking') {
     return cap;
   }
   const reqNum = Number(requested);
@@ -102,10 +119,16 @@ const isUsableGeminiModelId = (id = '') => {
 
 // Task-aware thinking config per model generation:
 // - parse_exam / verify_key: minimal/disabled reasoning to avoid paying output rate for thinking tokens
+// - solve_reading: medium reasoning for high-accuracy IELTS Reading comprehension & evidence verification
 // - grade_writing / grade_speaking: light reasoning enabled for accurate band calibration & grammar tagging
 const buildThinkingConfigForModel = (modelId = '', taskType = 'parse_exam') => {
   const id = String(modelId || '').toLowerCase();
   if (!id || id.includes('pro')) return null;
+  if (taskType === 'solve_reading') {
+    if (id.includes('gemini-3')) return { thinkingLevel: 'MEDIUM' };
+    if (id.includes('2.5-flash')) return { thinkingBudget: 1536 };
+    return null;
+  }
   const grading = isGradingTaskType(taskType);
   if (id.includes('gemini-3')) {
     return { thinkingLevel: grading ? 'LOW' : 'MINIMAL' };
@@ -120,6 +143,9 @@ const buildOpenRouterReasoningForModel = (modelId = '', taskType = 'parse_exam')
   const id = String(modelId || '').toLowerCase();
   if (taskType === 'verify_key') {
     return id.includes('gemini-3') ? { effort: 'minimal' } : { enabled: false };
+  }
+  if (taskType === 'solve_reading') {
+    return { effort: 'medium' };
   }
   if (isGradingTaskType(taskType)) {
     return { effort: 'low' };
@@ -234,8 +260,14 @@ export function formatGeminiErrorMessage(status, rawText = '') {
 
 export async function discoverGeminiModels(cleanKey, taskType = 'parse_exam') {
   const sanitizedKey = sanitizeGeminiApiKey(cleanKey);
-  const preferredOrder = isGradingTaskType(taskType) ? GEMINI_GRADING_MODELS : GEMINI_PREFERRED_MODELS;
-  const cacheKey = `${sanitizedKey}:${isGradingTaskType(taskType) ? 'grade' : 'parse'}`;
+  const isSolveReading = taskType === 'solve_reading';
+  const preferredOrder = isSolveReading
+    ? GEMINI_SOLVE_READING_MODELS
+    : isGradingTaskType(taskType)
+    ? GEMINI_GRADING_MODELS
+    : GEMINI_PREFERRED_MODELS;
+  const modeTag = isSolveReading ? 'solve_reading' : isGradingTaskType(taskType) ? 'grade' : 'parse';
+  const cacheKey = `${sanitizedKey}:${modeTag}`;
   const cached = sanitizedKey ? DISCOVERED_MODELS_CACHE.get(cacheKey) : null;
   if (cached && Date.now() - cached.at < DISCOVERED_MODELS_TTL_MS) {
     return [...cached.models];
@@ -268,7 +300,7 @@ export async function discoverGeminiModels(cleanKey, taskType = 'parse_exam') {
       preferredOrder.forEach(pref => {
         if (validIds.includes(pref)) pushUnique(pref);
       });
-      if (isGradingTaskType(taskType)) {
+      if (isGradingTaskType(taskType) || isSolveReading) {
         validIds.filter(id => id.includes('flash') && !id.includes('lite') && !id.includes('exp')).forEach(pushUnique);
         validIds.filter(id => id.includes('flash-lite') && !id.includes('exp')).forEach(pushUnique);
       } else {
@@ -299,8 +331,13 @@ export async function discoverGeminiModels(cleanKey, taskType = 'parse_exam') {
 const OPENROUTER_MODELS_CACHE = new Map();
 
 export async function discoverOpenRouterModels(cleanKey, taskType = 'parse_exam') {
-  const modeKey = isGradingTaskType(taskType) ? 'grade' : 'parse';
-  const preferredOrder = isGradingTaskType(taskType) ? OPENROUTER_GRADING_MODELS : OPENROUTER_PREFERRED_MODELS;
+  const isSolveReading = taskType === 'solve_reading';
+  const modeKey = isSolveReading ? 'solve_reading' : isGradingTaskType(taskType) ? 'grade' : 'parse';
+  const preferredOrder = isSolveReading
+    ? OPENROUTER_SOLVE_READING_MODELS
+    : isGradingTaskType(taskType)
+    ? OPENROUTER_GRADING_MODELS
+    : OPENROUTER_PREFERRED_MODELS;
   const cached = OPENROUTER_MODELS_CACHE.get(modeKey);
   if (cached && cached.models.length > 0 && Date.now() - cached.at < DISCOVERED_MODELS_TTL_MS) {
     return [...cached.models];
@@ -2426,12 +2463,35 @@ Return ONLY strictly valid JSON matching this schema:
 
   const repairedFlow = repairInlineWordBoxAndFlowchart(rawClozeText, normalizedQuestions);
   const repaired = unifyMapDiagramQuestionsAndCloze(repairedFlow.clozeText, repairedFlow.questions);
+  const cleanPassageText = String(parsed?.passageText || '').trim();
+  const sortedClozeText = sortClozeTextSectionsByBlankNumber(repaired.clozeText);
+  let finalQuestions = repaired.questions;
+
+  // For Reading image extraction WITHOUT attached Answer Key images, run the dedicated
+  // evidence-grounded Reading solver (with reasoning enabled) so AI answers are verified against the passage.
+  if (skill === 'reading' && !hasAnswerKeyImages && cleanPassageText.length >= 150 && finalQuestions.length > 0) {
+    const solvedPassages = await solveReadingPassagesWithEvidence({
+      apiKey,
+      passages: [
+        {
+          title: String(parsed?.title || '').trim(),
+          passageText: cleanPassageText,
+          clozeText: sortedClozeText,
+          questions: finalQuestions
+        }
+      ],
+      answerKey: new Map()
+    });
+    if (Array.isArray(solvedPassages?.[0]?.questions) && solvedPassages[0].questions.length === finalQuestions.length) {
+      finalQuestions = solvedPassages[0].questions;
+    }
+  }
 
   return {
     title: String(parsed?.title || '').trim(),
-    passageText: String(parsed?.passageText || '').trim(),
-    clozeText: sortClozeTextSectionsByBlankNumber(repaired.clozeText),
-    questions: repaired.questions,
+    passageText: cleanPassageText,
+    clozeText: sortedClozeText,
+    questions: finalQuestions,
     usedModel
   };
 }
@@ -2514,11 +2574,17 @@ export function normalizeRawExtractedPassages(rawPassages, questionTypes = getQu
       const rawCorrectAnswer = Array.isArray(q?.correctAnswer)
         ? q.correctAnswer.map(answer => String(answer ?? '').trim()).filter(Boolean)
         : String(q?.correctAnswer ?? '').trim();
+      const hasDirectMcqMatch =
+        type === 'mcq' &&
+        typeof rawCorrectAnswer === 'string' &&
+        rawCorrectAnswer.length > 0 &&
+        options.length > 0 &&
+        Boolean(matchChoiceOption(rawCorrectAnswer, options));
       const rawCorrectList = Array.isArray(q?.correctAnswers)
         ? q.correctAnswers.map(answer => String(answer ?? '').trim()).filter(Boolean)
         : Array.isArray(rawCorrectAnswer)
         ? rawCorrectAnswer
-        : type === 'mcq' && /[,;|/&]|\band\b/i.test(rawCorrectAnswer)
+        : type === 'mcq' && !hasDirectMcqMatch && /[,;|/&]|\band\b/i.test(rawCorrectAnswer)
         ? rawCorrectAnswer.split(/\s*(?:,|;|\||\/|&|\band\b)\s*/i).map(answer => answer.replace(/^([a-z])\.$/i, '$1')).filter(Boolean)
         : rawCorrectAnswer
         ? [rawCorrectAnswer]
@@ -2567,6 +2633,368 @@ export function normalizeRawExtractedPassages(rawPassages, questionTypes = getQu
       questions: repaired.questions
     };
   }).filter(passage => passage.passageText || passage.questions.length > 0);
+}
+
+const WORD_LIMIT_NUMBER_MAP = {
+  one: 1,
+  two: 2,
+  three: 3,
+  four: 4,
+  five: 5
+};
+
+export function parseReadingWordLimit(text = '') {
+  const str = String(text || '');
+  if (!str) return null;
+  const match = str.match(
+    /\b(?:no\s+more\s+than\s+)?(one|two|three|four|five|1|2|3|4|5)\s+words?(?:\s+only)?(?:\s+and\/or\s+a\s+number)?/i
+  );
+  if (!match) return null;
+  const token = match[1].toLowerCase();
+  const maxWords = WORD_LIMIT_NUMBER_MAP[token] || Number(token);
+  if (!Number.isFinite(maxWords) || maxWords < 1) return null;
+  const allowNumber = /and\/or\s+a\s+number|or\s+a\s+number/i.test(str);
+  return { maxWords, allowNumber };
+}
+
+function isFillAnswerWithinWordLimit(answer = '', limit = null) {
+  if (!limit) return true;
+  const firstAlt = String(answer || '').split('|')[0].trim();
+  if (!firstAlt) return false;
+  const tokens = firstAlt.split(/\s+/).filter(Boolean);
+  if (tokens.length <= limit.maxWords) return true;
+  if (limit.allowNumber) {
+    const nonNumeric = tokens.filter(t => !/^[£$€]?\d+(?:[.,:/-]\d+)*%?$/.test(t));
+    const numericCount = tokens.length - nonNumeric.length;
+    if (numericCount <= 1 && nonNumeric.length <= limit.maxWords) return true;
+  }
+  return false;
+}
+
+export function isFillAnswerGroundedInPassage(answer = '', passageText = '') {
+  const cleanAns = String(answer || '')
+    .split('|')[0]
+    .replace(/^["'`]+|["'`.,;:!?]+$/g, '')
+    .trim();
+  if (!cleanAns) return false;
+  const normPassage = ` ${String(passageText || '')
+    .toLowerCase()
+    .replace(/['’]/g, "'")
+    .replace(/[^a-z0-9'-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()} `;
+  const normAns = cleanAns
+    .toLowerCase()
+    .replace(/['’]/g, "'")
+    .replace(/[^a-z0-9'-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normAns || normPassage.length < 4) return false;
+  if (normPassage.includes(` ${normAns} `)) return true;
+  // Also allow hyphenated vs spaced match (e.g. "well-known" vs "well known")
+  const deHyphenPassage = normPassage.replace(/-/g, ' ').replace(/\s+/g, ' ');
+  const deHyphenAns = normAns.replace(/-/g, ' ').replace(/\s+/g, ' ');
+  return deHyphenPassage.includes(` ${deHyphenAns} `);
+}
+
+function isQuestionCoveredByAnswerKey(q, answerKey) {
+  if (!(answerKey instanceof Map) || answerKey.size === 0) return false;
+  const qNum = Number(q?.questionNumber || q?.blankNum);
+  if (!Number.isFinite(qNum) || qNum <= 0) return false;
+  const qEnd = Number(q?.questionEndNumber) > qNum ? Number(q.questionEndNumber) : qNum;
+  for (let n = qNum; n <= qEnd; n += 1) {
+    const vals = answerKey.get(n);
+    if (!Array.isArray(vals) || vals.length === 0) return false;
+  }
+  return true;
+}
+
+/**
+ * Dedicated passage-by-passage evidence-grounded IELTS Reading solver.
+ * Runs ONLY for questions that have NO authoritative printed/attached Answer Key,
+ * using reasoning-enabled Flash models at temperature 0 and forcing verbatim passage evidence quotes.
+ */
+export async function solveReadingPassagesWithEvidence({
+  apiKey,
+  passages = [],
+  answerKey = new Map(),
+  _invokeAi = callGeminiGenerateJson
+}) {
+  if (!Array.isArray(passages) || passages.length === 0) return passages;
+
+  const solvedList = await Promise.all(
+    passages.map(async (passage) => {
+      const passageText = String(passage?.passageText || '').trim();
+      const questions = Array.isArray(passage?.questions) ? passage.questions : [];
+      if (passageText.length < 150 || questions.length === 0) return passage;
+
+      const targetQuestions = questions.filter(q => !isQuestionCoveredByAnswerKey(q, answerKey));
+      if (targetQuestions.length === 0) return passage;
+
+      const payloadQuestions = targetQuestions.map((q, idx) => {
+        const qNum = Number(q?.questionNumber || q?.blankNum) || idx + 1;
+        const qEnd = Number(q?.questionEndNumber) > qNum ? Number(q.questionEndNumber) : null;
+        return {
+          questionNumber: qNum,
+          ...(qEnd ? { questionEndNumber: qEnd } : {}),
+          type: q?.type || 'fill',
+          ...(q?.instruction ? { instruction: q.instruction } : {}),
+          ...(q?.wordLimit ? { wordLimit: q.wordLimit } : {}),
+          question: q?.question || '',
+          options: Array.isArray(q?.options) ? q.options : [],
+          requiredSelections: Math.max(1, Number(q?.requiredSelections) || (qEnd ? qEnd - qNum + 1 : 1))
+        };
+      });
+
+      const clozeSection = String(passage?.clozeText || '').trim();
+      const solverPrompt = `You are a Cambridge IELTS Reading Academic Chief Examiner.
+Your ONLY job is to determine the 100% accurate official IELTS answer key for the questions below using ONLY the provided Reading passage.
+
+STRICT EVIDENCE-GROUNDED IELTS RULES (ZERO GUESSING):
+1. EVIDENCE FIRST: For EVERY question, locate the exact sentence or phrase in PASSAGE TEXT that proves the answer and copy it verbatim into "evidenceQuote" (write "NONE" ONLY when the verdict is "NOT GIVEN").
+2. TRUE / FALSE / NOT GIVEN vs YES / NO / NOT GIVEN ("type": "tfng"):
+   - Carefully check each question's "options": use ONLY ["TRUE", "FALSE", "NOT GIVEN"] OR ["YES", "NO", "NOT GIVEN"] matching the question's options.
+   - TRUE / YES: The passage explicitly confirms EVERY claim in the statement (synonym/paraphrase allowed).
+   - FALSE / NO: The passage explicitly CONTRADICTS or states the opposite of the statement (e.g. opposite direction, different quantity/timeframe/cause, "only" vs "also", "all" vs "some").
+   - NOT GIVEN: The passage does NOT provide enough information to confirm OR contradict the statement. NEVER use outside world knowledge or assume unstated comparisons!
+3. FILL-IN-THE-BLANK / NOTE / TABLE / FLOWCHART / SUMMARY (NO BOX) / SHORT ANSWER (when "options" is empty):
+   - Copy the EXACT word(s) directly from PASSAGE TEXT (exact spelling & grammatical form from passage — NEVER invent synonyms or change the word!).
+   - STRICTLY obey "wordLimit" (or instruction word limit in CLOZE CONTEXT, e.g. ONE WORD ONLY = exactly 1 word; NO MORE THAN TWO WORDS = 1 or 2 words; hyphenated words count as 1 word).
+   - Do NOT repeat words already printed immediately before or after the {{N}} blank in CLOZE CONTEXT.
+4. MATCHING HEADINGS ("matching_headings"):
+   - Identify the MAIN IDEA of the entire target paragraph (NOT a single minor detail or shared keyword).
+   - Return the EXACT full option string from "options" (e.g. "iv. Creativity having greater value").
+5. MATCHING INFORMATION / FEATURES / SUMMARY BOX / CORRECT ENDING / MULTIPLE CHOICE:
+   - Return the EXACT full option string from "options".
+   - If "requiredSelections" > 1 (e.g. Choose TWO letters), return ALL required options in "answers" (length === requiredSelections) and set "answer" to the first one.
+6. SELF-CHECK: Verify each answer directly follows from its "evidenceQuote" before outputting JSON.
+
+PASSAGE TITLE: ${String(passage?.title || 'Reading Passage').trim()}
+
+--- PASSAGE TEXT ---
+${passageText}
+--- END PASSAGE TEXT ---
+${clozeSection ? `\n--- CLOZE / SUMMARY / TABLE CONTEXT ---\n${clozeSection}\n--- END CLOZE CONTEXT ---\n` : ''}
+--- QUESTIONS TO SOLVE ---
+${JSON.stringify(payloadQuestions, null, 2)}
+--- END QUESTIONS ---
+
+Return ONLY strictly valid JSON matching this schema:
+{
+  "answers": [
+    {
+      "questionNumber": 1,
+      "evidenceQuote": "exact verbatim quote from PASSAGE TEXT (or NONE for NOT GIVEN)",
+      "answer": "exact canonical option string or exact word(s) from passage",
+      "answers": []
+    }
+  ]
+}`;
+
+      try {
+        const res = await _invokeAi({
+          apiKey,
+          promptText: solverPrompt,
+          temperature: 0,
+          maxOutputTokens: AI_TASK_MAX_TOKENS.solve_reading,
+          taskType: 'solve_reading'
+        });
+        const solvedItems = Array.isArray(res?.parsed?.answers) ? res.parsed.answers : [];
+        if (solvedItems.length === 0) return passage;
+
+        const solvedByNum = new Map();
+        solvedItems.forEach(item => {
+          const num = Number(item?.questionNumber);
+          if (Number.isFinite(num) && num > 0) {
+            solvedByNum.set(num, item);
+          }
+        });
+
+        const nextQuestions = questions.map((q, idx) => {
+          if (isQuestionCoveredByAnswerKey(q, answerKey)) return q;
+          const qNum = Number(q?.questionNumber || q?.blankNum) || idx + 1;
+          const solved = solvedByNum.get(qNum);
+          if (!solved) return q;
+
+          const rawSolvedValues =
+            Array.isArray(solved?.answers) && solved.answers.length > 0
+              ? solved.answers
+              : solved?.answer
+              ? [solved.answer]
+              : [];
+          if (rawSolvedValues.length === 0) return q;
+
+          const options = Array.isArray(q?.options) ? q.options.filter(Boolean) : [];
+          if (options.length > 0 || q?.type === 'tfng') {
+            const normalized = normalizeReadingAnswerValuesForQuestion(rawSolvedValues, q);
+            if (!normalized.correctAnswer) return q;
+            // Verify every solved choice answer actually resolves to a valid option when options exist
+            if (options.length > 0) {
+              const candidateVals =
+                Array.isArray(normalized.correctAnswers) && normalized.correctAnswers.length > 0
+                  ? normalized.correctAnswers
+                  : normalized.correctAnswer
+                  ? normalized.correctAnswer.split('|').map(s => s.trim()).filter(Boolean)
+                  : [];
+              const validOpts = candidateVals
+                .map(val => matchChoiceOption(val, options))
+                .filter(Boolean);
+              if (validOpts.length === 0) return q;
+              const reqSel = Math.max(
+                1,
+                Number(q?.requiredSelections) ||
+                  (Number(q?.questionEndNumber) > qNum ? Number(q.questionEndNumber) - qNum + 1 : 1)
+              );
+              const capped = Array.from(new Set(validOpts)).slice(0, reqSel);
+              return {
+                ...q,
+                correctAnswer: capped[0] || '',
+                ...(q.type === 'mcq'
+                  ? {
+                      correctAnswers: capped,
+                      requiredSelections: reqSel
+                    }
+                  : {})
+              };
+            }
+            return {
+              ...q,
+              correctAnswer: normalized.correctAnswer
+            };
+          }
+
+          // Text / fill / summary_nobox / short_answer validation
+          const cleanCandidate = String(rawSolvedValues[0] || '')
+            .replace(/^["'`]+|["'`]+$/g, '')
+            .replace(/\.+$/, '')
+            .trim();
+          if (!cleanCandidate) return q;
+
+          const wordLimit =
+            parseReadingWordLimit(q?.wordLimit) ||
+            parseReadingWordLimit(q?.instruction) ||
+            parseReadingWordLimit(clozeSection);
+          const candidateWithinLimit = isFillAnswerWithinWordLimit(cleanCandidate, wordLimit);
+          const candidateGrounded = isFillAnswerGroundedInPassage(cleanCandidate, passageText);
+          const prevAns = String(q?.correctAnswer || '').trim();
+          const prevWithinLimit = prevAns ? isFillAnswerWithinWordLimit(prevAns, wordLimit) : false;
+          const prevGrounded = prevAns ? isFillAnswerGroundedInPassage(prevAns, passageText) : false;
+
+          if (candidateWithinLimit && (candidateGrounded || !prevGrounded || !prevWithinLimit)) {
+            return { ...q, correctAnswer: cleanCandidate };
+          }
+          return q;
+        });
+
+        return {
+          ...passage,
+          questions: nextQuestions
+        };
+      } catch (_err) {
+        // Non-fatal: if solver call hits quota/timeout, keep original extracted answers cleanly
+        return passage;
+      }
+    })
+  );
+
+  return solvedList;
+}
+
+/**
+ * Shared finalization pipeline for ALL Reading AI extraction entry points:
+ * 1. Repairs passage/question numbering via repairReadingPdfNumbering.
+ * 2. Applies strict authoritative Answer Key priority (printed or teacher-attached key ALWAYS wins).
+ * 3. Runs evidence-grounded Reading solver ONLY for questions lacking an authoritative Answer Key.
+ * 4. Normalizes all TFNG/YNNG verdicts, Roman headings, option codes, and multi-select arrays.
+ */
+export async function finalizeExtractedReadingPassages({
+  passages = [],
+  answerKey = new Map(),
+  apiKey = '',
+  solveMissingWithAi = true,
+  _invokeAi = callGeminiGenerateJson
+}) {
+  const { passages: repairedPassages, warnings } = repairReadingPdfNumbering(passages, { answerKey });
+
+  // Pass 1: Normalize TFNG options & apply authoritative answerKey strictly first
+  const keyAppliedPassages = repairedPassages.map(passage => ({
+    ...passage,
+    questions: (passage.questions || []).map(q => {
+      const qNum = Number(q?.questionNumber || q?.blankNum);
+      const qEnd = Number(q?.questionEndNumber) > qNum ? Number(q.questionEndNumber) : qNum;
+      const fromKey = [];
+      if (Number.isFinite(qNum) && qNum > 0) {
+        for (let n = qNum; n <= qEnd; n += 1) {
+          const vals = answerKey.get(n);
+          if (Array.isArray(vals)) fromKey.push(...vals);
+        }
+      }
+      const nextQ =
+        q?.type === 'tfng'
+          ? {
+              ...q,
+              options: resolveTfngOptionsForQuestion(q, [
+                ...fromKey,
+                q?.correctAnswer || ''
+              ])
+            }
+          : q;
+
+      const existingAns = Array.isArray(nextQ?.correctAnswers) && nextQ.correctAnswers.length > 0
+        ? nextQ.correctAnswers
+        : nextQ?.correctAnswer
+        ? [nextQ.correctAnswer]
+        : [];
+      // STRICT PRIORITY: printed/attached Answer Key ALWAYS beats AI's inline guess!
+      const chosenRaw = fromKey.length > 0 ? fromKey : existingAns;
+      if (chosenRaw.length === 0) return nextQ;
+
+      const normalized = normalizeReadingAnswerValuesForQuestion(chosenRaw, nextQ);
+      return {
+        ...nextQ,
+        correctAnswer: normalized.correctAnswer || '',
+        ...(nextQ.type === 'mcq'
+          ? {
+              correctAnswers: normalized.correctAnswers,
+              requiredSelections: Math.max(
+                1,
+                Number(nextQ.requiredSelections) || 1,
+                normalized.correctAnswers.length
+              )
+            }
+          : {})
+      };
+    })
+  }));
+
+  // Pass 2: Evidence-grounded solver for questions without an authoritative Answer Key
+  const hasUncoveredWithPassage =
+    solveMissingWithAi &&
+    keyAppliedPassages.some(
+      p =>
+        String(p?.passageText || '').trim().length >= 150 &&
+        (p.questions || []).some(q => !isQuestionCoveredByAnswerKey(q, answerKey))
+    );
+
+  const finalizedPassages = hasUncoveredWithPassage
+    ? await solveReadingPassagesWithEvidence({
+        apiKey,
+        passages: keyAppliedPassages,
+        answerKey,
+        _invokeAi
+      })
+    : keyAppliedPassages;
+
+  const questionCount = finalizedPassages.reduce((sum, passage) => sum + countExamQuestionSlots(passage.questions), 0);
+  if (questionCount > 40) {
+    warnings.push(`Cảnh báo: Tổng số câu tách được là ${questionCount} câu (vượt chuẩn 40 câu IELTS) — hãy kiểm tra xem AI có tách thừa câu nào không.`);
+  }
+
+  return {
+    passages: finalizedPassages,
+    questionCount,
+    warnings
+  };
 }
 
 export async function extractReadingExamFromPdf({
@@ -2694,62 +3122,14 @@ Return only valid JSON matching this schema:
     if (cleanVal) answerKey.set(qNum, [cleanVal]);
   });
 
-  // Auto-repair wrong / missing / restarted question numbers instead of rejecting the PDF.
-  const { passages: repairedPassages, warnings } = repairReadingPdfNumbering(passages, { answerKey });
-  // Ensure every question whose number exists in authoritative answerKey STRICTLY uses the key (overriding AI guesses!)
-  const finalizedPassages = repairedPassages.map(passage => ({
-    ...passage,
-    questions: (passage.questions || []).map(q => {
-      const qNum = Number(q?.questionNumber || q?.blankNum);
-      const qEnd = Number(q?.questionEndNumber) > qNum ? Number(q.questionEndNumber) : qNum;
-      const fromKey = [];
-      if (Number.isFinite(qNum) && qNum > 0) {
-        for (let n = qNum; n <= qEnd; n += 1) {
-          const vals = answerKey.get(n);
-          if (Array.isArray(vals)) fromKey.push(...vals);
-        }
-      }
-      const nextQ =
-        q?.type === 'tfng'
-          ? {
-              ...q,
-              options: resolveTfngOptionsForQuestion(q, [
-                ...fromKey,
-                q?.correctAnswer || ''
-              ])
-            }
-          : q;
-
-      const existingAns = Array.isArray(nextQ?.correctAnswers) && nextQ.correctAnswers.length > 0
-        ? nextQ.correctAnswers
-        : nextQ?.correctAnswer
-        ? [nextQ.correctAnswer]
-        : [];
-      // STRICT PRIORITY: printed/attached Answer Key ALWAYS beats AI's inline guess!
-      const chosenRaw = fromKey.length > 0 ? fromKey : existingAns;
-      if (chosenRaw.length === 0) return nextQ;
-
-      const normalized = normalizeReadingAnswerValuesForQuestion(chosenRaw, nextQ);
-      return {
-        ...nextQ,
-        correctAnswer: normalized.correctAnswer || '',
-        ...(nextQ.type === 'mcq'
-          ? {
-              correctAnswers: normalized.correctAnswers,
-              requiredSelections: Math.max(
-                1,
-                Number(nextQ.requiredSelections) || 1,
-                normalized.correctAnswers.length
-              )
-            }
-          : {})
-      };
-    })
-  }));
-  const questionCount = finalizedPassages.reduce((sum, passage) => sum + countExamQuestionSlots(passage.questions), 0);
-  if (questionCount > 40) {
-    warnings.push(`Cảnh báo: Tổng số câu tách được là ${questionCount} câu (vượt chuẩn 40 câu IELTS) — hãy kiểm tra xem AI có tách thừa câu nào không.`);
-  }
+  // Repair numbering, strictly enforce authoritative Answer Key, and run evidence-grounded
+  // Reading solver ONLY for questions lacking a printed/attached Answer Key.
+  const { passages: finalizedPassages, questionCount, warnings } = await finalizeExtractedReadingPassages({
+    passages,
+    answerKey,
+    apiKey,
+    solveMissingWithAi: !hasExternalAnswerKey
+  });
 
   return {
     title: String(parsed?.title || '').trim(),
@@ -2825,11 +3205,17 @@ export function normalizeRawExtractedListeningParts(
         const rawCorrectAnswer = Array.isArray(q?.correctAnswer)
           ? q.correctAnswer.map(answer => String(answer ?? '').trim()).filter(Boolean)
           : String(q?.correctAnswer ?? '').trim();
+        const hasDirectMcqMatch =
+          type === 'mcq' &&
+          typeof rawCorrectAnswer === 'string' &&
+          rawCorrectAnswer.length > 0 &&
+          options.length > 0 &&
+          Boolean(matchChoiceOption(rawCorrectAnswer, options));
         let rawCorrectList = Array.isArray(q?.correctAnswers)
           ? q.correctAnswers.map(answer => String(answer ?? '').trim()).filter(Boolean)
           : Array.isArray(rawCorrectAnswer)
           ? rawCorrectAnswer
-          : type === 'mcq' && /[,;|/&]|\band\b/i.test(rawCorrectAnswer)
+          : type === 'mcq' && !hasDirectMcqMatch && /[,;|/&]|\band\b/i.test(rawCorrectAnswer)
           ? rawCorrectAnswer
               .split(/\s*(?:,|;|\||\/|&|\band\b)\s*/i)
               .map(answer => answer.replace(/^([a-z])\.$/i, '$1'))
@@ -3464,8 +3850,10 @@ Extract the complete IELTS Reading section into structured JSON.
   3. For Note/Summary without Word Box, set type "fill", blankNum N.
 - For Matching Information ("Which paragraph contains the following information?"): set type "matching_information", options ["A", "B", "C", "D", "E", "F"...].
 - For Matching Features / People: set type "matching_features", options with the people/features list.
-- For Multiple Choice: set type "mcq", options ["A. ...", "B. ...", "C. ..."].
-- For True/False/Not Given or Yes/No/Not Given: set type "tfng", options ["TRUE", "FALSE", "NOT GIVEN"] (or YES/NO/NOT GIVEN).
+- For Matching Headings: set type "matching_headings", question "Paragraph A" / "Paragraph B"..., and options with COMPLETE Roman numeral + heading text (e.g. ["i. ...", "ii. ..."]).
+- For Multiple Choice: set type "mcq", options ["A. ...", "B. ...", "C. ..."]. For multi-select MCQ (e.g. Choose TWO letters), set questionEndNumber and requiredSelections.
+- For True/False/Not Given or Yes/No/Not Given: set type "tfng", options ["TRUE", "FALSE", "NOT GIVEN"] (or ["YES", "NO", "NOT GIVEN"] if the rubric asks about the writer's views/claims).
+- If an Answer Key section/table appears anywhere in the transcribed text, transcribe EVERY printed key entry verbatim into "answerKey" and set "answerKeyFound": true. Otherwise set "answerKeyFound": false and "answerKey": [].
 - Question numbers in IELTS Reading run continuously across passages (typically Passage 1 = 1-13, Passage 2 = 14-26, Passage 3 = 27-40).
 ${extraInstructions ? `\nADDITIONAL TEACHER NOTES:\n${extraInstructions}` : ''}
 
@@ -3473,7 +3861,9 @@ Return ONLY valid JSON matching this schema:
 {
   "title": "Reading mock test title",
   "answerKeyFound": false,
-  "answerKey": [],
+  "answerKey": [
+    { "questionNumber": 1, "answers": ["exact answer"] }
+  ],
   "passages": [
     {
       "title": "Passage 1 title",
@@ -3482,6 +3872,7 @@ Return ONLY valid JSON matching this schema:
       "questions": [
         {
           "questionNumber": 1,
+          "questionEndNumber": null,
           "blankNum": 1,
           "type": "fill",
           "instruction": "Instruction header if present",
@@ -3490,7 +3881,8 @@ Return ONLY valid JSON matching this schema:
           "options": [],
           "wordLimit": "ONE WORD ONLY",
           "correctAnswer": "",
-          "correctAnswers": []
+          "correctAnswers": [],
+          "requiredSelections": 1
         }
       ]
     }
@@ -3500,7 +3892,9 @@ Return ONLY valid JSON matching this schema:
   const { parsed, usedModel: jsonModel } = await callGeminiGenerateJson({
     apiKey,
     promptText: extractionPrompt,
-    temperature: 0.1
+    temperature: 0,
+    maxOutputTokens: AI_TASK_MAX_TOKENS.parse_exam,
+    taskType: 'parse_exam'
   });
 
   const rawPassages = Array.isArray(parsed?.passages)
@@ -3516,13 +3910,17 @@ Return ONLY valid JSON matching this schema:
   }
 
   const answerKey = buildAnswerKeyMap(parsed?.answerKey);
-  const { passages: repairedPassages, warnings } = repairReadingPdfNumbering(passages, { answerKey });
-  const questionCount = repairedPassages.reduce((sum, passage) => sum + passage.questions.length, 0);
+  const { passages: finalizedPassages, questionCount, warnings } = await finalizeExtractedReadingPassages({
+    passages,
+    answerKey,
+    apiKey,
+    solveMissingWithAi: true
+  });
 
   return {
     title: String(parsed?.title || '').trim(),
     answerKeyFound: Boolean(parsed?.answerKeyFound) || answerKey.size > 0,
-    passages: repairedPassages,
+    passages: finalizedPassages,
     questionCount,
     warnings,
     fullHtml,

@@ -80,6 +80,12 @@ export function normalizeReadingAnswerValuesForQuestion(rawValues = [], question
   if (options.length > 0 || type === 'tfng' || type === 'matching_headings' || type === 'matching_information' || type === 'matching_features' || type === 'correct_ending') {
     const tokens = [];
     for (const entry of arr) {
+      // Check whole entry against canonical options FIRST so single-choice MCQ options
+      // containing commas, slashes, "&", or "and" (e.g. "B. speed and efficiency") are never split!
+      if (options.length > 0 && matchChoiceOption(entry, options)) {
+        tokens.push(entry);
+        continue;
+      }
       if (type === 'mcq' && /[,;|/&]|\band\b/i.test(entry)) {
         const split = entry
           .split(/\s*(?:,|;|\||\/|&|\band\b)\s*/i)
@@ -261,21 +267,70 @@ function formatNumberList(nums) {
 
 /**
  * Build a { number: [answers] } lookup from an optional AI answerKey array/object.
+ * Supports both single question numbers (11) and range keys ("11-12", "11 & 12", or { questionNumber: 11, questionEndNumber: 12 }).
  */
 export function buildAnswerKeyMap(rawAnswerKey) {
   const map = new Map();
-  const add = (numValue, answersValue) => {
-    const num = toPositiveInt(numValue);
-    if (!num) return;
+  const parseRange = (numValue, endValue = null) => {
+    const directStart = toPositiveInt(numValue);
+    const directEnd = toPositiveInt(endValue);
+    if (directStart) {
+      return {
+        start: directStart,
+        end: directEnd && directEnd > directStart && directEnd - directStart <= 4 ? directEnd : directStart
+      };
+    }
+    const rawStr = String(numValue ?? '').trim();
+    const m = rawStr.match(/^(?:(?:questions?|q|câu)\s*)?(\d{1,3})\s*(?:[-–—&/,]|\band\b)\s*(\d{1,3})$/i);
+    if (m) {
+      const start = toPositiveInt(m[1]);
+      const end = toPositiveInt(m[2]);
+      if (start && end && end > start && end - start <= 4) {
+        return { start, end };
+      }
+    }
+    return null;
+  };
+  const add = (numValue, answersValue, endValue = null) => {
+    const range = parseRange(numValue, endValue);
+    if (!range) return;
     const answers = (Array.isArray(answersValue) ? answersValue : [answersValue])
       .map(answer => String(answer ?? '').trim())
       .filter(Boolean);
-    if (answers.length) map.set(num, answers);
+    if (!answers.length) return;
+
+    const span = range.end - range.start + 1;
+    if (span === 1) {
+      map.set(range.start, answers);
+      return;
+    }
+
+    let expanded = answers;
+    if (expanded.length === 1) {
+      const split = expanded[0]
+        .split(/\s*(?:,|;|\||\/|&|\band\b)\s*/i)
+        .map(s => s.trim())
+        .filter(Boolean);
+      if (split.length === span) {
+        expanded = split;
+      }
+    }
+    if (expanded.length === span) {
+      for (let i = 0; i < span; i += 1) {
+        map.set(range.start + i, [expanded[i]]);
+      }
+    } else {
+      map.set(range.start, expanded);
+    }
   };
   if (Array.isArray(rawAnswerKey)) {
     rawAnswerKey.forEach(entry => {
       if (!entry || typeof entry !== 'object') return;
-      add(entry.questionNumber ?? entry.number ?? entry.num, entry.answers ?? entry.answer ?? entry.correctAnswer);
+      add(
+        entry.questionNumber ?? entry.number ?? entry.num,
+        entry.answers ?? entry.answer ?? entry.correctAnswer,
+        entry.questionEndNumber ?? entry.endNumber ?? null
+      );
     });
   } else if (rawAnswerKey && typeof rawAnswerKey === 'object') {
     Object.entries(rawAnswerKey).forEach(([key, value]) => add(key, value));

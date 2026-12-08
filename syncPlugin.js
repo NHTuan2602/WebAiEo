@@ -1485,6 +1485,22 @@ const SERVER_OPENROUTER_GRADING_MODELS = [
   'google/gemini-3-flash-preview'
 ];
 
+const SERVER_GEMINI_SOLVE_READING_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-3-flash-preview',
+  'gemini-3.1-flash-lite',
+  'gemini-3.1-flash-lite-preview',
+  'gemini-2.5-flash-lite'
+];
+
+const SERVER_OPENROUTER_SOLVE_READING_MODELS = [
+  'google/gemini-2.5-flash',
+  'google/gemini-3-flash-preview',
+  'google/gemini-3.1-flash-lite',
+  'google/gemini-3.1-flash-lite-preview',
+  'google/gemini-2.5-flash-lite'
+];
+
 const SERVER_AI_USER_RATE_LIMIT_PER_MIN = 10;
 const SERVER_AI_IP_RATE_LIMIT_PER_MIN = 120;
 const SERVER_AI_RATE_WINDOW_MS = 60 * 1000;
@@ -1536,6 +1552,11 @@ const isUsableServerGeminiModelId = (id = '') => {
 const buildServerThinkingConfigForModel = (modelId = '', taskType = 'parse_exam') => {
   const id = String(modelId || '').toLowerCase();
   if (!id || id.includes('pro')) return null;
+  if (taskType === 'solve_reading') {
+    if (id.includes('gemini-3')) return { thinkingLevel: 'MEDIUM' };
+    if (id.includes('2.5-flash')) return { thinkingBudget: 1536 };
+    return null;
+  }
   const grading = isServerGradingTaskType(taskType);
   if (id.includes('gemini-3')) {
     return { thinkingLevel: grading ? 'LOW' : 'MINIMAL' };
@@ -1550,6 +1571,9 @@ const buildServerOpenRouterReasoning = (modelId = '', taskType = 'parse_exam') =
   const id = String(modelId || '').toLowerCase();
   if (taskType === 'verify_key') {
     return id.includes('gemini-3') ? { effort: 'minimal' } : { enabled: false };
+  }
+  if (taskType === 'solve_reading') {
+    return { effort: 'medium' };
   }
   if (isServerGradingTaskType(taskType)) {
     return { effort: 'low' };
@@ -12928,9 +12952,15 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
 async function discoverServerGeminiModels(cleanKey, taskType = 'parse_exam') {
   const sanitizedKey = sanitizeServerGeminiKey(cleanKey);
+  const isSolveReading = taskType === 'solve_reading';
   const grading = isServerGradingTaskType(taskType);
-  const preferredOrder = grading ? SERVER_GEMINI_GRADING_MODELS : GEMINI_AUDIO_PREFERRED_MODELS;
-  const cacheKey = `${sanitizedKey}:${grading ? 'grade' : 'parse'}`;
+  const preferredOrder = isSolveReading
+    ? SERVER_GEMINI_SOLVE_READING_MODELS
+    : grading
+    ? SERVER_GEMINI_GRADING_MODELS
+    : GEMINI_AUDIO_PREFERRED_MODELS;
+  const modeTag = isSolveReading ? 'solve_reading' : grading ? 'grade' : 'parse';
+  const cacheKey = `${sanitizedKey}:${modeTag}`;
   const cached = sanitizedKey ? SERVER_DISCOVERED_MODELS_CACHE.get(cacheKey) : null;
   if (cached && Date.now() - cached.at < SERVER_DISCOVERED_MODELS_TTL_MS) {
     return [...cached.models];
@@ -12952,7 +12982,7 @@ async function discoverServerGeminiModels(cleanKey, taskType = 'parse_exam') {
         })
         .map(m => String(m.name || '').replace(/^models\//, ''));
       preferredOrder.forEach(p => { if (ids.includes(p)) pushUnique(p); });
-      if (grading) {
+      if (grading || isSolveReading) {
         ids.filter(id => id.includes('flash') && !id.includes('lite') && !id.includes('exp')).forEach(pushUnique);
         ids.filter(id => id.includes('flash-lite') && !id.includes('exp')).forEach(pushUnique);
       } else {
@@ -13033,8 +13063,11 @@ function safeParseServerAiJson(rawText = '') {
 const SERVER_OPENROUTER_MODELS_CACHE = new Map();
 
 async function discoverServerOpenRouterModels(cleanKey, taskType = 'parse_exam') {
-  const modeKey = isServerGradingTaskType(taskType) ? 'grade' : 'parse';
-  const preferredOrder = isServerGradingTaskType(taskType)
+  const isSolveReading = taskType === 'solve_reading';
+  const modeKey = isSolveReading ? 'solve_reading' : isServerGradingTaskType(taskType) ? 'grade' : 'parse';
+  const preferredOrder = isSolveReading
+    ? SERVER_OPENROUTER_SOLVE_READING_MODELS
+    : isServerGradingTaskType(taskType)
     ? SERVER_OPENROUTER_GRADING_MODELS
     : SERVER_OPENROUTER_PREFERRED_MODELS;
   const cached = SERVER_OPENROUTER_MODELS_CACHE.get(modeKey);
@@ -15413,7 +15446,7 @@ export function attachSyncMiddleware(
         const expectJson = body?.expectJson !== false;
 
         lockKey = `${viewer.username.toLowerCase()}:${taskType}`;
-        const maxSlots = taskType === 'parse_exam' ? 3 : 1;
+        const maxSlots = taskType === 'parse_exam' || taskType === 'solve_reading' ? 3 : 1;
         if (!acquireServerAiInFlight(store, lockKey, maxSlots)) {
           sendJsonResponse(res, 429, {
             ok: false,

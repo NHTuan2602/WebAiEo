@@ -1169,15 +1169,22 @@ export function applyAnswerKeyTextToQuestions(
     const options = Array.isArray(q?.options) ? q.options : [];
     if (options.length > 0) {
       const isMcq = q.type === 'mcq';
-      const rawParts = isMcq
-        ? rawAns.split(/\s*(?:,|;|\/|&|\band\b)\s*/i).map(p => p.trim()).filter(Boolean)
-        : [rawAns];
+      const isMultiRangeOrMultiSelect =
+        isMcq && (endKey > numKey || Math.max(1, Number(q.requiredSelections) || 1) > 1);
+      const directMatch = resolveOptionAnswerForQuestion(rawAns, q);
+      const rawParts =
+        isMcq && (!directMatch || isMultiRangeOrMultiSelect)
+          ? rawAns.split(/\s*(?:,|;|\/|&|\band\b)\s*/i).map(p => p.trim()).filter(Boolean)
+          : [rawAns];
       const matchedAnswers = Array.from(
-        new Set(rawParts.map(part => resolveOptionAnswerForQuestion(part, q)).filter(Boolean))
+        new Set(
+          (directMatch && !isMultiRangeOrMultiSelect
+            ? [directMatch]
+            : rawParts.map(part => resolveOptionAnswerForQuestion(part, q))
+          ).filter(Boolean)
+        )
       );
       if (isMcq) {
-        const isMultiRangeOrMultiSelect =
-          endKey > numKey || Math.max(1, Number(q.requiredSelections) || 1) > 1;
         const nextReq = isMultiRangeOrMultiSelect
           ? Math.max(1, Number(q.requiredSelections) || 1, endKey - numKey + 1, matchedAnswers.length)
           : 1;

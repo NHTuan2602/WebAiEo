@@ -550,11 +550,18 @@ export function optionsUseSpaceSeparatedCodes(options = []) {
  * to the exact canonical option string inside `options` (e.g. "H future" or "NOT GIVEN") when unambiguous.
  */
 export function matchChoiceOption(rawValue, options = []) {
-  const raw = String(rawValue ?? '')
+  let raw = String(rawValue ?? '')
     .replace(/\u00a0/g, ' ')
     .trim()
     .replace(/^\(\s*([A-Za-z]+)\s*\)$/, '$1');
   if (!raw || !Array.isArray(options) || options.length === 0) return '';
+  // Unwrap IELTS label wrappers like "Paragraph B", "Section C", "Heading iv", "Option A"
+  const labeledPrefixMatch = raw.match(
+    /^(?:paragraph|section|heading|option|letter|person|researcher|writer|statement)\s+((?:xii|xi|ix|x|viii|vii|vi|iv|v|iii|ii|i)|[A-Z])\s*[.):\-–]?$/i
+  );
+  if (labeledPrefixMatch) {
+    raw = labeledPrefixMatch[1];
+  }
   const normalizedRaw = raw.replace(/\s+/g, ' ').toLowerCase();
   const cleanOptions = options.map(opt => String(opt || '').replace(/\u00a0/g, ' ').trim()).filter(Boolean);
 
@@ -586,25 +593,42 @@ export function matchChoiceOption(rawValue, options = []) {
   const rawBody = stripLeadingOptionCode(raw, { allowSpaceSeparated: allowSpaced })
     .replace(/\s+/g, ' ')
     .toLowerCase();
+  const normalizeForLooseText = (text = '') =>
+    String(text || '')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
 
-  if (rawCode && normalizedRaw === rawCode) {
+  if (rawCode && !rawBody) {
     const byCode = cleanOptions.find(opt => extractLeadingOptionCode(opt, { allowSpaceSeparated: allowSpaced }) === rawCode);
     if (byCode) return byCode;
   }
 
   if (rawCode) {
+    const looseRawBody = normalizeForLooseText(rawBody);
     const byCodeAndBody = cleanOptions.find(opt => {
       const optCode = extractLeadingOptionCode(opt, { allowSpaceSeparated: allowSpaced });
       const optBody = stripLeadingOptionCode(opt, { allowSpaceSeparated: allowSpaced }).replace(/\s+/g, ' ').toLowerCase();
-      return optCode === rawCode && (!rawBody || !optBody || optBody === rawBody);
+      if (optCode !== rawCode) return false;
+      if (!rawBody || !optBody || optBody === rawBody) return true;
+      const looseOptBody = normalizeForLooseText(optBody);
+      if (looseOptBody && looseRawBody && (looseOptBody === looseRawBody || looseOptBody.includes(looseRawBody) || looseRawBody.includes(looseOptBody))) {
+        return true;
+      }
+      return false;
     });
     if (byCodeAndBody) return byCodeAndBody;
   }
 
   // Match by option body text when answer key gives the word itself (e.g. "future" -> "H future")
+  const looseRaw = normalizeForLooseText(normalizedRaw);
   const bodyMatches = cleanOptions.filter(opt => {
     const optBody = stripLeadingOptionCode(opt, { allowSpaceSeparated: allowSpaced }).replace(/\s+/g, ' ').toLowerCase();
-    return optBody && optBody === normalizedRaw;
+    if (!optBody) return false;
+    if (optBody === normalizedRaw) return true;
+    const looseOptBody = normalizeForLooseText(optBody);
+    return Boolean(looseOptBody && looseRaw && looseOptBody === looseRaw);
   });
   if (bodyMatches.length === 1) return bodyMatches[0];
 
