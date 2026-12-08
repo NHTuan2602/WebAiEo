@@ -232,10 +232,12 @@ export function useExamAntiCheat({
   enforceFullscreen = false,
   allowInternalCopyPaste = true,
   setExamState,
-  showToast
+  showToast,
+  onViolation = null
 }) {
   const antiCheatToastRef = useRef(null);
   const setExamStateRef = useRef(null);
+  const onViolationRef = useRef(null);
   const internalClipboardRef = useRef('');
   const lastValidInternalPasteAtRef = useRef(0);
   const hadEnteredFullscreenRef = useRef(false);
@@ -252,6 +254,7 @@ export function useExamAntiCheat({
   useEffect(() => {
     antiCheatToastRef.current = showToast;
     setExamStateRef.current = setExamState;
+    onViolationRef.current = onViolation;
   });
 
   const enterFullscreen = useCallback(async () => {
@@ -407,14 +410,28 @@ export function useExamAntiCheat({
       if (countTabSwitch) lastTabCountedAt = nowMs;
 
       const timeStr = new Date(nowMs).toTimeString().split(' ')[0];
-      setExamStateRef.current?.(prev => ({
-        ...prev,
-        tabSwitchCount: countTabSwitch ? prev.tabSwitchCount + 1 : prev.tabSwitchCount,
-        antiCheatLogs: [
-          ...prev.antiCheatLogs,
-          { timestamp: timeStr, skill: prev.skill, event, category, severity }
-        ]
-      }));
+      let reportedSkill = '';
+      setExamStateRef.current?.(prev => {
+        reportedSkill = prev?.skill || '';
+        return {
+          ...prev,
+          tabSwitchCount: countTabSwitch ? prev.tabSwitchCount + 1 : prev.tabSwitchCount,
+          antiCheatLogs: [
+            ...prev.antiCheatLogs,
+            { timestamp: timeStr, skill: prev.skill, event, category, severity }
+          ]
+        };
+      });
+      try {
+        onViolationRef.current?.({
+          timestamp: timeStr,
+          skill: reportedSkill,
+          event,
+          category,
+          severity,
+          countTabSwitch
+        });
+      } catch (_cbErr) {}
     };
 
     const markReturnedToExam = () => {

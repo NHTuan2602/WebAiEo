@@ -79,6 +79,8 @@ export default function ExamMode({
   examState,
   fullscreenExitCount = 0,
   fullscreenRequiredLock = false,
+  proctorWarningModal = null,
+  onDismissProctorWarning = null,
   handleFinalExamSubmit,
   handlePassageTextSelect,
   handlePlayListeningAudio,
@@ -520,12 +522,70 @@ export default function ExamMode({
   const currentWritingWords = activeWritingTask === 0 ? w1Words : w2Words;
   const currentWritingMinWords = activeWritingTask === 0 ? task1MinWords : task2MinWords;
 
+  const examWatermarkText = `@${String(currentUser?.username || 'student').trim()} · ${
+    examState?.startedAt || new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+  }`;
+
+  const renderExamWatermarkLayer = (layerKey) => (
+    <div
+      key={layerKey}
+      aria-hidden="true"
+      data-testid={`exam-watermark-${layerKey}`}
+      className="pointer-events-none select-none absolute inset-0 z-10 overflow-hidden opacity-[0.065] dark:opacity-[0.075]"
+    >
+      <div className="grid grid-cols-3 gap-x-10 gap-y-16 -rotate-24 scale-125 py-8 px-4">
+        {Array.from({ length: 18 }, (_, idx) => (
+          <div
+            key={`${layerKey}-${idx}`}
+            className="text-[11px] font-bold tracking-wider text-slate-900 dark:text-white whitespace-nowrap text-center"
+          >
+            {examWatermarkText}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
     <div
       translate="no"
       onContextMenu={cfg.antiCheatEnabled ? (e) => e.preventDefault() : undefined}
       className="min-h-screen bg-[#F8FAFC] dark:bg-[#121212] text-[#111827] dark:text-[#F3F4F6] flex flex-col justify-between select-none transition-colors font-exam notranslate"
     >
+      {/* Live Proctor Red Warning Popup (triggered via SSE by Teacher/Admin) */}
+      {proctorWarningModal && (
+        <div
+          data-testid="exam-proctor-warning-modal"
+          className="fixed inset-0 z-[140] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 select-none"
+        >
+          <div className="max-w-md w-full rounded-2xl bg-white dark:bg-[#18181B] border-2 border-rose-600 p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-xl bg-rose-100 dark:bg-rose-950/60 border border-rose-300 dark:border-rose-700 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <ShieldAlert className="w-6 h-6" />
+              </div>
+              <div className="min-w-0">
+                <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-extrabold uppercase tracking-wider bg-rose-600 text-white">
+                  Cảnh cáo trực tiếp từ Giám thị
+                </span>
+                <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
+                  Người gửi: <strong>{proctorWarningModal.sentBy || 'Giáo viên'}</strong>
+                </p>
+              </div>
+            </div>
+            <div className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800/60 p-3.5 text-sm font-semibold text-rose-900 dark:text-rose-200 leading-relaxed whitespace-pre-line">
+              {proctorWarningModal.message}
+            </div>
+            <button
+              type="button"
+              onClick={() => onDismissProctorWarning?.()}
+              className="w-full py-2.5 px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-bold transition-colors cursor-pointer"
+            >
+              Tôi đã hiểu &amp; tiếp tục làm bài
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Fullscreen & Focus Lock Privacy Shield (blocks Cốc Cốc / Edge Translate Sidebar & side-by-side windows) */}
       {(fullscreenRequiredLock || isWindowBlurred) && (
         <div
@@ -1033,8 +1093,9 @@ export default function ExamMode({
             splitPercent={splitPercent}
             onChangeSplit={setSplitPercent}
             left={
-              <div className="h-full rounded-lg border border-slate-200 dark:border-[#323232] bg-white dark:bg-[#141414] flex flex-col overflow-hidden">
-                <div className="px-5 pt-4 pb-3 border-b border-[#E5E7EB] dark:border-[#292929] shrink-0">
+              <div className="relative h-full rounded-lg border border-slate-200 dark:border-[#323232] bg-white dark:bg-[#141414] flex flex-col overflow-hidden">
+                {renderExamWatermarkLayer('reading')}
+                <div className="relative z-20 px-5 pt-4 pb-3 border-b border-[#E5E7EB] dark:border-[#292929] shrink-0">
                   <h3 className="font-extrabold text-[#111827] dark:text-white text-base sm:text-[17px] leading-snug">
                     {activePassage?.title || `Passage ${safePassageIdx + 1}`}
                   </h3>
@@ -1360,11 +1421,12 @@ export default function ExamMode({
             splitPercent={splitPercent}
             onChangeSplit={setSplitPercent}
             left={
-              <div className="h-full rounded-lg border border-slate-200 dark:border-[#323232] bg-white dark:bg-[#141414] flex flex-col overflow-hidden">
+              <div className="relative h-full rounded-lg border border-slate-200 dark:border-[#323232] bg-white dark:bg-[#141414] flex flex-col overflow-hidden">
+                {renderExamWatermarkLayer('writing')}
                 <div
                   onMouseUp={handlePassageTextSelect}
                   data-exam-copy-source="true"
-                  className="flex-1 overflow-y-auto cd-exam-scroll px-5 py-4 space-y-3.5 select-text"
+                  className="relative z-20 flex-1 overflow-y-auto cd-exam-scroll px-5 py-4 space-y-3.5 select-text"
                 >
                   <h3 className="text-base font-extrabold text-[#111827] dark:text-white">
                     Questions {activeWritingTask + 1}

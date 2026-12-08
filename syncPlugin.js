@@ -335,12 +335,582 @@ function sanitizeTestPayloadForStore(rawTest = {}) {
       }
     });
   }
+  const rawMaxViolations = Number(rawTest.maxViolations);
+  const safeMaxViolations = Number.isFinite(rawMaxViolations) && rawMaxViolations >= 1
+    ? Math.max(1, Math.min(50, Math.round(rawMaxViolations)))
+    : undefined;
+  const hasExplicitLiveMonitor = typeof rawTest.enableLiveMonitor === 'boolean';
   return {
     ...rawTest,
     title: cleanTitle,
     ...(safePrice !== undefined ? { priceVnd: safePrice } : {}),
     ...(safeMaxAttempts !== undefined ? { maxAttempts: safeMaxAttempts } : {}),
-    ...(safeDurations ? { sectionDurations: safeDurations } : {})
+    ...(safeDurations ? { sectionDurations: safeDurations } : {}),
+    ...(hasExplicitLiveMonitor ? { enableLiveMonitor: rawTest.enableLiveMonitor } : {}),
+    ...(safeMaxViolations !== undefined ? { maxViolations: safeMaxViolations } : {})
+  };
+}
+
+// ==========================================
+// RAM-ONLY EXAM SESSIONS, ANTI-CHEAT & LIVE PROCTORING (MOCK TEST 300K)
+// ==========================================
+const EXAM_GRACE_PERIOD_MS = 4 * 60 * 1000; // 4-minute grace period (within 3-5m spec) for audio upload / reconnect
+const MAX_SESSION_VIOLATIONS = 200;
+const EXAM_VIOLATION_RATE_MAX_PER_MIN = 45;
+const EXAM_DEVICE_LOCK_ERROR =
+  'Tài khoản đang thi Mock Test trên thiết bị khác. Nếu máy gặp sự cố, vui lòng liên hệ giáo viên để reset phiên đổi máy.';
+
+function ensureExamSessionMaps(store) {
+  if (!(store._examSessions instanceof Map)) {
+    store._examSessions = new Map();
+  }
+  if (!(store._activeExamSessionByUser instanceof Map)) {
+    store._activeExamSessionByUser = new Map();
+  }
+  return {
+    sessions: store._examSessions,
+    activeByUser: store._activeExamSessionByUser
+  };
+}
+
+function isUserSuspended(user) {
+  if (!user || typeof user !== 'object') return false;
+  if (user.isSuperAdmin || user.username === SUPER_ADMIN_USERNAME) return false;
+  return Boolean(user.suspended);
+}
+
+function getSuspendedUserErrorMessage(user) {
+  const reason = String(user?.suspendedReason || '').trim();
+  return reason
+    ? `Tài khoản của bạn đang bị tạm khóa. Lý do: ${reason}. Vui lòng liên hệ Giáo viên / Quản trị viên.`
+    : 'Tài khoản của bạn đang bị tạm khóa bởi Quản trị viên. Vui lòng liên hệ trung tâm để được hỗ trợ.';
+}
+
+function resolveTestLiveMonitorEnabled(test) {
+  if (!test || typeof test !== 'object') return false;
+  if (typeof test.enableLiveMonitor === 'boolean') return test.enableLiveMonitor;
+  if (test.testMode === 'single_skill') return false;
+  const price = Number(test.priceVnd) || 0;
+  return test.examCategory === 'periodic_mock' || price >= 300000;
+}
+
+function resolveTestMaxViolations(test) {
+  const raw = Number(test?.maxViolations);
+  if (Number.isFinite(raw) && raw >= 1) {
+    return Math.max(1, Math.min(50, Math.round(raw)));
+  }
+  return 3;
+}
+
+function computeTestTotalDurationSec(test) {
+  if (!test || typeof test !== 'object') return 60 * 60;
+  const defaults = { listening: 30, reading: 60, writing: 60, speaking: 14 };
+  const rawDurations = test.sectionDurations && typeof test.sectionDurations === 'object' ? test.sectionDurations : {};
+  const getSkillMin = (sk) => {
+    const v = Number(rawDurations[sk]);
+    return Number.isFinite(v) && v >= 1 ? Math.min(180, Math.round(v)) : (defaults[sk] || 30);
+  };
+  if (test.testMode === 'single_skill' && test.focusSkill) {
+    return getSkillMin(test.focusSkill) * 60;
+  }
+  const order = Array.isArray(test.sectionOrder) && test.sectionOrder.length > 0
+    ? test.sectionOrder
+    : ['listening', 'reading', 'writing', 'speaking'];
+  const validSkills = ['listening', 'reading', 'writing', 'speaking'];
+  const uniqueOrder = Array.from(new Set(order.filter(sk => validSkills.includes(sk))));
+  const finalOrder = uniqueOrder.length > 0 ? uniqueOrder : validSkills;
+  return finalOrder.reduce((sum, sk) => sum + getSkillMin(sk) * 60, 0);
+}
+
+function sanitizeDraftSnapshotForRam(rawDraft) {
+  if (!rawDraft || typeof rawDraft !== 'object') return null;
+  const rawAnswers = rawDraft.answers && typeof rawDraft.answers === 'object' ? rawDraft.answers : {};
+  const cleanAnswers = {};
+  let entryCount = 0;
+  for (const [k, v] of Object.entries(rawAnswers)) {
+    if (entryCount >= 250) break;
+    const key = String(k || '').slice(0, 80);
+    if (!key) continue;
+    if (typeof v === 'string') {
+      cleanAnswers[key] = v.slice(0, 12000);
+    } else if (typeof v === 'number' || typeof v === 'boolean') {
+      cleanAnswers[key] = v;
+    } else if (Array.isArray(v)) {
+      cleanAnswers[key] = v.slice(0, 20).map(item => String(item ?? '').slice(0, 200));
+    }
+    entryCount += 1;
+  }
+  const snap = {
+    answers: cleanAnswers,
+    skill: String(rawDraft.skill || 'listening').slice(0, 24),
+    sectionIdx: Math.max(0, Math.min(10, Math.floor(Number(rawDraft.sectionIdx) || 0))),
+    readingPassageIdx: Math.max(0, Math.min(20, Math.floor(Number(rawDraft.readingPassageIdx) || 0))),
+    listeningTrackIdx: Math.max(0, Math.min(20, Math.floor(Number(rawDraft.listeningTrackIdx) || 0))),
+    writingTaskIdx: Math.max(0, Math.min(4, Math.floor(Number(rawDraft.writingTaskIdx) || 0))),
+    timeRemaining: Math.max(0, Math.floor(Number(rawDraft.timeRemaining) || 0)),
+    accumulatedSeconds: Math.max(0, Math.floor(Number(rawDraft.accumulatedSeconds) || 0)),
+    startedAtMs: Number(rawDraft.startedAtMs) || 0,
+    startedAt: typeof rawDraft.startedAt === 'string' ? rawDraft.startedAt.slice(0, 60) : '',
+    updatedAtMs: Date.now()
+  };
+  try {
+    if (JSON.stringify(snap).length > 260_000) {
+      return {
+        ...snap,
+        answers: Object.fromEntries(
+          Object.entries(cleanAnswers).map(([k, v]) => [k, typeof v === 'string' ? v.slice(0, 4000) : v])
+        )
+      };
+    }
+  } catch {
+    return null;
+  }
+  return snap;
+}
+
+function expireSessionIfPastGrace(store, session, nowMs = Date.now()) {
+  if (!session || session.endedAtMs) return false;
+  const graceMs = Number(session.gracePeriodMs) || EXAM_GRACE_PERIOD_MS;
+  if (nowMs > Number(session.serverDeadlineMs || 0) + graceMs) {
+    session.endedAtMs = nowMs;
+    session.endReason = 'expired';
+    session.awaitingDeviceRebind = false;
+    const { activeByUser } = ensureExamSessionMaps(store);
+    const uKey = String(session.username || '').toLowerCase();
+    if (activeByUser.get(uKey) === session.examSessionId) {
+      activeByUser.delete(uKey);
+    }
+    return true;
+  }
+  return false;
+}
+
+function getActiveLiveMonitoredSession(store, username, nowMs = Date.now()) {
+  if (!store || !username) return null;
+  const { sessions, activeByUser } = ensureExamSessionMaps(store);
+  const uKey = String(username).trim().toLowerCase();
+  const activeId = activeByUser.get(uKey);
+  if (activeId) {
+    const sess = sessions.get(activeId);
+    if (sess && !sess.endedAtMs) {
+      if (expireSessionIfPastGrace(store, sess, nowMs)) return null;
+      if (sess.enableLiveMonitor) return sess;
+    } else if (!sess || sess.endedAtMs) {
+      activeByUser.delete(uKey);
+    }
+  }
+  for (const sess of sessions.values()) {
+    if (!sess || sess.endedAtMs) continue;
+    if (String(sess.username || '').toLowerCase() !== uKey) continue;
+    if (expireSessionIfPastGrace(store, sess, nowMs)) continue;
+    if (sess.enableLiveMonitor) {
+      activeByUser.set(uKey, sess.examSessionId);
+      return sess;
+    }
+  }
+  return null;
+}
+
+function findSessionForAttemptMerge(store, username, testId = '', examSessionId = '') {
+  if (!store || !username) return null;
+  const { sessions, activeByUser } = ensureExamSessionMaps(store);
+  const uKey = String(username).trim().toLowerCase();
+  const cleanTestId = String(testId || '').trim();
+  const cleanSessionId = String(examSessionId || '').trim();
+  if (cleanSessionId) {
+    const direct = sessions.get(cleanSessionId);
+    if (
+      direct &&
+      String(direct.username || '').toLowerCase() === uKey &&
+      (!cleanTestId || String(direct.testId || '') === cleanTestId) &&
+      !direct.attemptId
+    ) {
+      return direct;
+    }
+  }
+  const activeId = activeByUser.get(uKey);
+  if (activeId) {
+    const activeSess = sessions.get(activeId);
+    if (
+      activeSess &&
+      !activeSess.attemptId &&
+      (!cleanTestId || String(activeSess.testId || '') === cleanTestId)
+    ) {
+      return activeSess;
+    }
+  }
+  let latestCandidate = null;
+  for (const sess of sessions.values()) {
+    if (!sess || sess.attemptId) continue;
+    if (String(sess.username || '').toLowerCase() !== uKey) continue;
+    if (cleanTestId && String(sess.testId || '') !== cleanTestId) continue;
+    if (!latestCandidate || (sess.serverStartedAtMs || 0) > (latestCandidate.serverStartedAtMs || 0)) {
+      latestCandidate = sess;
+    }
+  }
+  return latestCandidate;
+}
+
+function pruneExpiredExamSessionsInRam(store, nowMs = Date.now()) {
+  const { sessions, activeByUser } = ensureExamSessionMaps(store);
+  let monitorChanged = false;
+  const RETENTION_AFTER_END_MS = 6 * 60 * 60 * 1000;
+  for (const [id, sess] of sessions.entries()) {
+    if (!sess) {
+      sessions.delete(id);
+      continue;
+    }
+    if (!sess.endedAtMs && expireSessionIfPastGrace(store, sess, nowMs)) {
+      if (sess.enableLiveMonitor) monitorChanged = true;
+    }
+    if (sess.endedAtMs && nowMs - sess.endedAtMs > RETENTION_AFTER_END_MS) {
+      sessions.delete(id);
+      const uKey = String(sess.username || '').toLowerCase();
+      if (activeByUser.get(uKey) === id) activeByUser.delete(uKey);
+    }
+  }
+  return monitorChanged;
+}
+
+function serializeExamSessionForStudent(session, nowMs = Date.now()) {
+  if (!session) return null;
+  const remainingServerSeconds = Math.max(0, Math.round((Number(session.serverDeadlineMs || 0) - nowMs) / 1000));
+  return {
+    examSessionId: session.examSessionId,
+    testId: session.testId,
+    testTitle: session.testTitle,
+    enableLiveMonitor: Boolean(session.enableLiveMonitor),
+    maxViolations: session.maxViolations || 3,
+    serverStartedAtMs: session.serverStartedAtMs,
+    serverDeadlineMs: session.serverDeadlineMs,
+    extraSeconds: Number(session.extraSeconds) || 0,
+    gracePeriodMs: Number(session.gracePeriodMs) || EXAM_GRACE_PERIOD_MS,
+    remainingServerSeconds,
+    tabSwitchCount: Number(session.tabSwitchCount) || 0,
+    violationCount: Array.isArray(session.violations) ? session.violations.length : 0,
+    violations: Array.isArray(session.violations) ? session.violations.slice(-50) : [],
+    awaitingDeviceRebind: Boolean(session.awaitingDeviceRebind),
+    draftSnapshot: session.draftSnapshot || null,
+    serverNowMs: nowMs
+  };
+}
+
+function mergeServerAndClientViolations(
+  serverViolations = [],
+  clientLogs = [],
+  serverTabSwitchCount = 0,
+  clientTabSwitchCount = 0
+) {
+  const merged = [];
+  const seenKeys = new Set();
+  const pushItem = (raw, source = 'server') => {
+    if (!raw || typeof raw !== 'object') return;
+    const event = String(raw.event || '').trim().slice(0, 260);
+    if (!event) return;
+    const timestamp = String(raw.timestamp || '').trim().slice(0, 24);
+    const skill = String(raw.skill || '').trim().slice(0, 24);
+    const category = String(raw.category || 'focus').trim().slice(0, 32);
+    const severity = ['low', 'medium', 'high'].includes(raw.severity) ? raw.severity : 'medium';
+    const dedupKey = `${timestamp}|${skill}|${event}`;
+    if (seenKeys.has(dedupKey)) return;
+    seenKeys.add(dedupKey);
+    merged.push({
+      timestamp: timestamp || new Date().toTimeString().split(' ')[0],
+      skill,
+      event,
+      category,
+      severity,
+      ...(source === 'server' ? { serverVerified: true } : {})
+    });
+  };
+  (Array.isArray(serverViolations) ? serverViolations : []).forEach(v => pushItem(v, 'server'));
+  (Array.isArray(clientLogs) ? clientLogs : []).forEach(v => {
+    if (merged.length < 250) pushItem(v, 'client');
+  });
+  const finalTabSwitchCount = Math.max(
+    Math.max(0, Math.round(Number(serverTabSwitchCount) || 0)),
+    Math.max(0, Math.round(Number(clientTabSwitchCount) || 0))
+  );
+  return {
+    antiCheatLogs: merged.slice(0, 250),
+    tabSwitchCount: finalTabSwitchCount
+  };
+}
+
+function startOrResumeExamSessionInRam(store, viewer, currentSid = '', payload = {}, nowMs = Date.now()) {
+  if (!viewer?.username) {
+    return { ok: false, status: 401, error: 'Vui lòng đăng nhập để bắt đầu bài thi.' };
+  }
+  const testId = String(payload?.testId || '').trim();
+  const test = (store.tests || []).find(t => t && t.id === testId);
+  if (!test) {
+    return { ok: false, status: 404, error: 'Không tìm thấy đề thi.' };
+  }
+  const isStaff = viewer.role === 'teacher' || Boolean(viewer.isSuperAdmin);
+  const enableLiveMonitor = isStaff ? false : resolveTestLiveMonitorEnabled(test);
+  const maxViolations = resolveTestMaxViolations(test);
+  const { sessions, activeByUser } = ensureExamSessionMaps(store);
+  const uKey = String(viewer.username).trim().toLowerCase();
+
+  // Enforce Mock Test 300k single-device lock ONLY for students when an active monitored session exists
+  if (!isStaff) {
+    const activeMonitored = getActiveLiveMonitoredSession(store, viewer.username, nowMs);
+    if (activeMonitored) {
+      if (activeMonitored.testId === test.id) {
+        if (activeMonitored.awaitingDeviceRebind) {
+          activeMonitored.boundSid = String(currentSid || '');
+          activeMonitored.awaitingDeviceRebind = false;
+          activeMonitored.reboundAtMs = nowMs;
+          activeMonitored.lastHeartbeatAtMs = nowMs;
+          return {
+            ok: true,
+            resumed: true,
+            rebound: true,
+            session: activeMonitored,
+            monitorChanged: true
+          };
+        }
+        if (!activeMonitored.boundSid || !currentSid || activeMonitored.boundSid === currentSid) {
+          if (!activeMonitored.boundSid && currentSid) {
+            activeMonitored.boundSid = String(currentSid);
+          }
+          activeMonitored.lastHeartbeatAtMs = nowMs;
+          return {
+            ok: true,
+            resumed: true,
+            rebound: false,
+            session: activeMonitored,
+            monitorChanged: false
+          };
+        }
+        return {
+          ok: false,
+          status: 403,
+          code: 'EXAM_IN_PROGRESS_ON_OTHER_DEVICE',
+          error: EXAM_DEVICE_LOCK_ERROR
+        };
+      }
+      // Trying to start another test from a second device while a Mock Test 300k is running on device 1
+      if (activeMonitored.boundSid && currentSid && activeMonitored.boundSid !== currentSid && !activeMonitored.awaitingDeviceRebind) {
+        return {
+          ok: false,
+          status: 403,
+          code: 'EXAM_IN_PROGRESS_ON_OTHER_DEVICE',
+          error: EXAM_DEVICE_LOCK_ERROR
+        };
+      }
+    }
+  }
+
+  // Resume existing non-monitored active session for the same (user, testId) if still within window
+  const existingId = activeByUser.get(uKey);
+  if (existingId) {
+    const existing = sessions.get(existingId);
+    if (existing && !existing.endedAtMs && !expireSessionIfPastGrace(store, existing, nowMs)) {
+      if (existing.testId === test.id && !existing.enableLiveMonitor) {
+        existing.lastHeartbeatAtMs = nowMs;
+        return {
+          ok: true,
+          resumed: true,
+          rebound: false,
+          session: existing,
+          monitorChanged: false
+        };
+      }
+    }
+  }
+
+  const baseDurationSec = computeTestTotalDurationSec(test);
+  const examSessionId = `exs_${crypto.randomBytes(8).toString('hex')}`;
+  const defaultFirstSkill =
+    test.testMode === 'single_skill' && test.focusSkill
+      ? test.focusSkill
+      : Array.isArray(test.sectionOrder) && test.sectionOrder.length > 0
+      ? test.sectionOrder[0]
+      : 'listening';
+
+  const session = {
+    examSessionId,
+    username: viewer.username,
+    studentName: viewer.name || viewer.username,
+    testId: test.id,
+    testTitle: test.title || test.id,
+    examCategory:
+      test.testMode === 'single_skill'
+        ? 'daily_zone'
+        : test.examCategory === 'periodic_mock' || Number(test.priceVnd) >= 300000
+        ? 'periodic_mock'
+        : 'real_exam',
+    enableLiveMonitor,
+    maxViolations,
+    boundSid: String(currentSid || ''),
+    awaitingDeviceRebind: false,
+    serverStartedAtMs: nowMs,
+    baseDurationSec,
+    extraSeconds: 0,
+    serverDeadlineMs: nowMs + baseDurationSec * 1000,
+    gracePeriodMs: EXAM_GRACE_PERIOD_MS,
+    violations: [],
+    tabSwitchCount: 0,
+    currentSkill: String(payload?.currentSkill || defaultFirstSkill).slice(0, 24),
+    remainingSeconds: baseDurationSec,
+    draftSnapshot: null,
+    lastHeartbeatAtMs: nowMs,
+    warnings: [],
+    endedAtMs: null,
+    endReason: '',
+    attemptId: null
+  };
+
+  sessions.set(examSessionId, session);
+  if (!isStaff) {
+    activeByUser.set(uKey, examSessionId);
+  }
+  return {
+    ok: true,
+    resumed: false,
+    rebound: false,
+    session,
+    monitorChanged: Boolean(enableLiveMonitor)
+  };
+}
+
+function reportExamViolationInRam(store, viewer, currentSid = '', payload = {}, nowMs = Date.now()) {
+  if (!viewer?.username) {
+    return { ok: false, status: 401, error: 'Chưa đăng nhập.' };
+  }
+  const examSessionId = String(payload?.examSessionId || '').trim();
+  const testId = String(payload?.testId || '').trim();
+  const session = findSessionForAttemptMerge(store, viewer.username, testId, examSessionId);
+  if (!session || session.endedAtMs) {
+    return { ok: true, ignored: true, violationCount: 0, tabSwitchCount: 0, monitorChanged: false };
+  }
+  if (
+    session.enableLiveMonitor &&
+    session.boundSid &&
+    currentSid &&
+    session.boundSid !== currentSid &&
+    !session.awaitingDeviceRebind
+  ) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'EXAM_IN_PROGRESS_ON_OTHER_DEVICE',
+      error: EXAM_DEVICE_LOCK_ERROR
+    };
+  }
+  // Light anti-spam rate-limit per exam session
+  if (!checkRateLimit(store._rateLimits, `exam_viol:${session.examSessionId}`, EXAM_VIOLATION_RATE_MAX_PER_MIN, 60 * 1000)) {
+    return {
+      ok: true,
+      throttled: true,
+      violationCount: session.violations.length,
+      tabSwitchCount: session.tabSwitchCount,
+      maxViolations: session.maxViolations,
+      exceededThreshold: session.tabSwitchCount >= session.maxViolations || session.violations.length >= session.maxViolations,
+      monitorChanged: false
+    };
+  }
+
+  const eventText = String(payload?.event || '').trim().slice(0, 260);
+  if (!eventText) {
+    return { ok: false, status: 400, error: 'Thiếu nội dung vi phạm.' };
+  }
+  const category = String(payload?.category || 'focus').trim().slice(0, 32);
+  const severity = ['low', 'medium', 'high'].includes(payload?.severity) ? payload.severity : 'medium';
+  const skill = String(payload?.skill || session.currentSkill || '').trim().slice(0, 24);
+  const countTabSwitch = Boolean(payload?.countTabSwitch);
+  const timestamp = String(payload?.timestamp || new Date(nowMs).toTimeString().split(' ')[0]).slice(0, 24);
+
+  if (session.violations.length < MAX_SESSION_VIOLATIONS) {
+    session.violations.push({
+      id: `v_${nowMs.toString(36)}_${session.violations.length + 1}`,
+      timestamp,
+      timestampMs: nowMs,
+      skill,
+      event: eventText,
+      category,
+      severity,
+      countTabSwitch
+    });
+  }
+  if (countTabSwitch) {
+    session.tabSwitchCount = (Number(session.tabSwitchCount) || 0) + 1;
+  }
+  session.lastHeartbeatAtMs = nowMs;
+
+  // HARD RULE: Exceeding maxViolations NEVER auto-suspends or auto-locks student accounts!
+  const exceededThreshold =
+    session.tabSwitchCount >= session.maxViolations || session.violations.length >= session.maxViolations;
+
+  return {
+    ok: true,
+    examSessionId: session.examSessionId,
+    violationCount: session.violations.length,
+    tabSwitchCount: session.tabSwitchCount,
+    maxViolations: session.maxViolations,
+    exceededThreshold,
+    monitorChanged: Boolean(session.enableLiveMonitor)
+  };
+}
+
+function updateExamSessionHeartbeatInRam(store, viewer, currentSid = '', payload = {}, nowMs = Date.now()) {
+  if (!viewer?.username) {
+    return { ok: false, status: 401, error: 'Chưa đăng nhập.' };
+  }
+  const examSessionId = String(payload?.examSessionId || '').trim();
+  const testId = String(payload?.testId || '').trim();
+  const session = findSessionForAttemptMerge(store, viewer.username, testId, examSessionId);
+  if (!session || session.endedAtMs) {
+    return { ok: true, active: false, monitored: false, monitorChanged: false };
+  }
+  if (expireSessionIfPastGrace(store, session, nowMs)) {
+    return { ok: true, active: false, expired: true, monitored: Boolean(session.enableLiveMonitor), monitorChanged: Boolean(session.enableLiveMonitor) };
+  }
+  // Only Mock Test 300k (enableLiveMonitor === true) updates Live Exam Monitor & RAM draft
+  if (!session.enableLiveMonitor) {
+    return { ok: true, active: true, monitored: false, monitorChanged: false };
+  }
+  if (session.boundSid && currentSid && session.boundSid !== currentSid && !session.awaitingDeviceRebind) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'EXAM_IN_PROGRESS_ON_OTHER_DEVICE',
+      error: EXAM_DEVICE_LOCK_ERROR
+    };
+  }
+  if (session.awaitingDeviceRebind && currentSid) {
+    session.boundSid = String(currentSid);
+    session.awaitingDeviceRebind = false;
+  }
+  if (payload?.currentSkill) {
+    session.currentSkill = String(payload.currentSkill).slice(0, 24);
+  }
+  const remSec = Number(payload?.remainingSeconds);
+  if (Number.isFinite(remSec) && remSec >= 0) {
+    session.remainingSeconds = Math.floor(remSec);
+  } else {
+    session.remainingSeconds = Math.max(0, Math.round((session.serverDeadlineMs - nowMs) / 1000));
+  }
+  if (payload?.draftSnapshot && typeof payload.draftSnapshot === 'object') {
+    const cleanSnap = sanitizeDraftSnapshotForRam(payload.draftSnapshot);
+    if (cleanSnap) session.draftSnapshot = cleanSnap;
+  }
+  session.lastHeartbeatAtMs = nowMs;
+
+  return {
+    ok: true,
+    active: true,
+    monitored: true,
+    monitorChanged: true,
+    examSessionId: session.examSessionId,
+    serverNowMs: nowMs,
+    serverDeadlineMs: session.serverDeadlineMs,
+    extraSeconds: Number(session.extraSeconds) || 0,
+    remainingServerSeconds: Math.max(0, Math.round((session.serverDeadlineMs - nowMs) / 1000)),
+    violationCount: session.violations.length,
+    tabSwitchCount: session.tabSwitchCount,
+    maxViolations: session.maxViolations
   };
 }
 
@@ -1284,6 +1854,10 @@ function sanitizeUserForViewer(user, viewer) {
     profileCoverUrl: resolveEffectiveProfileCoverUrl(user),
     avatarFrameId: resolveEffectiveAvatarFrameId(user),
     isGuest: Boolean(user.isGuest),
+    suspended: Boolean(user.suspended),
+    suspendedReason: typeof user.suspendedReason === 'string' ? user.suspendedReason : '',
+    suspendedAt: Number(user.suspendedAt) || 0,
+    suspendedBy: typeof user.suspendedBy === 'string' ? user.suspendedBy : '',
     totalPurchasedExams: getPurchasedExamCount(user),
     equippedTitleId:
       typeof user.equippedTitleId === 'string' && user.equippedTitleId
@@ -2210,6 +2784,19 @@ function classifyActionBroadcast(type, payload, viewer, store) {
       includeStaff: true,
       targetUsernames: Array.from(new Set([studentUname, viewer?.username].filter(Boolean))),
       isStaffActor: true
+    };
+  }
+
+  if (type === 'SET_USER_SUSPENDED' || type === 'FORCE_LOGOUT_USER') {
+    const targetKey = findUserKeyInStore(store, payload?.username) || normalizeUsernameKey(payload?.username);
+    return {
+      catalogChanged: false,
+      gameChanged: false,
+      responseScope: 'live',
+      scopes: ['live'],
+      broadcastAll: false,
+      includeStaff: true,
+      targetUsernames: Array.from(new Set([targetKey, viewer?.username].filter(Boolean)))
     };
   }
 
@@ -3974,6 +4561,8 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
           _aiInFlight,
           _pendingR2Media,
           _stopChatSweep,
+          _examSessions,
+          _activeExamSessionByUser,
           ...serializableStore
         } = store;
         const serialized = JSON.stringify(serializableStore);
@@ -6569,6 +7158,28 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
       return { allowed: true };
     }
 
+    case 'SET_USER_SUSPENDED':
+    case 'FORCE_LOGOUT_USER': {
+      if (!isTeacher) {
+        return { allowed: false, status: 403, error: 'Chỉ Giáo viên / Quản trị viên mới có quyền thực hiện thao tác này.' };
+      }
+      const targetKey = findUserKeyInStore(store, payload?.username);
+      const targetUser = targetKey ? store.users?.[targetKey] : null;
+      if (!targetKey || !targetUser) {
+        return { allowed: false, status: 404, error: 'Không tìm thấy tài khoản.' };
+      }
+      if (targetUser.isSuperAdmin || targetKey === SUPER_ADMIN_USERNAME) {
+        return { allowed: false, status: 403, error: 'Không thể khóa hoặc đăng xuất tài khoản Quản trị hệ thống.' };
+      }
+      if (targetKey === viewer.username) {
+        return { allowed: false, status: 403, error: 'Không thể tự khóa hoặc đăng xuất chính mình từ thao tác này.' };
+      }
+      if (targetUser.role === 'teacher' && !isSuperAdmin) {
+        return { allowed: false, status: 403, error: 'Chỉ Quản trị hệ thống mới có quyền thao tác lên tài khoản Giáo viên khác.' };
+      }
+      return { allowed: true };
+    }
+
     case 'DELETE_USER': {
       if (!isTeacher) {
         return { allowed: false, status: 403, error: 'Chỉ Giáo viên mới được xóa tài khoản.' };
@@ -7602,6 +8213,11 @@ function upsertSingleUserInStore(store, rawUname, rawUser, viewer) {
     }
     delete incoming.pass;
     incoming.tokenVersion = prevUser?.tokenVersion || 1;
+    // Preserve manual suspension metadata — can only be changed via SET_USER_SUSPENDED by Admin/Teacher
+    incoming.suspended = Boolean(prevUser?.suspended);
+    incoming.suspendedReason = typeof prevUser?.suspendedReason === 'string' ? prevUser.suspendedReason : '';
+    incoming.suspendedAt = Number(prevUser?.suspendedAt) || 0;
+    incoming.suspendedBy = typeof prevUser?.suspendedBy === 'string' ? prevUser.suspendedBy : '';
     if (uname === SUPER_ADMIN_USERNAME && isSuperAdmin) {
       incoming.isSuperAdmin = true;
       incoming.hiddenFromTeacher = true;
@@ -9828,6 +10444,51 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         const timeliness = computeTestTimelinessServer(testObj, submittedAtMs);
         const rawDuration = Math.max(0, Math.round(Number(attempt.durationSeconds) || 0));
         const rawStartedAtMs = parseScheduleTimestampServer(attempt.startedAtMs);
+        const matchedExamSession = findSessionForAttemptMerge(
+          store,
+          viewer.username,
+          attempt.testId,
+          attempt.examSessionId
+        );
+        const mergedAntiCheat = matchedExamSession
+          ? mergeServerAndClientViolations(
+              matchedExamSession.violations,
+              attempt.antiCheatLogs,
+              matchedExamSession.tabSwitchCount,
+              attempt.tabSwitchCount
+            )
+          : {
+              antiCheatLogs: Array.isArray(attempt.antiCheatLogs) ? attempt.antiCheatLogs.slice(0, 250) : [],
+              tabSwitchCount: Math.max(0, Math.round(Number(attempt.tabSwitchCount) || 0))
+            };
+        const effectiveMaxViolations = matchedExamSession?.maxViolations || resolveTestMaxViolations(testObj);
+        const violationThresholdExceeded =
+          mergedAntiCheat.tabSwitchCount >= effectiveMaxViolations ||
+          mergedAntiCheat.antiCheatLogs.length >= effectiveMaxViolations;
+
+        let serverDurationSeconds = null;
+        let lateSubmitSeconds = 0;
+        let serverStartedAtMsFinal = rawStartedAtMs || Math.max(1, submittedAtMs - rawDuration * 1000);
+        if (matchedExamSession) {
+          serverStartedAtMsFinal = matchedExamSession.serverStartedAtMs || serverStartedAtMsFinal;
+          serverDurationSeconds = Math.max(1, Math.round((submittedAtMs - serverStartedAtMsFinal) / 1000));
+          const effectiveDeadlineMs = Number(matchedExamSession.serverDeadlineMs) || 0;
+          const graceMs = Number(matchedExamSession.gracePeriodMs) || EXAM_GRACE_PERIOD_MS;
+          if (effectiveDeadlineMs > 0 && submittedAtMs > effectiveDeadlineMs + graceMs) {
+            // Grace period exceeded -> still SAVE attempt (never 403 / never lose student work), flag lateSubmitSeconds for teacher review
+            lateSubmitSeconds = Math.max(1, Math.round((submittedAtMs - effectiveDeadlineMs) / 1000));
+          }
+          matchedExamSession.endedAtMs = submittedAtMs;
+          matchedExamSession.endReason = 'submitted';
+          matchedExamSession.attemptId = attempt.id;
+          matchedExamSession.awaitingDeviceRebind = false;
+          const { activeByUser } = ensureExamSessionMaps(store);
+          const uKey = String(viewer.username || '').toLowerCase();
+          if (activeByUser.get(uKey) === matchedExamSession.examSessionId) {
+            activeByUser.delete(uKey);
+          }
+        }
+
         const cleanSpeakingRecordings = Array.isArray(attempt.speakingRecordings)
           ? attempt.speakingRecordings
               .filter(r => r && typeof r === 'object')
@@ -9841,15 +10502,22 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
           studentName: viewer.name || attempt.studentName,
           ...(existingAttemptRecord ? { testId: existingAttemptRecord.testId } : {}),
           ...(cleanSpeakingRecordings ? { speakingRecordings: cleanSpeakingRecordings } : {}),
-          startedAtMs: rawStartedAtMs || Math.max(1, submittedAtMs - rawDuration * 1000),
+          ...(matchedExamSession ? { examSessionId: matchedExamSession.examSessionId } : {}),
+          startedAtMs: serverStartedAtMsFinal,
           startedAt: typeof attempt.startedAt === 'string' && attempt.startedAt
             ? attempt.startedAt.slice(0, 60)
-            : formatViDateTimeServer(rawStartedAtMs || submittedAtMs),
+            : formatViDateTimeServer(serverStartedAtMsFinal),
           submittedAtMs,
           submittedAt: typeof attempt.submittedAt === 'string' && attempt.submittedAt
             ? attempt.submittedAt.slice(0, 60)
             : formatViDateTimeServer(submittedAtMs),
           durationSeconds: rawDuration,
+          ...(serverDurationSeconds !== null ? { serverDurationSeconds } : {}),
+          ...(lateSubmitSeconds > 0 ? { lateSubmitSeconds } : { lateSubmitSeconds: 0 }),
+          antiCheatLogs: mergedAntiCheat.antiCheatLogs,
+          tabSwitchCount: mergedAntiCheat.tabSwitchCount,
+          maxViolations: effectiveMaxViolations,
+          violationThresholdExceeded,
           ...timeliness,
           scores: sanitizedScores,
           ...(serverObjEval?.questionTypeBreakdown
@@ -10032,6 +10700,53 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       };
       delete updated.pass;
       store.users[uname] = updated;
+      changed = true;
+      break;
+    }
+
+    case 'SET_USER_SUSPENDED': {
+      const uname = findUserKeyInStore(store, payload.username);
+      const target = uname ? store.users?.[uname] : null;
+      if (!uname || !target || target.isSuperAdmin || uname === SUPER_ADMIN_USERNAME) break;
+      const nextSuspended = Boolean(payload.suspended);
+      const cleanReason = String(payload.reason || '').trim().slice(0, 300);
+      const nowMs = Date.now();
+      store.users[uname] = {
+        ...target,
+        suspended: nextSuspended,
+        suspendedReason: nextSuspended ? cleanReason : '',
+        suspendedAt: nextSuspended ? nowMs : 0,
+        suspendedBy: nextSuspended ? String(viewer?.username || '') : '',
+        tokenVersion: nextSuspended ? (target.tokenVersion || 1) + 1 : (target.tokenVersion || 1)
+      };
+      appendAdminAuditLog(store, viewer, {
+        action: nextSuspended ? 'SUSPEND_USER' : 'UNSUSPEND_USER',
+        category: 'user',
+        targetId: uname,
+        targetLabel: target.name || uname,
+        summary: nextSuspended
+          ? `Khóa tài khoản ${target.name || uname} (@${uname})${cleanReason ? ` — Lý do: ${cleanReason}` : ''}`
+          : `Mở khóa tài khoản ${target.name || uname} (@${uname})`
+      });
+      changed = true;
+      break;
+    }
+
+    case 'FORCE_LOGOUT_USER': {
+      const uname = findUserKeyInStore(store, payload.username);
+      const target = uname ? store.users?.[uname] : null;
+      if (!uname || !target || target.isSuperAdmin || uname === SUPER_ADMIN_USERNAME) break;
+      store.users[uname] = {
+        ...target,
+        tokenVersion: (target.tokenVersion || 1) + 1
+      };
+      appendAdminAuditLog(store, viewer, {
+        action: 'FORCE_LOGOUT_USER',
+        category: 'user',
+        targetId: uname,
+        targetLabel: target.name || uname,
+        summary: `Đăng xuất tất cả thiết bị của ${target.name || uname} (@${uname})`
+      });
       changed = true;
       break;
     }
@@ -12802,6 +13517,8 @@ const IMMEDIATE_PERSIST_ACTIONS = new Set([
   'UPSERT_USER',
   'UPSERT_USERS_BULK',
   'RESET_USER_PASSWORD',
+  'SET_USER_SUSPENDED',
+  'FORCE_LOGOUT_USER',
   'DELETE_USER',
   'DELETE_USERS_BULK',
   'UPSERT_CLASS',
@@ -13100,6 +13817,117 @@ export function attachSyncMiddleware(
     broadcastTimer.unref?.();
   };
 
+  const sendDirectSseEvent = (eventName, dataObj, { targetUsernames = [], targetSid = '', staffOnly = false } = {}) => {
+    const targetsLower = new Set(
+      (Array.isArray(targetUsernames) ? targetUsernames : [])
+        .map(u => String(u || '').trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const cleanTargetSid = String(targetSid || '').trim();
+    const frame = `event: ${eventName}\ndata: ${JSON.stringify(dataObj)}\n\n`;
+    let delivered = 0;
+    for (const sseRes of sseClients) {
+      if (sseRes.destroyed || sseRes.writableEnded) {
+        sseClients.delete(sseRes);
+        continue;
+      }
+      const info = sseClientUsers.get(sseRes);
+      if (!info?.username) continue;
+      const matchedKey = findUserKeyInStore(store, info.username);
+      const userRec = matchedKey ? store.users?.[matchedKey] : null;
+      if (!userRec || (userRec.tokenVersion || 1) !== info.tokenVersion || isUserSuspended(userRec)) {
+        continue;
+      }
+      const isStaffUser = Boolean(userRec.role === 'teacher' || userRec.isSuperAdmin);
+      if (staffOnly) {
+        if (!isStaffUser) continue;
+      } else {
+        if (targetsLower.size > 0 && !targetsLower.has(String(info.username).trim().toLowerCase())) {
+          continue;
+        }
+        if (cleanTargetSid && String(info.sid || '') !== cleanTargetSid) {
+          continue;
+        }
+      }
+      try {
+        sseRes.write(frame);
+        delivered += 1;
+      } catch {
+        sseClients.delete(sseRes);
+      }
+    }
+    return delivered;
+  };
+
+  const isStudentOnlineViaSse = (username, boundSid = '') => {
+    const uLower = String(username || '').trim().toLowerCase();
+    if (!uLower) return false;
+    const cleanBoundSid = String(boundSid || '').trim();
+    for (const sseRes of sseClients) {
+      if (sseRes.destroyed || sseRes.writableEnded) continue;
+      const info = sseClientUsers.get(sseRes);
+      if (!info?.username) continue;
+      if (String(info.username).trim().toLowerCase() !== uLower) continue;
+      if (cleanBoundSid && info.sid && info.sid !== cleanBoundSid) continue;
+      return true;
+    }
+    return false;
+  };
+
+  const buildLiveExamMonitorList = (nowMs = Date.now()) => {
+    pruneExpiredExamSessionsInRam(store, nowMs);
+    const { sessions } = ensureExamSessionMaps(store);
+    const rows = [];
+    for (const sess of sessions.values()) {
+      if (!sess || sess.endedAtMs || !sess.enableLiveMonitor) continue;
+      const remainingServerSeconds = Math.max(0, Math.round((Number(sess.serverDeadlineMs || 0) - nowMs) / 1000));
+      const violationCount = Array.isArray(sess.violations) ? sess.violations.length : 0;
+      const tabSwitchCount = Number(sess.tabSwitchCount) || 0;
+      const maxViolations = sess.maxViolations || 3;
+      const onlineViaSse = isStudentOnlineViaSse(sess.username, sess.awaitingDeviceRebind ? '' : sess.boundSid);
+      rows.push({
+        examSessionId: sess.examSessionId,
+        username: sess.username,
+        studentName: sess.studentName || sess.username,
+        testId: sess.testId,
+        testTitle: sess.testTitle || sess.testId,
+        currentSkill: sess.currentSkill || 'listening',
+        remainingSeconds: Number.isFinite(Number(sess.remainingSeconds)) ? Number(sess.remainingSeconds) : remainingServerSeconds,
+        remainingServerSeconds,
+        serverStartedAtMs: sess.serverStartedAtMs,
+        serverDeadlineMs: sess.serverDeadlineMs,
+        extraSeconds: Number(sess.extraSeconds) || 0,
+        gracePeriodMs: Number(sess.gracePeriodMs) || EXAM_GRACE_PERIOD_MS,
+        violationCount,
+        tabSwitchCount,
+        maxViolations,
+        exceededThreshold: tabSwitchCount >= maxViolations || violationCount >= maxViolations,
+        recentViolations: Array.isArray(sess.violations) ? sess.violations.slice(-5).reverse() : [],
+        awaitingDeviceRebind: Boolean(sess.awaitingDeviceRebind),
+        hasDraftSnapshot: Boolean(sess.draftSnapshot),
+        draftAnsweredCount: sess.draftSnapshot?.answers ? Object.keys(sess.draftSnapshot.answers).length : 0,
+        onlineViaSse,
+        lastHeartbeatAtMs: sess.lastHeartbeatAtMs || sess.serverStartedAtMs,
+        warningsCount: Array.isArray(sess.warnings) ? sess.warnings.length : 0
+      });
+    }
+    rows.sort((a, b) => {
+      if (b.exceededThreshold !== a.exceededThreshold) return b.exceededThreshold ? 1 : -1;
+      if (b.tabSwitchCount !== a.tabSwitchCount) return b.tabSwitchCount - a.tabSwitchCount;
+      return (a.serverDeadlineMs || 0) - (b.serverDeadlineMs || 0);
+    });
+    return rows;
+  };
+
+  let lastMonitorPushAtMs = 0;
+  const notifyStaffMonitorUpdate = ({ immediate = false } = {}) => {
+    const nowMs = Date.now();
+    if (!immediate && nowMs - lastMonitorPushAtMs < 1500) return;
+    lastMonitorPushAtMs = nowMs;
+    const activeCount = buildLiveExamMonitorList(nowMs).length;
+    sendDirectSseEvent('proctor_monitor_update', { ts: nowMs, activeCount }, { staffOnly: true });
+  };
+
   // Sweep expired 10-minute room chats, stale >24h room password unlocks, stale PvP matches,
   // Monday 00:00 VN weekly game score rollover, and quarterly PvP rank season reset
   const ROOM_UNLOCK_TTL_MS = 24 * 60 * 60 * 1000;
@@ -13129,6 +13957,10 @@ export function attachSyncMiddleware(
 
   const chatSweepTimer = setInterval(() => {
     const nowMs = Date.now();
+    // Prune expired RAM-only exam sessions without touching disk or bumping liveVersion
+    if (pruneExpiredExamSessionsInRam(store, nowMs)) {
+      notifyStaffMonitorUpdate({ immediate: true });
+    }
     const chatsPruned = pruneExpiredStoreChats(store, nowMs);
     const unlocksPruned = pruneExpiredRoomUnlocks(nowMs);
     const pvpStaleMutated = pruneStaleKnightPvpRuntime(store, nowMs);
@@ -13255,6 +14087,33 @@ export function attachSyncMiddleware(
       activeTelemetry.recordActiveUser(viewer);
     }
 
+    // Block manually suspended accounts across all authenticated endpoints (except logout/login)
+    if (viewer && isUserSuspended(viewer) && reqUrl !== '/auth/logout' && reqUrl !== '/auth/login') {
+      const suspMsg = getSuspendedUserErrorMessage(viewer);
+      if (reqUrl === '/stream') {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-cache, no-transform');
+        res.write(
+          `event: sync_version\ndata: ${JSON.stringify({
+            version: store.version,
+            changedScopes: ['auth'],
+            authInvalid: true,
+            suspended: true,
+            error: suspMsg
+          })}\n\n`
+        );
+        res.end();
+        return;
+      }
+      sendJsonResponse(res, 403, {
+        ok: false,
+        code: 'ACCOUNT_SUSPENDED',
+        error: suspMsg
+      });
+      return;
+    }
+
     if (req.method === 'POST' && reqUrl === '/auth/login') {
       try {
         const body = await readJsonBody(req);
@@ -13287,6 +14146,40 @@ export function attachSyncMiddleware(
         store._rateLimits?.delete(rateKey);
         if (unameRateKey) store._rateLimits?.delete(userRateKey);
 
+        // Manual suspension check (Admin/Teacher only)
+        if (isUserSuspended(user)) {
+          sendJsonResponse(res, 403, {
+            ok: false,
+            code: 'ACCOUNT_SUSPENDED',
+            error: getSuspendedUserErrorMessage(user)
+          });
+          return;
+        }
+
+        // Single-device lock ONLY when student has an active Mock Test 300k session (enableLiveMonitor === true).
+        // Teachers/Admins and non-300k sessions (100k, Daily Zone, normal browsing) are completely unaffected.
+        let activeMockSession = null;
+        if (user.role !== 'teacher' && !user.isSuperAdmin) {
+          activeMockSession = getActiveLiveMonitoredSession(store, user.username, Date.now());
+          if (activeMockSession && !activeMockSession.awaitingDeviceRebind) {
+            const isSameBoundDevice = Boolean(
+              viewer &&
+              viewer.username === user.username &&
+              viewerPayload?.sid &&
+              activeMockSession.boundSid &&
+              viewerPayload.sid === activeMockSession.boundSid
+            );
+            if (!isSameBoundDevice) {
+              sendJsonResponse(res, 403, {
+                ok: false,
+                code: 'EXAM_IN_PROGRESS_ON_OTHER_DEVICE',
+                error: EXAM_DEVICE_LOCK_ERROR
+              });
+              return;
+            }
+          }
+        }
+
         if (recordUserLoginDay(store, user)) {
           bumpStoreScopeVersions({ live: true });
           onChanged?.(store);
@@ -13298,7 +14191,20 @@ export function attachSyncMiddleware(
           });
         }
 
-        const sid = crypto.randomBytes(8).toString('hex');
+        const sid =
+          activeMockSession &&
+          !activeMockSession.awaitingDeviceRebind &&
+          viewerPayload?.sid &&
+          viewerPayload.sid === activeMockSession.boundSid
+            ? viewerPayload.sid
+            : crypto.randomBytes(8).toString('hex');
+        if (activeMockSession && activeMockSession.awaitingDeviceRebind) {
+          activeMockSession.boundSid = sid;
+          activeMockSession.awaitingDeviceRebind = false;
+          activeMockSession.reboundAtMs = Date.now();
+          activeMockSession.lastHeartbeatAtMs = Date.now();
+          notifyStaffMonitorUpdate({ immediate: true });
+        }
         const token = signToken(
           {
             username: user.username,
@@ -13317,7 +14223,8 @@ export function attachSyncMiddleware(
           {
             ok: true,
             user: sanitizeUserForViewer(user, user),
-            snapshot: getSnapshotForViewer(store, user)
+            snapshot: getSnapshotForViewer(store, user),
+            ...(activeMockSession ? { activeExamSession: serializeExamSessionForStudent(activeMockSession) } : {})
           },
           req
         );
@@ -13449,6 +14356,13 @@ export function attachSyncMiddleware(
           targetUsernames: [viewer.username]
         });
       }
+      let activeExamSessionForViewer = null;
+      if (viewer && viewer.role !== 'teacher' && !viewer.isSuperAdmin) {
+        const activeMock = getActiveLiveMonitoredSession(store, viewer.username, Date.now());
+        if (activeMock && (!activeMock.boundSid || activeMock.boundSid === viewerPayload?.sid || activeMock.awaitingDeviceRebind)) {
+          activeExamSessionForViewer = serializeExamSessionForStudent(activeMock);
+        }
+      }
       sendJsonResponse(
         res,
         200,
@@ -13456,6 +14370,7 @@ export function attachSyncMiddleware(
           ok: true,
           authenticated: Boolean(viewer),
           user: viewer ? sanitizeUserForViewer(viewer, viewer) : null,
+          ...(activeExamSessionForViewer ? { activeExamSession: activeExamSessionForViewer } : {}),
           snapshot: getSnapshotForViewer(store, viewer)
         },
         req
@@ -16462,9 +17377,480 @@ Return ONLY strictly valid JSON (no markdown):
       return;
     }
 
+    // ==========================================
+    // RAM-ONLY EXAM SESSION & LIVE PROCTORING ENDPOINTS (ZERO DISK I/O, ZERO STUDENT SSE FANOUT)
+    // ==========================================
+    if (req.method === 'POST' && reqUrl === '/exam/session/start') {
+      try {
+        const body = await readJsonBody(req);
+        const result = startOrResumeExamSessionInRam(store, viewer, viewerPayload?.sid || '', body, Date.now());
+        if (!result.ok) {
+          sendJsonResponse(res, result.status || 403, {
+            ok: false,
+            error: result.error || 'Không thể khởi tạo phiên thi.',
+            ...(result.code ? { code: result.code } : {})
+          });
+          return;
+        }
+        if (result.monitorChanged) {
+          notifyStaffMonitorUpdate({ immediate: true });
+        }
+        sendJsonResponse(res, 200, {
+          ok: true,
+          resumed: Boolean(result.resumed),
+          rebound: Boolean(result.rebound),
+          session: serializeExamSessionForStudent(result.session)
+        });
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Lỗi khởi tạo phiên thi.' });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/exam/session/violation') {
+      try {
+        const body = await readJsonBody(req);
+        const result = reportExamViolationInRam(store, viewer, viewerPayload?.sid || '', body, Date.now());
+        if (!result.ok) {
+          sendJsonResponse(res, result.status || 403, {
+            ok: false,
+            error: result.error || 'Không thể ghi nhận vi phạm.',
+            ...(result.code ? { code: result.code } : {})
+          });
+          return;
+        }
+        if (result.monitorChanged) {
+          notifyStaffMonitorUpdate({ immediate: true });
+        }
+        sendJsonResponse(res, 200, {
+          ok: true,
+          examSessionId: result.examSessionId || '',
+          violationCount: result.violationCount || 0,
+          tabSwitchCount: result.tabSwitchCount || 0,
+          maxViolations: result.maxViolations || 3,
+          exceededThreshold: Boolean(result.exceededThreshold),
+          ...(result.throttled ? { throttled: true } : {})
+        });
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Lỗi ghi nhận vi phạm.' });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/exam/session/heartbeat') {
+      try {
+        const body = await readJsonBody(req, 512 * 1024);
+        const result = updateExamSessionHeartbeatInRam(store, viewer, viewerPayload?.sid || '', body, Date.now());
+        if (!result.ok) {
+          sendJsonResponse(res, result.status || 403, {
+            ok: false,
+            error: result.error || 'Không thể đồng bộ nhịp phiên thi.',
+            ...(result.code ? { code: result.code } : {})
+          });
+          return;
+        }
+        if (result.monitorChanged) {
+          notifyStaffMonitorUpdate({ immediate: false });
+        }
+        sendJsonResponse(res, 200, {
+          ok: true,
+          active: Boolean(result.active),
+          monitored: Boolean(result.monitored),
+          ...(result.expired ? { expired: true } : {}),
+          ...(result.examSessionId ? { examSessionId: result.examSessionId } : {}),
+          ...(result.serverNowMs ? { serverNowMs: result.serverNowMs } : {}),
+          ...(result.serverDeadlineMs ? { serverDeadlineMs: result.serverDeadlineMs } : {}),
+          ...(result.extraSeconds !== undefined ? { extraSeconds: result.extraSeconds } : {}),
+          ...(result.remainingServerSeconds !== undefined ? { remainingServerSeconds: result.remainingServerSeconds } : {}),
+          ...(result.violationCount !== undefined ? { violationCount: result.violationCount } : {}),
+          ...(result.tabSwitchCount !== undefined ? { tabSwitchCount: result.tabSwitchCount } : {})
+        });
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Lỗi heartbeat phiên thi.' });
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && reqUrl === '/proctor/live-sessions') {
+      const isStaff = Boolean(viewer && (viewer.role === 'teacher' || viewer.isSuperAdmin));
+      if (!isStaff) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Giáo viên / Quản trị viên mới có quyền truy cập Phòng Thi Trực Tiếp.' });
+        return;
+      }
+      const nowMs = Date.now();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        serverNowMs: nowMs,
+        sessions: buildLiveExamMonitorList(nowMs)
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/proctor/warn') {
+      const isStaff = Boolean(viewer && (viewer.role === 'teacher' || viewer.isSuperAdmin));
+      if (!isStaff) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Giáo viên / Quản trị viên mới có quyền gửi cảnh cáo.' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const sessionId = String(body?.examSessionId || '').trim();
+        const message = String(body?.message || '').trim().slice(0, 400);
+        if (!sessionId || !message) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Thiếu mã phiên thi hoặc nội dung cảnh cáo.' });
+          return;
+        }
+        const { sessions } = ensureExamSessionMaps(store);
+        const sess = sessions.get(sessionId);
+        if (!sess || sess.endedAtMs) {
+          sendJsonResponse(res, 404, { ok: false, error: 'Phiên thi không còn hoạt động.' });
+          return;
+        }
+        const nowMs = Date.now();
+        const warning = {
+          id: `warn_${nowMs.toString(36)}`,
+          message,
+          sentBy: viewer.name || viewer.username,
+          sentByUsername: viewer.username,
+          sentAtMs: nowMs
+        };
+        sess.warnings = [...(Array.isArray(sess.warnings) ? sess.warnings.slice(-19) : []), warning];
+        const delivered = sendDirectSseEvent(
+          'exam_proctor_cmd',
+          {
+            cmd: 'WARN',
+            examSessionId: sess.examSessionId,
+            testId: sess.testId,
+            message,
+            sentBy: warning.sentBy,
+            sentAtMs: nowMs
+          },
+          { targetUsernames: [sess.username] }
+        );
+        notifyStaffMonitorUpdate({ immediate: true });
+        sendJsonResponse(res, 200, {
+          ok: true,
+          delivered,
+          warning
+        });
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Lỗi gửi cảnh cáo.' });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/proctor/add-time') {
+      const isStaff = Boolean(viewer && (viewer.role === 'teacher' || viewer.isSuperAdmin));
+      if (!isStaff) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Giáo viên / Quản trị viên mới có quyền cộng thêm giờ thi.' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const sessionId = String(body?.examSessionId || '').trim();
+        const minutes = Math.max(1, Math.min(60, Math.round(Number(body?.minutes) || 5)));
+        const { sessions } = ensureExamSessionMaps(store);
+        const sess = sessions.get(sessionId);
+        if (!sess || sess.endedAtMs) {
+          sendJsonResponse(res, 404, { ok: false, error: 'Phiên thi không còn hoạt động.' });
+          return;
+        }
+        const addSeconds = minutes * 60;
+        const nowMs = Date.now();
+        sess.extraSeconds = (Number(sess.extraSeconds) || 0) + addSeconds;
+        sess.serverDeadlineMs = Math.max(nowMs, Number(sess.serverDeadlineMs) || nowMs) + addSeconds * 1000;
+        sess.remainingSeconds = Math.max(0, Number(sess.remainingSeconds) || 0) + addSeconds;
+        const delivered = sendDirectSseEvent(
+          'exam_proctor_cmd',
+          {
+            cmd: 'ADD_TIME',
+            examSessionId: sess.examSessionId,
+            testId: sess.testId,
+            addMinutes: minutes,
+            addSeconds,
+            extraSeconds: sess.extraSeconds,
+            serverDeadlineMs: sess.serverDeadlineMs,
+            sentBy: viewer.name || viewer.username,
+            sentAtMs: nowMs
+          },
+          { targetUsernames: [sess.username] }
+        );
+        notifyStaffMonitorUpdate({ immediate: true });
+        sendJsonResponse(res, 200, {
+          ok: true,
+          delivered,
+          addSeconds,
+          extraSeconds: sess.extraSeconds,
+          serverDeadlineMs: sess.serverDeadlineMs
+        });
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Lỗi cộng thêm giờ thi.' });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/proctor/reset-device') {
+      const isStaff = Boolean(viewer && (viewer.role === 'teacher' || viewer.isSuperAdmin));
+      if (!isStaff) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Giáo viên / Quản trị viên mới có quyền reset phiên đổi máy.' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const sessionId = String(body?.examSessionId || '').trim();
+        const { sessions } = ensureExamSessionMaps(store);
+        const sess = sessions.get(sessionId);
+        if (!sess || sess.endedAtMs) {
+          sendJsonResponse(res, 404, { ok: false, error: 'Phiên thi không còn hoạt động.' });
+          return;
+        }
+        const nowMs = Date.now();
+        const oldSid = String(sess.boundSid || '');
+        sess.awaitingDeviceRebind = true;
+        sess.boundSid = '';
+        sess.deviceResetAtMs = nowMs;
+        sess.deviceResetBy = viewer.username;
+        const delivered = sendDirectSseEvent(
+          'exam_proctor_cmd',
+          {
+            cmd: 'DEVICE_RESET_KICK',
+            examSessionId: sess.examSessionId,
+            testId: sess.testId,
+            message: 'Giáo viên đã reset phiên để chuyển sang thiết bị mới. Thiết bị này đã rời khỏi phòng thi để tránh trùng bài nộp.',
+            sentBy: viewer.name || viewer.username,
+            sentAtMs: nowMs
+          },
+          { targetUsernames: [sess.username], ...(oldSid ? { targetSid: oldSid } : {}) }
+        );
+        notifyStaffMonitorUpdate({ immediate: true });
+        sendJsonResponse(res, 200, {
+          ok: true,
+          delivered,
+          examSessionId: sess.examSessionId,
+          awaitingDeviceRebind: true
+        });
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Lỗi reset phiên đổi máy.' });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/proctor/force-submit') {
+      const isStaff = Boolean(viewer && (viewer.role === 'teacher' || viewer.isSuperAdmin));
+      if (!isStaff) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Giáo viên / Quản trị viên mới có quyền buộc nộp bài.' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const sessionId = String(body?.examSessionId || '').trim();
+        const useRamDraftIfOffline = Boolean(body?.useRamDraftIfOffline);
+        const { sessions, activeByUser } = ensureExamSessionMaps(store);
+        const sess = sessions.get(sessionId);
+        if (!sess || sess.endedAtMs) {
+          sendJsonResponse(res, 404, { ok: false, error: 'Phiên thi không còn hoạt động.' });
+          return;
+        }
+        const nowMs = Date.now();
+        const delivered = sendDirectSseEvent(
+          'exam_proctor_cmd',
+          {
+            cmd: 'FORCE_SUBMIT',
+            examSessionId: sess.examSessionId,
+            testId: sess.testId,
+            message: 'Giáo viên / Giám thị đã yêu cầu kết thúc và nộp bài thi ngay lập tức.',
+            sentBy: viewer.name || viewer.username,
+            sentAtMs: nowMs
+          },
+          { targetUsernames: [sess.username] }
+        );
+
+        // If student is offline (or teacher explicitly confirms server-side chốt nộp from RAM draft), finalize attempt now
+        if (useRamDraftIfOffline || delivered === 0) {
+          const testObj = (store.tests || []).find(t => t && t.id === sess.testId);
+          const draftAnswers = sess.draftSnapshot?.answers && typeof sess.draftSnapshot.answers === 'object'
+            ? sess.draftSnapshot.answers
+            : {};
+          const serverObjEval = evaluateObjectiveScoresForAttempt(testObj, draftAnswers);
+          const effectiveTestMode = testObj?.testMode === 'single_skill' ? 'single_skill' : 'full_exam';
+          const focusSkill = effectiveTestMode === 'single_skill' ? (testObj?.focusSkill || null) : null;
+          const isSingleObjective = effectiveTestMode === 'single_skill' && (focusSkill === 'reading' || focusSkill === 'listening');
+          const sanitizedScores = effectiveTestMode === 'single_skill' && focusSkill
+            ? {
+                ...(focusSkill === 'listening' ? { listening: serverObjEval?.scores?.listening || { raw: 0, total: 0, band: null } } : {}),
+                ...(focusSkill === 'reading' ? { reading: serverObjEval?.scores?.reading || { raw: 0, total: 0, band: null } } : {}),
+                ...(focusSkill === 'writing' ? { writing: { task1Band: null, task2Band: null, overallBand: null } } : {}),
+                ...(focusSkill === 'speaking' ? { speaking: { band: null, criteria: {} } } : {})
+              }
+            : {
+                listening: serverObjEval?.scores?.listening || { raw: 0, total: 0, band: null },
+                reading: serverObjEval?.scores?.reading || { raw: 0, total: 0, band: null },
+                writing: { task1Band: null, task2Band: null, overallBand: null },
+                speaking: { band: null, criteria: {} }
+              };
+          const serverDurationSeconds = Math.max(1, Math.round((nowMs - (sess.serverStartedAtMs || nowMs)) / 1000));
+          const graceMs = Number(sess.gracePeriodMs) || EXAM_GRACE_PERIOD_MS;
+          const lateSubmitSeconds =
+            sess.serverDeadlineMs && nowMs > sess.serverDeadlineMs + graceMs
+              ? Math.max(1, Math.round((nowMs - sess.serverDeadlineMs) / 1000))
+              : 0;
+          const mergedViolations = mergeServerAndClientViolations(sess.violations, [], sess.tabSwitchCount, 0);
+          const attemptId = `att_fs_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+          const timeliness = computeTestTimelinessServer(testObj, nowMs);
+          const forcedAttempt = {
+            id: attemptId,
+            testId: sess.testId,
+            testTitle: sess.testTitle || testObj?.title || sess.testId,
+            testMode: effectiveTestMode,
+            focusSkill,
+            examCategory: sess.examCategory || 'periodic_mock',
+            examSessionId: sess.examSessionId,
+            studentId: sess.username,
+            studentName: sess.studentName || sess.username,
+            startedAtMs: sess.serverStartedAtMs || nowMs,
+            startedAt: formatViDateTimeServer(sess.serverStartedAtMs || nowMs),
+            submittedAtMs: nowMs,
+            submittedAt: formatViDateTimeServer(nowMs),
+            durationSeconds: serverDurationSeconds,
+            serverDurationSeconds,
+            lateSubmitSeconds,
+            answers: draftAnswers,
+            antiCheatLogs: mergedViolations.antiCheatLogs,
+            tabSwitchCount: mergedViolations.tabSwitchCount,
+            maxViolations: sess.maxViolations || 3,
+            violationThresholdExceeded:
+              mergedViolations.tabSwitchCount >= (sess.maxViolations || 3) ||
+              mergedViolations.antiCheatLogs.length >= (sess.maxViolations || 3),
+            forcedSubmitByTeacher: true,
+            forcedSubmitBy: viewer.username,
+            forcedSubmitAtMs: nowMs,
+            ...timeliness,
+            scores: sanitizedScores,
+            ...(serverObjEval?.questionTypeBreakdown ? { questionTypeBreakdown: serverObjEval.questionTypeBreakdown } : {}),
+            overallBand: isSingleObjective ? (serverObjEval?.overallBand ?? null) : null,
+            teacherGraded: isSingleObjective,
+            aiGraded: false,
+            teacherFeedback: ''
+          };
+
+          store.attempts = [forcedAttempt, ...(store.attempts || [])];
+          appendAdminAuditLog(store, viewer, {
+            action: 'FORCE_SUBMIT_EXAM_SESSION',
+            category: 'exam',
+            targetId: attemptId,
+            targetLabel: `${sess.studentName || sess.username} · ${sess.testTitle || sess.testId}`,
+            summary: `Buộc nộp bài bằng bản nháp RAM cho ${sess.studentName || sess.username} (@${sess.username})`
+          });
+          bumpStoreScopeVersions({ live: true });
+          store._localMutated = true;
+          sess.endedAtMs = nowMs;
+          sess.endReason = 'forced_submit';
+          sess.attemptId = attemptId;
+          sess.awaitingDeviceRebind = false;
+          const uKey = String(sess.username || '').toLowerCase();
+          if (activeByUser.get(uKey) === sess.examSessionId) activeByUser.delete(uKey);
+          if (onFlush) onFlush(store);
+          else onChanged?.(store);
+          scheduleBroadcast(50, {
+            scopes: ['attempts'],
+            broadcastAll: false,
+            includeStaff: true,
+            targetUsernames: [sess.username, viewer.username]
+          });
+          notifyStaffMonitorUpdate({ immediate: true });
+          sendJsonResponse(res, 200, {
+            ok: true,
+            mode: 'server_draft_submitted',
+            delivered,
+            attemptId,
+            forcedSubmitByTeacher: true
+          });
+          return;
+        }
+
+        notifyStaffMonitorUpdate({ immediate: true });
+        sendJsonResponse(res, 200, {
+          ok: true,
+          mode: 'sse_sent',
+          delivered,
+          onlineViaSse: delivered > 0
+        });
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Lỗi buộc nộp bài.' });
+      }
+      return;
+    }
+
     if (req.method === 'POST' && reqUrl === '/action') {
       try {
         const body = await readJsonBody(req, MAX_SYNC_ACTION_BODY_BYTES);
+        // RAM-only exam session actions routed via /action never persist to disk or bump liveVersion
+        if (body.type === 'START_EXAM_SESSION') {
+          const result = startOrResumeExamSessionInRam(store, viewer, viewerPayload?.sid || '', body.payload || {}, Date.now());
+          if (!result.ok) {
+            sendJsonResponse(res, result.status || 403, {
+              ok: false,
+              error: result.error || 'Không thể khởi tạo phiên thi.',
+              ...(result.code ? { code: result.code } : {})
+            });
+            return;
+          }
+          if (result.monitorChanged) notifyStaffMonitorUpdate({ immediate: true });
+          sendJsonResponse(res, 200, {
+            ok: true,
+            ramOnly: true,
+            resumed: Boolean(result.resumed),
+            rebound: Boolean(result.rebound),
+            session: serializeExamSessionForStudent(result.session)
+          });
+          return;
+        }
+        if (body.type === 'REPORT_EXAM_VIOLATION') {
+          const result = reportExamViolationInRam(store, viewer, viewerPayload?.sid || '', body.payload || {}, Date.now());
+          if (!result.ok) {
+            sendJsonResponse(res, result.status || 403, {
+              ok: false,
+              error: result.error || 'Không thể ghi nhận vi phạm.',
+              ...(result.code ? { code: result.code } : {})
+            });
+            return;
+          }
+          if (result.monitorChanged) notifyStaffMonitorUpdate({ immediate: true });
+          sendJsonResponse(res, 200, {
+            ok: true,
+            ramOnly: true,
+            examSessionId: result.examSessionId || '',
+            violationCount: result.violationCount || 0,
+            tabSwitchCount: result.tabSwitchCount || 0,
+            maxViolations: result.maxViolations || 3,
+            exceededThreshold: Boolean(result.exceededThreshold)
+          });
+          return;
+        }
+        // Device lock enforcement on UPSERT_ATTEMPT ONLY for active Mock Test 300k sessions
+        if (body.type === 'UPSERT_ATTEMPT' && viewer && viewer.role !== 'teacher' && !viewer.isSuperAdmin) {
+          const activeMock = getActiveLiveMonitoredSession(store, viewer.username, Date.now());
+          const targetTestId = String(body.payload?.attempt?.testId || '').trim();
+          if (
+            activeMock &&
+            (!targetTestId || activeMock.testId === targetTestId) &&
+            !activeMock.awaitingDeviceRebind &&
+            activeMock.boundSid &&
+            viewerPayload?.sid &&
+            activeMock.boundSid !== viewerPayload.sid
+          ) {
+            sendJsonResponse(res, 403, {
+              ok: false,
+              code: 'EXAM_IN_PROGRESS_ON_OTHER_DEVICE',
+              error: EXAM_DEVICE_LOCK_ERROR
+            });
+            return;
+          }
+        }
+        const hadActiveMockBeforeSubmit =
+          body.type === 'UPSERT_ATTEMPT' && viewer && viewer.role !== 'teacher'
+            ? Boolean(getActiveLiveMonitoredSession(store, viewer.username, Date.now()))
+            : false;
         const authCheck = authorizeSyncAction(store, body.type, body.payload, viewer);
         if (!authCheck.allowed) {
           res.statusCode = authCheck.status || 403;
@@ -16484,6 +17870,9 @@ Return ONLY strictly valid JSON (no markdown):
         if (changed) {
           if (body.type === 'UPSERT_ATTEMPT') {
             activeTelemetry.recordSubmission();
+            if (hadActiveMockBeforeSubmit) {
+              notifyStaffMonitorUpdate({ immediate: true });
+            }
           }
           if (isR2Configured() && store._pendingR2Media?.size > 0) {
             await flushPendingR2Media(store);

@@ -898,6 +898,17 @@ export const normalizeExamConfig = (test) => {
       ? Boolean(test?.allowInternalCopyPaste)
       : false
     : test?.allowInternalCopyPaste !== false;
+  const isPeriodicMockDefault =
+    testMode !== 'single_skill' && (examCategory === 'periodic_mock' || priceVnd >= 300000);
+  const enableLiveMonitor =
+    typeof test?.enableLiveMonitor === 'boolean'
+      ? test.enableLiveMonitor
+      : isPeriodicMockDefault;
+  const rawMaxViolations = Number(test?.maxViolations);
+  const maxViolations =
+    Number.isFinite(rawMaxViolations) && rawMaxViolations >= 1
+      ? Math.min(50, Math.round(rawMaxViolations))
+      : 3;
 
   return {
     testMode,
@@ -917,6 +928,8 @@ export const normalizeExamConfig = (test) => {
     hashtags,
     antiCheatEnabled,
     allowInternalCopyPaste,
+    enableLiveMonitor,
+    maxViolations,
     assignedClassIds,
     scheduleMode,
     openAt,

@@ -1,4 +1,4 @@
-import { Suspense, useState, useEffect, useRef } from 'react';
+import { Suspense, useCallback, useState, useEffect, useRef } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { normalizeBrandTeacherUser } from './constants/brandInfo';
 import {
@@ -375,6 +375,10 @@ export default function App() {
   const [tempNoteText, setTempNoteText] = useState('');
   const [globalToast, setGlobalToast] = useState({ text: '', visible: false, type: 'success' });
   const globalToastTimerRef = useRef(null);
+  const activeExamSessionRef = useRef(null);
+  const proctorCmdHandlerRef = useRef(null);
+  const forceSubmitExamRef = useRef(null);
+  const [proctorWarningModal, setProctorWarningModal] = useState(null);
 
   const showToast = (text, type = 'success') => {
     clearTimeout(globalToastTimerRef.current);
@@ -2082,6 +2086,17 @@ export default function App() {
         if (res.ok) {
           sessionData = await res.json();
           markServerSyncSuccess();
+        } else if (res.status === 403) {
+          const errBody = await res.json().catch(() => ({}));
+          if (errBody?.code === 'ACCOUNT_SUSPENDED') {
+            setAuthError(errBody.error || 'Tài khoản đang bị tạm khóa.');
+            setCurrentUser(null);
+            currentUserRef.current = null;
+            setView('AUTH');
+            bootSessionCheckedRef.current = true;
+            setSyncHydrated(true);
+            return;
+          }
         } else if (res.status >= 500) {
           markServerSyncFailure(true);
         }
@@ -2278,6 +2293,22 @@ export default function App() {
           const parsed = JSON.parse(e.data);
           markServerSyncSuccess();
           applyRemoteSnapshotData.current?.(parsed);
+        } catch (_err) {}
+      });
+      evtSource.addEventListener('proctor_monitor_update', (e) => {
+        if (streamEpoch !== authEpochRef.current) return;
+        try {
+          const parsed = JSON.parse(e.data);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('proctor-monitor-update', { detail: parsed }));
+          }
+        } catch (_err) {}
+      });
+      evtSource.addEventListener('exam_proctor_cmd', (e) => {
+        if (streamEpoch !== authEpochRef.current) return;
+        try {
+          const parsed = JSON.parse(e.data);
+          proctorCmdHandlerRef.current?.(parsed);
         } catch (_err) {}
       });
       evtSource.onerror = () => {
@@ -4193,6 +4224,28 @@ export default function App() {
   const shouldEnforceExamFullscreen =
     isExamAntiCheatEnabled && currentUser?.role !== 'teacher';
 
+  const reportExamViolationToServer = useCallback((violation) => {
+    if (!violation || currentUserRef.current?.role === 'teacher') return;
+    const sess = activeExamSessionRef.current;
+    const targetTestId = sess?.testId || selectedTestId;
+    if (!targetTestId) return;
+    fetch('/api/sync/exam/session/violation', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({
+        examSessionId: sess?.examSessionId || '',
+        testId: targetTestId,
+        event: violation.event,
+        category: violation.category,
+        severity: violation.severity,
+        skill: violation.skill || examDraftSnapshotRef.current?.examState?.skill || '',
+        countTabSwitch: Boolean(violation.countTabSwitch),
+        timestamp: violation.timestamp
+      })
+    }).catch(() => {});
+  }, [selectedTestId]);
+
   const {
     recordInternalCopy,
     fullscreenRequiredLock,
@@ -4208,8 +4261,196 @@ export default function App() {
     enforceFullscreen: shouldEnforceExamFullscreen,
     allowInternalCopyPaste: activeExamCfgForAntiCheat.allowInternalCopyPaste,
     setExamState,
-    showToast
+    showToast,
+    onViolation: reportExamViolationToServer
   });
+
+  // Live Proctor SSE command handler (WARN, ADD_TIME, DEVICE_RESET_KICK, FORCE_SUBMIT)
+  proctorCmdHandlerRef.current = (cmdObj) => {
+    if (!cmdObj || typeof cmdObj !== 'object') return;
+    const cmd = String(cmdObj.cmd || '').toUpperCase();
+    if (cmd === 'WARN') {
+      if (viewRef.current === 'EXAM_MODE') {
+        setProctorWarningModal({
+          message: String(cmdObj.message || 'Vui lòng tập trung làm bài thi nghiêm túc!'),
+          sentBy: String(cmdObj.sentBy || 'Giáo viên'),
+          sentAtMs: Number(cmdObj.sentAtMs) || Date.now()
+        });
+      }
+      showToast(`⚠️ Cảnh cáo từ ${cmdObj.sentBy || 'Giám thị'}: ${cmdObj.message || ''}`, 'error');
+      return;
+    }
+    if (cmd === 'ADD_TIME') {
+      const addSec = Math.max(0, Math.round(Number(cmdObj.addSeconds) || 0));
+      if (addSec > 0 && viewRef.current === 'EXAM_MODE') {
+        if (activeExamSessionRef.current) {
+          activeExamSessionRef.current = {
+            ...activeExamSessionRef.current,
+            extraSeconds: Number(cmdObj.extraSeconds) || ((activeExamSessionRef.current.extraSeconds || 0) + addSec),
+            serverDeadlineMs: Number(cmdObj.serverDeadlineMs) || activeExamSessionRef.current.serverDeadlineMs
+          };
+        }
+        setExamState(prev => ({
+          ...prev,
+          timeRemaining: Math.max(0, (Number(prev.timeRemaining) || 0) + addSec)
+        }));
+      }
+      const addMin = Math.max(1, Math.round(addSec / 60));
+      showToast(`⏱️ ${cmdObj.sentBy || 'Giáo viên'} vừa cộng thêm +${addMin} phút vào đồng hồ làm bài của bạn!`, 'success');
+      return;
+    }
+    if (cmd === 'DEVICE_RESET_KICK') {
+      activeExamSessionRef.current = null;
+      setProctorWarningModal(null);
+      if (viewRef.current === 'EXAM_MODE') {
+        stopExamAudio();
+        suspendExamAntiCheatForExit();
+        exitExamFullscreen();
+        setShowSubmitConfirmModal(false);
+        setSelectedTestId(null);
+        setView('HOME');
+      }
+      showToast(
+        cmdObj.message || 'Giáo viên đã reset phiên để chuyển sang thiết bị mới. Thiết bị này đã rời phòng thi.',
+        'error'
+      );
+      return;
+    }
+    if (cmd === 'FORCE_SUBMIT') {
+      if (viewRef.current === 'EXAM_MODE') {
+        showToast(
+          cmdObj.message || 'Giáo viên / Giám thị đã yêu cầu kết thúc và nộp bài thi ngay lập tức.',
+          'info'
+        );
+        forceSubmitExamRef.current?.();
+      }
+    }
+  };
+
+  // Ensure server-side exam session is attached on F5 / reload directly in EXAM_MODE
+  useEffect(() => {
+    if (view !== 'EXAM_MODE' || !selectedTestId || !currentUser?.username || currentUser?.role === 'teacher') {
+      return undefined;
+    }
+    if (activeExamSessionRef.current?.testId === selectedTestId && activeExamSessionRef.current?.examSessionId) {
+      return undefined;
+    }
+    let cancelled = false;
+    fetch('/api/sync/exam/session/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        testId: selectedTestId,
+        currentSkill: examDraftSnapshotRef.current?.examState?.skill || ''
+      })
+    })
+      .then(async res => {
+        const data = await res.json().catch(() => ({}));
+        if (cancelled) return;
+        if (!res.ok || !data?.ok) {
+          if (data?.code === 'EXAM_IN_PROGRESS_ON_OTHER_DEVICE') {
+            suspendExamAntiCheatForExit();
+            exitExamFullscreen();
+            setSelectedTestId(null);
+            setView('HOME');
+            showToast(data?.error || 'Tài khoản đang thi Mock Test trên thiết bị khác.', 'error');
+          }
+          return;
+        }
+        if (data.session) {
+          activeExamSessionRef.current = data.session;
+          if (data.session.draftSnapshot && data.resumed) {
+            setExamState(prev => {
+              const hasLocalAnswers = prev?.answers && Object.keys(prev.answers).length > 0;
+              if (hasLocalAnswers) {
+                return { ...prev, examSessionId: data.session.examSessionId };
+              }
+              return {
+                ...prev,
+                ...data.session.draftSnapshot,
+                examSessionId: data.session.examSessionId,
+                antiCheatLogs: Array.isArray(data.session.violations) ? data.session.violations : (prev.antiCheatLogs || []),
+                tabSwitchCount: Math.max(Number(prev.tabSwitchCount) || 0, Number(data.session.tabSwitchCount) || 0)
+              };
+            });
+          } else {
+            setExamState(prev => ({ ...prev, examSessionId: data.session.examSessionId }));
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [view, selectedTestId, currentUser?.username, currentUser?.role, suspendExamAntiCheatForExit]);
+
+  // RAM-only Live Exam Monitor Heartbeat (ONLY active for Mock Test 300k / enableLiveMonitor === true)
+  useEffect(() => {
+    const shouldSendLiveHeartbeat = Boolean(
+      view === 'EXAM_MODE' &&
+      selectedTestId &&
+      currentUser?.username &&
+      currentUser?.role !== 'teacher' &&
+      activeExamCfgForAntiCheat.enableLiveMonitor
+    );
+    if (!shouldSendLiveHeartbeat) return undefined;
+
+    let cancelled = false;
+    const sendHeartbeat = () => {
+      if (cancelled) return;
+      const snap = examDraftSnapshotRef.current;
+      const st = snap?.testId === selectedTestId && snap?.examState ? snap.examState : null;
+      const sess = activeExamSessionRef.current;
+      const payload = {
+        examSessionId: sess?.examSessionId || st?.examSessionId || '',
+        testId: selectedTestId,
+        currentSkill: st?.skill || 'listening',
+        remainingSeconds: Math.max(0, Math.floor(Number(st?.timeRemaining) || 0)),
+        draftSnapshot: st
+          ? {
+              answers: st.answers || {},
+              skill: st.skill || 'listening',
+              sectionIdx: st.sectionIdx || 0,
+              readingPassageIdx: st.readingPassageIdx || 0,
+              listeningTrackIdx: st.listeningTrackIdx || 0,
+              writingTaskIdx: st.writingTaskIdx || 0,
+              timeRemaining: Math.max(0, Math.floor(Number(st.timeRemaining) || 0)),
+              accumulatedSeconds: Math.max(0, Math.floor(Number(st.accumulatedSeconds) || 0)),
+              startedAtMs: st.startedAtMs || 0,
+              startedAt: st.startedAt || ''
+            }
+          : null
+      };
+      fetch('/api/sync/exam/session/heartbeat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      })
+        .then(async res => {
+          if (cancelled) return;
+          if (res.status === 403) {
+            const data = await res.json().catch(() => ({}));
+            if (data?.code === 'EXAM_IN_PROGRESS_ON_OTHER_DEVICE') {
+              activeExamSessionRef.current = null;
+              suspendExamAntiCheatForExit();
+              exitExamFullscreen();
+              setSelectedTestId(null);
+              setView('HOME');
+              showToast(data?.error || 'Phiên thi đã được chuyển sang thiết bị khác.', 'error');
+            }
+          }
+        })
+        .catch(() => {});
+    };
+
+    const initialTimer = setTimeout(sendHeartbeat, 3000);
+    const intervalTimer = setInterval(sendHeartbeat, 18000);
+    return () => {
+      cancelled = true;
+      clearTimeout(initialTimer);
+      clearInterval(intervalTimer);
+    };
+  }, [view, selectedTestId, currentUser?.username, currentUser?.role, activeExamCfgForAntiCheat.enableLiveMonitor, suspendExamAntiCheatForExit]);
 
   const examAutoAdvanceHandledRef = useRef(null);
   const autoAdvanceFnRef = useRef(null);
@@ -4415,6 +4656,9 @@ export default function App() {
         resetSyncVersionRefs();
         loggedInUser = normalizeBrandTeacherUser(data.user);
         loginSnap = data.snapshot || null;
+        if (data.activeExamSession?.examSessionId) {
+          activeExamSessionRef.current = data.activeExamSession;
+        }
         if (data.snapshot) {
           applyRemoteSnapshotData.current?.(data.snapshot);
         }
@@ -4807,7 +5051,7 @@ export default function App() {
     setAudioProgress({ currentTime: 0, duration: 0 });
   };
 
-  const startExam = (testId, partModeOverride = 'full', unlockTokenOverride = '') => {
+  const startExam = async (testId, partModeOverride = 'full', unlockTokenOverride = '') => {
     const test = tests.find(t => t.id === testId);
     if (!test) return;
 
@@ -4887,6 +5131,47 @@ export default function App() {
       return;
     }
 
+    if (cfg.testMode === 'single_skill' && cfg.focusSkill === 'speaking') {
+      examAutoAdvanceHandledRef.current = null;
+      examSubmitLockRef.current = false;
+      stopExamAudio();
+      setShowSubmitConfirmModal(false);
+      setSelectedTestId(testId);
+      if (['TEACHER_DASHBOARD', 'SKILL_HUB', 'HOME', 'STUDENT_PROFILE'].includes(view)) {
+        setPreviousView(view);
+      }
+      setSpeakingPartMode(partModeOverride || 'full');
+      setView('SPEAKING_MODE');
+      return;
+    }
+
+    // Start or resume authoritative server-side exam session (RAM-only on server; enforces Mock Test 300k device lock)
+    let serverSession = null;
+    if (currentUser?.username && currentUser?.role !== 'teacher') {
+      try {
+        const sessRes = await fetch('/api/sync/exam/session/start', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            testId,
+            currentSkill: cfg.order?.[0] || 'listening'
+          })
+        });
+        const sessData = await sessRes.json().catch(() => ({}));
+        if (!sessRes.ok || !sessData?.ok) {
+          if (sessData?.code === 'EXAM_IN_PROGRESS_ON_OTHER_DEVICE' || sessData?.code === 'ACCOUNT_SUSPENDED') {
+            showToast(sessData?.error || 'Không thể vào phòng thi lúc này.', 'error');
+            return;
+          }
+        } else if (sessData.session) {
+          serverSession = sessData.session;
+          activeExamSessionRef.current = serverSession;
+        }
+      } catch (_sessErr) {
+        // Allow graceful fallback if temporarily offline
+      }
+    }
+
     examAutoAdvanceHandledRef.current = null;
     examSubmitLockRef.current = false;
     stopExamAudio();
@@ -4896,28 +5181,47 @@ export default function App() {
       setPreviousView(view);
     }
 
-    if (cfg.testMode === 'single_skill' && cfg.focusSkill === 'speaking') {
-      setSpeakingPartMode(partModeOverride || 'full');
-      setView('SPEAKING_MODE');
-      return;
-    }
-
     const restoredDraft = loadExamDraft(currentUser?.username, testId, tests);
+    const ramDraft = serverSession?.draftSnapshot && typeof serverSession.draftSnapshot === 'object'
+      ? serverSession.draftSnapshot
+      : null;
     if (restoredDraft) {
       setExamState({
         ...restoredDraft,
-        startedAtMs: restoredDraft.startedAtMs || serverNowMs,
-        startedAt: restoredDraft.startedAt || formatViDateTime(restoredDraft.startedAtMs || serverNowMs)
+        examSessionId: serverSession?.examSessionId || restoredDraft.examSessionId || '',
+        startedAtMs: serverSession?.serverStartedAtMs || restoredDraft.startedAtMs || serverNowMs,
+        startedAt: restoredDraft.startedAt || formatViDateTime(serverSession?.serverStartedAtMs || restoredDraft.startedAtMs || serverNowMs),
+        antiCheatLogs:
+          Array.isArray(serverSession?.violations) && serverSession.violations.length > (restoredDraft.antiCheatLogs?.length || 0)
+            ? serverSession.violations
+            : (restoredDraft.antiCheatLogs || []),
+        tabSwitchCount: Math.max(Number(restoredDraft.tabSwitchCount) || 0, Number(serverSession?.tabSwitchCount) || 0)
       });
       showToast('Đã tự động khôi phục bài làm dở trước đó của bạn!', 'info');
+    } else if (ramDraft) {
+      const baseInit = buildInitialExamState(test);
+      setExamState({
+        ...baseInit,
+        ...ramDraft,
+        examSessionId: serverSession?.examSessionId || '',
+        startedAtMs: serverSession?.serverStartedAtMs || ramDraft.startedAtMs || serverNowMs,
+        startedAt: ramDraft.startedAt || formatViDateTime(serverSession?.serverStartedAtMs || serverNowMs),
+        antiCheatLogs: Array.isArray(serverSession?.violations) ? serverSession.violations : [],
+        tabSwitchCount: Number(serverSession?.tabSwitchCount) || 0
+      });
+      showToast('Đã khôi phục phiên thi & bản nháp từ máy chủ (chuyển máy thành công)!', 'info');
     } else {
       setExamState({
         ...buildInitialExamState(test),
-        startedAtMs: serverNowMs,
-        startedAt: formatViDateTime(serverNowMs),
-        accumulatedSeconds: 0
+        examSessionId: serverSession?.examSessionId || '',
+        startedAtMs: serverSession?.serverStartedAtMs || serverNowMs,
+        startedAt: formatViDateTime(serverSession?.serverStartedAtMs || serverNowMs),
+        accumulatedSeconds: 0,
+        antiCheatLogs: Array.isArray(serverSession?.violations) ? serverSession.violations : [],
+        tabSwitchCount: Number(serverSession?.tabSwitchCount) || 0
       });
     }
+    setProctorWarningModal(null);
     speakingBlobsRef.current = {};
     if (cfg.antiCheatEnabled && currentUser?.role !== 'teacher') {
       resumeExamAntiCheatAfterCancel();
@@ -5001,6 +5305,7 @@ export default function App() {
     stopExamAudio();
     suspendExamAntiCheatForExit();
     exitExamFullscreen();
+    setProctorWarningModal(null);
     setShowSubmitConfirmModal(false);
     const exitingTestId = selectedTestId;
     if (isTeacher && exitingTestId) {
@@ -5373,6 +5678,7 @@ export default function App() {
         examCategory: cfg.examCategory,
         dailySubCategory: cfg.dailySubCategory,
         writingTaskScope: cfg.writingTaskScope,
+        examSessionId: activeExamSessionRef.current?.examSessionId || activeExamState?.examSessionId || undefined,
         examUnlockToken: examUnlockTokenOverride || examUnlockTokens[activeTest.id] || undefined,
         studentId: currentUser?.username || 'std_guest',
         studentName: currentUser?.name || 'Học sinh',
@@ -5418,6 +5724,8 @@ export default function App() {
       }
 
       if (syncedSnap) {
+        activeExamSessionRef.current = null;
+        setProctorWarningModal(null);
         speakingBlobsRef.current = {};
         clearExamDraft(currentUser?.username, activeTest.id);
         clearPendingExamSubmit(currentUser?.username, newAttempt.id);
@@ -5585,6 +5893,7 @@ export default function App() {
   };
 
   autoAdvanceFnRef.current = () => advanceToNextExamSection(true);
+  forceSubmitExamRef.current = () => handleFinalExamSubmit(null, '');
 
   const handleTestGeminiKey = async (keyOverride = aiApiKey) => {
     if (testingApiKeyRef.current) return;
@@ -6838,6 +7147,8 @@ export default function App() {
         allowEarlyNextSection: cfg.allowEarlyNextSection,
         antiCheatEnabled: cfg.antiCheatEnabled,
         allowInternalCopyPaste: cfg.allowInternalCopyPaste,
+        enableLiveMonitor: cfg.enableLiveMonitor,
+        maxViolations: cfg.maxViolations,
         assignedClassIds: cfg.assignedClassIds,
         sectionOrder: cfg.order,
         sectionDurations: cfg.durations,
@@ -7468,6 +7779,8 @@ export default function App() {
       allowEarlyNextSection: cfg.allowEarlyNextSection,
       antiCheatEnabled: cfg.antiCheatEnabled,
       allowInternalCopyPaste: cfg.allowInternalCopyPaste,
+      enableLiveMonitor: cfg.enableLiveMonitor,
+      maxViolations: cfg.maxViolations,
       assignedClassIds: cfg.assignedClassIds,
       scheduleMode: cfg.scheduleMode,
       openAt: cfg.openAt,
@@ -9978,6 +10291,8 @@ export default function App() {
           examState={examState}
           fullscreenExitCount={fullscreenExitCount}
           fullscreenRequiredLock={fullscreenRequiredLock}
+          proctorWarningModal={proctorWarningModal}
+          onDismissProctorWarning={() => setProctorWarningModal(null)}
           handleFinalExamSubmit={handleFinalExamSubmit}
           handlePassageTextSelect={handlePassageTextSelect}
           handlePlayListeningAudio={handlePlayListeningAudio}

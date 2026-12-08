@@ -516,6 +516,8 @@ Write ONE WORD AND/OR A NUMBER for each answer.
           allowEarlyNextSection: true,
           antiCheatEnabled: true,
           allowInternalCopyPaste: false,
+          enableLiveMonitor: false,
+          maxViolations: 3,
           allowViewAnswers: false,
           maxAudioPlays: 1,
           sectionDurations: { listening: 30, reading: 60, writing: 60, speaking: 14 }
@@ -543,6 +545,8 @@ Write ONE WORD AND/OR A NUMBER for each answer.
           allowEarlyNextSection: true,
           antiCheatEnabled: true,
           allowInternalCopyPaste: false,
+          enableLiveMonitor: true,
+          maxViolations: 3,
           allowViewAnswers: false,
           maxAudioPlays: 1,
           sectionDurations: { listening: 30, reading: 60, writing: 60, speaking: 14 }
@@ -2511,6 +2515,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                                   priceVnd: preset.v,
                                   examCategory: preset.v >= 300000 ? 'periodic_mock' : 'real_exam',
                                   examPurpose: 'real_exam',
+                                  enableLiveMonitor: preset.v >= 300000,
                                   maxAttempts: 1
                                 }))
                               }
@@ -3177,7 +3182,7 @@ Write ONE WORD AND/OR A NUMBER for each answer.
               </div>
 
               {cfg.antiCheatEnabled && (
-                <div className="pt-3 border-t border-rose-200/70 dark:border-rose-500/20">
+                <div className="pt-3 border-t border-rose-200/70 dark:border-rose-500/20 space-y-3">
                   <label className="flex items-start gap-2.5 cursor-pointer">
                     <input
                       type="checkbox"
@@ -3195,6 +3200,47 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                       <strong>Cho phép Copy/Paste NỘI BỘ trong bài thi</strong> — được copy từ đề đọc/câu hỏi sang ô trả lời, vẫn <strong>CẤM 100%</strong> dán từ web/app bên ngoài.
                     </span>
                   </label>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-rose-200/50 dark:border-rose-500/15">
+                    <label className="flex items-start gap-2.5 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={cfg.enableLiveMonitor}
+                        onChange={e =>
+                          setTestForm(prev => ({
+                            ...prev,
+                            enableLiveMonitor: e.target.checked
+                          }))
+                        }
+                        className="mt-0.5 w-4 h-4 accent-[#0369A1] dark:accent-[#38BDF8] rounded shrink-0"
+                      />
+                      <span className="text-xs text-[#334155] dark:text-[#D4D4D8] leading-snug">
+                        <strong>Giám Sát Trực Tiếp (Live Exam Monitor)</strong> — Mặc định bật cho Mock Test 300k (tắt cho đề 100k / Daily Zone). Bật lên sẽ chặn máy thứ 2 đang thi &amp; hiện trên bảng giám thị realtime.
+                      </span>
+                    </label>
+
+                    <div className="flex items-center justify-between gap-2 p-2.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A]">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                          Ngưỡng cảnh báo vi phạm (maxViolations)
+                        </p>
+                        <p className="text-[11px] text-[#64748B] dark:text-[#A1A1AA]">
+                          Vượt ngưỡng sẽ tô đỏ báo GV (không tự khóa nick hay tự buộc nộp).
+                        </p>
+                      </div>
+                      <input
+                        type="number"
+                        min={1}
+                        max={50}
+                        value={cfg.maxViolations}
+                        onChange={e => {
+                          const v = Math.max(1, Math.min(50, Math.round(Number(e.target.value) || 3)));
+                          setTestForm(prev => ({ ...prev, maxViolations: v }));
+                        }}
+                        className="w-16 px-2 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-[#27272A] text-xs font-bold text-center tabular-nums text-[#0F172A] dark:text-[#FAFAFA] shrink-0"
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

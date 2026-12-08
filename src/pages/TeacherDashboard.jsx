@@ -233,6 +233,58 @@ export default function TeacherDashboard({
   });
   const [notifySending, setNotifySending] = useState(false);
   const [busySubKey, setBusySubKey] = useState('');
+  const [suspendModalTarget, setSuspendModalTarget] = useState(null); // { username, name, currentlySuspended, currentReason }
+  const [suspendReasonInput, setSuspendReasonInput] = useState('');
+  const [accountSecurityBusyKey, setAccountSecurityBusyKey] = useState('');
+
+  const handleConfirmSuspendToggle = async (e) => {
+    e?.preventDefault();
+    if (!suspendModalTarget?.username || accountSecurityBusyKey) return;
+    const nextSuspended = !suspendModalTarget.currentlySuspended;
+    const cleanReason = suspendReasonInput.trim();
+    if (nextSuspended && !cleanReason) {
+      showToast?.('Vui lòng nhập lý do khóa tài khoản trước khi xác nhận.', 'error');
+      return;
+    }
+    setAccountSecurityBusyKey(`suspend:${suspendModalTarget.username}`);
+    try {
+      const snap = await dispatchSyncAction?.('SET_USER_SUSPENDED', {
+        username: suspendModalTarget.username,
+        suspended: nextSuspended,
+        reason: nextSuspended ? cleanReason : ''
+      });
+      if (snap) {
+        showToast?.(
+          nextSuspended
+            ? `Đã khóa tài khoản ${suspendModalTarget.name} (@${suspendModalTarget.username})!`
+            : `Đã mở khóa tài khoản ${suspendModalTarget.name} (@${suspendModalTarget.username})!`
+        );
+        setSuspendModalTarget(null);
+        setSuspendReasonInput('');
+      }
+    } finally {
+      setAccountSecurityBusyKey('');
+    }
+  };
+
+  const handleForceLogoutAccount = async (account) => {
+    if (!account?.username || accountSecurityBusyKey) return;
+    const confirmed = window.confirm(
+      `Đăng xuất tất cả thiết bị đang đăng nhập của ${account.name || account.username} (@${account.username})?\nNgười dùng sẽ cần đăng nhập lại.`
+    );
+    if (!confirmed) return;
+    setAccountSecurityBusyKey(`logout:${account.username}`);
+    try {
+      const snap = await dispatchSyncAction?.('FORCE_LOGOUT_USER', {
+        username: account.username
+      });
+      if (snap) {
+        showToast?.(`Đã đăng xuất tất cả thiết bị của ${account.name || account.username}!`, 'success');
+      }
+    } finally {
+      setAccountSecurityBusyKey('');
+    }
+  };
 
   const runSubscriptionAction = async (key, fn) => {
     if (busySubKey) return;
@@ -1136,9 +1188,14 @@ export default function TeacherDashboard({
       items: [
         { id: 'trash_audit', label: 'Thùng Rác & Nhật Ký', count: deletedTests.length, icon: Trash2 },
         { id: 'vouchers_retention', label: 'Mã Ưu Đãi & Nhắc VIP', count: vouchers.length, icon: Award },
+        {
+          id: 'system_monitor',
+          label: isViewerSuperAdmin ? 'Phòng Thi Live & R2' : 'Phòng Thi Trực Tiếp',
+          count: 'LIVE',
+          icon: Activity
+        },
         ...(isViewerSuperAdmin
           ? [
-              { id: 'system_monitor', label: 'Giám Sát & Sao Lưu', count: 'R2', icon: Activity },
               { id: 'finance_ledger', label: 'Quản Lý Thu Chi', count: 'XLSX', icon: Wallet }
             ]
           : [])
@@ -1201,6 +1258,18 @@ export default function TeacherDashboard({
             className="bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60 text-xs font-semibold px-3.5 py-2 rounded-md transition-colors flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" /> Mock Định Kỳ (300k)
+          </button>
+          <button
+            type="button"
+            onClick={() => setTeacherHubTab('system_monitor')}
+            className={`text-xs font-semibold px-3.5 py-2 rounded-md border transition-colors flex items-center gap-1.5 ${
+              teacherHubTab === 'system_monitor'
+                ? 'bg-rose-600 text-white border-rose-600'
+                : 'bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+            }`}
+            title="Mở Phòng Thi Trực Tiếp (Live Exam Monitor cho Mock Test 300k)"
+          >
+            <Activity className="w-4 h-4" /> Phòng Thi Live (300k)
           </button>
           <button
             type="button"
@@ -1541,8 +1610,8 @@ export default function TeacherDashboard({
         />
       )}
 
-      {teacherHubTab === 'system_monitor' && isViewerSuperAdmin && (
-        <AdminSystemMonitorPanel showToast={showToast} />
+      {teacherHubTab === 'system_monitor' && (
+        <AdminSystemMonitorPanel showToast={showToast} isSuperAdmin={isViewerSuperAdmin} />
       )}
 
       {teacherHubTab === 'finance_ledger' && isViewerSuperAdmin && (
@@ -2247,6 +2316,21 @@ export default function TeacherDashboard({
                                       Extension / Bypass: {extSignals}
                                     </span>
                                   )}
+                                  {att.violationThresholdExceeded && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-600 text-white border border-rose-700 whitespace-nowrap tabular-nums">
+                                      Vượt ngưỡng &ge;{att.maxViolations || 3} lỗi
+                                    </span>
+                                  )}
+                                  {Number(att.lateSubmitSeconds) > 0 && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60 whitespace-nowrap tabular-nums">
+                                      Quá giờ +{Math.max(1, Math.round(Number(att.lateSubmitSeconds) / 60))}p
+                                    </span>
+                                  )}
+                                  {att.forcedSubmitByTeacher && (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 dark:bg-zinc-800 text-[#0F172A] dark:text-[#FAFAFA] border border-slate-300 dark:border-zinc-700 whitespace-nowrap">
+                                      GV buộc nộp
+                                    </span>
+                                  )}
                                 </div>
                               </td>
                               <td className="px-3 py-3 text-center whitespace-nowrap">
@@ -2878,7 +2962,20 @@ export default function TeacherDashboard({
                                       Bạn
                                     </span>
                                   )}
+                                  {account.suspended && (
+                                    <span
+                                      title={account.suspendedReason ? `Lý do: ${account.suspendedReason}` : 'Tài khoản đang bị tạm khóa'}
+                                      className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-md bg-rose-600 text-white border border-rose-700"
+                                    >
+                                      <Lock className="w-3 h-3 shrink-0" /> ĐANG KHÓA
+                                    </span>
+                                  )}
                                 </div>
+                                {account.suspended && account.suspendedReason && (
+                                  <p className="text-[11px] font-medium text-rose-700 dark:text-rose-300 mt-0.5 truncate max-w-[260px]" title={account.suspendedReason}>
+                                    Lý do khóa: {account.suspendedReason}
+                                  </p>
+                                )}
                                 <p className="text-xs text-[#475569] dark:text-[#A1A1AA] font-mono mt-0.5 truncate">
                                   @{account.username}
                                   {account.joinedDate ? ` · ${account.joinedDate}` : ''}
@@ -3189,6 +3286,51 @@ export default function TeacherDashboard({
                               </button>
                               <button
                                 type="button"
+                                disabled={!canResetAccountPass || isSelfAccount || isSuperAdminAccount || Boolean(accountSecurityBusyKey)}
+                                onClick={() => {
+                                  if (!canResetAccountPass || isSelfAccount || isSuperAdminAccount) return;
+                                  setSuspendModalTarget({
+                                    username: account.username,
+                                    name: account.name || account.username,
+                                    currentlySuspended: Boolean(account.suspended),
+                                    currentReason: account.suspendedReason || ''
+                                  });
+                                  setSuspendReasonInput(account.suspendedReason || '');
+                                }}
+                                className={`min-h-[32px] px-2.5 py-1 rounded-md border text-xs font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-1 ${
+                                  !canResetAccountPass || isSelfAccount || isSuperAdminAccount
+                                    ? 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569]/60 dark:text-zinc-600 border-[#E2E8F0] dark:border-[#27272A] cursor-not-allowed'
+                                    : account.suspended
+                                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
+                                    : 'bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60'
+                                }`}
+                                title={account.suspended ? 'Mở khóa tài khoản này' : 'Tạm khóa tài khoản này (thủ công)'}
+                              >
+                                {account.suspended ? (
+                                  <>
+                                    <Unlock className="w-3.5 h-3.5 shrink-0" /> Mở khóa
+                                  </>
+                                ) : (
+                                  <>
+                                    <Lock className="w-3.5 h-3.5 shrink-0" /> Khóa nick
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!canResetAccountPass || isSelfAccount || isSuperAdminAccount || Boolean(accountSecurityBusyKey)}
+                                onClick={() => handleForceLogoutAccount(account)}
+                                className={`min-h-[32px] px-2.5 py-1 rounded-md border text-xs font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-1 ${
+                                  !canResetAccountPass || isSelfAccount || isSuperAdminAccount
+                                    ? 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569]/60 dark:text-zinc-600 border-[#E2E8F0] dark:border-[#27272A] cursor-not-allowed'
+                                    : 'bg-white dark:bg-[#09090B] hover:bg-[#F8FAFC] dark:hover:bg-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] border-[#E2E8F0] dark:border-[#27272A]'
+                                }`}
+                                title="Đăng xuất tài khoản khỏi tất cả thiết bị đang đăng nhập"
+                              >
+                                <Wifi className="w-3.5 h-3.5 shrink-0" /> Đăng xuất all
+                              </button>
+                              <button
+                                type="button"
                                 disabled={disableDelete}
                                 onClick={() => !disableDelete && handleDeleteAccount(account)}
                                 className={`min-h-[32px] px-2.5 py-1 rounded-md border text-xs font-semibold whitespace-nowrap transition-colors inline-flex items-center gap-1 ${
@@ -3281,7 +3423,7 @@ export default function TeacherDashboard({
 
         return (
           <div
-            className="apple-backdrop-enter fixed inset-0 z-[110] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+            className="apple-backdrop-enter fixed inset-0 z-[110] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
             onClick={() => setCompletionModalTestId(null)}
           >
             <div
@@ -3740,6 +3882,87 @@ export default function TeacherDashboard({
               </div>
             </div>
           </div>
+        </div>
+      )}
+      {/* Manual Account Suspend / Unsuspend Confirmation Modal */}
+      {suspendModalTarget && (
+        <div className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleConfirmSuspendToggle}
+            className="max-w-md w-full rounded-xl bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] p-5 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+                {suspendModalTarget.currentlySuspended ? (
+                  <Unlock className="w-4 h-4 text-emerald-600" />
+                ) : (
+                  <Lock className="w-4 h-4 text-rose-600" />
+                )}
+                {suspendModalTarget.currentlySuspended
+                  ? `Mở khóa tài khoản: ${suspendModalTarget.name}`
+                  : `Khóa tài khoản: ${suspendModalTarget.name}`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setSuspendModalTarget(null)}
+                className="text-[#64748B] hover:text-[#0F172A] dark:hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {suspendModalTarget.currentlySuspended ? (
+              <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed">
+                Xác nhận mở khóa cho <strong>@{suspendModalTarget.username}</strong>? Học viên sẽ có thể đăng nhập và sử dụng hệ thống trở lại ngay lập tức.
+                {suspendModalTarget.currentReason ? (
+                  <>
+                    <br />
+                    Lý do khóa trước đó: <strong>{suspendModalTarget.currentReason}</strong>
+                  </>
+                ) : null}
+              </p>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed">
+                  Tài khoản <strong>@{suspendModalTarget.username}</strong> sẽ bị đăng xuất ngay khỏi mọi thiết bị và bị chặn đăng nhập cho đến khi Giáo viên / Admin mở khóa thủ công.
+                </p>
+                <label className="block text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                  Lý do khóa tài khoản (bắt buộc):
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={suspendReasonInput}
+                  onChange={e => setSuspendReasonInput(e.target.value)}
+                  placeholder="VD: Vi phạm quy chế thi nhiều lần, chia sẻ tài khoản..."
+                  className="w-full rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#CBD5E1] dark:border-[#27272A] p-2.5 text-xs text-[#0F172A] dark:text-[#FAFAFA]"
+                />
+              </div>
+            )}
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSuspendModalTarget(null)}
+                className="px-3 py-1.5 rounded-md text-xs font-semibold border border-[#E2E8F0] dark:border-[#27272A] text-[#475569] dark:text-[#A1A1AA]"
+              >
+                Hủy
+              </button>
+              <button
+                type="submit"
+                disabled={Boolean(accountSecurityBusyKey)}
+                className={`px-3.5 py-1.5 rounded-md text-xs font-bold text-white disabled:opacity-50 ${
+                  suspendModalTarget.currentlySuspended
+                    ? 'bg-emerald-600 hover:bg-emerald-700'
+                    : 'bg-rose-600 hover:bg-rose-700'
+                }`}
+              >
+                {accountSecurityBusyKey
+                  ? 'Đang xử lý...'
+                  : suspendModalTarget.currentlySuspended
+                  ? 'Xác nhận mở khóa'
+                  : 'Xác nhận khóa tài khoản'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </>
