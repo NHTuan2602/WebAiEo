@@ -188,6 +188,10 @@ export default function KnightDragonGame({
   const [rpgProfile, setRpgProfile] = useState(() =>
     loadLocalKnightRpgProfile(username, currentUser)
   );
+  const latestProfileRef = useRef(rpgProfile);
+  latestProfileRef.current = rpgProfile;
+  const [exchangingGoldWishes, setExchangingGoldWishes] = useState(false);
+  const exchangingGoldRef = useRef(false);
   // Sub-page inside Knight RPG: 'MAIN' | 'PVP' | 'CHARACTERS' | 'GACHA' (full pages, NOT modal popups!)
   const [hubSubPage, setHubSubPage] = useState(() => (initialOpenShop ? 'GACHA' : 'MAIN'));
   const [gachaInitialTab, setGachaInitialTab] = useState('character_event');
@@ -250,24 +254,46 @@ export default function KnightDragonGame({
   const isStarterGiftUnclaimed = Boolean(
     !rpgProfile?.firstGameGiftClaimed && !liveStarterGiftClaimed
   );
+  const liveServerRpg = liveServerUser?.knightRpgProfile && typeof liveServerUser.knightRpgProfile === 'object'
+    ? liveServerUser.knightRpgProfile
+    : null;
   useEffect(() => {
     if (!username || username === 'guest') return;
-    if (
-      liveServerWishCredits > (rpgProfile.claimedServerWishCredits || 0) ||
-      (liveStarterGiftClaimed && !rpgProfile.firstGameGiftClaimed)
-    ) {
-      setRpgProfile(prev => {
-        const credited = applyServerPurchasedWishes(prev, {
+    const prev = latestProfileRef.current;
+    const needsWishOrGiftSync =
+      liveServerWishCredits > (prev?.claimedServerWishCredits || 0) ||
+      (liveStarterGiftClaimed && !prev?.firstGameGiftClaimed);
+    const serverSkin = liveServerRpg?.equippedSkin;
+    const needsSkinSync = Boolean(
+      serverSkin &&
+      serverSkin !== prev?.equippedSkin &&
+      (isStrictAdmin || (Array.isArray(liveServerRpg?.unlockedSkins) && liveServerRpg.unlockedSkins.includes(serverSkin)))
+    );
+    if (needsWishOrGiftSync || needsSkinSync) {
+      let nextProf = prev;
+      if (needsWishOrGiftSync) {
+        nextProf = applyServerPurchasedWishes(nextProf, {
           gachaWishCredits: liveServerWishCredits,
           starterFirstGameGiftClaimed: liveStarterGiftClaimed
         });
-        return saveLocalKnightRpgProfile(username, credited, liveServerUser || currentUser);
-      });
+      }
+      if (needsSkinSync) {
+        nextProf = {
+          ...nextProf,
+          equippedSkin: serverSkin,
+          equippedCharacterId: serverSkin
+        };
+      }
+      const saved = saveLocalKnightRpgProfile(username, nextProf, liveServerUser || currentUser);
+      latestProfileRef.current = saved;
+      setRpgProfile(saved);
     }
   }, [
     username,
     liveServerWishCredits,
     liveStarterGiftClaimed,
+    liveServerRpg?.equippedSkin,
+    isStrictAdmin,
     rpgProfile.claimedServerWishCredits,
     rpgProfile.firstGameGiftClaimed
   ]);
@@ -368,7 +394,6 @@ export default function KnightDragonGame({
   });
   const reviveCelebrationTimerRef = useRef(null);
   const reviveDecisionIntervalRef = useRef(null);
-  const latestProfileRef = useRef(rpgProfile);
   const finalizeMatchRef = useRef(null);
   latestProfileRef.current = rpgProfile;
 
@@ -496,10 +521,12 @@ export default function KnightDragonGame({
   }, [lives, score, combo, round, demonWheelStyle, matchState]);
 
   const updateAndPersistProfile = (updater) => {
-    setRpgProfile(prev => {
-      const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
-      return saveLocalKnightRpgProfile(username, next, liveServerUser || currentUser);
-    });
+    const prev = latestProfileRef.current;
+    const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
+    const saved = saveLocalKnightRpgProfile(username, next, liveServerUser || currentUser);
+    latestProfileRef.current = saved;
+    setRpgProfile(saved);
+    return saved;
   };
 
   const resolveSelectedRawVocab = () => {
@@ -2807,15 +2834,11 @@ export default function KnightDragonGame({
       showToast?.('Nhân vật hiện không thể mua trực tiếp — Hãy quay Cầu Nguyện Gacha để sở hữu!', 'info');
       return;
     }
-    let updatedProfile = null;
-    updateAndPersistProfile(prev => {
-      updatedProfile = {
-        ...prev,
-        equippedSkin: skin.id,
-        equippedCharacterId: skin.id
-      };
-      return updatedProfile;
-    });
+    const updatedProfile = updateAndPersistProfile(prev => ({
+      ...prev,
+      equippedSkin: skin.id,
+      equippedCharacterId: skin.id
+    }));
     if (updatedProfile) syncRpgProfileToServer(updatedProfile, 'knight_equip_sync');
     showToast?.(`⚔️ Đã trang bị nhân vật: ${skin.name} (đồng bộ Chinh Chiến & 1vs1)!`);
   };
@@ -2824,12 +2847,10 @@ export default function KnightDragonGame({
     const heroObj = KNIGHT_CHARACTER_SKINS.find(s => s.id === heroId);
     if (!heroObj) return;
     if (!weaponId) {
-      let updatedProfile = null;
-      updateAndPersistProfile(prev => {
+      const updatedProfile = updateAndPersistProfile(prev => {
         const nextMap = { ...(prev.heroEquippedWeapons || {}) };
         delete nextMap[heroId];
-        updatedProfile = { ...prev, heroEquippedWeapons: nextMap };
-        return updatedProfile;
+        return { ...prev, heroEquippedWeapons: nextMap };
       });
       if (updatedProfile) syncRpgProfileToServer(updatedProfile, 'knight_equip_sync');
       showToast?.(`Đã gỡ vũ khí trang trí của ${heroObj.name}.`);
@@ -2849,47 +2870,78 @@ export default function KnightDragonGame({
       return;
     }
 
-    let updatedProfile = null;
-    updateAndPersistProfile(prev => {
-      updatedProfile = {
-        ...prev,
-        heroEquippedWeapons: {
-          ...(prev.heroEquippedWeapons || {}),
-          [heroId]: wpObj.id
-        }
-      };
-      return updatedProfile;
-    });
+    const updatedProfile = updateAndPersistProfile(prev => ({
+      ...prev,
+      heroEquippedWeapons: {
+        ...(prev.heroEquippedWeapons || {}),
+        [heroId]: wpObj.id
+      }
+    }));
     if (updatedProfile) syncRpgProfileToServer(updatedProfile, 'knight_equip_sync');
     showToast?.(`🗡️ ${heroObj.name} đã cầm ${wpObj.name} (Trang trí)!`);
   };
 
-  const handleExchangeGoldForWishes = (wishCount = 1) => {
+  const handleExchangeGoldForWishes = async (wishCount = 1) => {
+    if (exchangingGoldRef.current) return;
     const count = wishCount === 10 ? 10 : 1;
     const costGold = count * KNIGHT_GACHA_GOLD_SINGLE;
-    if ((rpgProfile.gold || 0) < costGold) {
+    const currentGold = Number(latestProfileRef.current?.gold) || 0;
+    if (currentGold < costGold) {
       showToast?.(
-        `Chưa đủ Vàng! Cần ${costGold.toLocaleString('vi-VN')} 🪙 Vàng để đổi +${count} 🌠 Lượt Quay (Hiện có ${(rpgProfile.gold || 0).toLocaleString('vi-VN')} 🪙).`,
+        `Chưa đủ Vàng! Cần ${costGold.toLocaleString('vi-VN')} 🪙 Vàng để đổi +${count} 🌠 Lượt Quay (Hiện có ${currentGold.toLocaleString('vi-VN')} 🪙).`,
         'error'
       );
       return;
     }
-    let updatedProfile = null;
-    updateAndPersistProfile(prev => {
-      updatedProfile = {
-        ...prev,
-        gold: Math.max(0, (prev.gold || 0) - costGold),
-        wishes: (prev.wishes || 0) + count
-      };
-      return updatedProfile;
-    });
-    if (updatedProfile) syncRpgProfileToServer(updatedProfile, 'knight_gacha_exchange');
-    playSound('word_clear');
-    showToast?.(`🌠 Đã đổi ${costGold.toLocaleString('vi-VN')} Vàng lấy +${count} lượt quay Gacha!`);
+    exchangingGoldRef.current = true;
+    setExchangingGoldWishes(true);
+    try {
+      if (typeof dispatchSyncAction === 'function' && username && username !== 'guest') {
+        const res = await dispatchSyncAction('KNIGHT_EXCHANGE_GOLD_FOR_WISHES', { count });
+        if (res === null || res?.ok === false) {
+          showToast?.(res?.error || 'Đổi Vàng lấy Lượt Quay thất bại, vui lòng thử lại!', 'error');
+          return;
+        }
+        const snapUsers = res?.users || res?.snapshot?.users || null;
+        const matchedServerUser = snapUsers
+          ? snapUsers[username] ||
+            Object.values(snapUsers).find(
+              u => u && String(u.username || '').toLowerCase() === String(username).toLowerCase()
+            )
+          : null;
+        const serverRpg = matchedServerUser?.knightRpgProfile;
+        updateAndPersistProfile(prev =>
+          serverRpg && typeof serverRpg === 'object'
+            ? {
+                ...prev,
+                gold: Number(serverRpg.gold ?? Math.max(0, (prev.gold || 0) - costGold)),
+                wishes: Number(serverRpg.wishes ?? (prev.wishes || 0) + count)
+              }
+            : {
+                ...prev,
+                gold: Math.max(0, (prev.gold || 0) - costGold),
+                wishes: (prev.wishes || 0) + count
+              }
+        );
+      } else {
+        updateAndPersistProfile(prev => ({
+          ...prev,
+          gold: Math.max(0, (prev.gold || 0) - costGold),
+          wishes: (prev.wishes || 0) + count
+        }));
+      }
+      playSound('word_clear');
+      showToast?.(`🌠 Đã đổi ${costGold.toLocaleString('vi-VN')} Vàng lấy +${count} lượt quay Gacha!`);
+    } catch (err) {
+      showToast?.(err?.message || 'Không thể đổi Vàng lấy Lượt Quay lúc này!', 'error');
+    } finally {
+      exchangingGoldRef.current = false;
+      setExchangingGoldWishes(false);
+    }
   };
 
   const handleExecuteGachaPull = ({ bannerType, bannerId, count }) => {
-    const rollResult = rollKnightGachaPulls(rpgProfile, {
+    const rollResult = rollKnightGachaPulls(latestProfileRef.current || rpgProfile, {
       bannerType,
       bannerId,
       count,
@@ -2900,7 +2952,8 @@ export default function KnightDragonGame({
       showToast?.(rollResult.error, 'error');
       return rollResult;
     }
-    const saved = saveLocalKnightRpgProfile(username, rollResult.nextProfile);
+    const saved = saveLocalKnightRpgProfile(username, rollResult.nextProfile, liveServerUser || currentUser);
+    latestProfileRef.current = saved;
     setRpgProfile(saved);
     syncRpgProfileToServer(saved, 'knight_gacha_pull');
     return { ...rollResult, nextProfile: saved };
@@ -2908,29 +2961,26 @@ export default function KnightDragonGame({
 
   const handleAdminResetHeroes = () => {
     if (!isStrictAdmin) return;
-    let updatedProfile = null;
-    updateAndPersistProfile(prev => {
-      updatedProfile = {
-        ...prev,
-        unlockedSkins: ['knight_arthur'],
-        equippedSkin: 'knight_arthur',
-        unlockedWeapons: [],
-        weaponCounts: {},
-        heroEquippedWeapons: {},
-        equippedWeapon: '',
-        gachaState: {
-          charPity5: 0,
-          charPity4: 0,
-          charGuaranteed5: false,
-          charGuaranteed4: false,
-          stdPity5: 0,
-          stdPity4: 0,
-          totalPulls: 0
-        },
-        wishHistory: []
-      };
-      return updatedProfile;
-    });
+    const updatedProfile = updateAndPersistProfile(prev => ({
+      ...prev,
+      unlockedSkins: ['knight_arthur'],
+      equippedSkin: 'knight_arthur',
+      equippedCharacterId: 'knight_arthur',
+      unlockedWeapons: [],
+      weaponCounts: {},
+      heroEquippedWeapons: {},
+      equippedWeapon: '',
+      gachaState: {
+        charPity5: 0,
+        charPity4: 0,
+        charGuaranteed5: false,
+        charGuaranteed4: false,
+        stdPity5: 0,
+        stdPity4: 0,
+        totalPulls: 0
+      },
+      wishHistory: []
+    }));
     if (updatedProfile) syncRpgProfileToServer(updatedProfile, 'knight_admin_reset');
     showToast?.('Đã reset tủ đồ Gacha về mặc định để test!');
   };
@@ -3232,6 +3282,17 @@ export default function KnightDragonGame({
           <button
             type="button"
             onClick={() => {
+              const activePvpStatus = knightPvpRealtime?.activeMatch?.status;
+              const inPenalizedPvp = Boolean(
+                isPvpFighting || activePvpStatus === 'PLAYING' || activePvpStatus === 'TOPIC_BAN'
+              );
+              if (inPenalizedPvp) {
+                const confirmed = window.confirm(
+                  'Bạn đang trong trận 1vs1! Rời khỏi ngay bây giờ sẽ bị xử thua và trừ -1 Uy tín. Bạn có chắc muốn thoát?'
+                );
+                if (!confirmed) return;
+                dispatchSyncAction?.('KNIGHT_PVP_LEAVE_ROOM', {});
+              }
               clearAllTimers();
               onExitArena?.();
             }}
@@ -3329,6 +3390,7 @@ export default function KnightDragonGame({
           onAdminGrantGachaWishes={onAdminGrantGachaWishes}
           onAdminSetGachaBannerConfig={onAdminSetGachaBannerConfig}
           onExchangeGoldForWishes={handleExchangeGoldForWishes}
+          isExchangingGold={exchangingGoldWishes}
           onBuyReviveKeyWithGold={handleBuyReviveKeyWithGold}
           onOpenWishQrCheckout={handleOpenWishQrCheckout}
           showToast={showToast}

@@ -165,6 +165,7 @@ export default function KnightGachaModal({
   onAdminGrantGachaWishes = null,
   onAdminSetGachaBannerConfig = null,
   onExchangeGoldForWishes,
+  isExchangingGold = false,
   onBuyReviveKeyWithGold,
   onOpenWishQrCheckout,
   showToast
@@ -1367,18 +1368,20 @@ export default function KnightGachaModal({
                 <button
                   type="button"
                   data-testid="exchange-gold-1-wish-btn"
+                  disabled={isExchangingGold}
                   onClick={() => onExchangeGoldForWishes?.(1)}
-                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-black transition"
+                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 text-xs font-black transition"
                 >
-                  +1 Lượt ({KNIGHT_GACHA_GOLD_SINGLE.toLocaleString('vi-VN')}🪙)
+                  {isExchangingGold ? 'Đang đổi...' : `+1 Lượt (${KNIGHT_GACHA_GOLD_SINGLE.toLocaleString('vi-VN')}🪙)`}
                 </button>
                 <button
                   type="button"
                   data-testid="exchange-gold-10-wish-btn"
+                  disabled={isExchangingGold}
                   onClick={() => onExchangeGoldForWishes?.(10)}
-                  className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-zinc-950 text-xs font-black transition"
+                  className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 disabled:cursor-not-allowed text-zinc-950 text-xs font-black transition"
                 >
-                  +10 Lượt ({KNIGHT_GACHA_GOLD_TEN.toLocaleString('vi-VN')}🪙)
+                  {isExchangingGold ? 'Đang đổi...' : `+10 Lượt (${KNIGHT_GACHA_GOLD_TEN.toLocaleString('vi-VN')}🪙)`}
                 </button>
               </div>
             </div>

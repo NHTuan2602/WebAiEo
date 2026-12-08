@@ -1013,6 +1013,7 @@ export function renderHeroFinisherCanvasEffect(
     }
 
     // 21. RAIDEN THUNDER TEMPEST (Emperor Raiden — crimson-gold multi-bolt lightning storm)
+    case 'raiden_thunder_tempest':
     default: {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';

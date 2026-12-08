@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -73,6 +73,10 @@ export default function KnightCharacterPage({
   const equippedId = rpgProfile?.equippedSkin || 'knight_arthur';
   const [filterPool, setFilterPool] = useState('all'); // 'all' | 'limited' | 'standard5' | 'meme4' | 'owned'
   const [previewId, setPreviewId] = useState(equippedId);
+
+  useEffect(() => {
+    setPreviewId(equippedId);
+  }, [equippedId]);
 
   const filteredSkins = useMemo(() => {
     return visibleSkins.filter(s => {

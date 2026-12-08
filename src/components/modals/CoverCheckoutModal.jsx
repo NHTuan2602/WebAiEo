@@ -338,6 +338,8 @@ export default function CoverCheckoutModal({
                       onNavigateAfterPurchase?.('HOME');
                     } else if (isRoomTicketOrder) {
                       onNavigateAfterPurchase?.('CREATE_FRIEND_ROOM');
+                    } else if (isGachaWishOrder) {
+                      onNavigateAfterPurchase?.('GAME_ARENA_GACHA');
                     } else if (isAieoVipOrder) {
                       onNavigateAfterPurchase?.('STUDENT_PROFILE');
                     } else {

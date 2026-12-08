@@ -210,10 +210,13 @@ export default function GameArena({
 }) {
   const [inspectedLobbyUsername, setInspectedLobbyUsername] = useState(null);
   const [showPilotDrawer, setShowPilotDrawer] = useState(false);
-  const [autoOpenKnightShopOnEnter, setAutoOpenKnightShopOnEnter] = useState(false);
-  const [arenaGameMode, setArenaGameMode] = useState(() =>
-    arenaInitialMode || (gameSubState === 'JOIN' || gameSubState === 'LOBBY' ? 'hub' : 'space_shooter')
-  ); // 'hub' | 'space_shooter' | 'knight_rpg'
+  const [autoOpenKnightShopOnEnter, setAutoOpenKnightShopOnEnter] = useState(
+    () => arenaInitialMode === 'knight_rpg_gacha'
+  );
+  const [arenaGameMode, setArenaGameMode] = useState(() => {
+    if (arenaInitialMode === 'knight_rpg_gacha') return 'knight_rpg';
+    return arenaInitialMode || (gameSubState === 'JOIN' || gameSubState === 'LOBBY' ? 'hub' : 'space_shooter');
+  }); // 'hub' | 'space_shooter' | 'knight_rpg'
 
   const gameSubStateRef = useRef(gameSubState);
   gameSubStateRef.current = gameSubState;
@@ -221,6 +224,11 @@ export default function GameArena({
   useEffect(() => {
     const curSub = gameSubStateRef.current;
     if (curSub === 'PLAYING' || curSub === 'COUNTDOWN' || curSub === 'HOST_SPECTATE') {
+      return;
+    }
+    if (arenaInitialMode === 'knight_rpg_gacha') {
+      setArenaGameMode('knight_rpg');
+      setAutoOpenKnightShopOnEnter(true);
       return;
     }
     setArenaGameMode(arenaInitialMode || 'hub');

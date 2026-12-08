@@ -71,6 +71,7 @@ export default function TeacherGradingModal({
   const [draftInlineAnnotations, setDraftInlineAnnotations] = useState([]);
   const [inlineSelectionDraft, setInlineSelectionDraft] = useState(null);
   const [savingOverride, setSavingOverride] = useState(false);
+  const [savingGrading, setSavingGrading] = useState(false);
 
   useEffect(() => {
     if (!gradingAttempt) {
@@ -785,7 +786,7 @@ export default function TeacherGradingModal({
                       max="9"
                       value={gradingScores[f.key] ?? 0}
                       onChange={e => handleSpeakingCriterionChange(f.key, e.target.value)}
-                      onBlur={() => handleBandBlur(f.key, false)}
+                      onBlur={() => handleBandBlur(f.key)}
                       className="w-full min-w-0 px-3 py-2 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-md text-xs font-bold tabular-nums text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0369A1] dark:focus:border-[#38BDF8]"
                     />
                   </div>
@@ -808,7 +809,7 @@ export default function TeacherGradingModal({
                         speakingBand: e.target.value
                       }))
                     }
-                    onBlur={() => handleBandBlur('speakingManualOverall', false)}
+                    onBlur={() => handleBandBlur('speakingManualOverall')}
                     className="w-full min-w-0 px-3 py-2 bg-white dark:bg-[#09090B] disabled:bg-sky-50/70 dark:disabled:bg-sky-950/25 border border-[#0369A1] dark:border-[#38BDF8] rounded-md text-xs font-bold tabular-nums text-[#0369A1] dark:text-[#38BDF8] focus:outline-none"
                   />
                 </div>
@@ -1201,9 +1202,9 @@ export default function TeacherGradingModal({
                   {saveTeacherScoreOverride && (
                     <button
                       type="button"
-                      disabled={savingOverride || isGradingAI}
+                      disabled={savingOverride || savingGrading || isGradingAI}
                       onClick={async () => {
-                        if (savingOverride || isGradingAI) return;
+                        if (savingOverride || savingGrading || isGradingAI) return;
                         setSavingOverride(true);
                         try {
                           await saveTeacherScoreOverride({
@@ -1333,49 +1334,73 @@ export default function TeacherGradingModal({
           {!gradingAttempt.teacherGraded && (showWritingBlock || isSpeakingAttempt) && (
             <button
               type="button"
-              disabled={isGradingAI || savingOverride}
-              onClick={() =>
-                saveTeacherGrading({
-                  includeWriting: showWritingBlock,
-                  writingTaskScope,
-                  publishToStudent: false,
-                  editedAiDetails: draftAiDetails,
-                  inlineAnnotations: draftInlineAnnotations
-                })
-              }
+              disabled={isGradingAI || savingGrading || savingOverride}
+              onClick={async () => {
+                if (isGradingAI || savingGrading || savingOverride) return;
+                setSavingGrading(true);
+                try {
+                  await saveTeacherGrading({
+                    includeWriting: showWritingBlock,
+                    writingTaskScope,
+                    publishToStudent: false,
+                    editedAiDetails: draftAiDetails,
+                    inlineAnnotations: draftInlineAnnotations
+                  });
+                } finally {
+                  setSavingGrading(false);
+                }
+              }}
               className="px-3.5 py-2 text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-950/60 disabled:opacity-55 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60 rounded-md transition-colors flex items-center gap-1.5"
               title="Lưu toàn bộ điểm số, lời phê và bảng chỉnh sửa AI dưới dạng bản nháp (Học sinh CHƯA nhìn thấy)"
             >
-              <Save className="w-3.5 h-3.5" /> Lưu Nháp (HS Chưa Thấy)
+              {savingGrading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} Lưu Nháp (HS Chưa Thấy)
             </button>
           )}
           {!gradingAttempt.teacherGraded && !isSingleSpeakingOnly && showListeningBlock && showReadingBlock && (
             <button
               type="button"
-              disabled={isGradingAI || savingOverride}
-              onClick={() => saveTeacherGrading({ includeWriting: false, writingTaskScope, publishToStudent: false })}
+              disabled={isGradingAI || savingGrading || savingOverride}
+              onClick={async () => {
+                if (isGradingAI || savingGrading || savingOverride) return;
+                setSavingGrading(true);
+                try {
+                  await saveTeacherGrading({ includeWriting: false, writingTaskScope, publishToStudent: false });
+                } finally {
+                  setSavingGrading(false);
+                }
+              }}
               className="px-3.5 py-2 text-xs font-semibold bg-white dark:bg-[#18181B] hover:bg-slate-100 dark:hover:bg-[#27272A] disabled:opacity-55 text-[#0F172A] dark:text-[#FAFAFA] border border-[#E2E8F0] dark:border-[#27272A] rounded-md transition-colors flex items-center gap-1.5"
               title="Lưu riêng điểm Listening & Reading đã sửa, giữ nguyên trạng thái Chờ Duyệt"
             >
-              <Save className="w-3.5 h-3.5" /> Chỉ Lưu L &amp; R
+              {savingGrading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} Chỉ Lưu L &amp; R
             </button>
           )}
           <button
             type="button"
-            disabled={isGradingAI || savingOverride}
-            onClick={() =>
-              saveTeacherGrading({
-                includeWriting: showWritingBlock,
-                writingTaskScope,
-                publishToStudent: true,
-                editedAiDetails: draftAiDetails,
-                inlineAnnotations: draftInlineAnnotations
-              })
-            }
+            disabled={isGradingAI || savingGrading || savingOverride}
+            onClick={async () => {
+              if (isGradingAI || savingGrading || savingOverride) return;
+              setSavingGrading(true);
+              try {
+                await saveTeacherGrading({
+                  includeWriting: showWritingBlock,
+                  writingTaskScope,
+                  publishToStudent: true,
+                  editedAiDetails: draftAiDetails,
+                  inlineAnnotations: draftInlineAnnotations
+                });
+              } finally {
+                setSavingGrading(false);
+              }
+            }}
             className="px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-55 text-white rounded-md transition-colors flex items-center gap-1.5"
           >
-            <Save className="w-3.5 h-3.5" />{' '}
-            {gradingAttempt.teacherGraded ? 'Cập Nhật & Lưu Thay Đổi' : 'Duyệt & Trả Điểm Cho Học Sinh'}
+            {savingGrading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}{' '}
+            {savingGrading
+              ? 'Đang lưu...'
+              : gradingAttempt.teacherGraded
+              ? 'Cập Nhật & Lưu Thay Đổi'
+              : 'Duyệt & Trả Điểm Cho Học Sinh'}
           </button>
         </div>
       </div>

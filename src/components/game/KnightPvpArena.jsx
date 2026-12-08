@@ -640,7 +640,9 @@ export default function KnightPvpArena({
     return Math.round(base);
   };
 
-  // Persist active NPC combat progress so pressing F5 resumes from the exact current round/HP instead of restarting Round 1
+  // Persist active NPC combat progress both locally (sessionStorage) and monotonically on server
+  // so clearing sessionStorage + F5 cannot reset a losing NPC match to Round 1 with full lives
+  const lastNpcServerSyncSigRef = useRef('');
   useEffect(() => {
     if (!npcCombat?.matchId) return;
     try {
@@ -651,6 +653,31 @@ export default function KnightPvpArena({
         sessionStorage.setItem(key, JSON.stringify({ ...npcCombat, savedAt: Date.now() }));
       }
     } catch {}
+    if (!npcCombat.finished) {
+      const sig = `${npcCombat.matchId}:${npcCombat.round}:${npcCombat.tiebreakerSpinSeq || 0}:${npcCombat.p1RoundsWon}:${npcCombat.p2RoundsWon}:${npcCombat.p1Lives}:${npcCombat.p2Lives}`;
+      const isInitialClean =
+        npcCombat.round === 1 &&
+        (npcCombat.p1RoundsWon || 0) === 0 &&
+        (npcCombat.p2RoundsWon || 0) === 0 &&
+        npcCombat.p1Lives === KNIGHT_PVP_LIVES_PER_ROUND &&
+        npcCombat.p2Lives === KNIGHT_PVP_LIVES_PER_ROUND;
+      if (!isInitialClean && sig !== lastNpcServerSyncSigRef.current) {
+        lastNpcServerSyncSigRef.current = sig;
+        dispatchActionRef.current?.('KNIGHT_PVP_SYNC_COMBAT', {
+          matchId: npcCombat.matchId,
+          event: 'NPC_PROGRESS',
+          round: npcCombat.round,
+          questionIdx: npcCombat.questionIdx,
+          p1Lives: npcCombat.p1Lives,
+          p2Lives: npcCombat.p2Lives,
+          p1RoundsWon: npcCombat.p1RoundsWon,
+          p2RoundsWon: npcCombat.p2RoundsWon,
+          totalCorrectHits: npcCombat.totalCorrectHits || 0,
+          tiebreakerSpinSeq: Number(npcCombat.tiebreakerSpinSeq) || 0,
+          demonSectorIdx: npcCombat.demonSectorIdx ?? 0
+        });
+      }
+    }
   }, [npcCombat]);
 
   useEffect(() => {
@@ -688,8 +715,63 @@ export default function KnightPvpArena({
         }
       } catch {}
 
+      const srvRound = Math.max(1, Number(serverMatch.round) || 1);
+      const srvP1Rounds = Math.max(0, Number(serverMatch.p1?.roundsWon) || 0);
+      const srvP2Rounds = Math.max(0, Number(serverMatch.p2?.roundsWon) || 0);
+      const srvP1Lives = Number(serverMatch.p1?.lives ?? KNIGHT_PVP_LIVES_PER_ROUND);
+      const srvP2Lives = Number(serverMatch.p2?.lives ?? KNIGHT_PVP_LIVES_PER_ROUND);
+      const srvSpinSeq = Number(serverMatch.tiebreakerSpinSeq) || 0;
+      const serverHasProgress =
+        !serverMatch.forceTie22Test &&
+        (srvRound > 1 ||
+          srvP1Rounds > 0 ||
+          srvP2Rounds > 0 ||
+          srvP1Lives < KNIGHT_PVP_LIVES_PER_ROUND ||
+          srvP2Lives < KNIGHT_PVP_LIVES_PER_ROUND);
+
+      if (!restoredNpc && serverHasProgress) {
+        restoredNpc = {
+          matchId: serverMatch.id,
+          round: srvRound,
+          questionIdx: Math.max(0, Number(serverMatch.questionIdx) || 0),
+          p1Lives: srvP1Lives,
+          p2Lives: srvP2Lives,
+          p1RoundsWon: srvP1Rounds,
+          p2RoundsWon: srvP2Rounds,
+          p1FrozenUntilMs: 0,
+          p2FrozenUntilMs: 0,
+          totalCorrectHits: Math.max(0, Number(serverMatch.p1?.hits) || 0),
+          totalThunderStrikes: 0,
+          totalFreezes: 0,
+          tiebreakerTriggered: Boolean(serverMatch.tiebreakerTriggered || srvRound >= 5),
+          demonSectorIdx: Number(serverMatch.demonSectorIdx) || 0,
+          demonRoundType: Number(serverMatch.demonRoundType) || 1,
+          tiebreakerSpinSeq: srvSpinSeq,
+          roundEnding: false,
+          finished: false,
+          roundBanner: '',
+          npcNextActionAtMs: Date.now() + 2400
+        };
+      } else if (restoredNpc && serverHasProgress) {
+        const mergedRound = Math.max(Number(restoredNpc.round) || 1, srvRound);
+        const mergedSpinSeq = mergedRound > Number(restoredNpc.round || 1)
+          ? srvSpinSeq
+          : Math.max(Number(restoredNpc.tiebreakerSpinSeq) || 0, srvSpinSeq);
+        const sameStage = mergedRound === Number(restoredNpc.round || 1) && mergedSpinSeq === (Number(restoredNpc.tiebreakerSpinSeq) || 0);
+        restoredNpc = {
+          ...restoredNpc,
+          round: mergedRound,
+          tiebreakerSpinSeq: mergedSpinSeq,
+          p1RoundsWon: Math.max(Number(restoredNpc.p1RoundsWon) || 0, srvP1Rounds),
+          p2RoundsWon: Math.max(Number(restoredNpc.p2RoundsWon) || 0, srvP2Rounds),
+          p1Lives: sameStage ? Math.min(Number(restoredNpc.p1Lives ?? KNIGHT_PVP_LIVES_PER_ROUND), srvP1Lives) : srvP1Lives,
+          p2Lives: sameStage ? Math.min(Number(restoredNpc.p2Lives ?? KNIGHT_PVP_LIVES_PER_ROUND), srvP2Lives) : srvP2Lives,
+          questionIdx: Math.max(Number(restoredNpc.questionIdx) || 0, Number(serverMatch.questionIdx) || 0)
+        };
+      }
+
       if (restoredNpc) {
-        countedRoundsRef.current = `${serverMatch.id}:${restoredNpc.round}`;
+        countedRoundsRef.current = `${serverMatch.id}:r${restoredNpc.round}:s${Number(restoredNpc.tiebreakerSpinSeq) || 0}`;
         clearRoundCountdownTimers();
         setCountdownStep('');
         setSlowMoKo(null);
@@ -1354,18 +1436,21 @@ export default function KnightPvpArena({
           const curMyFreeze = Math.max(0, (myFrozenUntilMs - now) / 1000);
           const curOppFreeze = Math.max(0, (oppFrozenUntilMs - now) / 1000);
 
+          const myDefeatedKo = Boolean(isSlowMo && (rt.koWinner === 'opp' || rt.koWinner === 'draw'));
+          const oppDefeatedKo = Boolean(isSlowMo && (rt.koWinner === 'me' || rt.koWinner === 'draw'));
+
           drawFighter({
             x: myX,
             skin: myHeroSkin,
             nameLabel: myFighterObj.name || username,
             titleBadge: resolvedMyTitleBadge,
-            hearts: myLives,
+            hearts: myDefeatedKo ? 0 : myLives,
             isRightSide: false,
             attackSin: myAtkSin,
             hurtVal: rt.myHurt,
             frozenSec: curMyFreeze,
             auraColor: 'rgba(251, 191, 36, 0.34)',
-            isDefeatedKo: Boolean(isSlowMo && (rt.koWinner === 'opp' || rt.koWinner === 'draw')),
+            isDefeatedKo: myDefeatedKo,
             finTransform: myFinTransform
           });
 
@@ -1374,13 +1459,13 @@ export default function KnightPvpArena({
             skin: oppSkin,
             nameLabel: oppFighterObj?.name || 'Đối Thủ',
             titleBadge: oppTitleBadge,
-            hearts: oppLives,
+            hearts: oppDefeatedKo ? 0 : oppLives,
             isRightSide: true,
             attackSin: oppAtkSin,
             hurtVal: rt.oppHurt,
             frozenSec: curOppFreeze,
             auraColor: 'rgba(244, 63, 94, 0.34)',
-            isDefeatedKo: Boolean(isSlowMo && (rt.koWinner === 'me' || rt.koWinner === 'draw')),
+            isDefeatedKo: oppDefeatedKo,
             finTransform: oppFinTransform
           });
 
@@ -2526,7 +2611,12 @@ export default function KnightPvpArena({
   // VIEW 1: ACTIVE / FINISHED DUEL VIEW (WITH HERO-VS-HERO CANVAS!)
   // ==========================================
   if (serverMatch && (serverMatch.status === 'PLAYING' || serverMatch.status === 'FINISHED')) {
-    const showFinishedSummary = serverMatch.status === 'FINISHED' && !slowMoKo;
+    const hasPendingServerKo = Boolean(
+      serverMatch.mode !== 'ranked_npc' &&
+      serverMatch.lastRoundKo?.atMs &&
+      serverMatch.lastRoundKo.atMs > lastSeenServerKoAtRef.current
+    );
+    const showFinishedSummary = serverMatch.status === 'FINISHED' && !slowMoKo && !hasPendingServerKo;
     const didIWin = serverMatch.winnerSlot === mySlotKey;
     const myReward = serverMatch.rewards?.[mySlotKey] || null;
     const activeStageMeta = ROUND_STAGE_META[effectiveCombatStyle] || ROUND_STAGE_META[1];

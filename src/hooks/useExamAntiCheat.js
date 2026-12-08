@@ -112,6 +112,13 @@ export const exitExamFullscreen = async () => {
 const isNativeFn = (fn) =>
   typeof fn === 'function' && Function.prototype.toString.call(fn).includes('[native code]');
 
+export const BLOCKED_PASTE_DROP_INPUT_TYPES = new Set([
+  'insertFromPaste',
+  'insertFromDrop',
+  'insertFromPasteAsQuotation',
+  'insertFromYank'
+]);
+
 export const normalizeInternalClipboardText = (text = '') =>
   String(text || '')
     .replace(/\r\n/g, '\n')
@@ -368,6 +375,7 @@ export function useExamAntiCheat({
     let blurConfirmTimer = null;
     let awayAlreadyRecorded = document.visibilityState === 'hidden' || !document.hasFocus();
     let unfocusedStreak = 0;
+    let internalWordbankDragActive = false;
 
     const trackTimer = (fn, delayMs) => {
       const id = setTimeout(() => {
@@ -631,16 +639,47 @@ export function useExamAntiCheat({
       });
     };
 
-    // Chặn dự phòng nếu extension lách sự kiện paste để chèn thẳng dữ liệu vào ô nhập (giữ nguyên bộ gõ tiếng Việt)
+    const handleDragStartCapture = (e) => {
+      const el = resolveDomElement(e.target);
+      const draggableEl = el && typeof el.closest === 'function' ? el.closest('[draggable="true"]') : null;
+      internalWordbankDragActive = Boolean(draggableEl && !isElementEditableExamInput(el));
+    };
+
+    const handleDragEndCapture = () => {
+      internalWordbankDragActive = false;
+    };
+
+    const handleDropCapture = (e) => {
+      const isEditableTarget = isElementEditableExamInput(e.target);
+      if (!isEditableTarget && internalWordbankDragActive) {
+        internalWordbankDragActive = false;
+        return;
+      }
+      internalWordbankDragActive = false;
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      notifyRestricted('Chức năng kéo-thả văn bản đã bị khóa trong khi thi!');
+      recordViolation('Thử kéo-thả văn bản vào bài thi (External Drop Blocked)', {
+        category: 'interaction',
+        severity: 'high',
+        dedupKey: 'external-drop-blocked',
+        cooldownMs: 3000
+      });
+    };
+
+    // Chặn dự phòng nếu extension hoặc thao tác kéo-thả/yank lách sự kiện paste để chèn thẳng dữ liệu vào ô nhập (giữ nguyên bộ gõ tiếng Việt)
     const handleBeforeInputCapture = (e) => {
-      if (e.inputType !== 'insertFromPaste') return;
-      if (allowInternalCopyPaste && Date.now() - lastValidInternalPasteAtRef.current <= 400) {
+      if (!BLOCKED_PASTE_DROP_INPUT_TYPES.has(e.inputType)) return;
+      const isDropType = e.inputType === 'insertFromDrop';
+      if (!isDropType && allowInternalCopyPaste && Date.now() - lastValidInternalPasteAtRef.current <= 400) {
         return;
       }
       const incoming = normalizeInternalClipboardText(
         e.data ?? e.dataTransfer?.getData('text/plain') ?? ''
       );
       if (
+        !isDropType &&
         allowInternalCopyPaste &&
         incoming.length > 0 &&
         incoming === internalClipboardRef.current &&
@@ -651,15 +690,21 @@ export function useExamAntiCheat({
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
-      recordViolation('Cảnh báo: Phát hiện thao tác dán văn bản từ bên ngoài / vượt khóa clipboard', {
-        category: 'extension',
-        severity: 'high',
-        dedupKey: 'bypass-beforeinput-paste',
-        cooldownMs: 4000
-      });
+      recordViolation(
+        isDropType
+          ? 'Cảnh báo: Phát hiện kéo-thả văn bản trực tiếp vào ô làm bài (insertFromDrop Blocked)'
+          : `Cảnh báo: Phát hiện thao tác dán văn bản từ bên ngoài / vượt khóa clipboard (${e.inputType})`,
+        {
+          category: 'extension',
+          severity: 'high',
+          dedupKey: isDropType ? 'bypass-beforeinput-drop' : 'bypass-beforeinput-paste',
+          cooldownMs: 4000
+        }
+      );
     };
 
     const handleWindowResizeDetectSidePanel = () => {
+      if (systemPermissionGraceRef.current || exitSuspendedRef.current) return;
       const nextInnerWidth = window.innerWidth || 0;
       const nextOuterWidth = window.outerWidth || 0;
       const nextDpr = window.devicePixelRatio || 1;
@@ -772,6 +817,7 @@ export function useExamAntiCheat({
       } else if (!awayAlreadyRecorded) {
         unfocusedStreak += 1;
         if (unfocusedStreak >= 2) {
+          if (enforceFullscreen) setIsWindowBlurred(true);
           awayAlreadyRecorded = true;
           recordViolation('Rời khỏi màn hình làm bài (Phát hiện mất focus định kỳ)', {
             countTabSwitch: true,
@@ -799,6 +845,9 @@ export function useExamAntiCheat({
     window.addEventListener('copy', handleClipboardCapture, true);
     window.addEventListener('cut', handleClipboardCapture, true);
     window.addEventListener('paste', handleClipboardCapture, true);
+    window.addEventListener('dragstart', handleDragStartCapture, true);
+    window.addEventListener('dragend', handleDragEndCapture, true);
+    window.addEventListener('drop', handleDropCapture, true);
     window.addEventListener('beforeinput', handleBeforeInputCapture, true);
     window.addEventListener('keydown', handleKeyDownCapture, true);
     window.addEventListener('resize', handleWindowResizeDetectSidePanel);
@@ -823,6 +872,9 @@ export function useExamAntiCheat({
       window.removeEventListener('copy', handleClipboardCapture, true);
       window.removeEventListener('cut', handleClipboardCapture, true);
       window.removeEventListener('paste', handleClipboardCapture, true);
+      window.removeEventListener('dragstart', handleDragStartCapture, true);
+      window.removeEventListener('dragend', handleDragEndCapture, true);
+      window.removeEventListener('drop', handleDropCapture, true);
       window.removeEventListener('beforeinput', handleBeforeInputCapture, true);
       window.removeEventListener('keydown', handleKeyDownCapture, true);
       window.removeEventListener('resize', handleWindowResizeDetectSidePanel);

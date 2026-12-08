@@ -271,7 +271,7 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
     }
   });
 
-  attachSyncMiddleware(
+  const syncHandles = attachSyncMiddleware(
     { use: (route, fn) => middlewares.push({ route, fn }) },
     store,
     sseClients,
@@ -494,6 +494,7 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
   });
 
   server.on('close', () => {
+    syncHandles?.stop?.();
     backupScheduler.stop();
     financeScheduler.stop();
     telemetry.stopSchedulers();
@@ -504,6 +505,7 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`[Luyện Thi IELTS Nha Trang] Graceful shutdown requested (${signal})...`);
+    syncHandles?.stop?.();
     backupScheduler.stop();
     financeScheduler.stop();
     telemetry.stopSchedulers();

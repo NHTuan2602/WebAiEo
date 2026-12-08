@@ -56,6 +56,7 @@ export default function MailConfigModal({
   useEffect(() => {
     if (!isOpen) return undefined;
     let cancelled = false;
+    setLoading(true);
     fetch('/api/sync/mail/config', { cache: 'no-store' })
       .then(r => r.json())
       .then(data => {

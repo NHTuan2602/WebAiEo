@@ -309,6 +309,8 @@ export default function StudentHome({
                         setEditingTargetUser({
                           username: currentUser.username,
                           name: currentUser.name || '',
+                          role: currentUser.role || 'student',
+                          isSuperAdmin: Boolean(currentUser.isSuperAdmin),
                           targetBand: currentUser.targetBand || 7.5,
                           targetListening: currentUser.targetListening ?? '',
                           targetReading: currentUser.targetReading ?? '',

@@ -100,6 +100,7 @@ export default function SpeakingForecastZone({
   const [restoreModalOpen, setRestoreModalOpen] = useState(false);
   const [restoreLoading, setRestoreLoading] = useState(false);
   const [restoreSubmitting, setRestoreSubmitting] = useState('');
+  const [crudBusy, setCrudBusy] = useState(false);
   const [restoreSources, setRestoreSources] = useState({ history: [], r2Backups: [], hasLocalBak: false, r2Error: null });
 
   const openRestoreSpeakingModal = async () => {
@@ -199,15 +200,22 @@ export default function SpeakingForecastZone({
   }, [activeGroup, filteredFolders, selectedFolderIdByGroup]);
 
   const commitUpdatedGroups = async (partKeyToUpdate, nextGroups, toastMsg = '') => {
-    const nextBank = {
-      ...bank,
-      [zoneKey]: {
-        ...zoneData,
-        [partKeyToUpdate]: nextGroups
-      }
-    };
-    await onSaveBank?.(nextBank);
-    if (toastMsg) showToast?.(toastMsg, 'success');
+    if (crudBusy) return false;
+    setCrudBusy(true);
+    try {
+      const nextBank = {
+        ...bank,
+        [zoneKey]: {
+          ...zoneData,
+          [partKeyToUpdate]: nextGroups
+        }
+      };
+      await onSaveBank?.(nextBank);
+      if (toastMsg) showToast?.(toastMsg, 'success');
+      return true;
+    } finally {
+      setCrudBusy(false);
+    }
   };
 
   // Teacher CRUD: Groups

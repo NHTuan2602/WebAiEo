@@ -1436,6 +1436,14 @@ export default function ExamMode({
                   data-enable-grammarly="false"
                   data-lt-active="false"
                   value={examState.answers[currentWritingKey] || ''}
+                  onDrop={
+                    cfg.antiCheatEnabled
+                      ? e => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }
+                      : undefined
+                  }
                   onChange={e =>
                     setExamState(prev => ({
                       ...prev,

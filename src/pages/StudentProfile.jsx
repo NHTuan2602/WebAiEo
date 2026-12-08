@@ -203,6 +203,8 @@ export default function StudentProfile({
   const [showExamTierGuideModal, setShowExamTierGuideModal] = useState(false);
   const [checkoutModalState, setCheckoutModalState] = useState(null);
   const [isSavingProfileTheme, setIsSavingProfileTheme] = useState(false);
+  const [sendingFeedback, setSendingFeedback] = useState(false);
+  const [replyingFeedbackId, setReplyingFeedbackId] = useState('');
   const [isTogglingCoverUnlock, setIsTogglingCoverUnlock] = useState(false);
   const [isTogglingSubscription, setIsTogglingSubscription] = useState(false);
   const [coverCropSource, setCoverCropSource] = useState('');
@@ -463,37 +465,48 @@ export default function StudentProfile({
 
   const handleSendAdminFeedback = async (e) => {
     e.preventDefault();
+    if (sendingFeedback) return;
     const clean = (fbContent || '').trim();
     if (!clean) {
       showToast?.('Vui lòng nhập nội dung góp ý hoặc tính năng bạn mong muốn!', 'error');
       return;
     }
-    const snap = await dispatchSyncAction?.('SUBMIT_ADMIN_FEEDBACK', {
-      category: fbCategory,
-      content: clean,
-      isPrivate: fbPrivate
-    });
-    if (snap) {
-      setFbContent('');
-      setFbPrivate(false);
-      showToast?.('Đã gửi góp ý thành công đến Quản Trị Hệ Thống!');
+    setSendingFeedback(true);
+    try {
+      const snap = await dispatchSyncAction?.('SUBMIT_ADMIN_FEEDBACK', {
+        category: fbCategory,
+        content: clean,
+        isPrivate: fbPrivate
+      });
+      if (snap) {
+        setFbContent('');
+        setFbPrivate(false);
+        showToast?.('Đã gửi góp ý thành công đến Quản Trị Hệ Thống!');
+      }
+    } finally {
+      setSendingFeedback(false);
     }
   };
 
   const handleReplyFeedbackThread = async (fb) => {
-    if (!fb?.id) return;
+    if (!fb?.id || replyingFeedbackId) return;
     const text = String(replyDrafts[fb.id] || '').trim();
     if (!text) {
       showToast?.('Vui lòng nhập nội dung tin nhắn!', 'error');
       return;
     }
-    const snap = await dispatchSyncAction?.('REPLY_ADMIN_FEEDBACK', {
-      feedbackId: fb.id,
-      text
-    });
-    if (snap) {
-      setReplyDrafts(prev => ({ ...prev, [fb.id]: '' }));
-      showToast?.('Đã gửi tin nhắn vào hộp thoại góp ý!');
+    setReplyingFeedbackId(fb.id);
+    try {
+      const snap = await dispatchSyncAction?.('REPLY_ADMIN_FEEDBACK', {
+        feedbackId: fb.id,
+        text
+      });
+      if (snap) {
+        setReplyDrafts(prev => ({ ...prev, [fb.id]: '' }));
+        showToast?.('Đã gửi tin nhắn vào hộp thoại góp ý!');
+      }
+    } finally {
+      setReplyingFeedbackId('');
     }
   };
 
@@ -1984,9 +1997,10 @@ export default function StudentProfile({
 
               <button
                 type="submit"
-                className="!mt-4 w-full py-2.5 px-5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-2"
+                disabled={sendingFeedback}
+                className="!mt-4 w-full py-2.5 px-5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-55 text-white text-xs sm:text-sm font-semibold transition-colors flex items-center justify-center gap-2"
               >
-                <Send className="w-4 h-4" /> Gửi Góp Ý Đến Quản Trị
+                <Send className="w-4 h-4" /> {sendingFeedback ? 'Đang gửi...' : 'Gửi Góp Ý Đến Quản Trị'}
               </button>
             </form>
 
@@ -2222,9 +2236,10 @@ export default function StudentProfile({
                             />
                             <button
                               type="submit"
-                              className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+                              disabled={Boolean(replyingFeedbackId)}
+                              className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-55 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition-colors"
                             >
-                              <Send className="w-3.5 h-3.5" /> Gửi tin nhắn
+                              <Send className="w-3.5 h-3.5" /> {replyingFeedbackId === fb.id ? 'Đang gửi...' : 'Gửi tin nhắn'}
                             </button>
                           </form>
                         )}
@@ -4491,26 +4506,29 @@ export default function StudentProfile({
                 onClick={async () => {
                   if (!handleUpdateUserProfileFields || isSavingProfileTheme) return;
                   setIsSavingProfileTheme(true);
-                  const safeDraft = {
-                    ...customDraft,
-                    profileCoverUrl: canUseCustomCover ? customDraft.profileCoverUrl : '',
-                    ...(canUseVipNameAndFrame
-                      ? {
-                          vipRedNameEnabled: Boolean(customDraft.vipRedNameEnabled),
-                          vipNameColor: customDraft.vipNameColor || 'crimson',
-                          vipEffectsCustomizedAt: Date.now()
-                        }
-                      : {
-                          avatarFrameId: 'none'
-                        })
-                  };
-                  if (!canUseVipNameAndFrame) {
-                    delete safeDraft.vipRedNameEnabled;
-                    delete safeDraft.vipNameColor;
+                  try {
+                    const safeDraft = {
+                      ...customDraft,
+                      profileCoverUrl: canUseCustomCover ? customDraft.profileCoverUrl : '',
+                      ...(canUseVipNameAndFrame
+                        ? {
+                            vipRedNameEnabled: Boolean(customDraft.vipRedNameEnabled),
+                            vipNameColor: customDraft.vipNameColor || 'crimson',
+                            vipEffectsCustomizedAt: Date.now()
+                          }
+                        : {
+                            avatarFrameId: 'none'
+                          })
+                    };
+                    if (!canUseVipNameAndFrame) {
+                      delete safeDraft.vipRedNameEnabled;
+                      delete safeDraft.vipNameColor;
+                    }
+                    await handleUpdateUserProfileFields(student.username, safeDraft);
+                    setShowCustomizeModal(false);
+                  } finally {
+                    setIsSavingProfileTheme(false);
                   }
-                  await handleUpdateUserProfileFields(student.username, safeDraft);
-                  setIsSavingProfileTheme(false);
-                  setShowCustomizeModal(false);
                 }}
                 className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors flex items-center gap-1.5"
               >

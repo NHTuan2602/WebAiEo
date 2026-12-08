@@ -1,4 +1,3 @@
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import {
   extractNormalizedTextLines,
   extractPdfEmbeddedImageBoxesFromOps,
@@ -13,9 +12,12 @@ let pdfJsPromise = null;
 
 async function getPdfJs() {
   if (!pdfJsPromise) {
-    pdfJsPromise = import('pdfjs-dist').then(mod => {
-      if (mod?.GlobalWorkerOptions) {
-        mod.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+    pdfJsPromise = Promise.all([
+      import('pdfjs-dist'),
+      import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+    ]).then(([mod, workerMod]) => {
+      if (mod?.GlobalWorkerOptions && workerMod?.default) {
+        mod.GlobalWorkerOptions.workerSrc = workerMod.default;
       }
       return mod;
     });

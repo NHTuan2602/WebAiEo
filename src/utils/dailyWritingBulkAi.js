@@ -1,4 +1,3 @@
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { safeLocalGetJson, safeLocalRemove, safeLocalSetJson } from './safeStorage.js';
 import {
   DAILY_WRITING_T1_SUBCATEGORIES,
@@ -40,9 +39,12 @@ let pdfJsModulePromise = null;
 
 async function loadPdfJs() {
   if (!pdfJsModulePromise) {
-    pdfJsModulePromise = import('pdfjs-dist').then(mod => {
-      if (mod?.GlobalWorkerOptions) {
-        mod.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+    pdfJsModulePromise = Promise.all([
+      import('pdfjs-dist'),
+      import('pdfjs-dist/build/pdf.worker.min.mjs?url')
+    ]).then(([mod, workerMod]) => {
+      if (mod?.GlobalWorkerOptions && workerMod?.default) {
+        mod.GlobalWorkerOptions.workerSrc = workerMod.default;
       }
       return mod;
     });

@@ -196,11 +196,14 @@ export default function DailyWritingBulkModal({
   const [errorMsg, setErrorMsg] = useState('');
   const [usedModelLabel, setUsedModelLabel] = useState('');
   const abortRef = useRef(null);
+  const prevIsOpenRef = useRef(false);
 
   const hasGeminiAccess = Boolean(String(aiApiKey || '').trim() || aiConfigured);
 
   useEffect(() => {
-    if (!isOpen) return;
+    const justOpened = Boolean(isOpen) && !prevIsOpenRef.current;
+    prevIsOpenRef.current = Boolean(isOpen);
+    if (!justOpened) return;
     const nextMode = normalizeBulkMode(initialMode);
     setMode(nextMode);
     if (initialTask1SubCategory) {
@@ -609,6 +612,7 @@ export default function DailyWritingBulkModal({
   };
 
   const handleConfirmSaveListening = async () => {
+    if (saving || running) return;
     const selectedItems = lDrafts.filter(d => d.selected !== false && Array.isArray(d.parts) && d.parts.length > 0);
     if (selectedItems.length === 0) {
       setErrorMsg('Chưa có đề Listening nào được chọn để đăng.');
@@ -875,6 +879,7 @@ export default function DailyWritingBulkModal({
   // BULK SAVE TO DAILY ZONE
   // ==========================================
   const handleConfirmSaveTask1 = async () => {
+    if (saving || running) return;
     const selectedItems = t1Drafts.filter(d => d.selected !== false && String(d.prompt || '').trim());
     if (selectedItems.length === 0) {
       setErrorMsg('Chưa có đề Task 1 nào được chọn để đăng.');
@@ -944,6 +949,7 @@ export default function DailyWritingBulkModal({
   };
 
   const handleConfirmSaveTask2 = async () => {
+    if (saving || running) return;
     const selectedItems = t2Drafts.filter(d => d.selected !== false && String(d.prompt || '').trim());
     if (selectedItems.length === 0) {
       setErrorMsg('Chưa có đề Task 2 nào được chọn để đăng.');

@@ -232,6 +232,17 @@ export default function TeacherDashboard({
     targetClassIds: []
   });
   const [notifySending, setNotifySending] = useState(false);
+  const [busySubKey, setBusySubKey] = useState('');
+
+  const runSubscriptionAction = async (key, fn) => {
+    if (busySubKey) return;
+    setBusySubKey(key);
+    try {
+      await fn();
+    } finally {
+      setBusySubKey('');
+    }
+  };
 
   const validSelectedUsernames = selectedUsernames.filter(uname => {
     const acc = usersDb?.[uname];
@@ -2951,18 +2962,21 @@ export default function TeacherDashboard({
                                     )}
                                     <button
                                       type="button"
+                                      disabled={Boolean(busySubKey)}
                                       onClick={() => {
                                         if (hasVip && !window.confirm(`Thu hồi gói IELTS VIP của ${account.name || account.username}?`)) return;
-                                        onToggleUserSubscription(account.username, 'aieo_vip', !hasVip);
+                                        runSubscriptionAction(`vip:${account.username}`, () =>
+                                          onToggleUserSubscription(account.username, 'aieo_vip', !hasVip)
+                                        );
                                       }}
-                                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold border transition-colors ${
+                                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold border transition-colors disabled:opacity-55 ${
                                         hasVip
                                           ? 'bg-white dark:bg-[#09090B] text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:bg-rose-50 dark:hover:bg-rose-950/40'
                                           : 'bg-rose-600 text-white border-rose-600 hover:bg-rose-700'
                                       }`}
                                       title={hasVip ? 'Thu hồi gói IELTS VIP' : 'Cấp gói IELTS VIP trong 30 ngày'}
                                     >
-                                      {hasVip ? 'Thu hồi VIP' : '+ Cấp VIP (30N)'}
+                                      {busySubKey === `vip:${account.username}` ? 'Đang xử lý...' : hasVip ? 'Thu hồi VIP' : '+ Cấp VIP (30N)'}
                                     </button>
                                   </div>
                                 );
@@ -2983,48 +2997,68 @@ export default function TeacherDashboard({
                                       <>
                                         <button
                                           type="button"
-                                          onClick={() => onToggleUserSubscription(account.username, 'aieo_vip', !hasVip)}
-                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border transition-colors ${
+                                          disabled={Boolean(busySubKey)}
+                                          onClick={() =>
+                                            runSubscriptionAction(`vip:${account.username}`, () =>
+                                              onToggleUserSubscription(account.username, 'aieo_vip', !hasVip)
+                                            )
+                                          }
+                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border transition-colors disabled:opacity-55 ${
                                             hasVip
                                               ? 'bg-rose-700 text-white border-rose-700'
                                               : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A] hover:border-rose-500'
                                           }`}
                                           title="Bật/Tắt gói IELTS VIP 1 tháng"
                                         >
-                                          {hasVip ? 'VIP: Bật' : '+ VIP'}
+                                          {busySubKey === `vip:${account.username}` ? '...' : hasVip ? 'VIP: Bật' : '+ VIP'}
                                         </button>
                                         <button
                                           type="button"
-                                          onClick={() => onToggleUserSubscription(account.username, 'real_exam_credit', true)}
-                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border bg-[#F0F9FF] dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border-[#BAE6FD] dark:border-sky-800/60 hover:bg-[#0369A1] hover:text-white transition-colors tabular-nums"
+                                          disabled={Boolean(busySubKey)}
+                                          onClick={() =>
+                                            runSubscriptionAction(`credit_add:${account.username}`, () =>
+                                              onToggleUserSubscription(account.username, 'real_exam_credit', true)
+                                            )
+                                          }
+                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border bg-[#F0F9FF] dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border-[#BAE6FD] dark:border-sky-800/60 hover:bg-[#0369A1] hover:text-white disabled:opacity-55 transition-colors tabular-nums"
                                           title="Cộng thêm +1 lượt làm đề có phí (Thực Chiến)"
                                         >
-                                          {stuCredits} lượt (+1)
+                                          {busySubKey === `credit_add:${account.username}` ? '...' : `${stuCredits} lượt (+1)`}
                                         </button>
                                         {stuCredits > 0 && (
                                           <button
                                             type="button"
-                                            onClick={() => onToggleUserSubscription(account.username, 'real_exam_credit', false)}
-                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:bg-rose-700 hover:text-white transition-colors"
+                                            disabled={Boolean(busySubKey)}
+                                            onClick={() =>
+                                              runSubscriptionAction(`credit_sub:${account.username}`, () =>
+                                                onToggleUserSubscription(account.username, 'real_exam_credit', false)
+                                              )
+                                            }
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 hover:bg-rose-700 hover:text-white disabled:opacity-55 transition-colors"
                                             title="Trừ bớt -1 lượt làm đề có phí"
                                           >
-                                            -1
+                                            {busySubKey === `credit_sub:${account.username}` ? '...' : '-1'}
                                           </button>
                                         )}
                                         {isPendingComboOrTest && (
                                           <button
                                             type="button"
+                                            disabled={Boolean(busySubKey)}
                                             onClick={() =>
-                                              onToggleUserSubscription(
-                                                account.username,
-                                                pendingSubReq.itemType,
-                                                true,
-                                                pendingSubReq.itemId || ''
+                                              runSubscriptionAction(`combo:${account.username}`, () =>
+                                                onToggleUserSubscription(
+                                                  account.username,
+                                                  pendingSubReq.itemType,
+                                                  true,
+                                                  pendingSubReq.itemId || ''
+                                                )
                                               )
                                             }
-                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60 hover:bg-amber-100 transition-colors"
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60 hover:bg-amber-100 disabled:opacity-55 transition-colors"
                                           >
-                                            Duyệt: {pendingSubReq.itemLabel || pendingSubReq.itemType}
+                                            {busySubKey === `combo:${account.username}`
+                                              ? 'Đang duyệt...'
+                                              : `Duyệt: ${pendingSubReq.itemLabel || pendingSubReq.itemType}`}
                                           </button>
                                         )}
                                       </>
@@ -3054,7 +3088,12 @@ export default function TeacherDashboard({
                                         username: account.username,
                                         name: account.name || '',
                                         role: account.role || 'student',
+                                        isSuperAdmin: Boolean(account.isSuperAdmin),
                                         targetBand: account.targetBand || 7.5,
+                                        targetListening: account.targetListening ?? '',
+                                        targetReading: account.targetReading ?? '',
+                                        targetWriting: account.targetWriting ?? '',
+                                        targetSpeaking: account.targetSpeaking ?? '',
                                         studyGoal: account.studyGoal || '',
                                         avatarUrl: resolveEffectiveUserAvatarUrl(account)
                                       })
@@ -3112,7 +3151,12 @@ export default function TeacherDashboard({
                                     username: account.username,
                                     name: account.name || '',
                                     role: account.role || 'student',
+                                    isSuperAdmin: Boolean(account.isSuperAdmin),
                                     targetBand: account.targetBand || 7.5,
+                                    targetListening: account.targetListening ?? '',
+                                    targetReading: account.targetReading ?? '',
+                                    targetWriting: account.targetWriting ?? '',
+                                    targetSpeaking: account.targetSpeaking ?? '',
                                     studyGoal: account.studyGoal || '',
                                     avatarUrl: resolveEffectiveUserAvatarUrl(account)
                                   })
@@ -3501,10 +3545,13 @@ export default function TeacherDashboard({
                   e.preventDefault();
                   if (!handleCreateNotification || notifySending) return;
                   setNotifySending(true);
-                  const ok = await handleCreateNotification(notifyForm);
-                  setNotifySending(false);
-                  if (ok !== false) {
-                    setNotifyForm({ title: '', message: '', type: 'announcement', testId: '', roomPin: '', targetClassIds: [] });
+                  try {
+                    const ok = await handleCreateNotification(notifyForm);
+                    if (ok !== false) {
+                      setNotifyForm({ title: '', message: '', type: 'announcement', testId: '', roomPin: '', targetClassIds: [] });
+                    }
+                  } finally {
+                    setNotifySending(false);
                   }
                 }}
                 className="space-y-3.5 bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-4"

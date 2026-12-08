@@ -389,9 +389,14 @@ export default function AdminTitleManagerModal({
                         <button
                           type="button"
                           disabled={busyAction}
-                          onClick={() => {
-                            if (window.confirm(`Xóa vĩnh viễn danh hiệu riêng "${item.label}" khỏi hệ thống?`)) {
-                              onDeleteCustomTitle(item.id);
+                          onClick={async () => {
+                            if (busyAction) return;
+                            if (!window.confirm(`Xóa vĩnh viễn danh hiệu riêng "${item.label}" khỏi hệ thống?`)) return;
+                            setBusyAction(true);
+                            try {
+                              await onDeleteCustomTitle(item.id);
+                            } finally {
+                              setBusyAction(false);
                             }
                           }}
                           title="Xóa danh hiệu tùy chỉnh"

@@ -522,6 +522,7 @@ export default function SpeakingAutoSplitModal({
   };
 
   const handlePushSelected = async () => {
+    if (saving || parsingPdf) return;
     const keysToPush = isAutoPartMode ? PART_KEYS : [targetPartKey];
     const payloadsByPart = {};
     let totalSelectedGroups = 0;

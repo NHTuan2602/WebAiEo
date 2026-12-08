@@ -63,6 +63,7 @@ import {
   sortClozeTextSectionsByBlankNumber
 } from '../utils/examUiHelpers';
 import { clearBuilderDraft } from '../utils/sessionPersistence';
+import { generateAiIllustrationDataUrl } from '../utils/geminiGrader';
 import BuilderGuideBanner, { BuilderGuideModal } from '../components/teacher/BuilderGuideAssistant';
 import AiWritingExtractorPanel from '../components/teacher/AiWritingExtractorPanel';
 import QuickThreePdfImporter from '../components/teacher/QuickThreePdfImporter';
@@ -3986,7 +3987,6 @@ Write ONE WORD AND/OR A NUMBER for each answer.
                           : defaultPrompt;
                       if (userPrompt === null) return;
                       try {
-                        const { generateAiIllustrationDataUrl } = await import('../utils/geminiGrader.js');
                         const dataUrl = await generateAiIllustrationDataUrl({
                           apiKey: aiApiKey,
                           prompt: userPrompt || defaultPrompt,

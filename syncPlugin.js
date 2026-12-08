@@ -138,6 +138,7 @@ import {
 } from './src/constants/speakingForecast.js';
 import {
   KNIGHT_CHARACTER_SKINS,
+  KNIGHT_GACHA_GOLD_SINGLE,
   getVietnamMondayWeekState,
   isAdminOnlyKnightSkin,
   isAdminUnlockAllHeroesUser,
@@ -1399,20 +1400,20 @@ function sanitizeUserForViewer(user, viewer) {
       safe.knightRpgProfile = effectiveRpgObj;
     } else {
       safe.knightRpgProfile = {
-        bestScore: Math.max(0, Math.floor(Number(user.knightRpgProfile.bestScore) || 0)),
+        bestScore: Math.max(0, Math.floor(Number(effectiveRpgObj.bestScore) || 0)),
         allTimeBestScore: Math.max(
-          Math.floor(Number(user.knightRpgProfile.bestScore) || 0),
-          Math.floor(Number(user.knightRpgProfile.allTimeBestScore) || 0)
+          Math.floor(Number(effectiveRpgObj.bestScore) || 0),
+          Math.floor(Number(effectiveRpgObj.allTimeBestScore) || 0)
         ),
-        monstersSlain: Math.max(0, Math.floor(Number(user.knightRpgProfile.monstersSlain) || 0)),
-        dragonsSlain: Math.max(0, Math.floor(Number(user.knightRpgProfile.dragonsSlain) || 0)),
-        demonKingsSlain: Math.max(0, Math.floor(Number(user.knightRpgProfile.demonKingsSlain) || 0)),
-        keysCollected: Math.max(0, Math.floor(Number(user.knightRpgProfile.keysCollected) || 0)),
+        monstersSlain: Math.max(0, Math.floor(Number(effectiveRpgObj.monstersSlain) || 0)),
+        dragonsSlain: Math.max(0, Math.floor(Number(effectiveRpgObj.dragonsSlain) || 0)),
+        demonKingsSlain: Math.max(0, Math.floor(Number(effectiveRpgObj.demonKingsSlain) || 0)),
+        keysCollected: Math.max(0, Math.floor(Number(effectiveRpgObj.keysCollected) || 0)),
         unlockedSkins: Array.isArray(effectiveRpgObj.unlockedSkins)
           ? effectiveRpgObj.unlockedSkins
           : ['knight_arthur'],
-        equippedSkin: String(user.knightRpgProfile.equippedSkin || 'holy_paladin'),
-        equippedWeapon: String(user.knightRpgProfile.equippedWeapon || '')
+        equippedSkin: String(effectiveRpgObj.equippedSkin || 'knight_arthur'),
+        equippedWeapon: String(effectiveRpgObj.equippedWeapon || '')
       };
     }
   }
@@ -2169,6 +2170,18 @@ function classifyActionBroadcast(type, payload, viewer, store) {
       broadcastAll: true,
       includeStaff: true,
       targetUsernames: []
+    };
+  }
+
+  if (type === 'KNIGHT_EXCHANGE_GOLD_FOR_WISHES') {
+    return {
+      catalogChanged: false,
+      gameChanged: false,
+      responseScope: 'live',
+      scopes: ['live'],
+      broadcastAll: false,
+      includeStaff: false,
+      targetUsernames: viewer?.username ? [viewer.username] : []
     };
   }
 
@@ -3958,6 +3971,9 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
           _localMutated,
           _notifier,
           _quickTranslateCache,
+          _aiInFlight,
+          _pendingR2Media,
+          _stopChatSweep,
           ...serializableStore
         } = store;
         const serialized = JSON.stringify(serializableStore);
@@ -5474,6 +5490,7 @@ function advanceKnightPvpReadyCheckOnMatch(store, m, nowMs = Date.now()) {
 
 function pruneStaleKnightPvpRuntime(store, nowMs = Date.now()) {
   ensureKnightPvpMaps(store);
+  let mutated = false;
   for (const [unameLower, q] of store._knightPvpQueue.entries()) {
     if (!q || nowMs - (Number(q.queuedAt) || 0) > 90_000) {
       store._knightPvpQueue.delete(unameLower);
@@ -5485,15 +5502,91 @@ function pruneStaleKnightPvpRuntime(store, nowMs = Date.now()) {
       continue;
     }
     if (m.status === 'READY_CHECK') {
-      advanceKnightPvpReadyCheckOnMatch(store, m, nowMs);
+      if (advanceKnightPvpReadyCheckOnMatch(store, m, nowMs)) mutated = true;
     }
     if (m.status === 'TOPIC_BAN') {
-      advanceKnightPvpTopicDraftOnMatch(m, nowMs);
+      if (advanceKnightPvpTopicDraftOnMatch(m, nowMs)) mutated = true;
     }
     const ageMs = nowMs - (Number(m.updatedAtMs || m.createdAt) || 0);
     if ((m.status === 'FINISHED' || m.status === 'CANCELLED') && ageMs > 180_000) {
       store._knightPvpMatches.delete(mId);
     } else if (ageMs > 900_000) {
+      if (m.status === 'PLAYING') {
+        if (m.mode === 'ranked_human' && m.p1?.username && m.p2?.username && !m.p2?.isNpc) {
+          const p1Act = Number(m.p1.lastActionAtMs || m.startedAt || m.createdAt) || 0;
+          const p2Act = Number(m.p2.lastActionAtMs || m.startedAt || m.createdAt) || 0;
+          const p1MoreActive = p1Act > p2Act + 15_000 || (Math.abs(p1Act - p2Act) <= 15_000 && (Number(m.p1.roundsWon) || 0) > (Number(m.p2.roundsWon) || 0));
+          const p2MoreActive = p2Act > p1Act + 15_000 || (Math.abs(p1Act - p2Act) <= 15_000 && (Number(m.p2.roundsWon) || 0) > (Number(m.p1.roundsWon) || 0));
+          m.status = 'FINISHED';
+          m.updatedAtMs = nowMs;
+          if (p1MoreActive || p2MoreActive) {
+            const winnerSlot = p1MoreActive ? 'p1' : 'p2';
+            const loserSlot = winnerSlot === 'p1' ? 'p2' : 'p1';
+            m.winnerSlot = winnerSlot;
+            m.finishReason = `${m[loserSlot].name || m[loserSlot].username} mất kết nối quá thời gian (-1 uy tín).`;
+            m.rewards = {
+              [winnerSlot]: settleKnightPvpRankedRewards(store, m[winnerSlot].username, {
+                didWin: true,
+                isDemonTiebreaker: Boolean(m.tiebreakerTriggered),
+                opponentName: m[loserSlot].name,
+                mode: 'ranked_human',
+                nowMs
+              }),
+              [loserSlot]: settleKnightPvpRankedRewards(store, m[loserSlot].username, {
+                didWin: false,
+                isDemonTiebreaker: false,
+                opponentName: m[winnerSlot].name,
+                mode: 'ranked_human',
+                nowMs,
+                reputationPenalty: true
+              })
+            };
+          } else {
+            m.winnerSlot = '';
+            m.finishReason = 'Trận đấu hết hạn do cả hai bên mất kết nối (-1 uy tín).';
+            m.rewards = {
+              p1: settleKnightPvpRankedRewards(store, m.p1.username, {
+                didWin: false,
+                isDemonTiebreaker: false,
+                opponentName: m.p2.name,
+                mode: 'ranked_human',
+                nowMs,
+                reputationPenalty: true
+              }),
+              p2: settleKnightPvpRankedRewards(store, m.p2.username, {
+                didWin: false,
+                isDemonTiebreaker: false,
+                opponentName: m.p1.name,
+                mode: 'ranked_human',
+                nowMs,
+                reputationPenalty: true
+              })
+            };
+          }
+          mutated = true;
+          continue;
+        } else if (m.mode === 'ranked_npc' && m.p1?.username) {
+          settleKnightPvpRankedRewards(store, m.p1.username, {
+            didWin: false,
+            isDemonTiebreaker: false,
+            opponentName: m.p2?.name || 'NPC',
+            mode: 'ranked_npc',
+            nowMs,
+            reputationPenalty: true
+          });
+          mutated = true;
+        } else if (m.mode === 'casual_room') {
+          [m.p1?.username, !m.p2?.isNpc ? m.p2?.username : ''].filter(Boolean).forEach(uname => {
+            const uKey = findUserKeyInStore(store, uname);
+            const uRec = uKey ? store.users?.[uKey] : null;
+            if (uKey && uRec && !uRec.isGuest) {
+              const pen = applyPvpForfeitReputationPenalty(uRec.knightPvpProfile || {});
+              store.users[uKey] = { ...uRec, knightPvpProfile: pen.nextProfile };
+              mutated = true;
+            }
+          });
+        }
+      }
       store._knightPvpMatches.delete(mId);
     }
   }
@@ -5502,6 +5595,7 @@ function pruneStaleKnightPvpRuntime(store, nowMs = Date.now()) {
       store._knightPvpRooms.delete(code);
     }
   }
+  return mutated;
 }
 
 function syncEquippedSkinToPvpLeaderboard(store, username, skinId) {
@@ -5606,6 +5700,8 @@ function settleKnightPvpRankedRewards(
   { didWin = false, isDemonTiebreaker = false, opponentName = 'Đối thủ', mode = 'ranked_npc', nowMs = Date.now(), reputationPenalty = false } = {}
 ) {
   if (mode !== 'ranked_npc' && mode !== 'ranked_human') return null;
+  // Ensure quarterly rank rollover happens BEFORE reading prevPvp / settling new season RP
+  ensureQuarterlyPvpSeasonReset(store, nowMs);
   const uKey = findUserKeyInStore(store, username);
   const userRec = uKey ? store.users?.[uKey] : null;
   if (!uKey || !userRec || userRec.isGuest) return null;
@@ -5651,8 +5747,7 @@ function settleKnightPvpRankedRewards(
     knightRpgProfile: nextRpg
   };
 
-  // Upsert quarterly 1v1 PvP Leaderboard (resets at start of each calendar quarter: Q1/Q2/Q3/Q4 VN time)
-  ensureQuarterlyPvpSeasonReset(store, nowMs);
+  // Upsert quarterly 1v1 PvP Leaderboard (season already rolled over at top of settlement)
   const { seasonKey: activePvpSeasonKey } = getVietnamQuarterSeasonState(nowMs);
   const list = Array.isArray(store.knightPvpLeaderboard) ? [...store.knightPvpLeaderboard] : [];
   const existingIdx = list.findIndex(
@@ -7050,6 +7145,38 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
       return { allowed: true };
     }
 
+    case 'KNIGHT_EXCHANGE_GOLD_FOR_WISHES': {
+      if (!viewer?.username || viewer.isGuest) {
+        return { allowed: false, status: 403, error: 'Tài khoản khách không thể đổi Vàng lấy Lượt Cầu Nguyện.' };
+      }
+      const viewerRecord = store.users?.[findUserKeyInStore(store, viewer.username) || viewer.username] || viewer;
+      if (!isTeacher && !hasGamePracticeAccess(viewerRecord)) {
+        return {
+          allowed: false,
+          status: 403,
+          error: `Vui lòng đăng ký Thẻ Tháng (${formatVndCurrency(store.paymentConfig?.aieoVipPrice ?? AIEO_VIP_PRICE_VND)}/tháng) để sử dụng Gacha Hiệp Sĩ Diệt Rồng!`
+        };
+      }
+      if (!checkRateLimit(store._rateLimits, `knight_gold_wish:${viewer.username.toLowerCase()}`, 30, 60 * 1000)) {
+        return { allowed: false, status: 429, error: 'Bạn đổi lượt quay quá nhanh. Vui lòng đợi vài giây.' };
+      }
+      const count = Math.floor(Number(payload?.count) || 0);
+      if (!Number.isFinite(count) || count < 1 || count > 50) {
+        return { allowed: false, status: 400, error: 'Số lượt đổi không hợp lệ (1–50 lượt/lần).' };
+      }
+      const unlockAll = Boolean(isSuperAdmin || isAdminUnlockAllHeroesUser(viewerRecord?.username || viewer.username, viewerRecord));
+      const curRpg = normalizeKnightRpgProfile(viewerRecord?.knightRpgProfile || {}, Date.now(), { unlockAllHeroes: unlockAll });
+      const costGold = count * KNIGHT_GACHA_GOLD_SINGLE;
+      if ((Number(curRpg.gold) || 0) < costGold) {
+        return {
+          allowed: false,
+          status: 400,
+          error: `Chưa đủ Vàng! Cần ${costGold.toLocaleString('vi-VN')} Vàng để đổi ${count} Lượt Cầu Nguyện.`
+        };
+      }
+      return { allowed: true };
+    }
+
     case 'SUBMIT_PRACTICE_GAME_SCORE': {
       if (!checkRateLimit(store._rateLimits, `game_score:${viewer.username.toLowerCase()}`, 45, 60 * 1000)) {
         return { allowed: false, status: 429, error: 'Gửi kết quả game quá nhanh. Vui lòng đợi vài giây.' };
@@ -8092,11 +8219,32 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         : Math.max(clampRoomScore(sameMatchPrev?.score), rawEffectiveScore);
       const cleanStreak = nowEliminated ? 0 : Math.max(0, Math.min(500, Math.round(Number(entry.streak) || 0)));
 
+      const prevRound = Math.max(1, Math.min(4, Math.floor(Number(sameMatchPrev?.round) || 1)));
+      const incomingRound = entry.round !== undefined
+        ? Math.max(1, Math.min(4, Math.floor(Number(entry.round) || prevRound)))
+        : prevRound;
+      const authoritativeRound = Math.max(prevRound, incomingRound);
+      const prevWordIdx = Math.max(0, Math.min(200, Math.floor(Number(sameMatchPrev?.wordIdx) || 0)));
+      const incomingWordIdx = entry.wordIdx !== undefined
+        ? Math.max(0, Math.min(200, Math.floor(Number(entry.wordIdx) || 0)))
+        : prevWordIdx;
+      const authoritativeWordIdx = authoritativeRound > prevRound ? incomingWordIdx : Math.max(prevWordIdx, incomingWordIdx);
+      const prevFreezeCharges = sameMatchPrev && sameMatchPrev.freezeCharges !== undefined
+        ? Math.max(0, Math.min(2, Math.floor(Number(sameMatchPrev.freezeCharges))))
+        : 2;
+      const incomingFreezeCharges = entry.freezeCharges !== undefined
+        ? Math.max(0, Math.min(2, Math.floor(Number(entry.freezeCharges))))
+        : prevFreezeCharges;
+      const authoritativeFreezeCharges = Math.min(prevFreezeCharges, incomingFreezeCharges);
+
       base.liveMatch[username] = {
         ...(sameMatchPrev || {}),
         ...entry,
         username,
         matchId: activeMatchId || sameMatchPrev?.matchId || '',
+        round: authoritativeRound,
+        wordIdx: authoritativeWordIdx,
+        freezeCharges: authoritativeFreezeCharges,
         lives: authoritativeLives,
         eliminated: nowEliminated,
         finished: nowEliminated ? true : Boolean(entry.finished || sameMatchPrev?.finished),
@@ -8139,11 +8287,18 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       if (!cleanPin || !username || !record || !store.rooms?.[cleanPin]) break;
       const base = normalizeServerRoom(store.rooms[cleanPin] || {}, cleanPin);
       if (viewer?.role !== 'teacher' && !base.lobbyPlayers?.[username] && !base.liveMatch?.[username]) break;
+      const liveEntry = base.liveMatch?.[username] || null;
+      if (viewer?.role !== 'teacher' && liveEntry?.eliminated === true) break;
       const prevRec = base.players[username];
-      const liveBest = Math.max(0, Math.min(250_000, Math.round(Number(base.liveMatch?.[username]?.score) || 0)));
-      const clampedIncoming = base.status === 'ENDED' && viewer?.role !== 'teacher'
-        ? Math.min(Math.max(0, Math.min(250_000, Math.round(Number(record.score) || 0))), liveBest || Number(prevRec?.score) || 0)
-        : Math.max(0, Math.min(250_000, Math.round(Number(record.score) || 0)));
+      const liveBest = Math.max(0, Math.min(250_000, Math.round(Number(liveEntry?.score) || 0)));
+      const rawIncomingScore = Math.max(0, Math.min(250_000, Math.round(Number(record.score) || 0)));
+      const clampedIncoming = viewer?.role !== 'teacher'
+        ? liveEntry
+          ? Math.min(rawIncomingScore, liveBest)
+          : base.status === 'ENDED'
+          ? Math.min(rawIncomingScore, Number(prevRec?.score) || 0)
+          : rawIncomingScore
+        : rawIncomingScore;
       const bestScore = Math.max(Number(prevRec?.score) || 0, clampedIncoming, liveBest);
       base.players[username] = {
         ...record,
@@ -8468,7 +8623,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const testIdSet = new Set(rawIds.map(id => String(id || '').trim()).filter(Boolean));
       if (testIdSet.size === 0) break;
       const incomingClasses = normalizeClassIdList(payload.assignedClassIds);
-      const mode = ['replace', 'add', 'remove'].includes(payload.mode) ? payload.mode : 'replace';
+      const mode = ['replace', 'add', 'remove', 'keep'].includes(payload.mode) ? payload.mode : 'replace';
       const publish = Boolean(payload.publish);
       const notify = payload.notify !== false;
       const folderLabel = String(payload.folderLabel || 'Thư mục bài tập').trim().slice(0, 140);
@@ -8492,7 +8647,9 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         if (!t || !testIdSet.has(t.id)) return t;
         const prevClasses = normalizeClassIdList(t.assignedClassIds);
         let nextAssigned;
-        if (mode === 'add') {
+        if (mode === 'keep') {
+          nextAssigned = prevClasses;
+        } else if (mode === 'add') {
           nextAssigned = incomingClasses.length === 0 ? [] : Array.from(new Set([...prevClasses, ...incomingClasses]));
         } else if (mode === 'remove') {
           const removeSet = new Set(incomingClasses);
@@ -10490,14 +10647,14 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const topicLabel = String(payload?.topicLabel || 'IELTS Core').trim().slice(0, 80);
       const mode = String(payload?.mode || 'full_4').trim().slice(0, 32);
       const gameType = payload?.gameType === 'knight_rpg' || mode.startsWith('knight') ? 'knight_rpg' : 'space_shooter';
-      const passedCount = Math.max(0, Math.min(200, Math.round(Number(payload?.passedCount) || 0)));
       const totalCount = Math.max(1, Math.min(200, Math.round(Number(payload?.totalCount) || 1)));
+      const passedCount = Math.max(0, Math.min(totalCount, Math.round(Number(payload?.passedCount) || 0)));
       const rawSubmittedScore = Math.max(0, Math.min(250_000, Math.round(Number(payload?.score) || 0)));
       const plausibleCap = isViewerSuperAdmin
         ? 250_000
         : passedCount <= 0
         ? 0
-        : Math.min(250_000, passedCount * 3500 + 5000);
+        : Math.min(250_000, passedCount * 2200 + 3000);
       const cleanScore = Math.min(rawSubmittedScore, plausibleCap);
       const accuracyPct = Math.min(100, Math.max(0, Math.round((passedCount / totalCount) * 100)));
       const nowMs = Date.now();
@@ -10577,8 +10734,8 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         if (grantFirstGameStarterGiftIfEligible(store, viewer.username)) {
           changed = true;
         }
-        // Chinh Chiến completion recovers +1 PvP reputation (capped at +5/day VN UTC+7, max 10)
-        if (gameType === 'knight_rpg') {
+        // Chinh Chiến completion recovers +1 PvP reputation (requires >= 4 kills / Stage 1 cleared; capped at +5/day VN UTC+7, max 10)
+        if (gameType === 'knight_rpg' && passedCount >= 4) {
           const uKeyRep = findUserKeyInStore(store, viewer.username) || viewer.username;
           const uRecRep = store.users?.[uKeyRep];
           if (uRecRep && !uRecRep.isGuest) {
@@ -10597,12 +10754,41 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       break;
     }
 
+    case 'KNIGHT_EXCHANGE_GOLD_FOR_WISHES': {
+      const nowMs = Date.now();
+      const count = Math.floor(Number(payload?.count) || 0);
+      if (!Number.isFinite(count) || count < 1 || count > 50) break;
+      const uKey = findUserKeyInStore(store, viewer.username);
+      const userRec = uKey ? store.users?.[uKey] : null;
+      if (!uKey || !userRec || userRec.isGuest) break;
+      const unlockAll = Boolean(
+        (viewer?.isSuperAdmin && viewer?.username === SUPER_ADMIN_USERNAME) ||
+        isAdminUnlockAllHeroesUser(userRec.username || uKey, userRec)
+      );
+      const prevRpg = normalizeKnightRpgProfile(userRec.knightRpgProfile || {}, nowMs, { unlockAllHeroes: unlockAll });
+      const costGold = count * KNIGHT_GACHA_GOLD_SINGLE;
+      if ((Number(prevRpg.gold) || 0) < costGold) break;
+      store.users[uKey] = {
+        ...userRec,
+        knightRpgProfile: {
+          ...prevRpg,
+          gold: Math.max(0, (Number(prevRpg.gold) || 0) - costGold),
+          wishes: Math.max(0, (Number(prevRpg.wishes) || 0) + count)
+        }
+      };
+      changed = true;
+      break;
+    }
+
     case 'KNIGHT_PVP_FIND_MATCH': {
       const nowMs = Date.now();
       pruneStaleKnightPvpRuntime(store, nowMs);
       const isViewerSuperAdmin = Boolean(viewer?.isSuperAdmin && viewer?.username === SUPER_ADMIN_USERNAME);
       if (payload?.equippedSkin) {
         syncUserEquippedHeroForPvp(store, viewer.username, payload.equippedSkin, isViewerSuperAdmin);
+      }
+      if (ensureQuarterlyPvpSeasonReset(store, nowMs)) {
+        changed = true;
       }
       const vKey = findUserKeyInStore(store, viewer.username) || viewer.username;
       const viewerRec = store.users?.[vKey] || viewer;
@@ -10890,14 +11076,19 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         const isP1 = String(m?.p1?.username || '').toLowerCase() === vLower;
         const isP2 = !m?.p2?.isNpc && String(m?.p2?.username || '').toLowerCase() === vLower;
         if (!isP1 && !isP2) continue;
-        // ONLY deduct -1 reputation when leaving an active PLAYING 1vs1 match!
+        // Deduct -1 reputation when leaving an active PLAYING or TOPIC_BAN 1vs1 match!
         // Never penalize READY_CHECK, FINISHED, CANCELLED, or lobby/character edits.
-        if (m.status === 'PLAYING' && m.mode === 'ranked_human') {
+        const prevMatchStatus = m.status;
+        const isPenaltyPhase = prevMatchStatus === 'PLAYING' || prevMatchStatus === 'TOPIC_BAN';
+        if (isPenaltyPhase && m.mode === 'ranked_human') {
           const winnerSlot = isP1 ? 'p2' : 'p1';
           const loserSlot = isP1 ? 'p1' : 'p2';
           m.status = 'FINISHED';
           m.winnerSlot = winnerSlot;
-          m.finishReason = `${viewer.name || viewer.username} đã rời trận giữa chừng (-1 uy tín).`;
+          m.finishReason =
+            prevMatchStatus === 'TOPIC_BAN'
+              ? `${viewer.name || viewer.username} đã bỏ trận lúc cấm chủ đề (-1 uy tín).`
+              : `${viewer.name || viewer.username} đã rời trận giữa chừng (-1 uy tín).`;
           m.updatedAtMs = nowMs;
           m.rewards = {
             [winnerSlot]: settleKnightPvpRankedRewards(store, m[winnerSlot].username, {
@@ -10916,8 +11107,8 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
               reputationPenalty: true
             })
           };
-        } else if (m.status === 'PLAYING') {
-          // Active ranked_npc or casual_room mid-match forfeit -> deduct -1 reputation
+        } else if (isPenaltyPhase) {
+          // Active ranked_npc or casual_room mid-match / topic-ban forfeit -> deduct -1 reputation
           const uKeyLeave = findUserKeyInStore(store, viewer.username);
           const uRecLeave = uKeyLeave ? store.users?.[uKeyLeave] : null;
           if (uKeyLeave && uRecLeave && !uRecLeave.isGuest) {
@@ -11043,7 +11234,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       ensureKnightPvpMaps(store);
       const matchId = String(payload?.matchId || '');
       const m = matchId ? store._knightPvpMatches.get(matchId) : null;
-      if (!m || m.status !== 'PLAYING' || m.mode === 'ranked_npc') break;
+      if (!m || m.status !== 'PLAYING') break;
       const vLower = String(viewer.username).toLowerCase();
       const mySlotKey =
         String(m.p1?.username || '').toLowerCase() === vLower
@@ -11054,6 +11245,45 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       if (!mySlotKey) break;
       const oppSlotKey = mySlotKey === 'p1' ? 'p2' : 'p1';
       const event = String(payload?.event || '');
+
+      // Persist monotonic NPC match progress on server so clearing sessionStorage + F5 cannot reset a losing NPC match
+      if (m.mode === 'ranked_npc') {
+        if (event !== 'NPC_PROGRESS' || mySlotKey !== 'p1') break;
+        const prevRound = Math.max(1, Math.min(5, Math.floor(Number(m.round) || 1)));
+        const incRound = Math.max(1, Math.min(5, Math.floor(Number(payload?.round) || prevRound)));
+        const nextRound = Math.max(prevRound, incRound);
+        const prevSpinSeq = Math.max(0, Math.floor(Number(m.tiebreakerSpinSeq) || 0));
+        const incSpinSeq = Math.max(0, Math.min(20, Math.floor(Number(payload?.tiebreakerSpinSeq) || prevSpinSeq)));
+        const nextSpinSeq = nextRound > prevRound ? incSpinSeq : Math.max(prevSpinSeq, incSpinSeq);
+        const sameStage = nextRound === prevRound && nextSpinSeq === prevSpinSeq;
+
+        const prevP1Lives = Math.max(0, Math.min(KNIGHT_PVP_LIVES_PER_ROUND, Math.floor(Number(m.p1.lives ?? KNIGHT_PVP_LIVES_PER_ROUND))));
+        const incP1Lives = Math.max(0, Math.min(KNIGHT_PVP_LIVES_PER_ROUND, Math.floor(Number(payload?.p1Lives ?? prevP1Lives))));
+        const incP2Lives = Math.max(0, Math.min(KNIGHT_PVP_LIVES_PER_ROUND, Math.floor(Number(payload?.p2Lives ?? (m.p2.lives ?? KNIGHT_PVP_LIVES_PER_ROUND)))));
+
+        m.round = nextRound;
+        m.tiebreakerSpinSeq = nextSpinSeq;
+        m.p1.roundsWon = Math.max(Math.floor(Number(m.p1.roundsWon) || 0), Math.max(0, Math.min(4, Math.floor(Number(payload?.p1RoundsWon) || 0))));
+        m.p2.roundsWon = Math.max(Math.floor(Number(m.p2.roundsWon) || 0), Math.max(0, Math.min(4, Math.floor(Number(payload?.p2RoundsWon) || 0))));
+        m.p1.lives = sameStage ? Math.min(prevP1Lives, incP1Lives) : incP1Lives;
+        m.p2.lives = incP2Lives;
+        m.questionIdx = Math.max(0, Math.min(200, Math.floor(Number(payload?.questionIdx) || 0)));
+        m.p1.hits = Math.max(Math.floor(Number(m.p1.hits) || 0), Math.max(0, Math.min(60, Math.floor(Number(payload?.totalCorrectHits) || 0))));
+        if (nextRound >= 5 || (m.p1.roundsWon === 2 && m.p2.roundsWon === 2)) {
+          m.tiebreakerTriggered = true;
+        }
+        if (payload?.demonSectorIdx !== undefined) {
+          const sIdx = Math.max(0, Math.min(3, Math.floor(Number(payload.demonSectorIdx) || 0)));
+          m.demonSectorIdx = sIdx;
+          m.demonRoundType = [1, 2, 3, 4][sIdx] || 1;
+        }
+        m.p1.lastActionAtMs = nowMs;
+        m.updatedAtMs = nowMs;
+        changed = true;
+        break;
+      }
+
+      m[mySlotKey].lastActionAtMs = nowMs;
 
       const advanceHumanPvpRound = (winnerSlotKey) => {
         const isDrawRound = winnerSlotKey === 'draw';
@@ -11177,10 +11407,15 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       }
 
       if (event === 'STRIKE_HIT') {
+        const fastTimersPvp = process.env.KNIGHT_PVP_TEST_FAST_TIMERS === '1';
+        if (!fastTimersPvp && nowMs < (Number(m.roundReadyAtMs) || 0)) break;
         if (nowMs < (Number(m[mySlotKey].frozenUntilMs) || 0)) break;
+        const lastStrikeAt = Number(m[mySlotKey].lastStrikeAtMs) || 0;
+        if (!fastTimersPvp && nowMs - lastStrikeAt < 400) break;
         const clientQIdx = Math.floor(Number(payload?.questionIdx) ?? -1);
         if (clientQIdx !== m.questionIdx) break; // Other player already answered this shared question!
 
+        m[mySlotKey].lastStrikeAtMs = nowMs;
         m[mySlotKey].hits = (Number(m[mySlotKey].hits) || 0) + 1;
         m[oppSlotKey].lives = Math.max(0, (Number(m[oppSlotKey].lives) || KNIGHT_PVP_LIVES_PER_ROUND) - 1);
         m.questionIdx += 1;
@@ -11210,22 +11445,30 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       if (!m || m.mode !== 'ranked_npc' || m.status !== 'PLAYING') break;
       if (String(m.p1?.username || '').toLowerCase() !== String(viewer.username).toLowerCase()) break;
 
-      // Anti-cheat elapsed time validation (minimum realistic duration unless SuperAdmin test mode)
-      const elapsedMs = nowMs - (Number(m.startedAt) || nowMs);
-      if (!isViewerSuperAdmin && elapsedMs < 3500) {
-        break;
-      }
-
       const p1Rounds = Math.max(0, Math.min(4, Math.floor(Number(payload?.p1RoundsWon) || 0)));
       const p2Rounds = Math.max(0, Math.min(4, Math.floor(Number(payload?.p2RoundsWon) || 0)));
       const totalCorrectHits = Math.max(0, Math.min(60, Math.floor(Number(payload?.totalCorrectHits) || 0)));
       const totalThunderStrikes = Math.max(0, Math.min(20, Math.floor(Number(payload?.totalThunderStrikes) || 0)));
-      const tiebreakerTriggered = Boolean(
-        m.forceTie22Test || payload?.tiebreakerTriggered || (p1Rounds + p2Rounds === 5)
-      );
-
       const totalRoundsPlayed = p1Rounds + p2Rounds;
+
       if (totalRoundsPlayed < 1 || totalRoundsPlayed > 5 || p1Rounds === p2Rounds) {
+        break;
+      }
+      // Cannot erase server-recorded round wins from NPC_PROGRESS
+      if (!m.forceTie22Test && (p1Rounds < (Number(m.p1?.roundsWon) || 0) || p2Rounds < (Number(m.p2?.roundsWon) || 0))) {
+        break;
+      }
+      // Reject forged tiebreaker bonus unless 5 rounds were actually played (3-2 / 2-3) or SuperAdmin forceTie22Test
+      if (payload?.tiebreakerTriggered === true && !m.forceTie22Test && totalRoundsPlayed !== 5) {
+        break;
+      }
+      const tiebreakerTriggered = Boolean(m.forceTie22Test || totalRoundsPlayed === 5);
+
+      // Anti-cheat elapsed time validation (minimum realistic duration per round unless SuperAdmin / fast-timer tests)
+      const elapsedMs = nowMs - (Number(m.startedAt) || nowMs);
+      const fastTimersNpc = process.env.KNIGHT_PVP_TEST_FAST_TIMERS === '1';
+      const minElapsedMs = fastTimersNpc ? 3500 : Math.max(8000, totalRoundsPlayed * 3500);
+      if (!isViewerSuperAdmin && elapsedMs < minElapsedMs) {
         break;
       }
       const didWin = p1Rounds > p2Rounds;
@@ -12600,6 +12843,7 @@ const IMMEDIATE_PERSIST_ACTIONS = new Set([
   'REVIEW_SRS_CARD',
   'DELETE_SRS_CARD',
   'SUBMIT_PRACTICE_GAME_SCORE',
+  'KNIGHT_EXCHANGE_GOLD_FOR_WISHES',
   'KNIGHT_PVP_SYNC_COMBAT',
   'KNIGHT_PVP_FINISH_NPC_MATCH',
   'SEED_DEFAULTS'
@@ -12856,23 +13100,64 @@ export function attachSyncMiddleware(
     broadcastTimer.unref?.();
   };
 
-  // Sweep expired 10-minute room chats, Monday 00:00 VN weekly game score rollover, and quarterly PvP rank season reset
+  // Sweep expired 10-minute room chats, stale >24h room password unlocks, stale PvP matches,
+  // Monday 00:00 VN weekly game score rollover, and quarterly PvP rank season reset
+  const ROOM_UNLOCK_TTL_MS = 24 * 60 * 60 * 1000;
+  const pruneExpiredRoomUnlocks = (nowMs) => {
+    let pruned = false;
+    const sweepObjAndMap = (objKey, mapKey) => {
+      if (store[objKey] && typeof store[objKey] === 'object') {
+        for (const [k, ts] of Object.entries(store[objKey])) {
+          if (!Number.isFinite(Number(ts)) || nowMs - Number(ts) > ROOM_UNLOCK_TTL_MS) {
+            delete store[objKey][k];
+            pruned = true;
+          }
+        }
+      }
+      if (store[mapKey] instanceof Map) {
+        for (const [k, ts] of store[mapKey].entries()) {
+          if (!Number.isFinite(Number(ts)) || nowMs - Number(ts) > ROOM_UNLOCK_TTL_MS) {
+            store[mapKey].delete(k);
+          }
+        }
+      }
+    };
+    sweepObjAndMap('unlockedExamRooms', '_unlockedExamRooms');
+    sweepObjAndMap('unlockedSpeakingRooms', '_unlockedSpeakingRooms');
+    return pruned;
+  };
+
   const chatSweepTimer = setInterval(() => {
     const nowMs = Date.now();
     const chatsPruned = pruneExpiredStoreChats(store, nowMs);
+    const unlocksPruned = pruneExpiredRoomUnlocks(nowMs);
+    const pvpStaleMutated = pruneStaleKnightPvpRuntime(store, nowMs);
     const mondayRolled = ensureWeeklyMondayReset(store, nowMs);
     const pvpQuarterRolled = ensureQuarterlyPvpSeasonReset(store, nowMs);
-    if (chatsPruned || mondayRolled || pvpQuarterRolled) {
-      if (mondayRolled || pvpQuarterRolled) {
+    if (chatsPruned || unlocksPruned || pvpStaleMutated || mondayRolled || pvpQuarterRolled) {
+      if (mondayRolled || pvpQuarterRolled || pvpStaleMutated) {
         store.version += 1;
         store.liveVersion = (Number(store.liveVersion) || 1) + 1;
         store.gameVersion = (Number(store.gameVersion) || 1) + 1;
       }
       onChanged?.(store);
-      scheduleBroadcast(120, { scopes: ['game'], broadcastAll: true });
+      if (chatsPruned || pvpStaleMutated || mondayRolled || pvpQuarterRolled) {
+        scheduleBroadcast(120, { scopes: ['game'], broadcastAll: true });
+      }
     }
   }, 10000);
   chatSweepTimer.unref?.();
+
+  const stopSyncTimers = () => {
+    clearInterval(chatSweepTimer);
+    if (broadcastTimer) {
+      clearTimeout(broadcastTimer);
+      broadcastTimer = null;
+    }
+  };
+  if (store && typeof store === 'object') {
+    store._stopChatSweep = stopSyncTimers;
+  }
 
   const sendJsonResponse = (res, statusCode, dataObj, req = null, extraHeaders = null) => {
     res.statusCode = statusCode;
@@ -14437,6 +14722,10 @@ export function attachSyncMiddleware(
               sendJsonResponse(res, 403, { ok: false, error: 'Bạn không thuộc lớp học được giao bài thi này.' });
               return;
             }
+          }
+          if (!hasTestPurchaseAccess(store.users?.[viewer.username] || viewer, targetTest)) {
+            sendJsonResponse(res, 403, { ok: false, error: 'Bạn cần mở khóa đề thi trước khi nhập mật khẩu phòng thi.' });
+            return;
           }
           const expectedPass = String(targetTest.speaking?.roomPassword || targetTest.examPassword || '').trim();
           if (expectedPass && expectedPass !== password) {
@@ -16266,6 +16555,8 @@ Return ONLY strictly valid JSON (no markdown):
 
     next();
   });
+
+  return { stop: stopSyncTimers };
 }
 
 export function lexiprepSyncPlugin({ persistFile = process.env.SYNC_STATE_FILE || '' } = {}) {
@@ -16275,12 +16566,18 @@ export function lexiprepSyncPlugin({ persistFile = process.env.SYNC_STATE_FILE |
   return {
     name: 'lexiprep-realtime-sync',
     configureServer(server) {
-      attachSyncMiddleware(server.middlewares, store, sseClients, schedulePersist, { syncFromDiskIfNewer, onFlush: flushPersist });
-      server.httpServer?.once('close', () => flushPersist());
+      const syncHandles = attachSyncMiddleware(server.middlewares, store, sseClients, schedulePersist, { syncFromDiskIfNewer, onFlush: flushPersist });
+      server.httpServer?.once('close', () => {
+        syncHandles?.stop?.();
+        flushPersist();
+      });
     },
     configurePreviewServer(server) {
-      attachSyncMiddleware(server.middlewares, store, sseClients, schedulePersist, { syncFromDiskIfNewer, onFlush: flushPersist });
-      server.httpServer?.once('close', () => flushPersist());
+      const syncHandles = attachSyncMiddleware(server.middlewares, store, sseClients, schedulePersist, { syncFromDiskIfNewer, onFlush: flushPersist });
+      server.httpServer?.once('close', () => {
+        syncHandles?.stop?.();
+        flushPersist();
+      });
     }
   };
 }

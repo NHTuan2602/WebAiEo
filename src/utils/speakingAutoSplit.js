@@ -5,6 +5,8 @@
  * - Merges filtered/selected topics into SpeakingForecastZone bank with duplicate protection
  */
 
+import { callGeminiGenerateJson } from './geminiGrader.js';
+
 let pdfJsModulePromise = null;
 
 async function loadPdfJs() {
@@ -1460,11 +1462,7 @@ export async function splitSpeakingWithAi({
     };
   }
 
-  let invokeAi = aiCallFn;
-  if (!invokeAi) {
-    const mod = await import('./geminiGrader.js');
-    invokeAi = mod.callGeminiGenerateJson;
-  }
+  const invokeAi = aiCallFn || callGeminiGenerateJson;
 
   const chunks = splitSpeakingTextIntoChunks(formattedText, 4200);
   const existingGroupNames = (Array.isArray(existingGroups) ? existingGroups : [])

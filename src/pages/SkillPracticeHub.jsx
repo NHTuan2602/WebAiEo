@@ -206,7 +206,9 @@ export default function SkillPracticeHub({
   const setActiveCustomFolderId = nextId => setCustomFolderNavState({ tab: activeTab, folderId: nextId || '' });
   const [creatingFolderTarget, setCreatingFolderTarget] = useState(null);
   const [newFolderNameInput, setNewFolderNameInput] = useState('');
+  const [savingFolderAction, setSavingFolderAction] = useState(false);
   const [moveTestTarget, setMoveTestTarget] = useState(null);
+  const [movingTestBusy, setMovingTestBusy] = useState(false);
   const [skillListPageState, setSkillListPageState] = useState({ scopeKey: '', page: 1 });
   const resolveSubCatLabel = (subId, fallback = '') => {
     const custom = String(dailyFolderLabels?.[subId] || '').trim();
@@ -1942,15 +1944,21 @@ export default function SkillPracticeHub({
               <form
                 onSubmit={async e => {
                   e.preventDefault();
+                  if (savingFolderAction) return;
                   const cleanName = newFolderNameInput.trim();
                   if (!cleanName || !onUpsertDailyFolder) return;
-                  await onUpsertDailyFolder({
-                    tabKey: creatingFolderTarget.tabKey,
-                    parentId: creatingFolderTarget.parentId,
-                    name: cleanName
-                  });
-                  setCreatingFolderTarget(null);
-                  setNewFolderNameInput('');
+                  setSavingFolderAction(true);
+                  try {
+                    await onUpsertDailyFolder({
+                      tabKey: creatingFolderTarget.tabKey,
+                      parentId: creatingFolderTarget.parentId,
+                      name: cleanName
+                    });
+                    setCreatingFolderTarget(null);
+                    setNewFolderNameInput('');
+                  } finally {
+                    setSavingFolderAction(false);
+                  }
                 }}
                 className="px-4 py-3 bg-sky-50/70 dark:bg-sky-950/25 border-b border-[#E2E8F0] dark:border-[#27272A] flex flex-wrap items-center gap-2"
               >
@@ -1976,10 +1984,10 @@ export default function SkillPracticeHub({
                 <button
                   type="submit"
                   data-testid="daily-confirm-create-folder-btn"
-                  disabled={!newFolderNameInput.trim()}
+                  disabled={!newFolderNameInput.trim() || savingFolderAction}
                   className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1"
                 >
-                  <Check className="w-3.5 h-3.5" /> Tạo ngay
+                  <Check className="w-3.5 h-3.5" /> {savingFolderAction ? 'Đang tạo...' : 'Tạo ngay'}
                 </button>
                 <button
                   type="button"
@@ -2731,8 +2739,7 @@ export default function SkillPracticeHub({
                                     } else {
                                       onAssignFolderClasses([test.id], {
                                         visibility: 'private',
-                                        assignedClassIds: [],
-                                        mode: 'replace',
+                                        mode: 'keep',
                                         notify: false,
                                         folderLabel: test.title
                                       });
@@ -3023,18 +3030,20 @@ export default function SkillPracticeHub({
                 <button
                   type="button"
                   data-testid="daily-zone-set-all-private-btn"
-                  onClick={() =>
+                  onClick={() => {
+                    if (!window.confirm(`Ẩn toàn bộ ${singleSkillTests.length} bài tập Daily Zone sang chế độ "Chỉ mình tôi" (giữ nguyên danh sách lớp đã giao)?`)) {
+                      return;
+                    }
                     onAssignFolderClasses(
                       singleSkillTests.map(t => t.id),
                       {
                         visibility: 'private',
-                        assignedClassIds: [],
-                        mode: 'replace',
+                        mode: 'keep',
                         notify: false,
                         folderLabel: 'Toàn bộ Daily Zone'
                       }
-                    )
-                  }
+                    );
+                  }}
                   className="px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 text-[#09090B] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Lock className="w-3.5 h-3.5" />
@@ -3043,19 +3052,21 @@ export default function SkillPracticeHub({
                 <button
                   type="button"
                   data-testid="daily-zone-set-all-public-btn"
-                  onClick={() =>
+                  onClick={() => {
+                    if (!window.confirm(`Mở hiển thị lại toàn bộ ${singleSkillTests.length} bài tập Daily Zone cho học sinh (giữ nguyên phân lớp hiện tại)?`)) {
+                      return;
+                    }
                     onAssignFolderClasses(
                       singleSkillTests.map(t => t.id),
                       {
                         visibility: 'public',
                         publish: true,
-                        assignedClassIds: [],
-                        mode: 'replace',
+                        mode: 'keep',
                         notify: false,
                         folderLabel: 'Toàn bộ Daily Zone'
                       }
-                    )
-                  }
+                    );
+                  }}
                   className="px-3 py-1.5 rounded-md bg-sky-50 hover:bg-[#0369A1] text-[#0369A1] hover:text-white dark:bg-sky-950/50 dark:text-[#38BDF8] dark:hover:bg-[#0284C7] dark:hover:text-white border border-sky-200 dark:border-sky-800/60 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Globe className="w-3.5 h-3.5" />
@@ -3634,9 +3645,9 @@ export default function SkillPracticeHub({
         aiConfigured={aiConfigured}
         tests={tests}
         onClose={() => setBulkWritingModalState(prev => ({ ...prev, open: false }))}
-        onBulkSaveTests={async (createdTests) => {
+        onBulkSaveTests={async (createdTests, options) => {
           if (!onBulkCreateTests) return;
-          return onBulkCreateTests(createdTests);
+          return onBulkCreateTests(createdTests, options);
         }}
         onOpenTestForEdit={testObj => onOpenSkillBuilder?.(testObj?.focusSkill || 'writing', testObj)}
         setApiTestState={setApiTestState}
@@ -3763,17 +3774,24 @@ export default function SkillPracticeHub({
                     <button
                       key={`${dest.kind}-${dest.id || 'root'}`}
                       type="button"
+                      disabled={movingTestBusy}
                       onClick={async () => {
-                        await onMoveTestsToDailyFolder({
-                          testIds: [targetTest.id],
-                          customFolderId: dest.kind === 'custom' ? dest.id : '',
-                          subCategory: dest.subCategory || '',
-                          targetLabel: dest.label
-                        });
-                        setMoveTestTarget(null);
+                        if (movingTestBusy) return;
+                        setMovingTestBusy(true);
+                        try {
+                          await onMoveTestsToDailyFolder({
+                            testIds: [targetTest.id],
+                            customFolderId: dest.kind === 'custom' ? dest.id : '',
+                            subCategory: dest.subCategory || '',
+                            targetLabel: dest.label
+                          });
+                          setMoveTestTarget(null);
+                        } finally {
+                          setMovingTestBusy(false);
+                        }
                       }}
                       style={{ paddingLeft: `${16 + dest.depth * 18}px` }}
-                      className={`w-full pr-4 py-2.5 text-left flex items-center justify-between gap-2 text-xs font-semibold transition-colors ${
+                      className={`w-full pr-4 py-2.5 text-left flex items-center justify-between gap-2 text-xs font-semibold transition-colors disabled:opacity-55 ${
                         isCurrent
                           ? 'bg-sky-50 dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8]'
                           : 'text-[#0F172A] dark:text-[#FAFAFA] hover:bg-slate-50 dark:hover:bg-[#232329]'
@@ -3801,7 +3819,7 @@ export default function SkillPracticeHub({
       {passwordPromptTarget && (
         <div
           className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setPasswordPromptTarget(null)}
+          onClick={() => !verifyingRoomPass && setPasswordPromptTarget(null)}
         >
           <form
             onSubmit={handleSubmitRoomPassword}
@@ -3819,9 +3837,10 @@ export default function SkillPracticeHub({
               </div>
               <button
                 type="button"
-                onClick={() => setPasswordPromptTarget(null)}
+                disabled={verifyingRoomPass}
+                onClick={() => !verifyingRoomPass && setPasswordPromptTarget(null)}
                 aria-label="Đóng hộp thoại mật khẩu"
-                className="p-1.5 rounded-md text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors"
+                className="p-1.5 rounded-md text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-[#FAFAFA] hover:bg-slate-100 dark:hover:bg-[#27272A] disabled:opacity-45 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3851,8 +3870,9 @@ export default function SkillPracticeHub({
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => setPasswordPromptTarget(null)}
-                className="px-4 py-2 rounded-md border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] hover:bg-slate-100 dark:hover:bg-[#27272A] transition-colors"
+                disabled={verifyingRoomPass}
+                onClick={() => !verifyingRoomPass && setPasswordPromptTarget(null)}
+                className="px-4 py-2 rounded-md border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#334155] dark:text-[#D4D4D8] hover:bg-slate-100 dark:hover:bg-[#27272A] disabled:opacity-45 transition-colors"
               >
                 Hủy
               </button>

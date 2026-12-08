@@ -1,4 +1,5 @@
-import { useState, useEffect, useRef } from 'react';
+import { Suspense, useState, useEffect, useRef } from 'react';
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import { normalizeBrandTeacherUser } from './constants/brandInfo';
 import {
   AIEO_VIP_PRICE_VND,
@@ -132,13 +133,14 @@ import {
 import AuthScreen from './pages/AuthScreen';
 import StudentHome from './pages/StudentHome';
 import SkillPracticeHub from './pages/SkillPracticeHub';
-import SpeakingExamRoom from './pages/SpeakingExamRoom';
 import ExamMode from './pages/ExamMode';
 import ResultView from './pages/ResultView';
 import StudentProfile from './pages/StudentProfile';
-import TeacherDashboard from './pages/TeacherDashboard';
-import GameArena from './pages/GameArena';
-import ExamBuilder from './pages/ExamBuilder';
+
+const SpeakingExamRoom = lazyWithRetry(() => import('./pages/SpeakingExamRoom'), 'speaking-room');
+const TeacherDashboard = lazyWithRetry(() => import('./pages/TeacherDashboard'), 'teacher-dashboard');
+const GameArena = lazyWithRetry(() => import('./pages/GameArena'), 'game-arena');
+const ExamBuilder = lazyWithRetry(() => import('./pages/ExamBuilder'), 'exam-builder');
 
 const REMEMBERED_LOGINS_KEY = 'ielts_remembered_logins_v1';
 const REMEMBER_PREF_KEY = 'ielts_remember_password_pref_v1';
@@ -2904,7 +2906,7 @@ export default function App() {
       return false;
     }
     const cleanClassIds = Array.from(new Set((Array.isArray(options?.assignedClassIds) ? options.assignedClassIds : []).filter(Boolean)));
-    const mode = ['replace', 'add', 'remove'].includes(options?.mode) ? options.mode : 'replace';
+    const mode = ['replace', 'add', 'remove', 'keep'].includes(options?.mode) ? options.mode : 'replace';
     const publish = Boolean(options?.publish);
     const explicitVisibility =
       options?.visibility === 'private'
@@ -2927,7 +2929,9 @@ export default function App() {
         if (!t || !idSet.has(t.id)) return t;
         const prevClasses = Array.isArray(t.assignedClassIds) ? t.assignedClassIds : [];
         let nextAssigned;
-        if (explicitVisibility === 'private') {
+        if (mode === 'keep') {
+          nextAssigned = prevClasses;
+        } else if (explicitVisibility === 'private') {
           nextAssigned = [];
         } else if (mode === 'add') {
           nextAssigned = cleanClassIds.length === 0 ? [] : Array.from(new Set([...prevClasses, ...cleanClassIds]));
@@ -2948,8 +2952,8 @@ export default function App() {
 
     await dispatchSyncAction('ASSIGN_FOLDER_CLASSES', {
       testIds: cleanTestIds,
-      assignedClassIds: explicitVisibility === 'private' ? [] : cleanClassIds,
-      mode: explicitVisibility === 'private' ? 'replace' : mode,
+      assignedClassIds: mode === 'keep' ? [] : explicitVisibility === 'private' ? [] : cleanClassIds,
+      mode: mode === 'keep' ? 'keep' : explicitVisibility === 'private' ? 'replace' : mode,
       publish: explicitVisibility === 'public' || publish,
       ...(explicitVisibility ? { visibility: explicitVisibility } : {}),
       ...(applySchedule ? { scheduleAction, scheduleMode: scheduleAction, openAt: nextOpenAt, dueAt: nextDueAt } : {}),
@@ -3087,6 +3091,8 @@ export default function App() {
       streak: streakVal,
       lives: livesVal,
       round: roundNum,
+      wordIdx: Math.max(0, Math.floor(Number(gameRuntimeRef.current?.wordIdx) || 0)),
+      freezeCharges: Math.max(0, Math.min(2, Math.floor(Number(freezeCharges) ?? 2))),
       progressText,
       finished,
       outcome,
@@ -4088,10 +4094,15 @@ export default function App() {
         : rawTeamCount > cleanMaxPlayers && cleanMaxPlayers >= 2
         ? 2
         : 0;
-    const selectedPresetVocab =
-      newRoomForm.topicPreset && newRoomForm.topicPreset !== 'core' && VOCAB_PRESETS?.[newRoomForm.topicPreset]?.text
-        ? VOCAB_PRESETS[newRoomForm.topicPreset].text
-        : DEFAULT_VOCAB_TEXT;
+    const rawTopicPreset = String(newRoomForm.topicPreset || '').trim();
+    const matchedCustomTopic = rawTopicPreset.startsWith('custom:')
+      ? (customVocabTopics || []).find(t => `custom:${t.id}` === rawTopicPreset)
+      : null;
+    const selectedPresetVocab = matchedCustomTopic?.text
+      ? matchedCustomTopic.text
+      : rawTopicPreset && rawTopicPreset !== 'core' && VOCAB_PRESETS?.[rawTopicPreset]?.text
+      ? VOCAB_PRESETS[rawTopicPreset].text
+      : DEFAULT_VOCAB_TEXT;
 
     const teacherEntry = currentUser
       ? buildLobbyPlayerEntry(currentUser, {
@@ -5594,9 +5605,7 @@ export default function App() {
       if (cleanKey) {
         await dispatchSyncAction('SET_AI_CONFIG', { geminiApiKey: cleanKey });
         setAiApiKey('');
-        try {
-          localStorage.removeItem('ielts_ai_key');
-        } catch (_e) {}
+        safeLocalRemove('ielts_ai_key');
       }
       setApiTestState({
         testing: false,
@@ -7972,12 +7981,26 @@ export default function App() {
       serverEntry && _userObj?.role !== 'teacher'
         ? Math.max(0, Number(serverEntry.score) || 0)
         : 0;
+    const restoredRound =
+      serverEntry && _userObj?.role !== 'teacher' && serverEntry.round !== undefined
+        ? Math.max(1, Math.min(4, Math.floor(Number(serverEntry.round) || 1)))
+        : 1;
+    const restoredFreezeCharges =
+      serverEntry && _userObj?.role !== 'teacher' && serverEntry.freezeCharges !== undefined
+        ? Math.max(0, Math.min(2, Math.floor(Number(serverEntry.freezeCharges))))
+        : 2;
     serverBonusTotalRef.current = Number(serverEntry?.serverFirstBonusTotal) || 0;
 
     const speedMode = roomObj.speedMode || 'normal';
     const queues = buildRoundQueuesFromRoom(pin, _userObj);
-    const firstQ = queues[1][0] || null;
-    const initialProgress = firstQ ? skipNonAlphaIndex(firstQ.word, 0) : 0;
+    const activeRoundQueue = Array.isArray(queues[restoredRound]) ? queues[restoredRound] : queues[1] || [];
+    const maxValidWordIdx = Math.max(0, activeRoundQueue.length - 1);
+    const restoredWordIdx =
+      serverEntry && _userObj?.role !== 'teacher' && serverEntry.wordIdx !== undefined
+        ? Math.max(0, Math.min(maxValidWordIdx, Math.floor(Number(serverEntry.wordIdx) || 0)))
+        : 0;
+    const firstQ = activeRoundQueue[restoredWordIdx] || activeRoundQueue[0] || null;
+    const initialProgress = firstQ ? skipNonAlphaIndex(getGameTypingTarget(firstQ, restoredRound), 0) : 0;
 
     homingLasersRef.current = [];
     particlesRef.current = [];
@@ -7985,13 +8008,13 @@ export default function App() {
     bonusTimeSecRef.current = 0;
     freezeUntilRef.current = 0;
 
-    const r1Limit = getSpeedAdjustedTimeLimit(1, speedMode);
+    const roundTimeLimit = getSpeedAdjustedTimeLimit(restoredRound, speedMode);
     gameRuntimeRef.current = {
-      round: 1,
+      round: restoredRound,
       score: restoredScore,
       lives: restoredLives,
       combo: 0,
-      wordIdx: 0,
+      wordIdx: restoredWordIdx,
       typedProgress: initialProgress,
       subState: 'PLAYING',
       activeQuestion: firstQ,
@@ -8005,33 +8028,33 @@ export default function App() {
       crewColorId: myCrewColor,
       animalId: myAnimalId,
       accessoryId: myAccessoryId,
-      timeLimit: r1Limit,
+      timeLimit: roundTimeLimit,
       questionResolved: false
     };
 
     setGameQueues(queues);
-    setGameRound(1);
+    setGameRound(restoredRound);
     setGameScore(restoredScore);
     setGameLives(restoredLives);
     setGameCombo(0);
-    setGameWordIdx(0);
+    setGameWordIdx(restoredWordIdx);
     setGameTypedProgress(initialProgress);
     setGameSubState('PLAYING');
     setGamePaused(false);
-    setFreezeCharges(2);
+    setFreezeCharges(restoredFreezeCharges);
     setIsFrozenBoost(false);
     setGameOutcome(null);
     setSpaceStarterGiftUnlocked(false);
     setIsSandboxRound(false);
     setGameReviewLog([]);
     setActiveQuestion(firstQ);
-    resetWordTimer(1, speedMode);
+    resetWordTimer(restoredRound, speedMode);
     syncLiveMatchProgress({
       scoreVal: restoredScore,
       streakVal: 0,
       livesVal: restoredLives,
-      roundNum: 1,
-      progressText: `Vòng 1/4 • Câu 1/${Math.max(1, queues[1]?.length || 1)}`,
+      roundNum: restoredRound,
+      progressText: `Vòng ${restoredRound}/4 • Câu ${restoredWordIdx + 1}/${Math.max(1, activeRoundQueue.length)}`,
       missedWords: missedWordsMatchRef.current
     });
   };
@@ -9398,6 +9421,13 @@ export default function App() {
       setShowCreateRoomModal(true);
       return;
     }
+    if (nextView === 'GAME_ARENA_GACHA') {
+      setArenaInitialMode('knight_rpg_gacha');
+      setArenaEntryNonce(n => n + 1);
+      setGameSubState('JOIN');
+      setView('GAME_ARENA');
+      return;
+    }
     if (arg) setSkillHubTab(arg);
     setView(nextView);
   };
@@ -9636,6 +9666,7 @@ export default function App() {
       )}
 
       {view === 'SPEAKING_MODE' && (
+        <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải Phòng Thi Speaking...</div>}>
         <SpeakingExamRoom
           aiApiKey={aiApiKey}
           currentUser={currentUser}
@@ -9666,6 +9697,7 @@ export default function App() {
           tests={tests}
           transientTest={transientSpeakingTest}
         />
+        </Suspense>
       )}
 
       {view === 'STUDENT_PROFILE' && (
@@ -9717,6 +9749,7 @@ export default function App() {
       )}
 
       {view === 'GAME_ARENA' && (
+        <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải Đấu Trường Từ Vựng...</div>}>
         <GameArena
           activeQuestion={activeQuestion}
           advanceNextGameRound={advanceNextGameRound}
@@ -9928,6 +9961,7 @@ export default function App() {
           usersDb={usersDb}
           wordTimerRef={wordTimerRef}
         />
+        </Suspense>
       )}
 
       {view === 'EXAM_MODE' && (
@@ -10008,6 +10042,7 @@ export default function App() {
       )}
 
       {view === 'TEACHER_DASHBOARD' && currentUser?.role === 'teacher' && (
+        <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải Bảng Quản Trị Giáo Viên...</div>}>
         <TeacherDashboard
           adminAuditLogs={adminAuditLogs}
           attempts={attempts}
@@ -10096,9 +10131,11 @@ export default function App() {
           updateTestQuickTitle={updateTestQuickTitle}
           usersDb={usersDb}
         />
+        </Suspense>
       )}
 
       {view === 'EXAM_BUILDER' && currentUser?.role === 'teacher' && (
+        <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải Trình Soạn Đề Thi...</div>}>
         <ExamBuilder
           addQuestionToSkill={addQuestionToSkill}
           aiApiKey={aiApiKey}
@@ -10133,6 +10170,7 @@ export default function App() {
           updateQuestionInSkill={updateQuestionInSkill}
           updateReadingPassageField={updateReadingPassageField}
         />
+        </Suspense>
       )}
 
       <GlobalModals
