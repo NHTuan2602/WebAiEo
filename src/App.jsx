@@ -376,6 +376,7 @@ export default function App() {
   const [globalToast, setGlobalToast] = useState({ text: '', visible: false, type: 'success' });
   const globalToastTimerRef = useRef(null);
   const activeExamSessionRef = useRef(null);
+  const writingForensicRef = useRef(null);
   const proctorCmdHandlerRef = useRef(null);
   const forceSubmitExamRef = useRef(null);
   const [proctorWarningModal, setProctorWarningModal] = useState(null);
@@ -5222,6 +5223,14 @@ export default function App() {
       });
     }
     setProctorWarningModal(null);
+    writingForensicRef.current = null;
+    if (!restoredDraft && !ramDraft && typeof sessionStorage !== 'undefined') {
+      try {
+        sessionStorage.removeItem(
+          `ielts_writing_forensic_v1:${String(currentUser?.username || 'anon').toLowerCase()}:${String(testId || '')}`
+        );
+      } catch {}
+    }
     speakingBlobsRef.current = {};
     if (cfg.antiCheatEnabled && currentUser?.role !== 'teacher') {
       resumeExamAntiCheatAfterCancel();
@@ -5306,6 +5315,7 @@ export default function App() {
     suspendExamAntiCheatForExit();
     exitExamFullscreen();
     setProctorWarningModal(null);
+    writingForensicRef.current = null;
     setShowSubmitConfirmModal(false);
     const exitingTestId = selectedTestId;
     if (isTeacher && exitingTestId) {
@@ -5669,6 +5679,49 @@ export default function App() {
             ...(cfg.order.includes('speaking') ? { speaking: { band: null, criteria: {} } } : {})
           };
 
+      // Package lightweight Writing Forensic telemetry + changed-only 30s playback snapshots (max 150)
+      let writingForensicPayload = undefined;
+      const testIncludesWriting =
+        cfg.testMode !== 'single_skill' || cfg.focusSkill === 'writing';
+      if (testIncludesWriting) {
+        const finalW1 = String(activeAnswers.w1 || '');
+        const finalW2 = String(activeAnswers.w2 || '');
+        const rec = writingForensicRef.current && writingForensicRef.current.testId === activeTest.id
+          ? writingForensicRef.current
+          : null;
+        if (rec || finalW1.trim() || finalW2.trim()) {
+          const baseSnapshots = Array.isArray(rec?.snapshots) ? [...rec.snapshots].slice(0, 149) : [];
+          const lastSnap = baseSnapshots.length > 0 ? baseSnapshots[baseSnapshots.length - 1] : null;
+          if (
+            (finalW1.trim() || finalW2.trim()) &&
+            (!lastSnap || lastSnap.task1Text !== finalW1 || lastSnap.task2Text !== finalW2)
+          ) {
+            const nowMsSnap = Date.now();
+            const baseMs = rec?.firstWritingAtMs || rec?.startedAtMs || startedAtMs || nowMsSnap;
+            baseSnapshots.push({
+              tSec: Math.max(0, Math.round((nowMsSnap - baseMs) / 1000)),
+              task1Text: finalW1,
+              task2Text: finalW2,
+              wordCount: getWordCount(finalW1) + getWordCount(finalW2)
+            });
+          }
+          const activeDurationSec =
+            rec?.firstWritingAtMs && rec?.lastWritingAtMs > rec.firstWritingAtMs
+              ? Math.max(10, Math.round((rec.lastWritingAtMs - rec.firstWritingAtMs) / 1000))
+              : durationSeconds;
+          writingForensicPayload = {
+            summary: {
+              totalKeystrokes: Number(rec?.totalKeystrokes) || 0,
+              backspaceCount: Number(rec?.backspaceCount) || 0,
+              burstInsertCount: Number(rec?.burstInsertCount) || 0,
+              restoredFromDraft: Boolean(rec?.restoredFromDraft || (!rec && (finalW1.trim() || finalW2.trim()))),
+              activeDurationSec
+            },
+            snapshots: baseSnapshots.slice(0, 150)
+          };
+        }
+      }
+
       const newAttempt = {
         id: attemptId,
         testId: activeTest.id,
@@ -5680,6 +5733,7 @@ export default function App() {
         writingTaskScope: cfg.writingTaskScope,
         examSessionId: activeExamSessionRef.current?.examSessionId || activeExamState?.examSessionId || undefined,
         examUnlockToken: examUnlockTokenOverride || examUnlockTokens[activeTest.id] || undefined,
+        ...(writingForensicPayload ? { writingForensic: writingForensicPayload } : {}),
         studentId: currentUser?.username || 'std_guest',
         studentName: currentUser?.name || 'Học sinh',
         startedAtMs,
@@ -5725,6 +5779,14 @@ export default function App() {
 
       if (syncedSnap) {
         activeExamSessionRef.current = null;
+        writingForensicRef.current = null;
+        if (typeof sessionStorage !== 'undefined') {
+          try {
+            sessionStorage.removeItem(
+              `ielts_writing_forensic_v1:${String(currentUser?.username || 'anon').toLowerCase()}:${String(activeTest.id || '')}`
+            );
+          } catch {}
+        }
         setProctorWarningModal(null);
         speakingBlobsRef.current = {};
         clearExamDraft(currentUser?.username, activeTest.id);
@@ -10326,6 +10388,7 @@ export default function App() {
           speakingBlobsRef={speakingBlobsRef}
           stopExamAudio={stopExamAudio}
           tests={tests}
+          writingForensicRef={writingForensicRef}
         />
       )}
 

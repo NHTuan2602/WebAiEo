@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { safeLocalGet, safeLocalSet } from '../utils/safeStorage';
 import {
   AlertTriangle,
@@ -104,7 +104,8 @@ export default function ExamMode({
   showToast,
   speakingBlobsRef = null,
   stopExamAudio,
-  tests
+  tests,
+  writingForensicRef = null
 }) {
   const [activeBlankNum, setActiveBlankNum] = useState(null);
   const [activeQuestionId, setActiveQuestionId] = useState(null);
@@ -123,6 +124,131 @@ export default function ExamMode({
   };
   const [showMenuDrawer, setShowMenuDrawer] = useState(false);
   const [showInlineNoteForm, setShowInlineNoteForm] = useState(false);
+
+  // Ultra-lightweight Writing Forensic Telemetry (ref-only: 0 re-renders on keystroke, 30s changed-only snapshots, max 150)
+  const localWritingForensicRef = useRef(null);
+  const forensicStoreRef = writingForensicRef || localWritingForensicRef;
+  const latestWritingAnswersRef = useRef({ w1: '', w2: '' });
+  latestWritingAnswersRef.current = {
+    w1: String(examState?.answers?.w1 || ''),
+    w2: String(examState?.answers?.w2 || '')
+  };
+
+  const getForensicSessionStorageKey = () =>
+    `ielts_writing_forensic_v1:${String(currentUser?.username || 'anon').toLowerCase()}:${String(selectedTestId || '')}`;
+
+  const saveWritingForensicToSession = (rec) => {
+    if (!rec || !selectedTestId || typeof sessionStorage === 'undefined') return;
+    try {
+      const payload = {
+        testId: rec.testId,
+        startedAtMs: rec.startedAtMs,
+        firstWritingAtMs: rec.firstWritingAtMs,
+        lastWritingAtMs: rec.lastWritingAtMs,
+        totalKeystrokes: rec.totalKeystrokes,
+        backspaceCount: rec.backspaceCount,
+        burstInsertCount: rec.burstInsertCount,
+        restoredFromDraft: Boolean(rec.restoredFromDraft),
+        lastSnapshotW1: rec.lastSnapshotW1,
+        lastSnapshotW2: rec.lastSnapshotW2,
+        snapshots: Array.isArray(rec.snapshots) ? rec.snapshots.slice(-150) : []
+      };
+      const serialized = JSON.stringify(payload);
+      if (serialized.length <= 240_000) {
+        sessionStorage.setItem(getForensicSessionStorageKey(), serialized);
+      } else {
+        // Keep compact metrics + latest 30 snapshots if essay is very long
+        sessionStorage.setItem(
+          getForensicSessionStorageKey(),
+          JSON.stringify({ ...payload, snapshots: payload.snapshots.slice(-30) })
+        );
+      }
+    } catch {
+      // Ignore sessionStorage quota/private-mode errors
+    }
+  };
+
+  const ensureWritingForensicRecord = () => {
+    if (!forensicStoreRef.current || forensicStoreRef.current.testId !== selectedTestId) {
+      const initW1 = latestWritingAnswersRef.current.w1;
+      const initW2 = latestWritingAnswersRef.current.w2;
+      let recovered = null;
+      if (selectedTestId && typeof sessionStorage !== 'undefined') {
+        try {
+          const raw = sessionStorage.getItem(getForensicSessionStorageKey());
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.testId === selectedTestId) {
+              recovered = parsed;
+            }
+          }
+        } catch {
+          recovered = null;
+        }
+      }
+      const hadPreexistingDraftText = Boolean(initW1.trim() || initW2.trim());
+      forensicStoreRef.current = {
+        testId: selectedTestId || '',
+        startedAtMs: Number(recovered?.startedAtMs) || Date.now(),
+        firstWritingAtMs: Number(recovered?.firstWritingAtMs) || 0,
+        lastWritingAtMs: Number(recovered?.lastWritingAtMs) || 0,
+        totalKeystrokes: Math.max(0, Number(recovered?.totalKeystrokes) || 0),
+        backspaceCount: Math.max(0, Number(recovered?.backspaceCount) || 0),
+        burstInsertCount: Math.max(0, Number(recovered?.burstInsertCount) || 0),
+        restoredFromDraft: Boolean(recovered?.restoredFromDraft || (!recovered && hadPreexistingDraftText)),
+        lastUndoRedoAtMs: 0,
+        lastEditByTask: {
+          w1: { len: initW1.length, atMs: 0 },
+          w2: { len: initW2.length, atMs: 0 }
+        },
+        lastSnapshotW1: typeof recovered?.lastSnapshotW1 === 'string' ? recovered.lastSnapshotW1 : initW1,
+        lastSnapshotW2: typeof recovered?.lastSnapshotW2 === 'string' ? recovered.lastSnapshotW2 : initW2,
+        snapshots: Array.isArray(recovered?.snapshots) ? recovered.snapshots.slice(0, 150) : []
+      };
+    }
+    return forensicStoreRef.current;
+  };
+
+  useEffect(() => {
+    if (examState?.skill !== 'writing' || !selectedTestId) return undefined;
+    // Hydrate sessionStorage forensic state immediately on mount/F5 in Writing
+    ensureWritingForensicRecord();
+    const captureSnapshotIfChanged = () => {
+      const rec = ensureWritingForensicRecord();
+      const t1 = latestWritingAnswersRef.current.w1;
+      const t2 = latestWritingAnswersRef.current.w2;
+      if (rec.snapshots.length < 150 && (t1 || t2 || rec.snapshots.length > 0)) {
+        if (t1 !== rec.lastSnapshotW1 || t2 !== rec.lastSnapshotW2) {
+          const now = Date.now();
+          const baseMs = rec.firstWritingAtMs || rec.startedAtMs || now;
+          const tSec = Math.max(0, Math.round((now - baseMs) / 1000));
+          rec.snapshots.push({
+            tSec,
+            task1Text: t1,
+            task2Text: t2,
+            wordCount: getWordCount(t1) + getWordCount(t2)
+          });
+          rec.lastSnapshotW1 = t1;
+          rec.lastSnapshotW2 = t2;
+        }
+      }
+      saveWritingForensicToSession(rec);
+    };
+    const handleBeforeUnload = () => {
+      if (forensicStoreRef.current?.testId === selectedTestId) {
+        saveWritingForensicToSession(forensicStoreRef.current);
+      }
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    const timerId = setInterval(captureSnapshotIfChanged, 30_000);
+    return () => {
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      clearInterval(timerId);
+      if (forensicStoreRef.current?.testId === selectedTestId) {
+        saveWritingForensicToSession(forensicStoreRef.current);
+      }
+    };
+  }, [examState?.skill, selectedTestId, currentUser?.username]);
   const [inlineNoteDraft, setInlineNoteDraft] = useState('');
   const [showSubmitLockedModal, setShowSubmitLockedModal] = useState(false);
   const [showExitConfirmModal, setShowExitConfirmModal] = useState(false);
@@ -1506,12 +1632,61 @@ export default function ExamMode({
                         }
                       : undefined
                   }
-                  onChange={e =>
+                  onKeyDown={e => {
+                    const key = e.key || '';
+                    if (['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Tab'].includes(key)) return;
+                    const rec = ensureWritingForensicRecord();
+                    const now = Date.now();
+                    if ((e.ctrlKey || e.metaKey) && ['z', 'y'].includes(key.toLowerCase())) {
+                      rec.lastUndoRedoAtMs = now;
+                      return;
+                    }
+                    rec.totalKeystrokes += 1;
+                    if (key === 'Backspace' || key === 'Delete') {
+                      rec.backspaceCount += 1;
+                    }
+                    if (!rec.firstWritingAtMs) rec.firstWritingAtMs = now;
+                    rec.lastWritingAtMs = now;
+                  }}
+                  onChange={e => {
+                    const nextVal = e.target.value;
+                    const rec = ensureWritingForensicRecord();
+                    const now = Date.now();
+                    const inputType = String(e.nativeEvent?.inputType || '');
+                    const isUndoOrRedo =
+                      inputType === 'historyUndo' ||
+                      inputType === 'historyRedo' ||
+                      (rec.lastUndoRedoAtMs > 0 && now - rec.lastUndoRedoAtMs < 350);
+                    const prevMeta = rec.lastEditByTask[currentWritingKey] || { len: 0, atMs: 0 };
+                    const deltaChars = nextVal.length - prevMeta.len;
+                    if (!isUndoOrRedo) {
+                      if (deltaChars >= 25 && prevMeta.atMs > 0 && now - prevMeta.atMs < 1000) {
+                        rec.burstInsertCount += 1;
+                      } else if (deltaChars >= 45 && prevMeta.atMs === 0) {
+                        rec.burstInsertCount += 1;
+                      }
+                    }
+                    rec.lastEditByTask[currentWritingKey] = { len: nextVal.length, atMs: now };
+                    if (!rec.firstWritingAtMs) rec.firstWritingAtMs = now;
+                    rec.lastWritingAtMs = now;
+                    if (rec.snapshots.length === 0 && nextVal.trim().length > 0) {
+                      const t1 = currentWritingKey === 'w1' ? nextVal : latestWritingAnswersRef.current.w1;
+                      const t2 = currentWritingKey === 'w2' ? nextVal : latestWritingAnswersRef.current.w2;
+                      rec.snapshots.push({
+                        tSec: 0,
+                        task1Text: t1,
+                        task2Text: t2,
+                        wordCount: getWordCount(t1) + getWordCount(t2)
+                      });
+                      rec.lastSnapshotW1 = t1;
+                      rec.lastSnapshotW2 = t2;
+                      saveWritingForensicToSession(rec);
+                    }
                     setExamState(prev => ({
                       ...prev,
-                      answers: { ...prev.answers, [currentWritingKey]: e.target.value }
-                    }))
-                  }
+                      answers: { ...prev.answers, [currentWritingKey]: nextVal }
+                    }));
+                  }}
                   placeholder="Type your answer here..."
                   className={`flex-1 w-full min-h-[300px] sm:min-h-[380px] p-4 rounded-md bg-white text-[#111827] border border-[#CBD5E1] dark:border-[#404040] focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-none font-exam ${fontSizeClass} select-text`}
                 />

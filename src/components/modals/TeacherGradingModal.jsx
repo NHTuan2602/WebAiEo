@@ -1,15 +1,19 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  Activity,
   AlertTriangle,
   BookOpen,
   Bot,
   Headphones,
   Highlighter,
+  History,
   Loader2,
   MessageSquarePlus,
   Mic,
+  Pause,
   PenTool,
+  Play,
   Plus,
   RefreshCw,
   Save,
@@ -52,6 +56,28 @@ function sanitizeRawCount(val, total) {
   return Math.max(0, total > 0 ? Math.min(total, parsed) : parsed);
 }
 
+function formatPlaybackSec(secInput) {
+  const sec = Math.max(0, Math.floor(Number(secInput) || 0));
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+const FORENSIC_RISK_META = {
+  normal: {
+    label: 'Bình thường',
+    cls: 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
+  },
+  watch: {
+    label: 'Cần lưu ý',
+    cls: 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60'
+  },
+  suspect: {
+    label: 'Nghi ngờ chép',
+    cls: 'bg-rose-600 text-white border-rose-700'
+  }
+};
+
 export default function TeacherGradingModal({
   aiGradingStep,
   gradingAttempt,
@@ -72,6 +98,79 @@ export default function TeacherGradingModal({
   const [inlineSelectionDraft, setInlineSelectionDraft] = useState(null);
   const [savingOverride, setSavingOverride] = useState(false);
   const [savingGrading, setSavingGrading] = useState(false);
+
+  // Lazy-loaded Writing Forensic Playback state (fetched ONLY when teacher clicks Playback)
+  const [playbackOpen, setPlaybackOpen] = useState(false);
+  const [playbackLoading, setPlaybackLoading] = useState(false);
+  const [playbackError, setPlaybackError] = useState('');
+  const [playbackSnapshots, setPlaybackSnapshots] = useState([]);
+  const [playbackIndex, setPlaybackIndex] = useState(0);
+  const [playbackPlaying, setPlaybackPlaying] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState(1); // 1 | 2 | 5
+  const [playbackLoadedForId, setPlaybackLoadedForId] = useState('');
+
+  useEffect(() => {
+    setPlaybackOpen(false);
+    setPlaybackLoading(false);
+    setPlaybackError('');
+    setPlaybackSnapshots([]);
+    setPlaybackIndex(0);
+    setPlaybackPlaying(false);
+    setPlaybackSpeed(1);
+    setPlaybackLoadedForId('');
+  }, [gradingAttempt?.id]);
+
+  useEffect(() => {
+    if (!playbackOpen || !playbackPlaying || playbackSnapshots.length <= 1) return undefined;
+    const stepMs = playbackSpeed === 5 ? 240 : playbackSpeed === 2 ? 600 : 1200;
+    const timer = setInterval(() => {
+      setPlaybackIndex(prev => {
+        if (prev >= playbackSnapshots.length - 1) {
+          setPlaybackPlaying(false);
+          return prev;
+        }
+        return prev + 1;
+      });
+    }, stepMs);
+    return () => clearInterval(timer);
+  }, [playbackOpen, playbackPlaying, playbackSpeed, playbackSnapshots.length]);
+
+  const handleToggleWritingPlayback = async () => {
+    if (!gradingAttempt?.id) return;
+    if (playbackOpen) {
+      setPlaybackPlaying(false);
+      setPlaybackOpen(false);
+      return;
+    }
+    setPlaybackOpen(true);
+    if (playbackLoadedForId === gradingAttempt.id && playbackSnapshots.length > 0) {
+      return;
+    }
+    setPlaybackLoading(true);
+    setPlaybackError('');
+    try {
+      const resp = await fetch(`/api/sync/attempts/${encodeURIComponent(gradingAttempt.id)}/writing-playback`, {
+        method: 'GET',
+        credentials: 'include',
+        cache: 'no-store'
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) {
+        throw new Error(data?.error || `HTTP ${resp.status}`);
+      }
+      const list = Array.isArray(data.snapshots) ? data.snapshots : [];
+      setPlaybackSnapshots(list);
+      setPlaybackIndex(0);
+      setPlaybackLoadedForId(gradingAttempt.id);
+      if (list.length === 0) {
+        setPlaybackError('Không có mốc lịch sử nào cho bài viết này.');
+      }
+    } catch (err) {
+      setPlaybackError(err?.message || 'Không thể tải dữ liệu Playback.');
+    } finally {
+      setPlaybackLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!gradingAttempt) {
@@ -889,7 +988,175 @@ export default function TeacherGradingModal({
         {/* Student Writing Submissions */}
         {showWritingBlock && (
         <div className="space-y-3.5">
-          <h4 className="font-bold text-sm text-[#0F172A] dark:text-[#FAFAFA]">Bài Viết Của Học Sinh</h4>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-bold text-sm text-[#0F172A] dark:text-[#FAFAFA]">Bài Viết Của Học Sinh</h4>
+          </div>
+
+          {/* Writing Typing Forensic Summary & Lazy Playback Player (Teacher/Admin ONLY) */}
+          {gradingAttempt.forensicSummary && (() => {
+            const fsMeta = gradingAttempt.forensicSummary;
+            const riskBadge = FORENSIC_RISK_META[fsMeta.riskLevel] || FORENSIC_RISK_META.normal;
+            const activeSnap =
+              playbackSnapshots.length > 0
+                ? playbackSnapshots[Math.min(playbackIndex, playbackSnapshots.length - 1)]
+                : null;
+            return (
+              <div
+                data-testid="writing-forensic-summary-bar"
+                className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] p-3.5 space-y-3"
+              >
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                      <Activity className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
+                      Hành Vi Gõ Writing:
+                    </span>
+                    <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${riskBadge.cls}`}>
+                      {riskBadge.label}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[#334155] dark:text-[#D4D4D8] tabular-nums">
+                      Xóa/sửa: <strong>{fsMeta.backspaceRatio ?? 0}%</strong>
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md border tabular-nums ${
+                        Number(fsMeta.burstInsertCount) > 0
+                          ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60 font-bold'
+                          : 'bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A] text-[#334155] dark:text-[#D4D4D8]'
+                      }`}
+                    >
+                      Nhảy chữ bất thường: <strong>{fsMeta.burstInsertCount ?? 0}</strong>
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[#334155] dark:text-[#D4D4D8] tabular-nums">
+                      Tốc độ TB: <strong>{fsMeta.avgWpm ?? 0} WPM</strong>
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[#64748B] dark:text-[#A1A1AA] tabular-nums">
+                      Phím gõ: <strong>{fsMeta.totalKeystrokes ?? 0}</strong>
+                    </span>
+                    {fsMeta.restoredFromDraft && (
+                      <span className="px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800/60 text-sky-700 dark:text-sky-300 text-[11px] font-semibold">
+                        Khôi phục từ nháp
+                      </span>
+                    )}
+                  </div>
+
+                  {fsMeta.hasPlayback && (
+                    <button
+                      type="button"
+                      data-testid="toggle-writing-playback-btn"
+                      onClick={handleToggleWritingPlayback}
+                      className={`px-3 py-1.5 rounded-md text-xs font-bold inline-flex items-center gap-1.5 border transition-colors shrink-0 ${
+                        playbackOpen
+                          ? 'bg-[#0369A1] text-white border-[#0369A1]'
+                          : 'bg-white dark:bg-[#18181B] hover:border-[#0369A1] dark:hover:border-[#38BDF8] text-[#0369A1] dark:text-[#38BDF8] border-[#BAE6FD] dark:border-sky-800/60'
+                      }`}
+                    >
+                      <History className="w-3.5 h-3.5" />
+                      <span>{playbackOpen ? 'Đóng Playback' : 'Xem quá trình viết (Playback)'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {playbackOpen && (
+                  <div
+                    data-testid="writing-playback-player"
+                    className="pt-3 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-3"
+                  >
+                    {playbackLoading ? (
+                      <div className="py-5 text-center text-xs text-[#475569] dark:text-[#A1A1AA] inline-flex items-center justify-center gap-2 w-full">
+                        <Loader2 className="w-4 h-4 animate-spin text-[#0369A1]" />
+                        Đang tải lịch sử quá trình viết...
+                      </div>
+                    ) : playbackError ? (
+                      <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">{playbackError}</p>
+                    ) : playbackSnapshots.length > 0 && activeSnap ? (
+                      <>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!playbackPlaying && playbackIndex >= playbackSnapshots.length - 1) {
+                                setPlaybackIndex(0);
+                                setPlaybackPlaying(true);
+                              } else {
+                                setPlaybackPlaying(prev => !prev);
+                              }
+                            }}
+                            className="px-3 py-1.5 rounded-md text-xs font-bold bg-[#0369A1] hover:bg-[#075985] text-white inline-flex items-center gap-1.5 shrink-0"
+                          >
+                            {playbackPlaying ? (
+                              <>
+                                <Pause className="w-3.5 h-3.5" /> Tạm dừng
+                              </>
+                            ) : (
+                              <>
+                                <Play className="w-3.5 h-3.5" /> Phát
+                              </>
+                            )}
+                          </button>
+
+                          <div className="inline-flex items-center rounded-md border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] p-0.5">
+                            {[1, 2, 5].map(spd => (
+                              <button
+                                key={spd}
+                                type="button"
+                                onClick={() => setPlaybackSpeed(spd)}
+                                className={`px-2 py-1 rounded text-[11px] font-bold transition-colors ${
+                                  playbackSpeed === spd
+                                    ? 'bg-[#0F172A] dark:bg-[#FAFAFA] text-white dark:text-[#09090B]'
+                                    : 'text-[#475569] dark:text-[#A1A1AA] hover:text-[#0F172A] dark:hover:text-white'
+                                }`}
+                              >
+                                {spd}x
+                              </button>
+                            ))}
+                          </div>
+
+                          <input
+                            type="range"
+                            min={0}
+                            max={Math.max(0, playbackSnapshots.length - 1)}
+                            value={Math.min(playbackIndex, Math.max(0, playbackSnapshots.length - 1))}
+                            onChange={e => {
+                              setPlaybackPlaying(false);
+                              setPlaybackIndex(Number(e.target.value) || 0);
+                            }}
+                            className="flex-1 min-w-[140px] accent-[#0369A1] dark:accent-[#38BDF8] cursor-pointer"
+                          />
+
+                          <span className="text-xs font-mono font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums shrink-0">
+                            {formatPlaybackSec(activeSnap.tSec)} · Mốc {playbackIndex + 1}/{playbackSnapshots.length} · {activeSnap.wordCount} từ
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {writingTaskScope !== 'task2' && (
+                            <div className="rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] p-3 space-y-1.5">
+                              <p className="text-[11px] font-bold text-[#475569] dark:text-[#A1A1AA]">
+                                Task 1 tại mốc {formatPlaybackSec(activeSnap.tSec)} ({getWordCount(activeSnap.task1Text)} từ)
+                              </p>
+                              <div className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed max-h-48 overflow-y-auto break-words">
+                                {activeSnap.task1Text || <span className="italic text-[#94A3B8]">Chưa viết nội dung...</span>}
+                              </div>
+                            </div>
+                          )}
+                          {writingTaskScope !== 'task1' && (
+                            <div className={`rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] p-3 space-y-1.5 ${writingTaskScope === 'task2' ? 'md:col-span-2' : ''}`}>
+                              <p className="text-[11px] font-bold text-[#475569] dark:text-[#A1A1AA]">
+                                Task 2 tại mốc {formatPlaybackSec(activeSnap.tSec)} ({getWordCount(activeSnap.task2Text)} từ)
+                              </p>
+                              <div className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed max-h-48 overflow-y-auto break-words">
+                                {activeSnap.task2Text || <span className="italic text-[#94A3B8]">Chưa viết nội dung...</span>}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
 
           {writingTaskScope !== 'task2' &&
             renderAnnotatedEssay('w1', gradingAttempt.answers?.w1, 'Writing Task 1')}

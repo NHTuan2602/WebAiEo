@@ -480,6 +480,9 @@ function expireSessionIfPastGrace(store, session, nowMs = Date.now()) {
     if (activeByUser.get(uKey) === session.examSessionId) {
       activeByUser.delete(uKey);
     }
+    if (session.enableLiveMonitor) {
+      persistActiveExamSessionsSidecar(store);
+    }
     return true;
   }
   return false;
@@ -662,6 +665,7 @@ function startOrResumeExamSessionInRam(store, viewer, currentSid = '', payload =
           activeMonitored.awaitingDeviceRebind = false;
           activeMonitored.reboundAtMs = nowMs;
           activeMonitored.lastHeartbeatAtMs = nowMs;
+          persistActiveExamSessionsSidecar(store);
           return {
             ok: true,
             resumed: true,
@@ -766,6 +770,9 @@ function startOrResumeExamSessionInRam(store, viewer, currentSid = '', payload =
   if (!isStaff) {
     activeByUser.set(uKey, examSessionId);
   }
+  if (enableLiveMonitor) {
+    persistActiveExamSessionsSidecar(store);
+  }
   return {
     ok: true,
     resumed: false,
@@ -843,6 +850,10 @@ function reportExamViolationInRam(store, viewer, currentSid = '', payload = {}, 
   const exceededThreshold =
     session.tabSwitchCount >= session.maxViolations || session.violations.length >= session.maxViolations;
 
+  if (session.enableLiveMonitor) {
+    persistActiveExamSessionsSidecar(store);
+  }
+
   return {
     ok: true,
     examSessionId: session.examSessionId,
@@ -912,6 +923,293 @@ function updateExamSessionHeartbeatInRam(store, viewer, currentSid = '', payload
     tabSwitchCount: session.tabSwitchCount,
     maxViolations: session.maxViolations
   };
+}
+
+// ==========================================
+// SIDECAR PERSISTENCE FOR ACTIVE MOCK TEST 300K SESSIONS (/data/active-exam-sessions.json)
+// Written ONLY on start / violation / add-time / reset-device / end — NEVER on 18s heartbeat!
+// ==========================================
+function persistActiveExamSessionsSidecar(store) {
+  const targetFile = store?._activeSessionsFile;
+  if (!targetFile) return;
+  const { sessions } = ensureExamSessionMaps(store);
+  const nowMs = Date.now();
+  const activeRecords = [];
+  for (const sess of sessions.values()) {
+    if (!sess || sess.endedAtMs || !sess.enableLiveMonitor) continue;
+    const graceMs = Number(sess.gracePeriodMs) || EXAM_GRACE_PERIOD_MS;
+    if (nowMs > Number(sess.serverDeadlineMs || 0) + graceMs) continue;
+    activeRecords.push({
+      examSessionId: sess.examSessionId,
+      username: sess.username,
+      studentName: sess.studentName || sess.username,
+      testId: sess.testId,
+      testTitle: sess.testTitle || sess.testId,
+      examCategory: sess.examCategory || 'periodic_mock',
+      enableLiveMonitor: true,
+      maxViolations: sess.maxViolations || 3,
+      boundSid: sess.boundSid || '',
+      awaitingDeviceRebind: Boolean(sess.awaitingDeviceRebind),
+      serverStartedAtMs: Number(sess.serverStartedAtMs) || nowMs,
+      baseDurationSec: Number(sess.baseDurationSec) || 3600,
+      extraSeconds: Number(sess.extraSeconds) || 0,
+      serverDeadlineMs: Number(sess.serverDeadlineMs) || nowMs,
+      gracePeriodMs: graceMs,
+      violations: Array.isArray(sess.violations) ? sess.violations.slice(0, MAX_SESSION_VIOLATIONS) : [],
+      tabSwitchCount: Number(sess.tabSwitchCount) || 0,
+      currentSkill: sess.currentSkill || 'listening',
+      warnings: Array.isArray(sess.warnings) ? sess.warnings.slice(-20) : []
+    });
+  }
+  const tmpFile = `${targetFile}.${process.pid}.${Date.now()}.tmp`;
+  try {
+    fs.mkdirSync(path.dirname(targetFile), { recursive: true });
+    fs.writeFileSync(
+      tmpFile,
+      JSON.stringify({ updatedAtMs: nowMs, sessions: activeRecords }),
+      'utf8'
+    );
+    fs.renameSync(tmpFile, targetFile);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+    } catch {}
+    console.warn('[ExamSession Sidecar] Failed persisting active sessions:', err?.message || err);
+  }
+}
+
+function loadActiveExamSessionsSidecar(store) {
+  const targetFile = store?._activeSessionsFile;
+  if (!targetFile || !fs.existsSync(targetFile)) return 0;
+  try {
+    const raw = fs.readFileSync(targetFile, 'utf8');
+    const parsed = JSON.parse(raw);
+    const list = Array.isArray(parsed?.sessions) ? parsed.sessions : [];
+    const { sessions, activeByUser } = ensureExamSessionMaps(store);
+    const nowMs = Date.now();
+    let restored = 0;
+    for (const item of list) {
+      if (!item?.examSessionId || !item?.username || !item?.testId) continue;
+      const graceMs = Number(item.gracePeriodMs) || EXAM_GRACE_PERIOD_MS;
+      const deadlineMs = Number(item.serverDeadlineMs) || 0;
+      if (deadlineMs <= 0 || nowMs > deadlineMs + graceMs) continue;
+      const hydrated = {
+        examSessionId: String(item.examSessionId),
+        username: String(item.username),
+        studentName: String(item.studentName || item.username),
+        testId: String(item.testId),
+        testTitle: String(item.testTitle || item.testId),
+        examCategory: String(item.examCategory || 'periodic_mock'),
+        enableLiveMonitor: true,
+        maxViolations: Math.max(1, Math.min(50, Math.round(Number(item.maxViolations) || 3))),
+        boundSid: String(item.boundSid || ''),
+        awaitingDeviceRebind: Boolean(item.awaitingDeviceRebind),
+        serverStartedAtMs: Number(item.serverStartedAtMs) || nowMs,
+        baseDurationSec: Number(item.baseDurationSec) || 3600,
+        extraSeconds: Number(item.extraSeconds) || 0,
+        serverDeadlineMs: deadlineMs,
+        gracePeriodMs: graceMs,
+        violations: Array.isArray(item.violations) ? item.violations.slice(0, MAX_SESSION_VIOLATIONS) : [],
+        tabSwitchCount: Math.max(0, Math.round(Number(item.tabSwitchCount) || 0)),
+        currentSkill: String(item.currentSkill || 'listening').slice(0, 24),
+        remainingSeconds: Math.max(0, Math.round((deadlineMs - nowMs) / 1000)),
+        draftSnapshot: null,
+        lastHeartbeatAtMs: nowMs,
+        warnings: Array.isArray(item.warnings) ? item.warnings.slice(-20) : [],
+        endedAtMs: null,
+        endReason: '',
+        attemptId: null
+      };
+      sessions.set(hydrated.examSessionId, hydrated);
+      activeByUser.set(hydrated.username.toLowerCase(), hydrated.examSessionId);
+      restored += 1;
+    }
+    return restored;
+  } catch (err) {
+    console.warn('[ExamSession Sidecar] Failed loading active sessions:', err?.message || err);
+    return 0;
+  }
+}
+
+// ==========================================
+// WRITING FORENSIC TELEMETRY & PLAYBACK STORAGE (/data/forensics/<attemptId>.json)
+// Never stored in lexiprep-sync-state.json; lazy-loaded by Teacher/Admin only!
+// ==========================================
+const MAX_WRITING_FORENSIC_SNAPSHOTS = 150;
+
+function sanitizeForensicAttemptId(rawId) {
+  const clean = String(rawId || '').trim();
+  if (!clean || clean.length > 120) return '';
+  if (!/^[a-zA-Z0-9_-]+$/.test(clean)) return '';
+  return clean;
+}
+
+function resolveForensicFilePath(store, attemptId) {
+  const safeId = sanitizeForensicAttemptId(attemptId);
+  const dir = store?._forensicsDir;
+  if (!safeId || !dir) return '';
+  const resolvedDir = path.resolve(dir);
+  const resolvedFile = path.resolve(resolvedDir, `${safeId}.json`);
+  if (!resolvedFile.startsWith(resolvedDir + path.sep)) return '';
+  return resolvedFile;
+}
+
+function countSimpleWordsServer(text = '') {
+  const clean = String(text || '').trim();
+  if (!clean) return 0;
+  return clean.split(/\s+/).filter(Boolean).length;
+}
+
+function sanitizeWritingForensicPayload(rawForensic, attempt = {}) {
+  if (!rawForensic || typeof rawForensic !== 'object') return null;
+  const rawSummary = rawForensic.summary && typeof rawForensic.summary === 'object' ? rawForensic.summary : rawForensic;
+  const rawSnaps = Array.isArray(rawForensic.snapshots) ? rawForensic.snapshots : [];
+
+  const cleanSnapshots = [];
+  for (let i = 0; i < rawSnaps.length && cleanSnapshots.length < MAX_WRITING_FORENSIC_SNAPSHOTS; i++) {
+    const s = rawSnaps[i];
+    if (!s || typeof s !== 'object') continue;
+    const task1Text = typeof s.task1Text === 'string' ? s.task1Text.slice(0, 15000) : '';
+    const task2Text = typeof s.task2Text === 'string' ? s.task2Text.slice(0, 15000) : '';
+    const tSec = Math.max(0, Math.min(86400, Math.round(Number(s.tSec) || 0)));
+    const computedWords = countSimpleWordsServer(task1Text) + countSimpleWordsServer(task2Text);
+    const wordCount = Number.isFinite(Number(s.wordCount))
+      ? Math.max(0, Math.min(20000, Math.round(Number(s.wordCount))))
+      : computedWords;
+    cleanSnapshots.push({ tSec, task1Text, task2Text, wordCount });
+  }
+
+  const finalW1 = String(attempt?.answers?.w1 || '');
+  const finalW2 = String(attempt?.answers?.w2 || '');
+  const totalWords = countSimpleWordsServer(finalW1) + countSimpleWordsServer(finalW2);
+  const totalKeystrokes = Math.max(0, Math.min(500000, Math.round(Number(rawSummary.totalKeystrokes) || 0)));
+  const backspaceCount = Math.max(0, Math.min(totalKeystrokes || 500000, Math.round(Number(rawSummary.backspaceCount) || 0)));
+  const burstInsertCount = Math.max(0, Math.min(5000, Math.round(Number(rawSummary.burstInsertCount) || 0)));
+  const backspaceRatio =
+    totalKeystrokes > 0 ? Math.round((backspaceCount / totalKeystrokes) * 1000) / 10 : 0;
+
+  const rawActiveSec = Number(rawSummary.activeDurationSec);
+  const lastSnapTSec = cleanSnapshots.length > 0 ? cleanSnapshots[cleanSnapshots.length - 1].tSec : 0;
+  const effectiveDurationSec =
+    Number.isFinite(rawActiveSec) && rawActiveSec >= 10
+      ? rawActiveSec
+      : lastSnapTSec >= 10
+      ? lastSnapTSec
+      : Math.max(30, Number(attempt?.durationSeconds) || 60);
+  const avgWpm =
+    totalWords > 0 ? Math.min(300, Math.round((totalWords / Math.max(0.5, effectiveDurationSec / 60)))) : 0;
+
+  const restoredFromDraft = Boolean(rawSummary.restoredFromDraft);
+  let riskLevel = 'normal';
+  if (totalWords >= 30) {
+    // Do NOT falsely flag suspect/watch from low keystroke count or clean ratio when the essay was restored from a draft (e.g. F5 / device rebind)
+    const tooFewKeysForLength =
+      !restoredFromDraft && totalWords >= 120 && totalKeystrokes > 0 && totalKeystrokes < totalWords * 2.5;
+    const ultraCleanFastCopy =
+      !restoredFromDraft && totalWords >= 100 && totalKeystrokes > 0 && backspaceRatio < 2.0 && avgWpm >= 55;
+    if (burstInsertCount >= 2 || tooFewKeysForLength || ultraCleanFastCopy) {
+      riskLevel = 'suspect';
+    } else if (
+      burstInsertCount === 1 ||
+      (!restoredFromDraft && totalWords >= 100 && totalKeystrokes > 0 && backspaceRatio < 4.0) ||
+      (!restoredFromDraft && avgWpm >= 85)
+    ) {
+      riskLevel = 'watch';
+    }
+  }
+
+  const summary = {
+    totalKeystrokes,
+    backspaceCount,
+    backspaceRatio,
+    burstInsertCount,
+    avgWpm,
+    totalWords,
+    snapshotCount: cleanSnapshots.length,
+    riskLevel,
+    restoredFromDraft,
+    hasPlayback: cleanSnapshots.length > 0
+  };
+  return { summary, snapshots: cleanSnapshots };
+}
+
+function saveWritingForensicPlayback(store, attemptId, forensicData) {
+  const safeId = sanitizeForensicAttemptId(attemptId);
+  if (!safeId || !forensicData) return false;
+  const payload = {
+    attemptId: safeId,
+    savedAtMs: Date.now(),
+    summary: forensicData.summary,
+    snapshots: Array.isArray(forensicData.snapshots) ? forensicData.snapshots.slice(0, MAX_WRITING_FORENSIC_SNAPSHOTS) : []
+  };
+  const filePath = resolveForensicFilePath(store, safeId);
+  if (filePath) {
+    const tmpFile = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(tmpFile, JSON.stringify(payload), 'utf8');
+      fs.renameSync(tmpFile, filePath);
+      return true;
+    } catch (err) {
+      try {
+        if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
+      } catch {}
+      console.warn('[WritingForensic] Failed writing playback file:', err?.message || err);
+    }
+  }
+  if (!(store._forensicsMem instanceof Map)) {
+    store._forensicsMem = new Map();
+  }
+  store._forensicsMem.set(safeId, payload);
+  return true;
+}
+
+function loadWritingForensicPlayback(store, attemptId) {
+  const safeId = sanitizeForensicAttemptId(attemptId);
+  if (!safeId) return null;
+  const filePath = resolveForensicFilePath(store, safeId);
+  if (filePath && fs.existsSync(filePath)) {
+    try {
+      return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    } catch {
+      return null;
+    }
+  }
+  if (store?._forensicsMem instanceof Map && store._forensicsMem.has(safeId)) {
+    return store._forensicsMem.get(safeId);
+  }
+  return null;
+}
+
+function deleteWritingForensicPlayback(store, attemptId) {
+  const safeId = sanitizeForensicAttemptId(attemptId);
+  if (!safeId) return;
+  const filePath = resolveForensicFilePath(store, safeId);
+  if (filePath) {
+    try {
+      if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    } catch {}
+  }
+  if (store?._forensicsMem instanceof Map) {
+    store._forensicsMem.delete(safeId);
+  }
+}
+
+// ==========================================
+// GAME ARENA SERVER-SIDE SPEED & SCORE CAP VALIDATION
+// ==========================================
+const GAME_MIN_SOLVE_INTERVAL_MS = 350;
+const GAME_MIN_CLIENT_REACTION_MS = 180;
+
+function computeMaxGameSolveDelta(roundNum = 1, prevStreak = 0) {
+  const r = Math.max(1, Math.min(4, Math.floor(Number(roundNum) || 1)));
+  // Matches exact client scoring caps in App.jsx:
+  // R1: 120+90=210, R2: 200+120=320, R3: 180+90=270, R4: 260+140=400
+  const maxBasePlusSpeed = r === 4 ? 400 : r === 2 ? 320 : r === 3 ? 270 : 210;
+  const safeCombo = Math.max(0, Math.min(50, Math.floor(Number(prevStreak) || 0)));
+  const feverMult = safeCombo >= 3 ? 2 : 1;
+  // +25 tolerance for floating-point rounding across browser timers
+  return (maxBasePlusSpeed + safeCombo * 25) * feverMult + 25;
 }
 
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -4446,6 +4744,9 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
   const store = createInitialStore(audioDir, mediaDir, { skipProtectedAccounts: Boolean(persistFile) });
   store._persistFile = persistFile || '';
   store._persistDir = persistFile ? path.dirname(persistFile) : '';
+  store._forensicsDir = persistFile ? path.join(path.dirname(persistFile), 'forensics') : '';
+  store._forensicsMem = new Map();
+  store._activeSessionsFile = persistFile ? path.join(path.dirname(persistFile), 'active-exam-sessions.json') : '';
   const bootTimestamp = Date.now();
   const backupFile = persistFile ? `${persistFile}.bak` : '';
   let lastDiskMtimeMs = 0;
@@ -4563,6 +4864,9 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
           _stopChatSweep,
           _examSessions,
           _activeExamSessionByUser,
+          _forensicsDir,
+          _forensicsMem,
+          _activeSessionsFile,
           ...serializableStore
         } = store;
         const serialized = JSON.stringify(serializableStore);
@@ -4630,6 +4934,12 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
       console.log('[LexiPrep Sync] Reconciled stale objective Listening/Reading attempt scores against current answer keys.');
     }
     writeStoreSync();
+  }
+
+  // Reload any active Mock Test 300k sessions from /data/active-exam-sessions.json after server restart
+  const restoredActiveSessions = loadActiveExamSessionsSidecar(store);
+  if (restoredActiveSessions > 0) {
+    console.log(`[ExamSession Sidecar] Restored ${restoredActiveSessions} active Mock Test 300k session(s) from disk.`);
   }
 
   // Safely prune unreferenced audio/media/tmp files older than 1 hour on boot & every 6 hours
@@ -8302,7 +8612,9 @@ function deleteSingleUserFromStore(store, uname, { purgeAttempts = false, viewer
   let attemptsRemoved = false;
   if (purgeAttempts && Array.isArray(store.attempts)) {
     const prevLen = store.attempts.length;
+    const removedAttempts = store.attempts.filter(a => a?.studentId === uname || a?.studentUsername === uname);
     store.attempts = store.attempts.filter(a => a?.studentId !== uname && a?.studentUsername !== uname);
+    removedAttempts.forEach(a => a?.id && deleteWritingForensicPlayback(store, a.id));
     attemptsRemoved = store.attempts.length !== prevLen;
   }
   return existed || attemptsRemoved;
@@ -8794,9 +9106,82 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       let lastFastestBonus = sameMatchPrev?.lastFastestBonus || 0;
       let lastFastestWord = sameMatchPrev?.lastFastestWord || '';
       let fastestWinsCount = Number(sameMatchPrev?.fastestWinsCount) || 0;
+      let lastValidSolveAtMs = Number(sameMatchPrev?.lastValidSolveAtMs) || 0;
+      let antiCheatFlags = Number(sameMatchPrev?.antiCheatFlags) || 0;
 
+      const nowMs = Date.now();
+      const roomEnded = base.status === 'ENDED';
+      const clampRoomScore = v => Math.max(0, Math.min(250_000, Math.round(Number(v) || 0)));
+      const prevClientBaseScore = clampRoomScore(sameMatchPrev?.clientBaseScore ?? sameMatchPrev?.score);
+      const prevStreakForCap = Math.max(0, Math.min(500, Math.round(Number(sameMatchPrev?.streak) || 0)));
+      const prevRound = Math.max(1, Math.min(4, Math.floor(Number(sameMatchPrev?.round) || 1)));
+      const incomingRound = entry.round !== undefined
+        ? Math.max(1, Math.min(4, Math.floor(Number(entry.round) || prevRound)))
+        : prevRound;
+      const authoritativeRound = Math.max(prevRound, incomingRound);
+      const prevWordIdx = Math.max(0, Math.min(200, Math.floor(Number(sameMatchPrev?.wordIdx) || 0)));
+      const incomingWordIdx = entry.wordIdx !== undefined
+        ? Math.max(0, Math.min(200, Math.floor(Number(entry.wordIdx) || 0)))
+        : prevWordIdx;
+      const authoritativeWordIdx = authoritativeRound > prevRound ? incomingWordIdx : Math.max(prevWordIdx, incomingWordIdx);
+
+      const rawClientBase = entry.clientBaseScore !== undefined
+        ? clampRoomScore(entry.clientBaseScore)
+        : clampRoomScore(entry.score);
+      const requestedDeltaBase = Math.max(0, rawClientBase - prevClientBaseScore);
+
+      // Server-side Game Arena anti-cheat: validate reaction interval & per-question score ceiling
+      let scoreFraudRejected = false;
       const solveEv = payload.solveEvent;
-      if (!nowEliminated && solveEv?.questionKey && typeof solveEv.questionKey === 'string') {
+      const hasSolveEvent = Boolean(!nowEliminated && solveEv?.questionKey && typeof solveEv.questionKey === 'string');
+
+      if (viewer?.role !== 'teacher' && !roomEnded && !nowEliminated) {
+        if (hasSolveEvent) {
+          const solveRoundFromKey = Number(String(solveEv.questionKey).split(':')[0]);
+          const effectiveSolveRound =
+            Number.isFinite(solveRoundFromKey) && solveRoundFromKey >= 1 && solveRoundFromKey <= 4
+              ? solveRoundFromKey
+              : authoritativeRound;
+          const maxDeltaAllowed = computeMaxGameSolveDelta(effectiveSolveRound, prevStreakForCap);
+          const elapsedSincePrevSolveMs = lastValidSolveAtMs > 0 ? nowMs - lastValidSolveAtMs : Infinity;
+          const reportedReactionMs = Number(solveEv.reactionMs);
+          const reactionTooFast =
+            elapsedSincePrevSolveMs < GAME_MIN_SOLVE_INTERVAL_MS ||
+            (Number.isFinite(reportedReactionMs) && reportedReactionMs > 0 && reportedReactionMs < GAME_MIN_CLIENT_REACTION_MS);
+          const deltaOverCeiling = requestedDeltaBase > maxDeltaAllowed;
+
+          if (reactionTooFast || deltaOverCeiling) {
+            scoreFraudRejected = true;
+            antiCheatFlags += 1;
+            console.warn(
+              `[GameAntiCheat] Ignored suspicious UPDATE_LIVE_SCORE for @${username} in room ${cleanPin}: ` +
+              `deltaBase=${requestedDeltaBase} (max=${maxDeltaAllowed}), elapsedMs=${Number.isFinite(elapsedSincePrevSolveMs) ? elapsedSincePrevSolveMs : 'first'}, reactionMs=${Number.isFinite(reportedReactionMs) ? reportedReactionMs : 'n/a'}`
+            );
+          }
+        } else if (requestedDeltaBase > 0) {
+          // Non-solve sync (e.g. reconnect / progress catch-up): allow bounded catch-up, reject impossible jumps
+          const estimatedQuestionsAdvanced = !sameMatchPrev
+            ? Math.max(1, (incomingRound - 1) * 8 + incomingWordIdx + 1)
+            : incomingRound > prevRound
+            ? Math.max(1, (incomingRound - prevRound) * 8 + incomingWordIdx)
+            : Math.max(0, incomingWordIdx - prevWordIdx);
+          const maxNonSolveDelta = !sameMatchPrev
+            ? Math.max(1500, estimatedQuestionsAdvanced * 450)
+            : estimatedQuestionsAdvanced > 0
+            ? estimatedQuestionsAdvanced * computeMaxGameSolveDelta(authoritativeRound, prevStreakForCap)
+            : 0;
+          if (requestedDeltaBase > maxNonSolveDelta) {
+            scoreFraudRejected = true;
+            antiCheatFlags += 1;
+            console.warn(
+              `[GameAntiCheat] Ignored inflated non-solve score jump for @${username} in room ${cleanPin}: ` +
+              `deltaBase=${requestedDeltaBase} (max=${maxNonSolveDelta})`
+            );
+          }
+        }
+      }
+
+      if (hasSolveEvent && !scoreFraudRejected) {
         const qKey = solveEv.questionKey.slice(0, 80);
         const solves = Array.isArray(base.questionSolves[qKey]) ? [...base.questionSolves[qKey]] : [];
         if (!solves.some(s => s?.username === username)) {
@@ -8808,7 +9193,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
             reactionMs: Math.max(0, Number(solveEv.reactionMs) || 0),
             rank,
             bonus: firstBonus,
-            solvedAt: Date.now()
+            solvedAt: nowMs
           });
           base.questionSolves[qKey] = solves;
           serverFirstBonusTotal += firstBonus;
@@ -8817,34 +9202,26 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
           lastFastestWord = String(solveEv.word || qKey.split(':').slice(1).join(':') || '');
           if (rank === 1) fastestWinsCount += 1;
         }
+        lastValidSolveAtMs = nowMs;
       }
 
-      const roomEnded = base.status === 'ENDED';
-      const clampRoomScore = v => Math.max(0, Math.min(250_000, Math.round(Number(v) || 0)));
-      const rawClientBase = entry.clientBaseScore !== undefined
-        ? clampRoomScore(entry.clientBaseScore)
-        : clampRoomScore(entry.score);
-      const clientBaseScore = roomEnded
-        ? Math.min(rawClientBase, clampRoomScore(sameMatchPrev?.clientBaseScore ?? sameMatchPrev?.score))
+      const clientBaseScore = roomEnded || scoreFraudRejected
+        ? prevClientBaseScore
         : rawClientBase;
-      const rawEffectiveScore = entry.clientBaseScore !== undefined
+      const rawEffectiveScore = scoreFraudRejected
+        ? clampRoomScore(sameMatchPrev?.score ?? prevClientBaseScore + serverFirstBonusTotal)
+        : entry.clientBaseScore !== undefined
         ? clampRoomScore(clientBaseScore + serverFirstBonusTotal)
         : Math.max(clampRoomScore(entry.score), clampRoomScore(clientBaseScore + serverFirstBonusTotal));
-      const effectiveScore = roomEnded
+      const effectiveScore = roomEnded || scoreFraudRejected
         ? Math.min(rawEffectiveScore, clampRoomScore(sameMatchPrev?.score))
         : Math.max(clampRoomScore(sameMatchPrev?.score), rawEffectiveScore);
-      const cleanStreak = nowEliminated ? 0 : Math.max(0, Math.min(500, Math.round(Number(entry.streak) || 0)));
+      const cleanStreak = nowEliminated
+        ? 0
+        : scoreFraudRejected
+        ? prevStreakForCap
+        : Math.max(0, Math.min(500, Math.round(Number(entry.streak) || 0)));
 
-      const prevRound = Math.max(1, Math.min(4, Math.floor(Number(sameMatchPrev?.round) || 1)));
-      const incomingRound = entry.round !== undefined
-        ? Math.max(1, Math.min(4, Math.floor(Number(entry.round) || prevRound)))
-        : prevRound;
-      const authoritativeRound = Math.max(prevRound, incomingRound);
-      const prevWordIdx = Math.max(0, Math.min(200, Math.floor(Number(sameMatchPrev?.wordIdx) || 0)));
-      const incomingWordIdx = entry.wordIdx !== undefined
-        ? Math.max(0, Math.min(200, Math.floor(Number(entry.wordIdx) || 0)))
-        : prevWordIdx;
-      const authoritativeWordIdx = authoritativeRound > prevRound ? incomingWordIdx : Math.max(prevWordIdx, incomingWordIdx);
       const prevFreezeCharges = sameMatchPrev && sameMatchPrev.freezeCharges !== undefined
         ? Math.max(0, Math.min(2, Math.floor(Number(sameMatchPrev.freezeCharges))))
         : 2;
@@ -8873,8 +9250,10 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         lastFastestBonus,
         lastFastestWord,
         fastestWinsCount,
+        lastValidSolveAtMs,
+        antiCheatFlags,
         score: effectiveScore,
-        updatedAt: Date.now()
+        updatedAt: nowMs
       };
       if (effectiveScore > 0 || entry.finished || nowEliminated) {
         const prevRec = base.players[username];
@@ -10487,6 +10866,16 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
           if (activeByUser.get(uKey) === matchedExamSession.examSessionId) {
             activeByUser.delete(uKey);
           }
+          if (matchedExamSession.enableLiveMonitor) {
+            persistActiveExamSessionsSidecar(store);
+          }
+        }
+
+        // Separate Writing Forensic Playback snapshots into /data/forensics/<attemptId>.json;
+        // store ONLY lightweight forensicSummary in main lexiprep-sync-state.json!
+        const parsedWritingForensic = sanitizeWritingForensicPayload(attempt.writingForensic, attempt);
+        if (parsedWritingForensic && parsedWritingForensic.snapshots.length > 0) {
+          saveWritingForensicPlayback(store, attempt.id, parsedWritingForensic);
         }
 
         const cleanSpeakingRecordings = Array.isArray(attempt.speakingRecordings)
@@ -10518,6 +10907,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
           tabSwitchCount: mergedAntiCheat.tabSwitchCount,
           maxViolations: effectiveMaxViolations,
           violationThresholdExceeded,
+          ...(parsedWritingForensic ? { forensicSummary: parsedWritingForensic.summary } : {}),
           ...timeliness,
           scores: sanitizedScores,
           ...(serverObjEval?.questionTypeBreakdown
@@ -10533,6 +10923,8 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         };
         delete attempt.aiGradingTicket;
         delete attempt.aiWritingTicket;
+        delete attempt.writingForensic;
+        delete attempt.writingSnapshots;
         delete attempt.aiSpeakingDetail;
         delete attempt.teacherOverride;
         delete attempt.teacherOverrideNote;
@@ -10554,12 +10946,21 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         const isExistingAttempt = (store.attempts || []).some(a => a.id === attempt.id);
         const submittedAtMs = parseScheduleTimestampServer(attempt.submittedAtMs) || Date.now();
         const timeliness = computeTestTimelinessServer(testObj, submittedAtMs);
+        const parsedTeacherForensic = !isExistingAttempt
+          ? sanitizeWritingForensicPayload(attempt.writingForensic, attempt)
+          : null;
+        if (parsedTeacherForensic && parsedTeacherForensic.snapshots.length > 0) {
+          saveWritingForensicPlayback(store, attempt.id, parsedTeacherForensic);
+        }
         attempt = {
           ...attempt,
           submittedAtMs,
           durationSeconds: Math.max(0, Math.round(Number(attempt.durationSeconds) || 0)),
+          ...(parsedTeacherForensic ? { forensicSummary: parsedTeacherForensic.summary } : {}),
           ...timeliness
         };
+        delete attempt.writingForensic;
+        delete attempt.writingSnapshots;
         if (!isExistingAttempt && testObj && !attempt.manualObjectiveOverride) {
           const reconciled = reconcileAttemptObjectiveScores(attempt, testObj);
           if (reconciled.changed) {
@@ -10573,6 +10974,9 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         const prevExisting = store.attempts[idx];
         store.attempts[idx] = {
           ...attempt,
+          ...(prevExisting?.forensicSummary && !attempt.forensicSummary
+            ? { forensicSummary: prevExisting.forensicSummary }
+            : {}),
           ...(prevExisting?.aiOriginalScores && !attempt.aiOriginalScores
             ? { aiOriginalScores: prevExisting.aiOriginalScores }
             : {}),
@@ -10667,6 +11071,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const prevLen = store.attempts.length;
       store.attempts = store.attempts.filter(a => a.id !== attemptId);
       if (store.attempts.length !== prevLen) {
+        deleteWritingForensicPlayback(store, attemptId);
         changed = true;
       }
       break;
@@ -10800,11 +11205,16 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
     case 'PURGE_ORPHAN_ATTEMPTS': {
       const validUsers = store.users || {};
       const prevLen = Array.isArray(store.attempts) ? store.attempts.length : 0;
+      const removedOrphans = (store.attempts || []).filter(att => {
+        const sid = String(att?.studentId || '').trim();
+        return Boolean(sid && !validUsers[sid]);
+      });
       store.attempts = (store.attempts || []).filter(att => {
         const sid = String(att?.studentId || '').trim();
         return !sid || Boolean(validUsers[sid]);
       });
       if (store.attempts.length !== prevLen) {
+        removedOrphans.forEach(a => a?.id && deleteWritingForensicPlayback(store, a.id));
         changed = true;
       }
       break;
@@ -14203,6 +14613,7 @@ export function attachSyncMiddleware(
           activeMockSession.awaitingDeviceRebind = false;
           activeMockSession.reboundAtMs = Date.now();
           activeMockSession.lastHeartbeatAtMs = Date.now();
+          persistActiveExamSessionsSidecar(store);
           notifyStaffMonitorUpdate({ immediate: true });
         }
         const token = signToken(
@@ -17560,6 +17971,9 @@ Return ONLY strictly valid JSON (no markdown):
         sess.extraSeconds = (Number(sess.extraSeconds) || 0) + addSeconds;
         sess.serverDeadlineMs = Math.max(nowMs, Number(sess.serverDeadlineMs) || nowMs) + addSeconds * 1000;
         sess.remainingSeconds = Math.max(0, Number(sess.remainingSeconds) || 0) + addSeconds;
+        if (sess.enableLiveMonitor) {
+          persistActiveExamSessionsSidecar(store);
+        }
         const delivered = sendDirectSseEvent(
           'exam_proctor_cmd',
           {
@@ -17610,6 +18024,9 @@ Return ONLY strictly valid JSON (no markdown):
         sess.boundSid = '';
         sess.deviceResetAtMs = nowMs;
         sess.deviceResetBy = viewer.username;
+        if (sess.enableLiveMonitor) {
+          persistActiveExamSessionsSidecar(store);
+        }
         const delivered = sendDirectSseEvent(
           'exam_proctor_cmd',
           {
@@ -17749,6 +18166,9 @@ Return ONLY strictly valid JSON (no markdown):
           sess.awaitingDeviceRebind = false;
           const uKey = String(sess.username || '').toLowerCase();
           if (activeByUser.get(uKey) === sess.examSessionId) activeByUser.delete(uKey);
+          if (sess.enableLiveMonitor) {
+            persistActiveExamSessionsSidecar(store);
+          }
           if (onFlush) onFlush(store);
           else onChanged?.(store);
           scheduleBroadcast(50, {
@@ -17778,6 +18198,43 @@ Return ONLY strictly valid JSON (no markdown):
       } catch (err) {
         sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Lỗi buộc nộp bài.' });
       }
+      return;
+    }
+
+    // Lazy-loaded Writing Forensic Playback endpoint (Teacher/Admin ONLY -> 403 for students/guests)
+    const writingPlaybackMatch = req.method === 'GET' && reqUrl.match(/^\/attempts\/([^/]+)\/writing-playback$/);
+    if (writingPlaybackMatch) {
+      const isStaff = Boolean(viewer && (viewer.role === 'teacher' || viewer.isSuperAdmin));
+      if (!isStaff) {
+        sendJsonResponse(res, 403, {
+          ok: false,
+          error: 'Chỉ Giáo viên / Quản trị viên mới có quyền xem lịch sử Playback bài viết.'
+        });
+        return;
+      }
+      let decodedId = '';
+      try {
+        decodedId = decodeURIComponent(writingPlaybackMatch[1]);
+      } catch {
+        decodedId = '';
+      }
+      const safeId = sanitizeForensicAttemptId(decodedId);
+      if (!safeId) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Mã bài làm không hợp lệ.' });
+        return;
+      }
+      const playback = loadWritingForensicPlayback(store, safeId);
+      if (!playback) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Bài làm này không có dữ liệu Playback.' });
+        return;
+      }
+      sendJsonResponse(res, 200, {
+        ok: true,
+        attemptId: safeId,
+        savedAtMs: playback.savedAtMs || 0,
+        summary: playback.summary || null,
+        snapshots: Array.isArray(playback.snapshots) ? playback.snapshots : []
+      }, req);
       return;
     }
 
