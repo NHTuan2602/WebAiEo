@@ -77,7 +77,7 @@ export default function VipMemberName({
       )}
       {showVipBadge && (!purchaseTier || !showExamTier) && isStaff && showVipTag && (
         <span
-          className={`vip-paid-badge vip-paid-vip inline-flex items-center font-semibold uppercase tracking-wider bg-[#991B1B] text-[#FFFFFF] border border-[#F59E0B] shrink-0 ${badgeCls}`}
+          className={`vip-shimmer-badge vip-paid-badge vip-paid-vip inline-flex items-center font-semibold uppercase tracking-wider bg-[#991B1B] text-[#FFFFFF] border border-[#F59E0B] shrink-0 ${badgeCls}`}
           title="Đặc quyền Quản Trị / Giáo Viên"
         >
           <Crown className={badgeSize === 'xs' ? 'w-2.5 h-2.5 text-amber-300' : 'w-3 h-3 text-amber-300'} />

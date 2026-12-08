@@ -3042,7 +3042,7 @@ export const EXAM_PURCHASE_TIERS = [
     minExams: 12,
     isVipVisual: true,
     showCrown: false,
-    badgeClass: 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white border-violet-300 shadow-xs'
+    badgeClass: 'title-sparkle-subtle bg-gradient-to-r from-violet-600 to-indigo-600 text-white border-violet-300 shadow-xs'
   },
   {
     id: 'signature',
@@ -3050,7 +3050,7 @@ export const EXAM_PURCHASE_TIERS = [
     minExams: 16,
     isVipVisual: true,
     showCrown: false,
-    badgeClass: 'bg-gradient-to-r from-fuchsia-600 to-rose-600 text-white border-pink-300 shadow-xs'
+    badgeClass: 'title-sparkle-subtle bg-gradient-to-r from-fuchsia-600 to-rose-600 text-white border-pink-300 shadow-xs'
   },
   {
     id: 'elite',
@@ -3058,7 +3058,7 @@ export const EXAM_PURCHASE_TIERS = [
     minExams: 20,
     isVipVisual: true,
     showCrown: true,
-    badgeClass: 'bg-gradient-to-r from-amber-500 to-orange-600 text-white border-amber-300 shadow-sm'
+    badgeClass: 'vip-shimmer-badge bg-gradient-to-r from-amber-500 to-orange-600 text-white border-amber-300 shadow-sm'
   },
   {
     id: 'prestige',
@@ -3066,7 +3066,7 @@ export const EXAM_PURCHASE_TIERS = [
     minExams: 25,
     isVipVisual: true,
     showCrown: true,
-    badgeClass: 'bg-gradient-to-r from-rose-600 via-red-600 to-amber-500 text-white border-amber-300 shadow-sm'
+    badgeClass: 'vip-shimmer-badge bg-gradient-to-r from-rose-600 via-red-600 to-amber-500 text-white border-amber-300 shadow-sm'
   },
   {
     id: 'royal',
@@ -3074,7 +3074,7 @@ export const EXAM_PURCHASE_TIERS = [
     minExams: 30,
     isVipVisual: true,
     showCrown: true,
-    badgeClass: 'bg-gradient-to-r from-purple-700 via-fuchsia-600 to-amber-400 text-white border-amber-300 shadow-md'
+    badgeClass: 'vip-shimmer-badge bg-gradient-to-r from-purple-700 via-fuchsia-600 to-amber-400 text-white border-amber-300 shadow-md'
   },
   {
     id: 'imperial',
@@ -3082,7 +3082,7 @@ export const EXAM_PURCHASE_TIERS = [
     minExams: 40,
     isVipVisual: true,
     showCrown: true,
-    badgeClass: 'vip-paid-badge vip-paid-vip bg-gradient-to-r from-zinc-900 via-red-700 to-amber-500 text-amber-100 border-amber-300 shadow-md'
+    badgeClass: 'vip-shimmer-badge vip-paid-badge vip-paid-vip bg-gradient-to-r from-zinc-900 via-red-700 to-amber-500 text-amber-100 border-amber-300 shadow-md'
   }
 ];
 
@@ -3582,16 +3582,39 @@ export function computeStudentTitleProgress(username, attempts = [], roomsDb = {
       ? (isHeldByUserToday ? Number(dailySlot?.expiresAtMs || todayEndMs) : 0)
       : purchaseExp;
 
+    const titleDiff = t.difficulty || 'Cơ Bản';
+    const isFullSparkleTitle = Boolean(
+      t.isPaidTitle ||
+      t.isVipBundleTitle ||
+      t.isStaffOnly ||
+      t.isCustomTitle ||
+      t.isSecretTitle ||
+      (t.isDailyRankTitle && Number(t.dailyRankPosition) === 1) ||
+      ['Phú Quý', 'VIP Độc Quyền', 'Độc Quyền', 'Đặc Biệt', 'Cực Khó', 'Thần Thoại', 'Bí Mật'].includes(titleDiff)
+    );
+    const isSubtleSparkleTitle = Boolean(
+      !isFullSparkleTitle &&
+      (t.isDailyRankTitle || t.isHolidayTitle || ['Khó', 'Theo Ngày', 'Lễ Hội'].includes(titleDiff))
+    );
+    const withSparkleClass = (cls = '') => {
+      const raw = String(cls || '');
+      if (!raw) return raw;
+      if (raw.includes('vip-shimmer-badge') || raw.includes('title-sparkle-subtle')) return raw;
+      if (isFullSparkleTitle) return `vip-shimmer-badge ${raw}`;
+      if (isSubtleSparkleTitle) return `title-sparkle-subtle ${raw}`;
+      return raw;
+    };
+
     return {
       id: t.id,
       label: t.label,
       icon: t.icon,
       tier: t.tier,
-      difficulty: t.difficulty || 'Cơ Bản',
+      difficulty: titleDiff,
       conditionText: t.conditionText,
-      badgeClass: t.badgeClass,
-      heroBadgeClass: t.heroBadgeClass,
-      gameBadgeClass: t.gameBadgeClass,
+      badgeClass: withSparkleClass(t.badgeClass),
+      heroBadgeClass: withSparkleClass(t.heroBadgeClass),
+      gameBadgeClass: withSparkleClass(t.gameBadgeClass),
       vipHaloClass: t.vipHaloClass || '',
       isCustomTitle: Boolean(t.isCustomTitle),
       isPaidTitle: Boolean(t.isPaidTitle),

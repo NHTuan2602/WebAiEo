@@ -3855,9 +3855,19 @@ export default function StudentProfile({
                                   {item.difficulty}
                                 </span>
                               </div>
-                              <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">
-                                {maskSecret ? 'Danh Hiệu Bí Ẩn (???)' : item.label}
-                              </h3>
+                              <div className="mt-1">
+                                {maskSecret ? (
+                                  <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">
+                                    Danh Hiệu Bí Ẩn (???)
+                                  </h3>
+                                ) : (
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border max-w-full ${item.badgeClass}`}
+                                  >
+                                    <span className="truncate">{item.label}</span>
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                           <span className={`text-xs font-semibold px-2 py-0.5 rounded-md border shrink-0 ${

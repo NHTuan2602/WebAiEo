@@ -316,15 +316,111 @@ html.dark .apple-popover-origin {
   animation: crewmateBob 2.2s ease-in-out infinite;
 }
 
+@keyframes vipSheenSweep {
+  0% {
+    transform: translateX(-160%) skewX(-20deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.95;
+  }
+  52% {
+    transform: translateX(260%) skewX(-20deg);
+    opacity: 0.95;
+  }
+  58%, 100% {
+    transform: translateX(260%) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+@keyframes vipSparkleTwinkle {
+  0%, 100% {
+    opacity: 0.25;
+    transform: scale(0.92);
+  }
+  45% {
+    opacity: 0.95;
+    transform: scale(1.04);
+  }
+  70% {
+    opacity: 0.45;
+    transform: scale(0.96);
+  }
+}
+
 @keyframes vipAuraPulse {
   0%, 100% { box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.55), 0 0 14px rgba(239, 68, 68, 0.28); }
   50% { box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.9), 0 0 22px rgba(239, 68, 68, 0.45); }
 }
 
-.vip-shimmer-badge {
+.vip-shimmer-badge,
+.vip-paid-badge,
+.title-sparkle-subtle {
   position: relative;
   overflow: hidden;
   isolation: isolate;
+}
+
+.vip-shimmer-badge > *,
+.vip-paid-badge > *,
+.title-sparkle-subtle > * {
+  position: relative;
+  z-index: 1;
+}
+
+.vip-shimmer-badge::before,
+.vip-paid-badge::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(circle 1.6px at 14% 28%, rgba(255, 255, 255, 0.95) 0%, transparent 72%),
+    radial-gradient(circle 1.3px at 42% 76%, rgba(254, 240, 138, 0.92) 0%, transparent 72%),
+    radial-gradient(circle 1.8px at 74% 26%, rgba(255, 255, 255, 0.95) 0%, transparent 72%),
+    radial-gradient(circle 1.2px at 88% 72%, rgba(254, 240, 138, 0.9) 0%, transparent 72%);
+  animation: vipSparkleTwinkle 2.4s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.vip-shimmer-badge::after,
+.vip-paid-badge::after {
+  content: '';
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  left: 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.18) 28%,
+    rgba(255, 255, 255, 0.68) 50%,
+    rgba(255, 255, 255, 0.18) 72%,
+    transparent 100%
+  );
+  animation: vipSheenSweep 3.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.title-sparkle-subtle::after {
+  content: '';
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  left: 0;
+  width: 44%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.48) 50%,
+    transparent 100%
+  );
+  animation: vipSheenSweep 4.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+  z-index: 2;
 }
 
 .vip-avatar-aura {
@@ -478,10 +574,15 @@ html.dark .vip-color-pink { color: #f472b6 !important; }
   .lexi-card,
   .animate-crewmate-bob,
   .vip-avatar-aura,
+  .vip-shimmer-badge::before,
+  .vip-shimmer-badge::after,
+  .vip-paid-badge,
+  .vip-paid-badge::before,
+  .vip-paid-badge::after,
+  .title-sparkle-subtle::after,
   .vip-neon-aurora-frame,
   .vip-neon-aurora-seam,
   .vip-cover-led-aurora,
-  .vip-paid-badge,
   .vip-modal-expand-from-top-right,
   .vip-modal-minimize-top-right,
   .vip-dock-pop-in,
