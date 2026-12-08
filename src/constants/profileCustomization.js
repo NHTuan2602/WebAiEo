@@ -127,8 +127,10 @@ export function hasUnlockedAvatarFrame(user, frameId, nowMs = Date.now()) {
 }
 
 export function getVietnamDateKey(ts = Date.now()) {
-  const num = Number(ts) || Date.now();
-  return new Date(num + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const num = Number(ts);
+  const safeMs = Number.isFinite(num) && Math.abs(num) < 8.6e15 ? num : Date.now();
+  const d = new Date(safeMs + 7 * 60 * 60 * 1000);
+  return Number.isNaN(d.getTime()) ? new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10) : d.toISOString().slice(0, 10);
 }
 
 export function getVietnamDayBoundsMs(dateKeyOrNow = Date.now()) {
@@ -3128,11 +3130,13 @@ export function getRealExamCredits(user) {
 }
 
 export function formatRemainingSubscriptionText(expiresAt, nowMs = Date.now()) {
-  const exp = Number(expiresAt) || 0;
-  if (!exp) return '';
+  const exp = Number(expiresAt);
+  if (!Number.isFinite(exp) || exp <= 0) return '';
   if (exp <= nowMs) return 'Đã hết hạn';
   const days = Math.max(1, Math.ceil((exp - nowMs) / 86400000));
-  const dateStr = new Date(exp + 7 * 3600 * 1000).toISOString().slice(0, 10).split('-').reverse().join('/');
+  const d = new Date(exp + 7 * 3600 * 1000);
+  if (Number.isNaN(d.getTime())) return `Còn ${days} ngày`;
+  const dateStr = d.toISOString().slice(0, 10).split('-').reverse().join('/');
   return `Còn ${days} ngày (đến ${dateStr})`;
 }
 

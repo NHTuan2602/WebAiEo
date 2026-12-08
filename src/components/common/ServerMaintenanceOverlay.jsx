@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, RefreshCw, ServerCrash, WifiOff, Wrench } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Home, RefreshCw, ServerCrash, WifiOff, Wrench } from 'lucide-react';
 import meme0 from '../../assets/server-maintenance.jpg?inline';
 import meme1 from '../../assets/memes/meme-1.png?inline';
 import meme2 from '../../assets/memes/meme-2.png?inline';
@@ -54,13 +54,16 @@ export default function ServerMaintenanceOverlay({
   statusCode = 0,
   isOffline = false,
   isCrash = false,
+  crashDetails = null,
   onRetry = null,
+  onResetView = null,
   canDismiss = false,
   dismissLabel = 'Đóng xem trước',
   onDismiss = null,
   allowDemoSwitch = false
 }) {
   const [memeIdx, setMemeIdx] = useState(() => pickNonRepeatingMemeIdx());
+  const [copiedDiag, setCopiedDiag] = useState(false);
   const initialMode = isCrash
     ? 'crash'
     : isOffline
@@ -174,6 +177,54 @@ export default function ServerMaintenanceOverlay({
           </div>
         )}
 
+        {isCrashMode && crashDetails?.summary && (
+          <div
+            data-testid="crash-diagnostic-box"
+            className="text-left rounded-xl bg-slate-50 dark:bg-zinc-900/90 border border-rose-200/80 dark:border-rose-500/30 p-3 space-y-1.5"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-300">
+                Mã chẩn đoán lỗi{crashDetails.bundle ? ` · ${crashDetails.bundle}` : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const fullDiag = [
+                    crashDetails.summary,
+                    crashDetails.componentHint ? `Component: ${crashDetails.componentHint}` : '',
+                    crashDetails.view ? `View: ${crashDetails.view}` : '',
+                    crashDetails.bundle ? `Build: ${crashDetails.bundle}` : '',
+                    crashDetails.stackPreview || ''
+                  ]
+                    .filter(Boolean)
+                    .join('\n');
+                  try {
+                    navigator.clipboard?.writeText(fullDiag);
+                    setCopiedDiag(true);
+                    setTimeout(() => setCopiedDiag(false), 2000);
+                  } catch {
+                    // Ignore clipboard errors
+                  }
+                }}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-700 transition-colors"
+              >
+                {copiedDiag ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                <span>{copiedDiag ? 'Đã chép' : 'Chép lỗi'}</span>
+              </button>
+            </div>
+            <p className="text-xs font-mono text-rose-800 dark:text-rose-200 break-words leading-snug">
+              {crashDetails.summary}
+            </p>
+            {(crashDetails.componentHint || crashDetails.view) && (
+              <p className="text-[11px] font-mono text-slate-500 dark:text-zinc-400 break-words leading-snug">
+                {crashDetails.view ? `Trang: ${crashDetails.view}` : ''}
+                {crashDetails.view && crashDetails.componentHint ? ' · ' : ''}
+                {crashDetails.componentHint || ''}
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
           <button
             type="button"
@@ -197,6 +248,17 @@ export default function ServerMaintenanceOverlay({
                 : 'Thử Kết Nối Lại Ngay'}
             </span>
           </button>
+
+          {isCrashMode && onResetView && (
+            <button
+              type="button"
+              onClick={onResetView}
+              className="px-4 py-2.5 rounded-xl bg-[#F1F5F9] hover:bg-slate-200 dark:bg-[#27272A] dark:hover:bg-zinc-700 text-[#1E293B] dark:text-[#E4E4E7] border border-[#E2E8F0] dark:border-zinc-700 text-sm font-bold transition inline-flex items-center gap-1.5"
+            >
+              <Home className="w-4 h-4 shrink-0" />
+              <span>Về Trang Chủ</span>
+            </button>
+          )}
 
           {canDismiss && onDismiss && (
             <button

@@ -218,13 +218,17 @@ export default function StudentProfile({
     vipNameColor: 'crimson'
   });
 
+  const safeUsersDb = usersDb && typeof usersDb === 'object' ? usersDb : {};
+  const safeAttempts = (Array.isArray(attempts) ? attempts : []).filter(Boolean);
+  const safeTests = (Array.isArray(tests) ? tests : []).filter(Boolean);
+  const safeAdminFeedbacks = (Array.isArray(adminFeedbacks) ? adminFeedbacks : []).filter(Boolean);
   const isTeacherViewer = currentUser?.role === 'teacher';
-  const fallbackUsername = currentUser?.username || Object.keys(usersDb)[0] || supportAdminProfile?.username || 'teacher_ielts';
+  const fallbackUsername = currentUser?.username || Object.keys(safeUsersDb)[0] || supportAdminProfile?.username || 'teacher_ielts';
   const requestedUsername = selectedProfileStudent || fallbackUsername;
   const resolvedMember =
-    usersDb[requestedUsername] ||
+    safeUsersDb[requestedUsername] ||
     (supportAdminProfile?.username === requestedUsername ? supportAdminProfile : null) ||
-    Object.values(usersDb)[0] ||
+    Object.values(safeUsersDb)[0] ||
     supportAdminProfile;
   const activeUsername = resolvedMember?.username || requestedUsername;
   const student = resolvedMember || {
@@ -322,7 +326,7 @@ export default function StudentProfile({
     setShowCustomizeModal(true);
   };
 
-  const baseMembers = Object.values(usersDb).filter(u => {
+  const baseMembers = Object.values(safeUsersDb).filter(u => {
     if (!u) return false;
     if (isViewerSuperAdmin) return !u.isSuperAdmin && !u.hiddenFromTeacher && u.username !== 'tuanpro123s';
     return !u.isSuperAdmin && !u.hiddenFromTeacher && u.username !== 'tuanpro123s' && canViewerSeeMember(u, currentUser, classesDb);
@@ -333,9 +337,9 @@ export default function StudentProfile({
         role: 'admin',
         isSystemAdmin: true
       }
-    : (usersDb.tuanpro123s
+    : (safeUsersDb.tuanpro123s
       ? {
-          ...usersDb.tuanpro123s,
+          ...safeUsersDb.tuanpro123s,
           role: 'admin',
           isSystemAdmin: true
         }
@@ -368,7 +372,7 @@ export default function StudentProfile({
     return att.testMode === 'single_skill' && (att.focusSkill === 'listening' || att.focusSkill === 'reading');
   };
 
-  const studentAttempts = attempts.filter(a => a.studentId === activeUsername);
+  const studentAttempts = safeAttempts.filter(a => a.studentId === activeUsername);
 
   // Tách bạch hoàn toàn Thực Chiến / Mock Test (Band chuẩn IELTS) khỏi Daily Zone
   const profileStats = computeStudentProfileStats(studentAttempts, { isTeacherViewer });
@@ -407,14 +411,14 @@ export default function StudentProfile({
   const playerGameRecord = room.players?.[student.username] || room.players?.[student.name];
 
   // Teacher portfolio stats
-  const publicTests = tests.filter(t => normalizeExamConfig(t).visibility !== 'private');
+  const publicTests = safeTests.filter(t => normalizeExamConfig(t).visibility !== 'private');
   const [publicTestsSearch, setPublicTestsSearch] = useState('');
   const [publicTestsSort, setPublicTestsSort] = useState('newest');
   const [publicTestsPage, setPublicTestsPage] = useState(1);
   useEffect(() => {
     setPublicTestsPage(1);
   }, [publicTestsSearch, publicTestsSort]);
-  const totalGradedByTeacher = attempts.filter(a => a.teacherGraded).length;
+  const totalGradedByTeacher = safeAttempts.filter(a => a.teacherGraded).length;
   const totalActiveRooms = Object.keys(roomsDb || {}).length;
 
   const [originHubView, setOriginHubView] = useState(() =>
@@ -448,12 +452,12 @@ export default function StudentProfile({
   };
 
   const isViewerStaff = Boolean(isViewerSuperAdmin || currentUser?.role === 'teacher');
-  const newFeedbacksCount = adminFeedbacks.filter(f =>
+  const newFeedbacksCount = safeAdminFeedbacks.filter(f =>
     isViewerStaff
       ? Boolean(f.unreadByAdmin || f.status === 'new')
       : Boolean(f.authorUsername === currentUser?.username && f.unreadByAuthor)
   ).length;
-  const filteredFeedbacks = adminFeedbacks.filter(fb =>
+  const filteredFeedbacks = safeAdminFeedbacks.filter(fb =>
     fbStatusFilter === 'all' ? true : fb.status === fbStatusFilter
   );
 
@@ -3722,7 +3726,7 @@ export default function StudentProfile({
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-[#475569] dark:text-[#A1A1AA]">
                     <span>Tổng bài: <b className="text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{titleSummary.stats?.examCount || 0}</b></span>
                     <span>Daily Zone: <b className="text-[#0369A1] dark:text-[#38BDF8] tabular-nums">{titleSummary.stats?.dailyZoneCount || 0} bài</b></span>
-                    <span>Band cao nhất: <b className="text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{titleSummary.stats?.highestBand ? titleSummary.stats.highestBand.toFixed(1) : '0.0'}</b></span>
+                    <span>Band cao nhất: <b className="text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">{Number.isFinite(Number(titleSummary.stats?.highestBand)) && Number(titleSummary.stats?.highestBand) > 0 ? Number(titleSummary.stats.highestBand).toFixed(1) : '0.0'}</b></span>
                     <span>Lượt 7.0+: <b className="text-amber-700 dark:text-amber-400 tabular-nums">{titleSummary.stats?.band70Count || 0} lần</b></span>
                     <span>Game kỷ lục: <b className="text-amber-700 dark:text-amber-400 tabular-nums">{titleSummary.stats?.bestGameScore || 0}đ</b></span>
                     <span>Đối kháng 1v1: <b className="text-rose-700 dark:text-rose-400 tabular-nums">{titleSummary.stats?.pvpPeakRp || 0} Điểm</b> ({titleSummary.stats?.pvpWins || 0} thắng)</span>

@@ -90,7 +90,9 @@ export default function StudentHome({
   const normalizedPayCfg = normalizePaymentConfig(paymentConfig || {});
   const myRealExamCredits = getRealExamCredits(currentUser);
 
-  const visibleTests = tests.filter(t => canUserAccessTest(t, classesDb, currentUser));
+  const safeTests = (Array.isArray(tests) ? tests : []).filter(Boolean);
+  const safeAttempts = (Array.isArray(attempts) ? attempts : []).filter(Boolean);
+  const visibleTests = safeTests.filter(t => canUserAccessTest(t, classesDb, currentUser));
   const fullExamTests = visibleTests.filter(t => normalizeExamConfig(t).testMode !== 'single_skill');
   const realExamTests = fullExamTests.filter(t => {
     const cfg = normalizeExamConfig(t);
@@ -105,7 +107,7 @@ export default function StudentHome({
   const singleSkillCount = visibleTests.filter(t => normalizeExamConfig(t).testMode === 'single_skill').length;
   const matchedFocusedTest = focusedTestId ? fullExamTests.find(t => t.id === focusedTestId) : null;
 
-  const studentAttempts = attempts.filter(
+  const studentAttempts = safeAttempts.filter(
     a => a.studentId === currentUser?.username || a.studentUsername === currentUser?.username
   );
   const attemptedTestIdSet = new Set(studentAttempts.map(a => a?.testId).filter(Boolean));

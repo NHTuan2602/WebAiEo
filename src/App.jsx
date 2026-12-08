@@ -246,11 +246,11 @@ export default function App() {
     if (saved) {
       try {
         const normalized = normalizeBrandTeacherUser(JSON.parse(saved));
-        if (normalized && typeof normalized === 'object') {
+        if (normalized && typeof normalized === 'object' && typeof normalized.username === 'string' && normalized.username.trim()) {
           delete normalized.pass;
           delete normalized.passwordHash;
+          return normalized;
         }
-        return normalized;
       } catch (_e) {}
     }
     return null; // Forces login screen
@@ -263,10 +263,12 @@ export default function App() {
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          return parsed.map(test => ({
-            ...sanitizeCachedTestAnswers(test),
-            allowViewAnswers: test?.allowViewAnswers ?? false
-          }));
+          return parsed
+            .filter(test => test && typeof test === 'object')
+            .map(test => ({
+              ...sanitizeCachedTestAnswers(test),
+              allowViewAnswers: test?.allowViewAnswers ?? false
+            }));
         }
       } catch (_e) {}
     }
@@ -279,7 +281,7 @@ export default function App() {
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+          return parsed.filter(a => a && typeof a === 'object');
         }
       } catch (_e) {}
     }
@@ -1802,8 +1804,9 @@ export default function App() {
       setRoomsDb(prev => (JSON.stringify(prev) === JSON.stringify(normalized) ? prev : normalized));
     }
     if (Array.isArray(snap.tests) && (snap.tests.length > 0 || snap.seeded)) {
+      const cleanTests = snap.tests.filter(t => t && typeof t === 'object');
       skipNextTestsBroadcastRef.current = true;
-      setTests(prev => (JSON.stringify(prev) === JSON.stringify(snap.tests) ? prev : snap.tests));
+      setTests(prev => (JSON.stringify(prev) === JSON.stringify(cleanTests) ? prev : cleanTests));
     } else if (Array.isArray(snap.patchedTests) && snap.patchedTests.length > 0) {
       skipNextTestsBroadcastRef.current = true;
       setTests(prev => {
@@ -1813,8 +1816,9 @@ export default function App() {
       });
     }
     if (Array.isArray(snap.attempts) && (snap.attempts.length > 0 || snap.seeded)) {
+      const cleanAttempts = snap.attempts.filter(a => a && typeof a === 'object');
       skipNextAttemptsBroadcastRef.current = true;
-      setAttempts(prev => (JSON.stringify(prev) === JSON.stringify(snap.attempts) ? prev : snap.attempts));
+      setAttempts(prev => (JSON.stringify(prev) === JSON.stringify(cleanAttempts) ? prev : cleanAttempts));
     }
     if (snap.teacherNotes && typeof snap.teacherNotes === 'object' && (Object.keys(snap.teacherNotes).length > 0 || snap.seeded)) {
       setTeacherNotes(prev => (JSON.stringify(prev) === JSON.stringify(snap.teacherNotes) ? prev : snap.teacherNotes));

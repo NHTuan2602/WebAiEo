@@ -286,7 +286,7 @@ export default function TeacherDashboard({
   });
 
   const getTestCompletionStats = (testId) => {
-    const targetTest = (tests || []).find(t => t.id === testId);
+    const targetTest = (Array.isArray(tests) ? tests : []).find(t => t && t.id === testId);
     const targetCfg = normalizeExamConfig(targetTest);
     const assignedClassSet = new Set(targetCfg.assignedClassIds || []);
     const eligibleStudents =
@@ -295,7 +295,7 @@ export default function TeacherDashboard({
             getUserClassIds(classesDb, stu.username).some(cid => assignedClassSet.has(cid))
           )
         : studentAccounts;
-    const testAttempts = (attempts || []).filter(a => a.testId === testId);
+    const testAttempts = (Array.isArray(attempts) ? attempts : []).filter(a => a && a.testId === testId);
     const byStudent = new Map();
     for (const att of testAttempts) {
       const keys = [att.studentId, att.studentUsername].filter(Boolean);
@@ -3598,7 +3598,7 @@ export default function TeacherDashboard({
                       </button>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {Object.values(classesDb).map(cls => {
+                      {Object.values(classesDb || {}).filter(Boolean).map(cls => {
                         const selected = (notifyForm.targetClassIds || []).includes(cls.id);
                         return (
                           <button

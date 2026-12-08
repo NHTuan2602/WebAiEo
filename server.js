@@ -306,6 +306,52 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
       });
     }
 
+    if (pathname === '/api/client-crash' && req.method === 'POST') {
+      let rawBody = '';
+      let aborted = false;
+      req.on('data', chunk => {
+        if (aborted) return;
+        rawBody += String(chunk || '');
+        if (rawBody.length > 4096) {
+          aborted = true;
+          res.statusCode = 413;
+          res.end();
+        }
+      });
+      req.on('end', () => {
+        if (aborted) return;
+        try {
+          const info = JSON.parse(rawBody || '{}');
+          const summary = String(info?.summary || '').trim().slice(0, 280);
+          const componentHint = String(info?.componentHint || '').trim().slice(0, 220);
+          const viewName = String(info?.view || '').trim().slice(0, 60);
+          const bundle = String(info?.bundle || '').trim().slice(0, 60);
+          const stack = String(info?.stack || '').trim().slice(0, 420);
+          if (summary) {
+            console.error(
+              `[ClientCrash] ${summary} | view=${viewName || '-'} | bundle=${bundle || '-'} | comp=${componentHint || '-'}\n${stack}`
+            );
+            notifier
+              ?.notifyCriticalError?.({
+                source: `Client React Crash (${bundle || 'web'})`,
+                message: summary,
+                details: [viewName ? `View: ${viewName}` : '', componentHint ? `Comp: ${componentHint}` : '', stack]
+                  .filter(Boolean)
+                  .join('\n')
+                  .slice(0, 400),
+                dedupKey: `clientCrash:${bundle}:${summary.slice(0, 90)}`
+              })
+              ?.catch?.(() => {});
+          }
+        } catch {
+          // Ignore malformed crash telemetry payloads
+        }
+        res.statusCode = 204;
+        res.end();
+      });
+      return;
+    }
+
     if (pathname === '/health') {
       const inMaintenance = isMaintenanceModeEnabled();
       res.statusCode = inMaintenance ? 503 : 200;
