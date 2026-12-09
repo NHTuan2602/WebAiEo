@@ -1380,6 +1380,15 @@ export default function App() {
 
   const lastLaunchedAtRef = useRef(null);
   const lobbyCountdownTimerRef = useRef(null);
+  const initGameCampaignRef = useRef(null);
+  const findRoomEntryCaseInsensitive = (bucket, uname) => {
+    if (!bucket || typeof bucket !== 'object' || !uname) return null;
+    if (Object.prototype.hasOwnProperty.call(bucket, uname)) return bucket[uname];
+    const targetLower = String(uname).trim().toLowerCase();
+    if (!targetLower) return null;
+    const matchedKey = Object.keys(bucket).find(k => String(k || '').trim().toLowerCase() === targetLower);
+    return matchedKey ? bucket[matchedKey] : null;
+  };
   const syncChannelRef = useRef(null);
   const skipNextRoomBroadcastRef = useRef(false);
   const skipNextTestsBroadcastRef = useRef(false);
@@ -1715,6 +1724,7 @@ export default function App() {
       Object.entries(snap.rooms).forEach(([k, v]) => {
         normalized[k] = normalizeRoomObject(v, k);
       });
+      roomsDbRef.current = normalized;
       skipNextRoomBroadcastRef.current = true;
       setRoomsDb(prev => (JSON.stringify(prev) === JSON.stringify(normalized) ? prev : normalized));
     }
@@ -2407,7 +2417,7 @@ export default function App() {
       if (streamEpoch !== authEpochRef.current) return;
       if (typeof document !== 'undefined' && !document.hidden) {
         lastFallbackPollAt = Date.now();
-        pullServerSyncState(false, 'live');
+        pullServerSyncState(false, viewRef.current === 'GAME_ARENA' ? 'game' : 'live');
       }
     };
     if (typeof document !== 'undefined') {
@@ -2492,7 +2502,18 @@ export default function App() {
     };
     runTick();
     const t = setInterval(runTick, 1000);
-    return () => clearInterval(t);
+    // Lightweight conditional 304 safety poll every 4s while waiting in Lobby so silent/half-open SSE drops never strand students when host clicks Start
+    const lobbySyncTimer =
+      gameSubState === 'LOBBY'
+        ? setInterval(() => {
+            if (typeof document !== 'undefined' && document.hidden) return;
+            pullServerSyncState(false, 'game');
+          }, 4000)
+        : null;
+    return () => {
+      clearInterval(t);
+      if (lobbySyncTimer) clearInterval(lobbySyncTimer);
+    };
   }, [view, gameSubState, joinedRoomPin, currentRoomPin]);
 
   const activeLobbyRoomChatCount = (roomsDb[joinedRoomPin || currentRoomPin]?.chatMessages || []).length;
@@ -2687,11 +2708,14 @@ export default function App() {
       return;
     }
 
+    const myLobbyEntry = findRoomEntryCaseInsensitive(room.lobbyPlayers, currentUser?.username);
+    const myLiveEntry = findRoomEntryCaseInsensitive(room.liveMatch, currentUser?.username);
+
     if (
       currentUser?.role !== 'teacher' &&
       joinedRoomPin === activePin &&
       room.status === 'LOBBY' &&
-      !room.lobbyPlayers?.[currentUser?.username] &&
+      !myLobbyEntry &&
       Date.now() - justJoinedLobbyAtRef.current > 2500
     ) {
       setJoinedRoomPin(null);
@@ -2704,15 +2728,24 @@ export default function App() {
     const isParticipant =
       currentUser?.role === 'teacher' ||
       joinedRoomPin === activePin ||
-      Boolean(room.lobbyPlayers?.[currentUser?.username]);
+      Boolean(myLobbyEntry) ||
+      Boolean(myLiveEntry);
 
-    if (
+    const hasActiveUnfinishedLiveSlot = Boolean(
+      myLiveEntry &&
+        !myLiveEntry.finished &&
+        !myLiveEntry.eliminated &&
+        (myLiveEntry.lives === undefined || Number(myLiveEntry.lives) > 0)
+    );
+    const launchMarker = room.matchId || room.startedAt || null;
+    const shouldLaunchNow =
       room.status === 'PLAYING' &&
-      room.startedAt &&
-      lastLaunchedAtRef.current !== room.startedAt &&
-      isParticipant
-    ) {
-      lastLaunchedAtRef.current = room.startedAt;
+      isParticipant &&
+      ((Boolean(room.startedAt) && lastLaunchedAtRef.current !== room.startedAt) ||
+        (hasActiveUnfinishedLiveSlot && launchMarker && lastLaunchedAtRef.current !== launchMarker));
+
+    if (shouldLaunchNow) {
+      lastLaunchedAtRef.current = room.startedAt || launchMarker;
       clearInterval(lobbyCountdownTimerRef.current);
       setLobbyCountdown(3);
       setGameSubState('COUNTDOWN');
@@ -2724,13 +2757,16 @@ export default function App() {
         if (count <= 0) {
           clearInterval(lobbyCountdownTimerRef.current);
           setLobbyCountdown(null);
-          if (currentUser?.role === 'teacher') {
+          const freshUser = currentUserRef.current || currentUser;
+          if (freshUser?.role === 'teacher') {
             prevLiveRanksRef.current = {};
             setLiveRankDeltas({});
             setGameSubState('HOST_SPECTATE');
             gameRuntimeRef.current.subState = 'HOST_SPECTATE';
           } else {
-            initGameCampaign(activePin, currentUser);
+            const latestRoom = roomsDbRef.current?.[activePin];
+            const latestLive = findRoomEntryCaseInsensitive(latestRoom?.liveMatch, freshUser?.username);
+            initGameCampaignRef.current?.(activePin, freshUser, latestLive || null);
           }
         } else {
           setLobbyCountdown(count);
@@ -3433,11 +3469,19 @@ export default function App() {
         applyRemoteSnapshotData.current?.(data.snapshot);
       }
       const joinedRoom = data?.room ? normalizeRoomObject(data.room, cleanPin) : null;
-      const serverMatchEntry = data?.myMatchState || joinedRoom?.liveMatch?.[currentUser?.username] || null;
+      if (joinedRoom) {
+        roomsDbRef.current = { ...(roomsDbRef.current || {}), [cleanPin]: joinedRoom };
+        setRoomsDb(prev => ({ ...prev, [cleanPin]: joinedRoom }));
+      }
+      const serverMatchEntry =
+        data?.myMatchState ||
+        findRoomEntryCaseInsensitive(joinedRoom?.liveMatch, currentUser?.username) ||
+        null;
       setRoomJoinError('');
       setCurrentRoomPin(cleanPin);
       setJoinedRoomPin(cleanPin);
-      lastLaunchedAtRef.current = joinedRoom?.startedAt || null;
+      lastLaunchedAtRef.current =
+        joinedRoom?.status === 'PLAYING' ? (joinedRoom.startedAt || joinedRoom.matchId || Date.now()) : null;
       justJoinedLobbyAtRef.current = Date.now();
       setLobbyChatInput('');
 
@@ -3515,7 +3559,7 @@ export default function App() {
     setRoomJoinError('');
     setCurrentRoomPin(cleanPin);
     setJoinedRoomPin(cleanPin);
-    lastLaunchedAtRef.current = targetRoom.startedAt || null;
+    lastLaunchedAtRef.current = targetRoom.status === 'PLAYING' ? (targetRoom.startedAt || null) : null;
 
     const existingTeamId = targetRoom.lobbyPlayers?.[currentUser?.username]?.teamId;
     const assignedTeamId = targetRoom.teamCount >= 2
@@ -3835,19 +3879,24 @@ export default function App() {
             nextLobby[uname] = { ...nextLobby[uname], approved: true, ready: true };
           }
         });
-      } else if (targetUsername && nextLobby[targetUsername]) {
-        const nextVal = !(nextLobby[targetUsername].approved ?? nextLobby[targetUsername].ready);
-        nextLobby[targetUsername] = { ...nextLobby[targetUsername], approved: nextVal, ready: nextVal };
+      } else if (targetUsername) {
+        const matchedKey =
+          (nextLobby[targetUsername] && targetUsername) ||
+          Object.keys(nextLobby).find(k => k.toLowerCase() === String(targetUsername).toLowerCase()) ||
+          '';
+        if (matchedKey && nextLobby[matchedKey]) {
+          const nextVal = !nextLobby[matchedKey].approved;
+          nextLobby[matchedKey] = { ...nextLobby[matchedKey], approved: nextVal, ready: nextVal ? true : nextLobby[matchedKey].ready };
+        }
       }
       return {
         ...prev,
         [targetPin]: { ...r, lobbyPlayers: nextLobby }
       };
     });
-    const currentRoom = normalizeRoomObject(roomsDb[targetPin], targetPin);
-    const currentApproved = targetUsername
-      ? !(currentRoom.lobbyPlayers?.[targetUsername]?.approved ?? currentRoom.lobbyPlayers?.[targetUsername]?.ready)
-      : true;
+    const currentRoom = normalizeRoomObject(roomsDbRef.current?.[targetPin] || roomsDb[targetPin], targetPin);
+    const targetEntry = findRoomEntryCaseInsensitive(currentRoom.lobbyPlayers, targetUsername);
+    const currentApproved = targetUsername ? !targetEntry?.approved : true;
     dispatchSyncAction('APPROVE_LOBBY_PLAYER', {
       pin: targetPin,
       username: targetUsername,
@@ -8136,7 +8185,8 @@ export default function App() {
   };
 
   const buildRoundQueuesFromRoom = (pin, userObj = currentUser) => {
-    const room = normalizeRoomObject(roomsDb[pin] || { rawVocab: DEFAULT_VOCAB_TEXT }, pin);
+    const rawRoom = roomsDbRef.current?.[pin] || roomsDb[pin] || { rawVocab: DEFAULT_VOCAB_TEXT };
+    const room = normalizeRoomObject(rawRoom, pin);
     return buildSeededRoundQueues(room, pin, userObj?.username || '', DEFAULT_VOCAB_TEXT);
   };
 
@@ -8369,11 +8419,13 @@ export default function App() {
     clearInterval(wordTimerRef.current);
     setIsPracticeGameSession(false);
 
-    const roomObj = normalizeRoomObject(roomsDb[pin] || {}, pin);
-    const activeUname = _userObj?.username || currentUser?.username || '';
+    const roomObj = normalizeRoomObject(roomsDbRef.current?.[pin] || roomsDb[pin] || {}, pin);
+    const activeUname = _userObj?.username || currentUserRef.current?.username || currentUser?.username || '';
     const serverEntry =
       resumeServerEntry ||
-      (roomObj.status === 'PLAYING' && activeUname ? roomObj.liveMatch?.[activeUname] : null);
+      (roomObj.status === 'PLAYING' && activeUname
+        ? findRoomEntryCaseInsensitive(roomObj.liveMatch, activeUname)
+        : null);
 
     // Server-authoritative elimination guard: never heal lives if already eliminated in this match
     if (serverEntry && _userObj?.role !== 'teacher') {
@@ -8500,6 +8552,7 @@ export default function App() {
       missedWords: missedWordsMatchRef.current
     });
   };
+  initGameCampaignRef.current = initGameCampaign;
 
   const jumpToGameSandboxRound = (roundNum) => {
     if (currentUser?.role !== 'teacher') return;

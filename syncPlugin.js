@@ -308,6 +308,14 @@ function sanitizeClientKnightRpgUpdate(
     Number(prev.monstersSlain) || 0,
     Math.min(next.monstersSlain, (Number(prev.monstersSlain) || 0) + (allowMatchLoot ? 200 : 0))
   );
+  if (prev.bestScoreWeekKey && next.bestScoreWeekKey === prev.bestScoreWeekKey) {
+    next.bestScore = Math.max(Number(prev.bestScore) || 0, Number(next.bestScore) || 0);
+  }
+  next.allTimeBestScore = Math.max(
+    Number(prev.allTimeBestScore) || 0,
+    Number(next.allTimeBestScore) || 0,
+    Number(next.bestScore) || 0
+  );
 
   return next;
 }
@@ -8972,7 +8980,9 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const cleanPin = String(payload.pin || '').trim();
       if (!cleanPin) break;
       const base = normalizeServerRoom(store.rooms[cleanPin] || {}, cleanPin);
-      const startedAt = payload.startedAt || Date.now();
+      const prevStartedAt = Number(base.startedAt) || 0;
+      const requestedStartedAt = Number(payload.startedAt) || 0;
+      const startedAt = Math.max(Date.now(), requestedStartedAt, prevStartedAt + 1);
       const matchId = `match_${cleanPin}_${startedAt}`;
       base.status = 'PLAYING';
       base.startedAt = startedAt;
@@ -11762,12 +11772,18 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
             nextLobby[uname] = { ...nextLobby[uname], approved: nextApproved, ready: nextApproved ? true : nextLobby[uname].ready };
           }
         });
-      } else if (targetUname && nextLobby[targetUname]) {
-        nextLobby[targetUname] = {
-          ...nextLobby[targetUname],
-          approved: nextApproved,
-          ready: nextApproved ? true : nextLobby[targetUname].ready
-        };
+      } else if (targetUname) {
+        const matchedLobbyKey =
+          (nextLobby[targetUname] && targetUname) ||
+          Object.keys(nextLobby).find(k => k.toLowerCase() === targetUname.toLowerCase()) ||
+          '';
+        if (matchedLobbyKey && nextLobby[matchedLobbyKey]) {
+          nextLobby[matchedLobbyKey] = {
+            ...nextLobby[matchedLobbyKey],
+            approved: nextApproved,
+            ready: nextApproved ? true : nextLobby[matchedLobbyKey].ready
+          };
+        }
       }
       base.lobbyPlayers = nextLobby;
       store.rooms[cleanPin] = base;
@@ -11798,21 +11814,25 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const topicLabel = String(payload?.topicLabel || 'IELTS Core').trim().slice(0, 80);
       const mode = String(payload?.mode || 'full_4').trim().slice(0, 32);
       const gameType = payload?.gameType === 'knight_rpg' || mode.startsWith('knight') ? 'knight_rpg' : 'space_shooter';
-      const totalCount = Math.max(1, Math.min(200, Math.round(Number(payload?.totalCount) || 1)));
+      const PROFILE_SYNC_ONLY_MODES = new Set(['knight_gacha_sync', 'knight_equip_sync', 'knight_admin_reset']);
+      const isProfileOnlySync = !payload?.gameCompleted && PROFILE_SYNC_ONLY_MODES.has(mode);
+      const totalCount = Math.max(1, Math.min(400, Math.round(Number(payload?.totalCount) || 1)));
       const passedCount = Math.max(0, Math.min(totalCount, Math.round(Number(payload?.passedCount) || 0)));
-      const rawSubmittedScore = Math.max(0, Math.min(250_000, Math.round(Number(payload?.score) || 0)));
-      const plausibleCap = isViewerSuperAdmin
-        ? 250_000
-        : passedCount <= 0
-        ? 0
-        : Math.min(250_000, passedCount * 2200 + 3000);
-      const cleanScore = Math.min(rawSubmittedScore, plausibleCap);
+      const rawSubmittedScore = Math.max(0, Math.min(500_000, Math.round(Number(payload?.score) || 0)));
+      // Combo-aware upper bound: supports legitimate high-combo multi-stage/100-word runs without silently truncating real scores
+      const comboAwareCap =
+        passedCount <= 0
+          ? 0
+          : Math.min(500_000, passedCount * 2200 + passedCount * (passedCount + 1) * 25 + 5000);
+      const plausibleCap = isViewerSuperAdmin ? 500_000 : comboAwareCap;
+      const cleanScore = isProfileOnlySync ? 0 : Math.min(rawSubmittedScore, plausibleCap);
       const accuracyPct = Math.min(100, Math.max(0, Math.round((passedCount / totalCount) * 100)));
       const nowMs = Date.now();
+      const canonicalUserKey = findUserKeyInStore(store, viewer.username) || viewer.username;
+      const canonicalUsername = store.users?.[canonicalUserKey]?.username || viewer.username;
       if (payload?.knightRpgProfile && typeof payload.knightRpgProfile === 'object') {
-        const uKey = findUserKeyInStore(store, viewer.username) || viewer.username;
-        if (store.users?.[uKey]) {
-          const prevUserRec = store.users[uKey];
+        if (store.users?.[canonicalUserKey]) {
+          const prevUserRec = store.users[canonicalUserKey];
           const updatedRpgProfile = sanitizeClientKnightRpgUpdate(
             prevUserRec.knightRpgProfile,
             payload.knightRpgProfile,
@@ -11824,31 +11844,51 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
               allowGoldGain: isViewerTeacher
             }
           );
-          store.users[uKey] = {
+          if (gameType === 'knight_rpg' && cleanScore > 0) {
+            const { weekKey: curWeekKey } = getVietnamMondayWeekState(nowMs);
+            const prevWeekBest =
+              updatedRpgProfile.bestScoreWeekKey === curWeekKey
+                ? Math.max(0, Math.floor(Number(updatedRpgProfile.bestScore) || 0))
+                : 0;
+            updatedRpgProfile.bestScore = Math.max(prevWeekBest, cleanScore);
+            updatedRpgProfile.allTimeBestScore = Math.max(
+              Math.floor(Number(updatedRpgProfile.allTimeBestScore) || 0),
+              updatedRpgProfile.bestScore
+            );
+            updatedRpgProfile.bestScoreWeekKey = curWeekKey;
+          }
+          store.users[canonicalUserKey] = {
             ...prevUserRec,
             knightRpgProfile: updatedRpgProfile
           };
           syncEquippedSkinToPvpLeaderboard(
             store,
-            prevUserRec.username || uKey,
+            prevUserRec.username || canonicalUserKey,
             updatedRpgProfile.equippedSkin || 'knight_arthur'
           );
           changed = true;
         }
       }
-      if (cleanScore > 0) {
-        const list = Array.isArray(store.gamePracticeLeaderboard) ? [...store.gamePracticeLeaderboard] : [];
+      if (!isProfileOnlySync && cleanScore > 0) {
+        const list = (Array.isArray(store.gamePracticeLeaderboard) ? store.gamePracticeLeaderboard : []).filter(
+          e => e && !PROFILE_SYNC_ONLY_MODES.has(String(e.mode || ''))
+        );
+        const canonicalLower = String(canonicalUsername || '').trim().toLowerCase();
         const existingIdx = list.findIndex(
-          e => e.username === viewer.username && e.topicId === topicId && e.mode === mode && (e.gameType || 'space_shooter') === gameType
+          e =>
+            String(e.username || '').trim().toLowerCase() === canonicalLower &&
+            e.topicId === topicId &&
+            e.mode === mode &&
+            (e.gameType || 'space_shooter') === gameType
         );
         const bestScore = existingIdx >= 0 ? Math.max(Number(list[existingIdx].score) || 0, cleanScore) : cleanScore;
         const bestAccuracy = existingIdx >= 0
           ? (cleanScore >= (Number(list[existingIdx].score) || 0) ? accuracyPct : list[existingIdx].accuracyPct)
           : accuracyPct;
         const nextEntry = {
-          id: existingIdx >= 0 ? list[existingIdx].id : `gpr_${viewer.username}_${gameType}_${topicId}_${mode}`,
-          username: viewer.username,
-          name: viewer.name || viewer.username,
+          id: existingIdx >= 0 ? list[existingIdx].id : `gpr_${canonicalUsername}_${gameType}_${topicId}_${mode}`,
+          username: canonicalUsername,
+          name: store.users?.[canonicalUserKey]?.name || viewer.name || canonicalUsername,
           gameType,
           topicId,
           topicLabel,
@@ -11864,13 +11904,20 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         };
         if (existingIdx >= 0) list[existingIdx] = nextEntry;
         else list.push(nextEntry);
-        list.sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0) || (Number(b.updatedAtMs) || 0) - (Number(a.updatedAtMs) || 0));
-        store.gamePracticeLeaderboard = list.slice(0, 250);
-        const uKeyScore = findUserKeyInStore(store, viewer.username) || viewer.username;
-        if (store.users?.[uKeyScore]) {
-          const prevURec = store.users[uKeyScore];
+        const sortDesc = (a, b) => (Number(b.score) || 0) - (Number(a.score) || 0) || (Number(b.updatedAtMs) || 0) - (Number(a.updatedAtMs) || 0);
+        const knightEntries = list
+          .filter(e => e.gameType === 'knight_rpg' || String(e.mode || '').toLowerCase().startsWith('knight'))
+          .sort(sortDesc)
+          .slice(0, 200);
+        const spaceEntries = list
+          .filter(e => !(e.gameType === 'knight_rpg' || String(e.mode || '').toLowerCase().startsWith('knight')))
+          .sort(sortDesc)
+          .slice(0, 200);
+        store.gamePracticeLeaderboard = [...knightEntries, ...spaceEntries].sort(sortDesc);
+        if (store.users?.[canonicalUserKey]) {
+          const prevURec = store.users[canonicalUserKey];
           const isPerfRun = Boolean(payload?.gameCompleted && totalCount >= 4 && passedCount >= totalCount);
-          store.users[uKeyScore] = {
+          const nextUserPatch = {
             ...prevURec,
             allTimeBestGameScore: Math.max(
               Math.floor(Number(prevURec.allTimeBestGameScore) || 0),
@@ -11878,6 +11925,17 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
             ),
             hasAllTimeGamePerfectRun: Boolean(prevURec.hasAllTimeGamePerfectRun || isPerfRun)
           };
+          if (gameType === 'knight_rpg') {
+            const { weekKey: curWeekKey } = getVietnamMondayWeekState(nowMs);
+            const normPrevRpg = normalizeKnightRpgProfile(prevURec.knightRpgProfile || {}, nowMs, {
+              unlockAllHeroes: isViewerSuperAdmin || isAdminUnlockAllHeroesUser(canonicalUsername, prevURec)
+            });
+            normPrevRpg.bestScore = Math.max(Number(normPrevRpg.bestScore) || 0, cleanScore);
+            normPrevRpg.allTimeBestScore = Math.max(Number(normPrevRpg.allTimeBestScore) || 0, normPrevRpg.bestScore);
+            normPrevRpg.bestScoreWeekKey = curWeekKey;
+            nextUserPatch.knightRpgProfile = normPrevRpg;
+          }
+          store.users[canonicalUserKey] = nextUserPatch;
         }
         changed = true;
       }
@@ -16196,6 +16254,12 @@ export function attachSyncMiddleware(
         res.end(JSON.stringify({ ok: false, error: 'Vui lòng đăng nhập để tham gia phòng đấu.' }));
         return;
       }
+      if (viewer.isGuest && viewer.role !== 'teacher') {
+        res.statusCode = 403;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: 'Tài khoản Khách chỉ được phép mua và làm Đề Thực Chiến & Mock Test.' }));
+        return;
+      }
       try {
         const body = await readJsonBody(req);
         const cleanPin = String(body?.pin || '').trim();
@@ -16228,7 +16292,10 @@ export function attachSyncMiddleware(
           res.end(JSON.stringify({ ok: false, error: 'Mật khẩu phòng không chính xác. Vui lòng thử lại.' }));
           return;
         }
-        const alreadyJoined = Boolean(normRoom.lobbyPlayers?.[viewer.username] || normRoom.liveMatch?.[viewer.username]);
+        const viewerLower = String(viewer.username || '').trim().toLowerCase();
+        const existingLobbyKey = Object.keys(normRoom.lobbyPlayers || {}).find(k => k.toLowerCase() === viewerLower) || '';
+        const existingLiveKey = Object.keys(normRoom.liveMatch || {}).find(k => k.toLowerCase() === viewerLower) || '';
+        const alreadyJoined = Boolean(existingLobbyKey || existingLiveKey);
         const currentCount = Object.keys(normRoom.lobbyPlayers || {}).length;
         if (!alreadyJoined && viewer.role !== 'teacher' && !isRoomHostJoin && currentCount >= normRoom.maxPlayers) {
           res.statusCode = 403;
@@ -16244,7 +16311,10 @@ export function attachSyncMiddleware(
         }
 
         const pilot = body?.pilot || {};
-        const existingPlayer = normRoom.lobbyPlayers?.[viewer.username];
+        const existingPlayer = existingLobbyKey ? normRoom.lobbyPlayers[existingLobbyKey] : undefined;
+        if (existingLobbyKey && existingLobbyKey !== viewer.username) {
+          delete normRoom.lobbyPlayers[existingLobbyKey];
+        }
         const activeTeams = getActiveTeamIds(normRoom.teamCount);
         const needsTeam = activeTeams.length > 0 && (normRoom.roomMode === 'friend_vip' || viewer.role !== 'teacher');
         const resolvedTeamId = needsTeam
@@ -16284,8 +16354,20 @@ export function attachSyncMiddleware(
         scheduleBroadcast(100, { scopes: ['game'], broadcastAll: true });
 
         const gameSnap = getSnapshotForViewer(store, viewer, { scope: 'game' });
-        const myMatchState = normRoom.liveMatch?.[viewer.username] || null;
-        sendJsonResponse(res, 200, { ok: true, room: gameSnap.rooms[cleanPin], myMatchState, snapshot: gameSnap }, req);
+        const myMatchState =
+          normRoom.liveMatch?.[viewer.username] ||
+          (existingLiveKey ? normRoom.liveMatch?.[existingLiveKey] : null) ||
+          null;
+        const safeFallbackRoom = (() => {
+          const { pass: _hiddenPass, ...rest } = normRoom;
+          return { ...rest, hasPassword: Boolean(_hiddenPass) };
+        })();
+        sendJsonResponse(
+          res,
+          200,
+          { ok: true, room: gameSnap.rooms?.[cleanPin] || safeFallbackRoom, myMatchState, snapshot: gameSnap },
+          req
+        );
       } catch (err) {
         res.statusCode = 400;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');

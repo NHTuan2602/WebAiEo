@@ -233,6 +233,12 @@ export default function GameArena({
     }
     setArenaGameMode(arenaInitialMode || 'hub');
   }, [arenaEntryNonce, arenaInitialMode]);
+
+  useEffect(() => {
+    if (gameSubState === 'COUNTDOWN' || gameSubState === 'PLAYING' || gameSubState === 'HOST_SPECTATE') {
+      setArenaGameMode('space_shooter');
+    }
+  }, [gameSubState]);
   const [entryZone, setEntryZone] = useState('live'); // 'live' | 'practice'
   const [practiceTopicId, setPracticeTopicId] = useState('core');
   const [practiceSpeed, setPracticeSpeed] = useState('normal');
@@ -268,7 +274,17 @@ export default function GameArena({
     if (b.role === 'teacher' && a.role !== 'teacher') return 1;
     return (a.joinedAt || 0) - (b.joinedAt || 0);
   });
-  const myLobbyEntry = currentUser?.username ? room.lobbyPlayers?.[currentUser.username] : null;
+  const myUsernameLower = String(currentUser?.username || '').trim().toLowerCase();
+  const myLobbyEntry = currentUser?.username
+    ? (room.lobbyPlayers?.[currentUser.username] ||
+        Object.values(room.lobbyPlayers || {}).find(p => String(p?.username || '').trim().toLowerCase() === myUsernameLower) ||
+        null)
+    : null;
+  const myLiveMatchEntry = currentUser?.username
+    ? (room.liveMatch?.[currentUser.username] ||
+        Object.values(room.liveMatch || {}).find(p => String(p?.username || '').trim().toLowerCase() === myUsernameLower) ||
+        null)
+    : null;
   const roomVocabCount = parseRawVocabText(room.rawVocab || DEFAULT_VOCAB_TEXT).length;
   const readyCount = lobbyPlayersList.filter(p => p.ready || p.role === 'teacher').length;
   const studentLobbyPlayers = lobbyPlayersList.filter(p => p.role !== 'teacher');
@@ -2470,6 +2486,21 @@ export default function GameArena({
               </div>
 
               <div className="flex items-center gap-2 flex-wrap justify-center shrink-0">
+                {!isRoomHost &&
+                  isRoomAlreadyPlayingWithoutLaunch &&
+                  Boolean(myLiveMatchEntry || myLobbyEntry) &&
+                  !myLiveMatchEntry?.eliminated &&
+                  !myLiveMatchEntry?.finished && (
+                    <button
+                      type="button"
+                      data-testid="lobby-enter-active-match-btn"
+                      onClick={() => initGameCampaign(activePin, currentUser, myLiveMatchEntry || null)}
+                      className="px-4 py-2 rounded-md font-bold text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 text-white transition-colors flex items-center gap-2 shadow-sm"
+                    >
+                      <Rocket className="w-4 h-4" />
+                      <span>Vào Trận Ngay</span>
+                    </button>
+                  )}
                 {!isRoomHost ? (
                   <button
                     type="button"

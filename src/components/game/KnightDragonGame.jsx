@@ -395,6 +395,7 @@ export default function KnightDragonGame({
   const reviveCelebrationTimerRef = useRef(null);
   const reviveDecisionIntervalRef = useRef(null);
   const finalizeMatchRef = useRef(null);
+  const reviewLogRef = useRef([]);
   latestProfileRef.current = rpgProfile;
 
   const clearAllTimers = () => {
@@ -677,20 +678,34 @@ export default function KnightDragonGame({
     setMatchState('GAMEOVER');
     runtimeRef.current.matchState = 'GAMEOVER';
     runtimeRef.current.questionResolved = true;
+    const resolvedFinalScore = Math.max(
+      0,
+      Math.floor(Number(finalScoreVal ?? runtimeRef.current.score) || 0)
+    );
+    const baseProfile = latestProfile || latestProfileRef.current || rpgProfile;
+    let syncedProfile = updateAndPersistProfile(prev => ({
+      ...prev,
+      ...(baseProfile || {}),
+      bestScore: Math.max(
+        Number(prev?.bestScore) || 0,
+        Number(baseProfile?.bestScore) || 0,
+        resolvedFinalScore
+      )
+    }));
     const alreadyClaimedGift = Boolean(
-      latestProfile?.firstGameGiftClaimed ||
+      syncedProfile?.firstGameGiftClaimed ||
         rpgProfile?.firstGameGiftClaimed ||
         liveStarterGiftClaimed
     );
-    let syncedProfile = latestProfile;
     if (!alreadyClaimedGift) {
       setStarterGiftJustUnlocked(true);
       if (!username || username === 'guest' || currentUser?.isGuest) {
         syncedProfile = saveLocalKnightRpgProfile(username, {
-          ...latestProfile,
+          ...syncedProfile,
           firstGameGiftClaimed: true,
-          wishes: (Number(latestProfile?.wishes) || 0) + STARTER_FIRST_GAME_FREE_WISHES
+          wishes: (Number(syncedProfile?.wishes) || 0) + STARTER_FIRST_GAME_FREE_WISHES
         });
+        latestProfileRef.current = syncedProfile;
         setRpgProfile(syncedProfile);
       }
       showToast?.(
@@ -698,8 +713,12 @@ export default function KnightDragonGame({
         'success'
       );
     }
-    const passedCount = reviewLog.filter(item => item.passed).length;
-    const totalCount = Math.max(1, reviewLog.length);
+    const effectiveLog =
+      Array.isArray(reviewLogRef.current) && reviewLogRef.current.length >= reviewLog.length
+        ? reviewLogRef.current
+        : reviewLog;
+    const passedCount = effectiveLog.filter(item => item.passed).length;
+    const totalCount = Math.max(1, effectiveLog.length);
     const currentMatchId =
       runtimeRef.current.matchId || `krpg_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const prevPvpRep = normalizeKnightPvpProfile(
@@ -723,7 +742,7 @@ export default function KnightDragonGame({
     }
     onSyncKnightResult?.({
       matchId: currentMatchId,
-      score: finalScoreVal,
+      score: resolvedFinalScore,
       passedCount,
       totalCount,
       topicId,
@@ -810,7 +829,7 @@ export default function KnightDragonGame({
     });
 
     phaseTimerRef.current = setTimeout(() => {
-      finalizeMatchAndSync(latestScore, latestProf, 'knight_demon_king_failed');
+      finalizeMatchRef.current?.(latestScore, latestProfileRef.current || latestProf, 'knight_demon_king_failed');
     }, 3200);
   };
 
@@ -944,6 +963,7 @@ export default function KnightDragonGame({
     setDemonKingDefeated(false);
     setCannotReviveByDemon(false);
     setStarterGiftJustUnlocked(false);
+    reviewLogRef.current = [];
     setReviewLog([]);
     setBannerAlert(null);
     setMatchState('PLAYING');
@@ -999,6 +1019,7 @@ export default function KnightDragonGame({
     setSessionKeysEarned(0);
     setSessionMonstersSlain(0);
     setSessionDragonsSlain(0);
+    reviewLogRef.current = [];
     setReviewLog([]);
     setBannerAlert(null);
     runtimeRef.current.score = 0;
@@ -1014,16 +1035,15 @@ export default function KnightDragonGame({
 
   const recordWordAttempt = (qObj, rNum, passed) => {
     if (!qObj) return;
-    setReviewLog(prev => [
-      ...prev,
-      {
-        round: rNum,
-        word: qObj.word,
-        ipa: qObj.ipa || '',
-        prompt: qObj.prompt || '',
-        passed
-      }
-    ]);
+    const entry = {
+      round: rNum,
+      word: qObj.word,
+      ipa: qObj.ipa || '',
+      prompt: qObj.prompt || '',
+      passed
+    };
+    reviewLogRef.current = [...(Array.isArray(reviewLogRef.current) ? reviewLogRef.current : []), entry];
+    setReviewLog(prev => [...prev, entry]);
     if (!passed && qObj.word && dispatchSyncAction && currentUser?.username) {
       dispatchSyncAction('UPSERT_SRS_CARD', {
         card: {
@@ -1125,7 +1145,7 @@ export default function KnightDragonGame({
     finalizeMatchAndSync(latestScore, syncedProfile);
   };
 
-  const rewardMonsterKill = (isDragonBoss = false) => {
+  const rewardMonsterKill = (isDragonBoss = false, nextScoreVal = null) => {
     if (round === 5) {
       // Mid-phase slash reward on Demon King (full 1000g + 10 keys granted on final kill)
       spawnMonsterCoinDrops(6);
@@ -1157,7 +1177,12 @@ export default function KnightDragonGame({
       keysCollected: (prev.keysCollected || 0) + droppedKey,
       monstersSlain: (prev.monstersSlain || 0) + 1,
       dragonsSlain: (prev.dragonsSlain || 0) + (isDragonBoss ? 1 : 0),
-      bestScore: Math.max(prev.bestScore || 0, score + 200)
+      bestScore: Math.max(
+        prev.bestScore || 0,
+        Number.isFinite(Number(nextScoreVal))
+          ? Math.floor(Number(nextScoreVal))
+          : Math.max(runtimeRef.current.score || 0, score + 200)
+      )
     }));
 
     spawnMonsterCoinDrops(isDragonBoss ? 14 : 7);
@@ -1357,7 +1382,7 @@ export default function KnightDragonGame({
       runtimeRef.current.score = nextScore;
       runtimeRef.current.combo = nextCombo;
 
-      const { goldGain, droppedKey } = rewardMonsterKill(false);
+      const { goldGain, droppedKey } = rewardMonsterKill(false, nextScore);
       recordWordAttempt(activeQ, effectiveCombatRound, true);
       showQuickBanner(
         round === 5
@@ -1418,7 +1443,7 @@ export default function KnightDragonGame({
         setCombo(combo + 1);
         runtimeRef.current.score = nextScore;
         runtimeRef.current.combo = combo + 1;
-        const { goldGain, droppedKey } = rewardMonsterKill(false);
+        const { goldGain, droppedKey } = rewardMonsterKill(false, nextScore);
         recordWordAttempt(activeQ, 2, true);
         showQuickBanner(
           round === 5
@@ -1507,7 +1532,7 @@ export default function KnightDragonGame({
       setCombo(combo + 1);
       runtimeRef.current.score = nextScore;
       runtimeRef.current.combo = combo + 1;
-      const { goldGain, droppedKey } = rewardMonsterKill(round === 4);
+      const { goldGain, droppedKey } = rewardMonsterKill(round === 4, nextScore);
       recordWordAttempt(activeQ, 4, true);
       showQuickBanner(
         round === 5
@@ -2816,13 +2841,14 @@ export default function KnightDragonGame({
   const syncRpgProfileToServer = (profileToSync, mode = 'knight_gacha_sync') => {
     if (!profileToSync) return;
     onSyncKnightResult?.({
-      score: profileToSync.bestScore || 0,
-      passedCount: 1,
+      score: 0,
+      passedCount: 0,
       totalCount: 1,
       topicId,
       topicLabel: resolveSelectedTopicLabel(),
       mode,
       gameType: 'knight_rpg',
+      gameCompleted: false,
       knightRpgProfile: profileToSync
     });
   };
@@ -3028,11 +3054,11 @@ export default function KnightDragonGame({
         Object.values(usersDb || {}).find(
           u => u && String(u.username || '').toLowerCase() === key
         ) ||
-        (cleanUname === username ? currentUser : null);
+        (key === String(username || '').toLowerCase() ? currentUser : null);
       const nextScore = Math.max(0, Math.floor(Number(candidate.score) || 0));
       const existing = byUser.get(key);
       const profileObj =
-        cleanUname === username
+        key === String(username || '').toLowerCase()
           ? rpgProfile
           : userObj?.knightRpgProfile || candidate.knightRpgProfile || {};
       const monstersSlain = Math.max(
@@ -3061,8 +3087,10 @@ export default function KnightDragonGame({
       }
     };
 
+    const IGNORED_SYNC_MODES = new Set(['knight_gacha_sync', 'knight_equip_sync', 'knight_admin_reset']);
     (Array.isArray(gamePracticeLeaderboard) ? gamePracticeLeaderboard : []).forEach(entry => {
       if (!entry?.username) return;
+      if (IGNORED_SYNC_MODES.has(String(entry.mode || ''))) return;
       if (Number(entry.updatedAtMs) > 0 && Number(entry.updatedAtMs) < weekStartMs) return;
       const isKnight =
         entry.gameType === 'knight_rpg' ||
