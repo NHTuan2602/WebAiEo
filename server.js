@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -14,8 +15,30 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DIST_DIR = path.join(__dirname, 'dist');
 const INDEX_HTML_PATH = path.join(DIST_DIR, 'index.html');
+const BUILD_META_PATH = path.join(DIST_DIR, 'build-meta.json');
 const MAINTENANCE_HTML_PATH = path.join(DIST_DIR, 'maintenance.html');
 const PUBLIC_MAINTENANCE_HTML_PATH = path.join(__dirname, 'public', 'maintenance.html');
+
+function resolveServerBuildMeta() {
+  try {
+    if (fs.existsSync(BUILD_META_PATH)) {
+      const parsed = JSON.parse(fs.readFileSync(BUILD_META_PATH, 'utf8'));
+      const buildId = String(parsed?.buildId || '').trim();
+      if (buildId) {
+        return { buildId, builtAt: String(parsed?.builtAt || '') };
+      }
+    }
+  } catch {}
+  try {
+    if (fs.existsSync(INDEX_HTML_PATH)) {
+      const htmlBuf = fs.readFileSync(INDEX_HTML_PATH);
+      const hash = crypto.createHash('sha256').update(htmlBuf).digest('hex').slice(0, 12);
+      return { buildId: `html-${hash}`, builtAt: '' };
+    }
+  } catch {}
+  const fallbackSha = String(process.env.RAILWAY_GIT_COMMIT_SHA || '').trim().slice(0, 12);
+  return { buildId: fallbackSha, builtAt: '' };
+}
 
 const MAINTENANCE_MESSAGE = 'Máy chủ đang được bảo trì hoặc gặp sự cố tạm thời, vui lòng đợi trong giây lát';
 
@@ -129,8 +152,8 @@ function matchesIfNoneMatch(ifNoneMatchHeader, etag) {
 function resolveStaticCacheControl(filePath, ext, isAsset) {
   if (isAsset) return 'public, max-age=31536000, immutable';
   const baseName = path.basename(filePath).toLowerCase();
-  if (baseName === 'sw-offline.js') return 'no-cache, max-age=0';
-  if (ext === '.html') return 'no-cache';
+  if (baseName === 'sw-offline.js' || baseName === 'build-meta.json') return 'no-cache, no-store, must-revalidate';
+  if (ext === '.html') return 'no-cache, no-store, must-revalidate';
   if (CACHEABLE_MEDIA_EXTS.has(ext)) return 'public, max-age=31536000, immutable';
   if (ext === '.js' || ext === '.mjs' || ext === '.css') return 'public, max-age=3600';
   return 'no-cache';
@@ -245,6 +268,8 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
       });
     }
   });
+  const buildMeta = resolveServerBuildMeta();
+  store._buildId = buildMeta.buildId;
   const sseClients = new Set();
   const middlewares = [];
 
@@ -352,6 +377,20 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
       return;
     }
 
+    if (pathname === '/api/version') {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.end(
+        JSON.stringify({
+          ok: true,
+          buildId: store._buildId || '',
+          builtAt: buildMeta.builtAt || ''
+        })
+      );
+      return;
+    }
+
     if (pathname === '/health') {
       const inMaintenance = isMaintenanceModeEnabled();
       res.statusCode = inMaintenance ? 503 : 200;
@@ -360,8 +399,8 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
       res.end(
         JSON.stringify(
           inMaintenance
-            ? { ok: false, maintenance: true, version: store.version, uptime: Math.round(process.uptime()) }
-            : { ok: true, version: store.version, uptime: Math.round(process.uptime()) }
+            ? { ok: false, maintenance: true, version: store.version, buildId: store._buildId || '', uptime: Math.round(process.uptime()) }
+            : { ok: true, version: store.version, buildId: store._buildId || '', uptime: Math.round(process.uptime()) }
         )
       );
       return;

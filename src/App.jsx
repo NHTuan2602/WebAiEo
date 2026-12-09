@@ -110,6 +110,13 @@ import { exitExamFullscreen, requestExamFullscreen, useExamAntiCheat } from './h
 import Navbar from './components/common/Navbar';
 import BackToTopButton from './components/common/BackToTopButton';
 import ServerMaintenanceOverlay from './components/common/ServerMaintenanceOverlay';
+import AppUpdateBanner from './components/common/AppUpdateBanner';
+import {
+  getClientBuildId,
+  hasAlreadyReloadedForBuild,
+  isBuildUpdateAvailable,
+  isProtectedWorkState
+} from './utils/appVersionGuard';
 import GlobalModals from './components/modals/GlobalModals';
 import AccountSecurityModal from './components/modals/AccountSecurityModal';
 import MailConfigModal from './components/modals/MailConfigModal';
@@ -1246,6 +1253,58 @@ export default function App() {
   });
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [pendingBuildUpdate, setPendingBuildUpdate] = useState('');
+  const clientBuildIdRef = useRef(getClientBuildId());
+  const lastVersionCheckAtRef = useRef(0);
+
+  const reportServerBuildId = useCallback((incomingBuildId) => {
+    const clean = String(incomingBuildId || '').trim();
+    if (!clean) return;
+    if (
+      isBuildUpdateAvailable(clean, clientBuildIdRef.current, { isDev: Boolean(import.meta.env?.DEV) }) &&
+      !hasAlreadyReloadedForBuild(clean)
+    ) {
+      setPendingBuildUpdate(prev => (prev === clean ? prev : clean));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (import.meta.env?.DEV || !clientBuildIdRef.current) return undefined;
+
+    const checkServerVersionNow = async (force = false) => {
+      if (typeof document !== 'undefined' && document.hidden && !force) return;
+      const now = Date.now();
+      if (!force && now - lastVersionCheckAtRef.current < 20_000) return;
+      lastVersionCheckAtRef.current = now;
+      try {
+        const res = await fetch('/api/version', { cache: 'no-store' });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => null);
+        if (data?.buildId) {
+          reportServerBuildId(data.buildId);
+        }
+      } catch {}
+    };
+
+    const handleVisibility = () => {
+      if (!document.hidden) checkServerVersionNow(false);
+    };
+    const handlePreloadError = () => {
+      checkServerVersionNow(true);
+    };
+
+    const intervalId = setInterval(() => {
+      checkServerVersionNow(false);
+    }, 3 * 60 * 1000);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('vite:preloadError', handlePreloadError);
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('vite:preloadError', handlePreloadError);
+    };
+  }, [reportServerBuildId]);
   const [authLoadingStage, setAuthLoadingStage] = useState(''); // '' | 'authenticating' | 'syncing'
   const authSubmittingRef = useRef(false);
 
@@ -1538,6 +1597,9 @@ export default function App() {
       if (snap.bootId) {
         lastBootIdRef.current = snap.bootId;
       }
+      if (snap.buildId) {
+        reportServerBuildId(snap.buildId);
+      }
       if (typeof snap.aiConfigured === 'boolean') {
         setAiConfigured(snap.aiConfigured);
       }
@@ -1590,6 +1652,9 @@ export default function App() {
         lastGameEtagRef.current = '';
       }
       lastBootIdRef.current = snap.bootId;
+    }
+    if (snap.buildId) {
+      reportServerBuildId(snap.buildId);
     }
     if (typeof snap.dateKey === 'string' && snap.dateKey) {
       lastSyncDateKeyRef.current = snap.dateKey;
@@ -2220,6 +2285,7 @@ export default function App() {
         try {
           const ack = JSON.parse(e.data);
           if (ack?.bootId) lastBootIdRef.current = ack.bootId;
+          if (ack?.buildId) reportServerBuildId(ack.buildId);
           if (ack?.dateKey) lastSyncDateKeyRef.current = ack.dateKey;
           if (typeof ack?.version === 'number' && ack.version > lastSyncVersionRef.current) {
             lastSyncVersionRef.current = ack.version;
@@ -2236,6 +2302,7 @@ export default function App() {
         markServerSyncSuccess();
         try {
           const meta = JSON.parse(e.data);
+          if (meta?.buildId) reportServerBuildId(meta.buildId);
           if (typeof document !== 'undefined' && document.hidden) {
             return;
           }
@@ -10874,6 +10941,14 @@ export default function App() {
           }}
         />
       )}
+      <AppUpdateBanner
+        pendingBuildId={pendingBuildUpdate}
+        isProtected={isProtectedWorkState({
+          view,
+          gameSubState,
+          hasOpenGradingModal: Boolean(gradingAttempt)
+        })}
+      />
       <BackToTopButton view={view} />
     </div>
   );

@@ -4880,6 +4880,7 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
           _knightPvpRooms,
           _dailyRankCache,
           _bootId,
+          _buildId,
           _localMutated,
           _notifier,
           _quickTranslateCache,
@@ -6806,6 +6807,7 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
     scope: cleanScope,
     authenticated: Boolean(viewer),
     bootId: store._bootId || '',
+    buildId: store._buildId || '',
     version: store.version,
     catalogVersion: Number(store.catalogVersion) || 1,
     liveVersion: Number(store.liveVersion) || Math.max(1, Number(store.version) || 1),
@@ -14177,6 +14179,7 @@ export function attachSyncMiddleware(
       gameVersion: gameVer,
       changedScopes,
       bootId: store._bootId || '',
+      buildId: store._buildId || '',
       dateKey: todayKey,
       serverTime: Date.now()
     })}\n\n`;
@@ -14187,6 +14190,7 @@ export function attachSyncMiddleware(
       gameVersion: gameVer,
       changedScopes: ['auth'],
       bootId: store._bootId || '',
+      buildId: store._buildId || '',
       dateKey: todayKey,
       authInvalid: true
     })}\n\n`;
@@ -17786,6 +17790,7 @@ Return ONLY strictly valid JSON (no markdown):
             liveVersion: liveVer,
             gameVersion: gameVer,
             bootId: store._bootId || '',
+            buildId: store._buildId || '',
             dateKey: todayKey,
             serverTime: Date.now()
           })}\n\n`
@@ -17799,6 +17804,7 @@ Return ONLY strictly valid JSON (no markdown):
             gameVersion: gameVer,
             changedScopes: ['live'],
             bootId: store._bootId || '',
+            buildId: store._buildId || '',
             dateKey: todayKey,
             serverTime: Date.now()
           })}\n\n`
