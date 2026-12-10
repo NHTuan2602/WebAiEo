@@ -113,6 +113,7 @@ import AdminSystemMonitorPanel from '../components/teacher/AdminSystemMonitorPan
 import AdminFinancePanel from '../components/teacher/AdminFinancePanel';
 import AdminTrashAndAuditPanel from '../components/teacher/AdminTrashAndAuditPanel';
 import AdminVoucherAndRetentionPanel from '../components/teacher/AdminVoucherAndRetentionPanel';
+import HostRoomInviteModal from '../components/game/HostRoomInviteModal';
 import { DEFAULT_TEACHER_SNIPPETS, appendSnippetFeedback } from '../utils/teacherGradingSnippets';
 import { getDailyFolderName, getDailyFolderGroups } from '../utils/dailyFolderProgress';
 
@@ -142,6 +143,8 @@ export default function TeacherDashboard({
   handleDeleteRoom,
   handleDeleteTest,
   handleDuplicateTest,
+  handleHostAddStudentsToRoom = null,
+  handleHostInviteStudentsToRoom = null,
   handleKickLobbyPlayer,
   handlePurgeOrphanAttempts,
   handleTeacherOpenLobby,
@@ -223,6 +226,7 @@ export default function TeacherDashboard({
   const [gradingPage, setGradingPage] = useState(1);
   const [accountsPage, setAccountsPage] = useState(1);
   const [showNotifyModal, setShowNotifyModal] = useState(false);
+  const [showRoomInviteModal, setShowRoomInviteModal] = useState(false);
   const [notifyForm, setNotifyForm] = useState({
     title: '',
     message: '',
@@ -2539,6 +2543,14 @@ export default function TeacherDashboard({
               >
                 <Rocket className="w-4 h-4" /> Mở Sảnh Chờ Phi Thuyền
               </button>
+              <button
+                type="button"
+                data-testid="dashboard-open-host-invite-btn"
+                onClick={() => setShowRoomInviteModal(true)}
+                className="bg-amber-500 hover:bg-amber-600 text-white font-semibold text-xs px-3.5 py-2 rounded-md transition-colors flex items-center gap-1.5"
+              >
+                <UserPlus className="w-4 h-4" /> Thêm / Mời HV
+              </button>
               {room.status !== 'LOBBY' && (
                 <button
                   onClick={() => handleTeacherResetLobby(currentRoomPin)}
@@ -3709,7 +3721,7 @@ export default function TeacherDashboard({
                       <option value="announcement">Thông báo chung</option>
                       <option value="exam">Giao Đề Thi IELTS</option>
                       <option value="exercise">Giao Bài Tập 4 Kỹ Năng</option>
-                      <option value="game">Mời Đua Top Game Từ Vựng</option>
+                      <option value="game">Mời Vào Phòng Game</option>
                     </select>
                   </div>
                   <div>
@@ -3965,6 +3977,16 @@ export default function TeacherDashboard({
           </form>
         </div>
       )}
+
+      <HostRoomInviteModal
+        isOpen={showRoomInviteModal}
+        onClose={() => setShowRoomInviteModal(false)}
+        room={room}
+        usersDb={usersDb}
+        classesDb={classesDb}
+        onHostAddStudents={handleHostAddStudentsToRoom}
+        onHostInviteStudents={handleHostInviteStudentsToRoom}
+      />
     </>
   );
 }

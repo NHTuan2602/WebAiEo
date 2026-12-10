@@ -86,7 +86,7 @@ import {
   simulateAIWritingGrading
 } from './utils/geminiGrader';
 import { requestAiSpeakingGrading, requestAiWritingGrading, uploadSpeakingRecording, verifyExamRoomPassword } from './utils/speakingApi';
-import { KeyRound, Lock, X } from 'lucide-react';
+import { KeyRound, Lock, Rocket, X } from 'lucide-react';
 import { roundSpeakingBand } from './utils/speakingAiEngine';
 import { speakWord, stopSpeakingWord, playSound } from './utils/mediaHelpers';
 import { syncClozeBlanksWithQuestions } from './utils/clozeHelpers';
@@ -250,6 +250,9 @@ export default function App() {
   const [showVipPromoModal, setShowVipPromoModal] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [sentNotifications, setSentNotifications] = useState([]);
+  const [pendingRoomInvitePopup, setPendingRoomInvitePopup] = useState(null);
+  const roomHostPullHandlerRef = useRef(null);
+  const roomInviteHandlerRef = useRef(null);
   const [adminPaymentHistory, setAdminPaymentHistory] = useState([]);
   const [myPaymentTransactions, setMyPaymentTransactions] = useState([]);
   const [classesDb, setClassesDb] = useState({});
@@ -1859,14 +1862,30 @@ export default function App() {
             (!isNonAdminTeacher || n.type === 'feedback')
         );
         if (freshlyArrived) {
-          showToast(
-            freshlyArrived.type === 'payment'
-              ? `${freshlyArrived.title}`
-              : freshlyArrived.type === 'feedback'
-              ? `${freshlyArrived.title}: ${freshlyArrived.message}`
-              : `🔔 ${freshlyArrived.title}: ${freshlyArrived.message}`,
-            freshlyArrived.type === 'payment' ? 'success' : 'info'
-          );
+          const isStudentGameRoomInvite =
+            viewerRole !== 'teacher' &&
+            freshlyArrived.type === 'game' &&
+            Boolean(freshlyArrived.roomPin);
+          if (isStudentGameRoomInvite) {
+            setPendingRoomInvitePopup({
+              pin: freshlyArrived.roomPin,
+              roomName: freshlyArrived.roomName || `Phòng #${freshlyArrived.roomPin}`,
+              hostName: freshlyArrived.createdByName || 'Giáo viên',
+              inviteToken: freshlyArrived.inviteToken || '',
+              notificationId: freshlyArrived.id || '',
+              directAdded: Boolean(freshlyArrived.directAdded),
+              invitedAt: freshlyArrived.timestamp || Date.now()
+            });
+          } else {
+            showToast(
+              freshlyArrived.type === 'payment'
+                ? `${freshlyArrived.title}`
+                : freshlyArrived.type === 'feedback'
+                ? `${freshlyArrived.title}: ${freshlyArrived.message}`
+                : `🔔 ${freshlyArrived.title}: ${freshlyArrived.message}`,
+              freshlyArrived.type === 'payment' ? 'success' : 'info'
+            );
+          }
         }
       }
       seenNotifIdsRef.current = new Set(nextNotifs.map(n => n?.id).filter(Boolean));
@@ -2387,6 +2406,20 @@ export default function App() {
         try {
           const parsed = JSON.parse(e.data);
           proctorCmdHandlerRef.current?.(parsed);
+        } catch (_err) {}
+      });
+      evtSource.addEventListener('room_host_pull', (e) => {
+        if (streamEpoch !== authEpochRef.current) return;
+        try {
+          const parsed = JSON.parse(e.data);
+          roomHostPullHandlerRef.current?.(parsed);
+        } catch (_err) {}
+      });
+      evtSource.addEventListener('room_invite', (e) => {
+        if (streamEpoch !== authEpochRef.current) return;
+        try {
+          const parsed = JSON.parse(e.data);
+          roomInviteHandlerRef.current?.(parsed);
         } catch (_err) {}
       });
       evtSource.onerror = () => {
@@ -3159,10 +3192,13 @@ export default function App() {
       }
     }
     if (notif.roomPin) {
-      setJoinedRoomPin(notif.roomPin);
-      setRoomJoinForm(prev => ({ ...prev, pin: notif.roomPin }));
-      setGameSubState('JOIN');
-      setView('GAME_ARENA');
+      if (currentUser?.role === 'teacher') {
+        handleTeacherOpenLobby(notif.roomPin);
+        return;
+      }
+      handleJoinRoomViaInvite(notif.roomPin, notif.inviteToken || '', {
+        notificationId: notif.id
+      });
       return;
     }
     if (notif.testId) {
@@ -3592,6 +3628,243 @@ export default function App() {
     setGameSubState('LOBBY');
     gameRuntimeRef.current.subState = 'LOBBY';
     setView('GAME_ARENA');
+  };
+
+  const handleJoinRoomViaInvite = async (pin, inviteToken = '', options = {}) => {
+    const cleanPin = String(pin || '').trim();
+    if (!cleanPin) return false;
+    if (options?.notificationId) {
+      handleMarkNotificationsRead(options.notificationId);
+    }
+    setPendingRoomInvitePopup(prev => (prev && String(prev.pin) === cleanPin ? null : prev));
+
+    const pilotPrefs = {
+      colorId: myCrewColor,
+      animalId: myAnimalId,
+      accessoryId: myAccessoryId
+    };
+
+    try {
+      const res = await fetch('/api/sync/game/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pin: cleanPin,
+          pass: '',
+          inviteToken: String(inviteToken || '').trim(),
+          viaInvite: true,
+          pilot: pilotPrefs
+        })
+      });
+      serverSyncConnectedRef.current = true;
+      setServerSyncConnected(true);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 401) {
+          authEpochRef.current += 1;
+          currentUserRef.current = null;
+          setCurrentUser(null);
+          setView('AUTH');
+          return false;
+        }
+        setRoomJoinForm(prev => ({ ...prev, pin: cleanPin }));
+        setRoomJoinError(data?.error || 'Không thể vào phòng lúc này.');
+        setArenaInitialMode('space_shooter');
+        setArenaEntryNonce(n => n + 1);
+        setGameSubState('JOIN');
+        gameRuntimeRef.current.subState = 'JOIN';
+        setView('GAME_ARENA');
+        showToast(data?.error || 'Không thể vào phòng lúc này.', 'error');
+        return false;
+      }
+
+      if (data?.snapshot) {
+        applyRemoteSnapshotData.current?.(data.snapshot);
+      }
+      const joinedRoom = data?.room ? normalizeRoomObject(data.room, cleanPin) : null;
+      if (joinedRoom) {
+        roomsDbRef.current = { ...(roomsDbRef.current || {}), [cleanPin]: joinedRoom };
+        setRoomsDb(prev => ({ ...prev, [cleanPin]: joinedRoom }));
+      }
+      const freshUser = currentUserRef.current || currentUser;
+      const serverMatchEntry =
+        data?.myMatchState ||
+        findRoomEntryCaseInsensitive(joinedRoom?.liveMatch, freshUser?.username) ||
+        null;
+
+      setRoomJoinError('');
+      setRoomJoinForm(prev => ({ ...prev, pin: cleanPin }));
+      setCurrentRoomPin(cleanPin);
+      setJoinedRoomPin(cleanPin);
+      setArenaInitialMode('space_shooter');
+      setArenaEntryNonce(n => n + 1);
+      lastLaunchedAtRef.current =
+        joinedRoom?.status === 'PLAYING' ? (joinedRoom.startedAt || joinedRoom.matchId || Date.now()) : null;
+      justJoinedLobbyAtRef.current = Date.now();
+      setLobbyChatInput('');
+
+      if (joinedRoom?.status === 'PLAYING' && freshUser?.role !== 'teacher' && serverMatchEntry) {
+        const srvLives = serverMatchEntry.lives !== undefined ? Math.max(0, Math.min(3, Number(serverMatchEntry.lives))) : 3;
+        const isEliminated = Boolean(serverMatchEntry.eliminated || srvLives <= 0 || serverMatchEntry.outcome === 'LOST');
+        if (isEliminated) {
+          setGameScore(Number(serverMatchEntry.score) || 0);
+          setGameLives(0);
+          setGameRound(Number(serverMatchEntry.round) || 1);
+          setGameOutcome('LOST');
+          setGameSubState('GAMEOVER');
+          gameRuntimeRef.current.lives = 0;
+          gameRuntimeRef.current.score = Number(serverMatchEntry.score) || 0;
+          gameRuntimeRef.current.subState = 'GAMEOVER';
+          setView('GAME_ARENA');
+          return true;
+        }
+        if (serverMatchEntry.finished && serverMatchEntry.outcome === 'VICTORY') {
+          setGameScore(Number(serverMatchEntry.score) || 0);
+          setGameLives(srvLives);
+          setGameOutcome('VICTORY');
+          setGameSubState('GAMEOVER');
+          gameRuntimeRef.current.lives = srvLives;
+          gameRuntimeRef.current.score = Number(serverMatchEntry.score) || 0;
+          gameRuntimeRef.current.subState = 'GAMEOVER';
+          setView('GAME_ARENA');
+          return true;
+        }
+        setView('GAME_ARENA');
+        initGameCampaignRef.current?.(cleanPin, freshUser, serverMatchEntry);
+        if (options?.addedByHost) {
+          showToast(`${options.hostName || 'Giáo viên'} đã thêm bạn vào trận đấu phòng #${cleanPin}!`, 'success');
+        }
+        return true;
+      }
+
+      setGameSubState('LOBBY');
+      gameRuntimeRef.current.subState = 'LOBBY';
+      setView('GAME_ARENA');
+      showToast(
+        options?.addedByHost
+          ? `${options.hostName || 'Giáo viên'} đã thêm bạn vào phòng #${cleanPin}!`
+          : `Đã vào phòng #${cleanPin}!`,
+        'success'
+      );
+      return true;
+    } catch {
+      showToast('Không thể kết nối máy chủ để vào phòng.', 'error');
+      return false;
+    }
+  };
+
+  roomHostPullHandlerRef.current = (evt) => {
+    if (!evt?.pin) return;
+    const freshUser = currentUserRef.current;
+    if (!freshUser || freshUser.role === 'teacher') return;
+    const activeView = viewRef.current;
+    const activeSub = gameRuntimeRef.current?.subState;
+    if (activeView === 'EXAM_MODE' || activeView === 'SPEAKING_MODE') {
+      setPendingRoomInvitePopup({
+        pin: evt.pin,
+        roomName: evt.roomName || `Phòng #${evt.pin}`,
+        hostName: evt.hostName || 'Giáo viên',
+        inviteToken: evt.inviteToken || '',
+        notificationId: evt.notificationId || '',
+        directAdded: true,
+        invitedAt: evt.pulledAt || Date.now()
+      });
+      return;
+    }
+    if (
+      activeView === 'GAME_ARENA' &&
+      (activeSub === 'PLAYING' || activeSub === 'COUNTDOWN') &&
+      String(joinedRoomPin || currentRoomPin) === String(evt.pin)
+    ) {
+      return;
+    }
+    handleJoinRoomViaInvite(evt.pin, evt.inviteToken || '', {
+      addedByHost: true,
+      hostName: evt.hostName || 'Giáo viên',
+      notificationId: evt.notificationId || ''
+    });
+  };
+
+  roomInviteHandlerRef.current = (evt) => {
+    if (!evt?.pin) return;
+    const freshUser = currentUserRef.current;
+    if (!freshUser || freshUser.role === 'teacher') return;
+    const activeView = viewRef.current;
+    const activeSub = gameRuntimeRef.current?.subState;
+    if (
+      activeView === 'GAME_ARENA' &&
+      (activeSub === 'LOBBY' || activeSub === 'PLAYING' || activeSub === 'COUNTDOWN') &&
+      String(joinedRoomPin || currentRoomPin) === String(evt.pin)
+    ) {
+      return;
+    }
+    setPendingRoomInvitePopup({
+      pin: evt.pin,
+      roomName: evt.roomName || `Phòng #${evt.pin}`,
+      hostName: evt.hostName || 'Giáo viên',
+      inviteToken: evt.inviteToken || '',
+      notificationId: evt.notificationId || '',
+      directAdded: false,
+      invitedAt: evt.invitedAt || Date.now()
+    });
+    pullServerSyncState(true, 'live');
+  };
+
+  const handleHostAddStudentsToRoom = async (pin, usernames = []) => {
+    const cleanPin = String(pin || currentRoomPin || '').trim();
+    const list = Array.isArray(usernames) ? usernames.filter(Boolean) : [];
+    if (!cleanPin || list.length === 0) return false;
+    try {
+      const res = await fetch('/api/sync/game/host-add-players', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: cleanPin, usernames: list })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || 'Không thể thêm học viên vào phòng.', 'error');
+        return false;
+      }
+      if (data?.snapshot) {
+        applyRemoteSnapshotData.current?.(data.snapshot);
+      } else if (data?.room) {
+        const norm = normalizeRoomObject(data.room, cleanPin);
+        roomsDbRef.current = { ...(roomsDbRef.current || {}), [cleanPin]: norm };
+        setRoomsDb(prev => ({ ...prev, [cleanPin]: norm }));
+      }
+      const addedCount = Array.isArray(data?.addedUsernames) ? data.addedUsernames.length : list.length;
+      showToast(`Đã thêm ${addedCount} học viên vào phòng #${cleanPin}!`, 'success');
+      return true;
+    } catch {
+      showToast('Lỗi kết nối khi thêm học viên vào phòng.', 'error');
+      return false;
+    }
+  };
+
+  const handleHostInviteStudentsToRoom = async (pin, { usernames = [], classIds = [], message = '' } = {}) => {
+    const cleanPin = String(pin || currentRoomPin || '').trim();
+    if (!cleanPin) return false;
+    try {
+      const res = await fetch('/api/sync/game/invite', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: cleanPin, usernames, classIds, message })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || 'Không thể gửi lời mời vào phòng.', 'error');
+        return false;
+      }
+      if (data?.snapshot) {
+        applyRemoteSnapshotData.current?.(data.snapshot);
+      }
+      const count = Number(data?.invitedCount) || (Array.isArray(usernames) ? usernames.length : 0);
+      showToast(`Đã gửi lời mời vào phòng #${cleanPin} tới ${count} học viên!`, 'success');
+      return true;
+    } catch {
+      showToast('Lỗi kết nối khi gửi lời mời phòng game.', 'error');
+      return false;
+    }
   };
 
   const handleTeacherOpenLobby = (pin = currentRoomPin, options = {}) => {
@@ -10296,6 +10569,9 @@ export default function App() {
           handleGameTypingInput={handleGameTypingInput}
           handleRound4InputChange={handleRound4InputChange}
           handleSubmitRound4Answer={handleSubmitRound4Answer}
+          classesDb={classesDb}
+          handleHostAddStudentsToRoom={handleHostAddStudentsToRoom}
+          handleHostInviteStudentsToRoom={handleHostInviteStudentsToRoom}
           handleKickLobbyPlayer={handleKickLobbyPlayer}
           handleLeaveGameLobby={handleLeaveGameLobby}
           handleSaveHostRoomSettings={handleSaveHostRoomSettings}
@@ -10563,6 +10839,8 @@ export default function App() {
           handleDeleteRoom={handleDeleteRoom}
           handleDeleteTest={handleDeleteTest}
           handleDuplicateTest={handleDuplicateTest}
+          handleHostAddStudentsToRoom={handleHostAddStudentsToRoom}
+          handleHostInviteStudentsToRoom={handleHostInviteStudentsToRoom}
           handleKickLobbyPlayer={handleKickLobbyPlayer}
           handlePurgeOrphanAttempts={handlePurgeOrphanAttempts}
           handleTeacherOpenLobby={handleTeacherOpenLobby}
@@ -10994,6 +11272,68 @@ export default function App() {
           }}
         />
       )}
+      {Boolean(
+        pendingRoomInvitePopup &&
+          currentUser &&
+          currentUser.role !== 'teacher' &&
+          view !== 'EXAM_MODE' &&
+          view !== 'SPEAKING_MODE'
+      ) && (
+        <div
+          data-testid="room-invite-floating-popup"
+          className="fixed bottom-4 right-4 z-[95] w-[calc(100vw-2rem)] max-w-sm rounded-xl bg-white dark:bg-[#18181B] border border-[#0369A1] dark:border-[#38BDF8] shadow-xl p-4 space-y-3"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/60 flex items-center justify-center text-[#0369A1] dark:text-[#38BDF8] shrink-0">
+                <Rocket className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] leading-snug">
+                  {pendingRoomInvitePopup.directAdded
+                    ? `Đã được thêm vào phòng #${pendingRoomInvitePopup.pin}`
+                    : `Lời mời vào phòng #${pendingRoomInvitePopup.pin}`}
+                </p>
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5 truncate">
+                  {pendingRoomInvitePopup.hostName} · {pendingRoomInvitePopup.roomName}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPendingRoomInvitePopup(null)}
+              aria-label="Đóng lời mời"
+              className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setPendingRoomInvitePopup(null)}
+              className="px-3 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]"
+            >
+              Để sau
+            </button>
+            <button
+              type="button"
+              data-testid="room-invite-join-now-btn"
+              onClick={() =>
+                handleJoinRoomViaInvite(
+                  pendingRoomInvitePopup.pin,
+                  pendingRoomInvitePopup.inviteToken || '',
+                  { notificationId: pendingRoomInvitePopup.notificationId || '' }
+                )
+              }
+              className="px-3.5 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-bold transition-colors"
+            >
+              Vào phòng ngay
+            </button>
+          </div>
+        </div>
+      )}
+
       <AppUpdateBanner
         pendingBuildId={pendingBuildUpdate}
         isProtected={isProtectedWorkState({

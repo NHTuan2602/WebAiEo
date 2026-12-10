@@ -3045,6 +3045,16 @@ export default function KnightDragonGame({
   const knightLeaderboardRows = (() => {
     const { weekStartMs, weekKey: currentWeekKey } = getVietnamMondayWeekState(Date.now());
     const byUser = new Map();
+    const IGNORED_SYNC_MODES = new Set(['knight_gacha_sync', 'knight_equip_sync', 'knight_admin_reset']);
+    const practiceList = Array.isArray(gamePracticeLeaderboard) ? gamePracticeLeaderboard : [];
+    const hasServerRankedKnight = practiceList.some(
+      entry =>
+        entry &&
+        !IGNORED_SYNC_MODES.has(String(entry.mode || '')) &&
+        (entry.gameType === 'knight_rpg' || String(entry.mode || '').toLowerCase().startsWith('knight')) &&
+        Number(entry.rank) > 0
+    );
+
     const upsertRow = (unameRaw, candidate) => {
       const cleanUname = String(unameRaw || '').trim();
       if (!cleanUname) return;
@@ -3054,7 +3064,8 @@ export default function KnightDragonGame({
         Object.values(usersDb || {}).find(
           u => u && String(u.username || '').toLowerCase() === key
         ) ||
-        (key === String(username || '').toLowerCase() ? currentUser : null);
+        (key === String(username || '').toLowerCase() ? currentUser : null) ||
+        (candidate.publicProfile && typeof candidate.publicProfile === 'object' ? candidate.publicProfile : null);
       const nextScore = Math.max(0, Math.floor(Number(candidate.score) || 0));
       const existing = byUser.get(key);
       const profileObj =
@@ -3063,12 +3074,15 @@ export default function KnightDragonGame({
           : userObj?.knightRpgProfile || candidate.knightRpgProfile || {};
       const monstersSlain = Math.max(
         existing?.monstersSlain || 0,
+        Math.floor(Number(candidate.monstersSlain) || 0),
         Math.floor(Number(profileObj?.monstersSlain) || 0)
       );
       const dragonsSlain = Math.max(
         existing?.dragonsSlain || 0,
+        Math.floor(Number(candidate.dragonsSlain) || 0),
         Math.floor(Number(profileObj?.dragonsSlain) || 0)
       );
+      const candidateRank = Number(candidate.rank) > 0 ? Math.floor(Number(candidate.rank)) : null;
 
       if (!existing || nextScore > existing.score) {
         byUser.set(key, {
@@ -3079,16 +3093,17 @@ export default function KnightDragonGame({
           accuracyPct: candidate.accuracyPct ?? existing?.accuracyPct ?? 100,
           topicLabel: candidate.topicLabel || existing?.topicLabel || 'Hành Trình Đồ Long',
           monstersSlain,
-          dragonsSlain
+          dragonsSlain,
+          ...(candidateRank ? { rank: candidateRank } : existing?.rank ? { rank: existing.rank } : {})
         });
       } else {
         existing.monstersSlain = monstersSlain;
         existing.dragonsSlain = dragonsSlain;
+        if (candidateRank && !existing.rank) existing.rank = candidateRank;
       }
     };
 
-    const IGNORED_SYNC_MODES = new Set(['knight_gacha_sync', 'knight_equip_sync', 'knight_admin_reset']);
-    (Array.isArray(gamePracticeLeaderboard) ? gamePracticeLeaderboard : []).forEach(entry => {
+    practiceList.forEach(entry => {
       if (!entry?.username) return;
       if (IGNORED_SYNC_MODES.has(String(entry.mode || ''))) return;
       if (Number(entry.updatedAtMs) > 0 && Number(entry.updatedAtMs) < weekStartMs) return;
@@ -3102,23 +3117,29 @@ export default function KnightDragonGame({
         name: entry.name,
         score: best,
         accuracyPct: entry.accuracyPct ?? 100,
-        topicLabel: entry.topicLabel || 'Hành Trình Đồ Long'
+        topicLabel: entry.topicLabel || 'Hành Trình Đồ Long',
+        monstersSlain: entry.monstersSlain,
+        dragonsSlain: entry.dragonsSlain,
+        rank: entry.rank,
+        publicProfile: entry.publicProfile
       });
     });
 
-    Object.values(usersDb || {}).forEach(u => {
-      if (!u?.username) return;
-      const uWeekKey = u?.knightRpgProfile?.bestScoreWeekKey;
-      if (uWeekKey && uWeekKey !== currentWeekKey) return;
-      const pBest = Math.floor(Number(u?.knightRpgProfile?.bestScore) || 0);
-      if (pBest > 0) {
-        upsertRow(u.username, {
-          name: u.name,
-          score: pBest,
-          knightRpgProfile: u.knightRpgProfile
-        });
-      }
-    });
+    if (!hasServerRankedKnight) {
+      Object.values(usersDb || {}).forEach(u => {
+        if (!u?.username) return;
+        const uWeekKey = u?.knightRpgProfile?.bestScoreWeekKey;
+        if (uWeekKey && uWeekKey !== currentWeekKey) return;
+        const pBest = Math.floor(Number(u?.knightRpgProfile?.bestScore) || 0);
+        if (pBest > 0) {
+          upsertRow(u.username, {
+            name: u.name,
+            score: pBest,
+            knightRpgProfile: u.knightRpgProfile
+          });
+        }
+      });
+    }
 
     if (
       username &&
@@ -3134,13 +3155,14 @@ export default function KnightDragonGame({
 
     return Array.from(byUser.values())
       .filter(r => r.score > 0)
-      .sort(
-        (a, b) =>
+      .sort((a, b) => {
+        if (a.rank && b.rank) return a.rank - b.rank;
+        return (
           b.score - a.score ||
           b.dragonsSlain - a.dragonsSlain ||
           b.monstersSlain - a.monstersSlain
-      )
-      .slice(0, 10);
+        );
+      });
   })();
 
   return (
@@ -3787,10 +3809,10 @@ export default function KnightDragonGame({
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800/90 pb-2.5">
                 <h3 className="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
                   <Trophy className="w-4 h-4 text-amber-500 dark:text-amber-400 shrink-0" />
-                  <span>BẢNG XẾP HẠNG ĐIỂM — HIỆP SĨ DIỆT RỒNG ({knightLeaderboardRows.length} cao thủ)</span>
+                  <span>BXH Hiệp Sĩ Diệt Rồng</span>
                 </h3>
                 <span className="text-[11px] text-[#475569] dark:text-slate-400 font-bold">
-                  Reset 00:00 Thứ 2 hàng tuần • Đua Top 1/2/3 theo ngày
+                  Reset 00:00 Thứ 2
                 </span>
               </div>
 
@@ -3807,6 +3829,7 @@ export default function KnightDragonGame({
                 <VerticalPodiumLeaderboard
                   items={knightLeaderboardRows.map((row, idx) => ({
                     key: `${row.username}-${idx}`,
+                    rank: row.rank,
                     userObj: row.userObj,
                     name: row.name || row.username,
                     isMe: String(row.username || '').toLowerCase() === String(username || '').toLowerCase(),

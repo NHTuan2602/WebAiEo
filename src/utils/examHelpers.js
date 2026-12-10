@@ -359,6 +359,14 @@ export function buildSpaceShooterLeaderboardRows({
   limit = 10
 } = {}) {
   const byUser = new Map();
+  const practiceList = Array.isArray(gamePracticeLeaderboard) ? gamePracticeLeaderboard : [];
+  const hasServerRankedRows = practiceList.some(
+    row =>
+      row &&
+      !(row.gameType === 'knight_rpg' || String(row.mode || '').toLowerCase().startsWith('knight')) &&
+      Number(row.rank) > 0
+  );
+
   const upsertSpaceRow = (unameRaw, candidate) => {
     const cleanUname = String(unameRaw || '').trim();
     if (!cleanUname) return;
@@ -368,10 +376,14 @@ export function buildSpaceShooterLeaderboardRows({
       Object.values(usersDb || {}).find(
         u => u && String(u.username || '').toLowerCase() === key
       ) ||
-      (currentUser?.username && String(currentUser.username).toLowerCase() === key ? currentUser : null);
+      (currentUser?.username && String(currentUser.username).toLowerCase() === key ? currentUser : null) ||
+      (candidate.publicProfile && typeof candidate.publicProfile === 'object' ? candidate.publicProfile : null);
     const nextScore = Math.max(0, Math.floor(Number(candidate.score) || 0));
     if (nextScore <= 0) return;
-    const isTeacherUser = Boolean(userObj?.role === 'teacher' || candidate.role === 'teacher');
+    const isTeacherUser = Boolean(
+      userObj?.role === 'teacher' || candidate.role === 'teacher' || candidate.publicProfile?.role === 'teacher'
+    );
+    const candidateRank = Number(candidate.rank) > 0 ? Math.floor(Number(candidate.rank)) : null;
     const existing = byUser.get(key);
     if (!existing || nextScore > existing.score) {
       byUser.set(key, {
@@ -386,12 +398,15 @@ export function buildSpaceShooterLeaderboardRows({
         },
         score: nextScore,
         accuracyPct: candidate.accuracyPct ?? existing?.accuracyPct ?? 100,
-        topicLabel: candidate.topicLabel || existing?.topicLabel || 'Đấu Trường Phi Thuyền'
+        topicLabel: candidate.topicLabel || existing?.topicLabel || 'Đấu Trường Phi Thuyền',
+        ...(candidateRank ? { rank: candidateRank } : existing?.rank ? { rank: existing.rank } : {})
       });
+    } else if (candidateRank && !existing.rank) {
+      existing.rank = candidateRank;
     }
   };
 
-  (Array.isArray(gamePracticeLeaderboard) ? gamePracticeLeaderboard : []).forEach(row => {
+  practiceList.forEach(row => {
     if (!row?.username) return;
     if (weekStartMs > 0 && Number(row.updatedAtMs) > 0 && Number(row.updatedAtMs) < weekStartMs) return;
     const isKnight =
@@ -404,31 +419,39 @@ export function buildSpaceShooterLeaderboardRows({
       role: row.role,
       score: best,
       accuracyPct: row.accuracyPct ?? 100,
-      topicLabel: row.topicLabel || 'Tự Luyện Phi Thuyền'
+      topicLabel: row.topicLabel || 'Tự Luyện Phi Thuyền',
+      rank: row.rank,
+      publicProfile: row.publicProfile
     });
   });
 
-  Object.values(roomsDb || {}).forEach(rObj => {
-    if (!rObj || rObj.gameType === 'knight_rpg') return;
-    const roomTs = Number(rObj.finishedAtMs || rObj.updatedAtMs || rObj.lastUpdatedAt) || 0;
-    const roomLabel = rObj.name || `Phòng #${rObj.pin || ''}`;
-    Object.entries(rObj.players || {}).forEach(([pKey, pVal]) => {
-      if (!pVal) return;
-      const pTs = Number(pVal.updatedAtMs || pVal.finishedAtMs || roomTs) || 0;
-      if (weekStartMs > 0 && pTs > 0 && pTs < weekStartMs) return;
-      upsertSpaceRow(pVal.username || pKey, {
-        name: pVal.name || pKey,
-        role: pVal.role,
-        score: Number(pVal.score) || 0,
-        accuracyPct: pVal.accuracyPct ?? 100,
-        topicLabel: roomLabel
+  if (!hasServerRankedRows) {
+    Object.values(roomsDb || {}).forEach(rObj => {
+      if (!rObj || rObj.gameType === 'knight_rpg') return;
+      const roomTs = Number(rObj.finishedAtMs || rObj.updatedAtMs || rObj.lastUpdatedAt) || 0;
+      const roomLabel = rObj.name || `Phòng #${rObj.pin || ''}`;
+      Object.entries(rObj.players || {}).forEach(([pKey, pVal]) => {
+        if (!pVal) return;
+        const pTs = Number(pVal.updatedAtMs || pVal.finishedAtMs || roomTs) || 0;
+        if (weekStartMs > 0 && pTs > 0 && pTs < weekStartMs) return;
+        upsertSpaceRow(pVal.username || pKey, {
+          name: pVal.name || pKey,
+          role: pVal.role,
+          score: Number(pVal.score) || 0,
+          accuracyPct: pVal.accuracyPct ?? 100,
+          topicLabel: roomLabel
+        });
       });
     });
+  }
+
+  const sorted = Array.from(byUser.values()).sort((a, b) => {
+    if (a.rank && b.rank) return a.rank - b.rank;
+    return b.score - a.score || (b.accuracyPct || 0) - (a.accuracyPct || 0);
   });
 
-  return Array.from(byUser.values())
-    .sort((a, b) => b.score - a.score || (b.accuracyPct || 0) - (a.accuracyPct || 0))
-    .slice(0, Math.max(1, Number(limit) || 10));
+  const normalizedLimit = limit === 0 || limit === null || limit === Infinity ? 0 : Math.max(1, Number(limit) || 10);
+  return normalizedLimit > 0 ? sorted.slice(0, normalizedLimit) : sorted;
 }
 
 // Canonical Reading (11 IELTS formats) & Listening (6 IELTS formats) question catalog

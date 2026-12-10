@@ -3420,10 +3420,10 @@ export default function KnightPvpArena({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
                   <Trophy className="w-4 h-4 shrink-0" />
-                  <span>BXH ĐỐI KHÁNG 1 VS 1 ({knightPvpLeaderboard.length})</span>
+                  <span>BXH Đối Kháng 1 vs 1</span>
                 </h3>
                 <span className="text-[11px] text-[#475569] dark:text-[#A1A1AA] font-medium">
-                  Mùa {pvpSeason.seasonLabel} ({pvpSeason.seasonRangeText}) · Reset đầu mỗi quý (4 quý/năm · {pvpSeason.nextResetDateText})
+                  Mùa {pvpSeason.seasonLabel} · Reset {pvpSeason.nextResetDateText}
                 </span>
               </div>
 
@@ -3457,6 +3457,7 @@ export default function KnightPvpArena({
                   };
               return {
                 key: entry.id || entry.username,
+                rank: entry.rank,
                 userObj: resolvedUserObj,
                 name: entry.name || entry.username,
                 isMe,

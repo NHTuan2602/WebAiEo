@@ -2842,8 +2842,36 @@ export function normalizeServerRoom(raw = {}, pinKey = '', now = Date.now()) {
     chatMessages: prunedChat.chatMessages,
     chatCycleStartedAt: prunedChat.chatCycleStartedAt,
     rawVocab: typeof raw?.rawVocab === 'string' ? raw.rawVocab : '',
-    players: raw?.players && typeof raw.players === 'object' ? { ...raw.players } : {}
+    players: raw?.players && typeof raw.players === 'object' ? { ...raw.players } : {},
+    invitedUsernames: Array.isArray(raw?.invitedUsernames)
+      ? Array.from(new Set(raw.invitedUsernames.map(u => String(u || '').trim().toLowerCase()).filter(Boolean))).slice(-200)
+      : [],
+    invitedClassIds: Array.isArray(raw?.invitedClassIds)
+      ? Array.from(new Set(raw.invitedClassIds.map(id => String(id || '').trim()).filter(Boolean))).slice(-40)
+      : [],
+    inviteTokens: Array.isArray(raw?.inviteTokens)
+      ? Array.from(new Set(raw.inviteTokens.map(tok => String(tok || '').trim()).filter(Boolean))).slice(-30)
+      : []
   };
+}
+
+function isStudentInvitedToRoom(normRoom, viewer, store, inviteToken = '') {
+  if (!normRoom || !viewer?.username) return false;
+  const cleanToken = String(inviteToken || '').trim();
+  if (cleanToken && Array.isArray(normRoom.inviteTokens) && normRoom.inviteTokens.includes(cleanToken)) {
+    return true;
+  }
+  const viewerLower = String(viewer.username).trim().toLowerCase();
+  if (Array.isArray(normRoom.invitedUsernames) && normRoom.invitedUsernames.includes(viewerLower)) {
+    return true;
+  }
+  if (Array.isArray(normRoom.invitedClassIds) && normRoom.invitedClassIds.length > 0 && store) {
+    const viewerClassSet = getViewerClassIdSet(store, viewer.username);
+    if (normRoom.invitedClassIds.some(cid => viewerClassSet.has(cid))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function pruneExpiredStoreChats(store, now = Date.now()) {
@@ -5228,6 +5256,9 @@ function appendStoreNotification(store, notif = {}, viewer = null) {
       ? { testIds: Array.from(new Set(notif.testIds.map(id => String(id || '').trim()).filter(Boolean))).slice(0, 200) }
       : {}),
     roomPin: notif.roomPin ? String(notif.roomPin) : '',
+    ...(notif.roomName ? { roomName: String(notif.roomName).trim().slice(0, 120) } : {}),
+    ...(notif.inviteToken ? { inviteToken: String(notif.inviteToken).trim().slice(0, 64) } : {}),
+    ...(notif.directAdded ? { directAdded: true } : {}),
     feedbackId: notif.feedbackId ? String(notif.feedbackId).trim().slice(0, 80) : '',
     payerUsername: notif.payerUsername ? String(notif.payerUsername).trim().slice(0, 64) : '',
     targetClassIds,
@@ -5816,6 +5847,9 @@ function serializeNotificationItem(n, uname = '', store = null, resolvedTestId =
     type: n.type || 'announcement',
     testId: resolvedTestId || n.testId || '',
     roomPin: n.roomPin || '',
+    roomName: n.roomName || '',
+    inviteToken: n.inviteToken || '',
+    directAdded: Boolean(n.directAdded),
     feedbackId: n.feedbackId || '',
     payerUsername: n.payerUsername || '',
     targetClassIds: normalizeClassIdList(n.targetClassIds),
@@ -7239,7 +7273,7 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
       if (isMyHostedFriendRoom) {
         studentRooms[pin] = r;
       } else {
-        const { pass: _hiddenPass, ...rest } = r;
+        const { pass: _hiddenPass, inviteTokens: _hiddenInviteTokens, ...rest } = r;
         studentRooms[pin] = { ...rest, hasPassword: Boolean(_hiddenPass) };
       }
     });
@@ -7287,6 +7321,193 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
     };
   }
 
+  // Build center-wide (all classes) game leaderboards for students,
+  // returning ONLY Top 10 + the viewer's own row (with exact rank) when outside Top 10,
+  // NEVER revealing total student count to students.
+  const buildStudentScopedGamePracticeLeaderboard = () => {
+    const { weekStartMs, weekKey: currentWeekKey } = getVietnamMondayWeekState(nowMs);
+    const IGNORED_KNIGHT_SYNC_MODES = new Set(['knight_gacha_sync', 'knight_equip_sync', 'knight_admin_reset']);
+
+    const spaceByUser = new Map();
+    const knightByUser = new Map();
+
+    const upsertSpace = (rawUname, candidate) => {
+      const cleanUname = String(rawUname || '').trim();
+      if (!cleanUname) return;
+      const key = cleanUname.toLowerCase();
+      const userKey = findUserKeyInStore(store, cleanUname);
+      const userObj = userKey ? store.users?.[userKey] : null;
+      if (userObj?.isGuest) return;
+      const nextScore = Math.max(0, Math.floor(Number(candidate.score) || 0));
+      if (nextScore <= 0) return;
+      const existing = spaceByUser.get(key);
+      if (!existing || nextScore > existing.score) {
+        const canonicalUsername = userObj?.username || cleanUname;
+        const displayName = userObj?.name || candidate.name || canonicalUsername;
+        spaceByUser.set(key, {
+          id: candidate.id || `gpr_space_${canonicalUsername}`,
+          username: canonicalUsername,
+          name: displayName,
+          role: userObj?.role || candidate.role || 'student',
+          gameType: 'space_shooter',
+          topicId: candidate.topicId || 'core',
+          topicLabel: candidate.topicLabel || existing?.topicLabel || 'Đấu Trường Phi Thuyền',
+          mode: candidate.mode || 'full_4',
+          score: nextScore,
+          lastScore: nextScore,
+          accuracyPct: candidate.accuracyPct ?? existing?.accuracyPct ?? 100,
+          updatedAt: candidate.updatedAt || '',
+          updatedAtMs: Number(candidate.updatedAtMs) || nowMs,
+          publicProfile: buildPublicLeaderboardProfile({ username: canonicalUsername }, displayName)
+        });
+      }
+    };
+
+    const upsertKnight = (rawUname, candidate) => {
+      const cleanUname = String(rawUname || '').trim();
+      if (!cleanUname) return;
+      const key = cleanUname.toLowerCase();
+      const userKey = findUserKeyInStore(store, cleanUname);
+      const userObj = userKey ? store.users?.[userKey] : null;
+      if (userObj?.isGuest) return;
+      const nextScore = Math.max(0, Math.floor(Number(candidate.score) || 0));
+      if (nextScore <= 0) return;
+      const existing = knightByUser.get(key);
+      const prof = userObj?.knightRpgProfile || candidate.knightRpgProfile || {};
+      const monstersSlain = Math.max(existing?.monstersSlain || 0, Math.floor(Number(prof?.monstersSlain) || 0));
+      const dragonsSlain = Math.max(existing?.dragonsSlain || 0, Math.floor(Number(prof?.dragonsSlain) || 0));
+      if (!existing || nextScore > existing.score) {
+        const canonicalUsername = userObj?.username || cleanUname;
+        const displayName = userObj?.name || candidate.name || canonicalUsername;
+        knightByUser.set(key, {
+          id: candidate.id || `gpr_knight_${canonicalUsername}`,
+          username: canonicalUsername,
+          name: displayName,
+          role: userObj?.role || candidate.role || 'student',
+          gameType: 'knight_rpg',
+          topicId: candidate.topicId || 'core',
+          topicLabel: candidate.topicLabel || existing?.topicLabel || 'Hành Trình Đồ Long',
+          mode: candidate.mode || 'knight_full_4',
+          score: nextScore,
+          lastScore: nextScore,
+          accuracyPct: candidate.accuracyPct ?? existing?.accuracyPct ?? 100,
+          monstersSlain,
+          dragonsSlain,
+          updatedAt: candidate.updatedAt || '',
+          updatedAtMs: Number(candidate.updatedAtMs) || nowMs,
+          publicProfile: buildPublicLeaderboardProfile({ username: canonicalUsername }, displayName)
+        });
+      } else {
+        existing.monstersSlain = monstersSlain;
+        existing.dragonsSlain = dragonsSlain;
+      }
+    };
+
+    (Array.isArray(store.gamePracticeLeaderboard) ? store.gamePracticeLeaderboard : []).forEach(entry => {
+      if (!entry?.username) return;
+      if (weekStartMs > 0 && Number(entry.updatedAtMs) > 0 && Number(entry.updatedAtMs) < weekStartMs) return;
+      const isKnight =
+        entry.gameType === 'knight_rpg' ||
+        String(entry.mode || '').toLowerCase().startsWith('knight');
+      if (isKnight) {
+        if (IGNORED_KNIGHT_SYNC_MODES.has(String(entry.mode || ''))) return;
+        const best = Math.max(Number(entry.score) || 0, Number(entry.lastScore) || 0);
+        upsertKnight(entry.username, { ...entry, score: best });
+      } else {
+        const best = Math.max(Number(entry.score) || 0, Number(entry.lastScore) || 0);
+        upsertSpace(entry.username, { ...entry, score: best });
+      }
+    });
+
+    Object.values(store.rooms || {}).forEach(rObj => {
+      if (!rObj || rObj.gameType === 'knight_rpg') return;
+      const roomTs = Number(rObj.finishedAtMs || rObj.updatedAtMs || rObj.lastUpdatedAt) || 0;
+      const roomLabel = rObj.name || `Phòng #${rObj.pin || ''}`;
+      Object.entries(rObj.players || {}).forEach(([pKey, pVal]) => {
+        if (!pVal) return;
+        const pTs = Number(pVal.updatedAtMs || pVal.finishedAtMs || roomTs) || 0;
+        if (weekStartMs > 0 && pTs > 0 && pTs < weekStartMs) return;
+        upsertSpace(pVal.username || pKey, {
+          name: pVal.name || pKey,
+          role: pVal.role,
+          score: Number(pVal.score) || 0,
+          accuracyPct: pVal.accuracyPct ?? 100,
+          topicLabel: roomLabel,
+          updatedAtMs: pTs || nowMs
+        });
+      });
+    });
+
+    Object.values(store.users || {}).forEach(u => {
+      if (!u?.username || u.isGuest) return;
+      const uWeekKey = u?.knightRpgProfile?.bestScoreWeekKey;
+      if (uWeekKey && uWeekKey !== currentWeekKey) return;
+      const pBest = Math.floor(Number(u?.knightRpgProfile?.bestScore) || 0);
+      if (pBest > 0) {
+        upsertKnight(u.username, {
+          name: u.name,
+          role: u.role,
+          score: pBest,
+          knightRpgProfile: u.knightRpgProfile
+        });
+      }
+    });
+
+    const sliceTop10PlusViewer = (sortedRows) => {
+      const ranked = sortedRows.map((row, idx) => ({ ...row, rank: idx + 1 }));
+      const top10 = ranked.slice(0, 10);
+      const myRow = ranked.find(r => String(r.username || '').trim().toLowerCase() === viewerLower);
+      if (myRow && myRow.rank > 10) {
+        return [...top10, myRow];
+      }
+      return top10;
+    };
+
+    const sortedSpace = Array.from(spaceByUser.values()).sort(
+      (a, b) => b.score - a.score || (b.accuracyPct || 0) - (a.accuracyPct || 0) || (b.updatedAtMs || 0) - (a.updatedAtMs || 0)
+    );
+    const sortedKnight = Array.from(knightByUser.values()).sort(
+      (a, b) =>
+        b.score - a.score ||
+        (b.dragonsSlain || 0) - (a.dragonsSlain || 0) ||
+        (b.monstersSlain || 0) - (a.monstersSlain || 0)
+    );
+
+    return [...sliceTop10PlusViewer(sortedSpace), ...sliceTop10PlusViewer(sortedKnight)];
+  };
+
+  const buildStudentScopedKnightPvpLeaderboard = () => {
+    const rawList = (Array.isArray(store.knightPvpLeaderboard) ? store.knightPvpLeaderboard : [])
+      .filter(entry => {
+        if (!entry?.username) return false;
+        const uKey = findUserKeyInStore(store, entry.username);
+        const uRec = uKey ? store.users?.[uKey] : null;
+        return !uRec?.isGuest;
+      })
+      .sort((a, b) => (Number(b.rp) || 0) - (Number(a.rp) || 0) || (Number(b.wins) || 0) - (Number(a.wins) || 0));
+
+    const ranked = rawList.map((entry, idx) => {
+      const liveSkinId = resolveLiveLeaderboardSkinId(store, entry);
+      const uKey = findUserKeyInStore(store, entry.username);
+      const uRec = uKey ? store.users?.[uKey] : null;
+      const displayName = uRec?.name || entry.name || entry.username;
+      return {
+        ...entry,
+        name: displayName,
+        rank: idx + 1,
+        skinId: liveSkinId,
+        publicProfile: buildPublicLeaderboardProfile(entry, displayName)
+      };
+    });
+
+    const top10 = ranked.slice(0, 10);
+    const myRow = ranked.find(e => String(e.username || '').trim().toLowerCase() === viewerLower);
+    if (myRow && myRow.rank > 10) {
+      return [...top10, myRow];
+    }
+    return top10;
+  };
+
   return {
     ...basePayload,
     ...(includeCatalog
@@ -7303,31 +7524,8 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
     ...(includeGame
       ? {
           rooms: studentRooms,
-          gamePracticeLeaderboard: (Array.isArray(store.gamePracticeLeaderboard) ? store.gamePracticeLeaderboard : []).filter(entry => {
-            if (!entry?.username) return false;
-            const uLower = String(entry.username).trim().toLowerCase();
-            if (uLower === String(viewer.username || '').toLowerCase()) return true;
-            if (sameClassPeerSet.has(uLower)) return true;
-            return store.users?.[entry.username]?.role === 'teacher';
-          }),
-          knightPvpLeaderboard: (Array.isArray(store.knightPvpLeaderboard) ? store.knightPvpLeaderboard : [])
-            .filter(entry => Boolean(entry?.username))
-            .map(entry => {
-              const uLower = String(entry.username).trim().toLowerCase();
-              const liveSkinId = resolveLiveLeaderboardSkinId(store, entry);
-              const canReveal =
-                uLower === viewerLower ||
-                sameClassPeerSet.has(uLower) ||
-                entry.username === SUPER_ADMIN_USERNAME ||
-                store.users?.[entry.username]?.role === 'teacher';
-              return canReveal
-                ? {
-                    ...entry,
-                    skinId: liveSkinId,
-                    publicProfile: buildPublicLeaderboardProfile(entry, entry.name || entry.username)
-                  }
-                : { ...entry, skinId: liveSkinId, name: `Đấu Sĩ #${String(entry.username).slice(0, 3).toUpperCase()}` };
-            }),
+          gamePracticeLeaderboard: buildStudentScopedGamePracticeLeaderboard(),
+          knightPvpLeaderboard: buildStudentScopedKnightPvpLeaderboard(),
           knightPvpRealtime: buildKnightPvpRealtimeForViewer(store, viewer, nowMs),
           dailyRankTitles: studentDailyRankTitles
         }
@@ -9765,7 +9963,32 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
     }
 
     case 'CREATE_NOTIFICATION': {
-      const item = appendStoreNotification(store, payload, viewer);
+      let nextNotifPayload = payload;
+      const cleanPin = String(payload?.roomPin || '').trim();
+      if (cleanPin && store.rooms?.[cleanPin]) {
+        const normRoom = normalizeServerRoom(store.rooms[cleanPin], cleanPin);
+        const inviteToken = crypto.randomBytes(12).toString('hex');
+        const nextTokens = Array.from(new Set([...(normRoom.inviteTokens || []), inviteToken])).slice(-30);
+        const targetU = Array.isArray(payload?.targetUsernames)
+          ? payload.targetUsernames.map(u => String(u || '').trim().toLowerCase()).filter(Boolean)
+          : [];
+        const targetC = normalizeClassIdList(payload?.targetClassIds);
+        normRoom.inviteTokens = nextTokens;
+        if (targetU.length > 0) {
+          normRoom.invitedUsernames = Array.from(new Set([...(normRoom.invitedUsernames || []), ...targetU])).slice(-200);
+        }
+        if (targetC.length > 0) {
+          normRoom.invitedClassIds = Array.from(new Set([...(normRoom.invitedClassIds || []), ...targetC])).slice(-40);
+        }
+        store.rooms[cleanPin] = normRoom;
+        nextNotifPayload = {
+          ...payload,
+          roomPin: cleanPin,
+          roomName: normRoom.name || `Phòng #${cleanPin}`,
+          inviteToken
+        };
+      }
+      const item = appendStoreNotification(store, nextNotifPayload, viewer);
       if (item) changed = true;
       break;
     }
@@ -14590,6 +14813,10 @@ export function attachSyncMiddleware(
     }
     if (viewer?.username) {
       activeTelemetry.recordActiveUser(viewer);
+      if (!(store._lastSeenByUser instanceof Map)) {
+        store._lastSeenByUser = new Map();
+      }
+      store._lastSeenByUser.set(String(viewer.username).trim().toLowerCase(), Date.now());
     }
 
     // Block manually suspended accounts across all authenticated endpoints (except logout/login)
@@ -14722,6 +14949,10 @@ export function attachSyncMiddleware(
           },
           store._authSecret
         );
+        if (!(store._lastSeenByUser instanceof Map)) {
+          store._lastSeenByUser = new Map();
+        }
+        store._lastSeenByUser.set(String(user.username).trim().toLowerCase(), Date.now());
         res.setHeader('Set-Cookie', buildSessionCookieHeader(req, token, SESSION_TTL_MS / 1000));
         sendJsonResponse(
           res,
@@ -14832,6 +15063,9 @@ export function attachSyncMiddleware(
     }
 
     if (req.method === 'POST' && reqUrl === '/auth/logout') {
+      if (viewer?.username && store._lastSeenByUser instanceof Map) {
+        store._lastSeenByUser.delete(String(viewer.username).trim().toLowerCase());
+      }
       if (viewer?.username && removeUserFromGameRooms(store, viewer.username)) {
         bumpStoreScopeVersions({ live: true, game: true });
         store._localMutated = true;
@@ -16247,6 +16481,349 @@ export function attachSyncMiddleware(
       return;
     }
 
+    if (req.method === 'GET' && reqUrl === '/game/online-students') {
+      if (!viewer || (viewer.role !== 'teacher' && !viewer.isSuperAdmin)) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Giáo viên hoặc Quản trị viên mới xem được danh sách học viên online.' });
+        return;
+      }
+      const nowMs = Date.now();
+      const RECENT_ONLINE_WINDOW_MS = 3 * 60 * 1000;
+      const sseOnlineSet = new Set();
+      for (const sseRes of sseClients) {
+        if (sseRes.destroyed || sseRes.writableEnded) continue;
+        const info = sseClientUsers.get(sseRes);
+        if (!info?.username) continue;
+        const matchedKey = findUserKeyInStore(store, info.username);
+        const uRec = matchedKey ? store.users?.[matchedKey] : null;
+        if (!uRec || uRec.role === 'teacher' || uRec.isGuest || isUserSuspended(uRec)) continue;
+        sseOnlineSet.add(uRec.username);
+      }
+      const onlineSet = new Set(sseOnlineSet);
+      if (store._lastSeenByUser instanceof Map) {
+        for (const [uLower, lastMs] of store._lastSeenByUser.entries()) {
+          if (nowMs - Number(lastMs || 0) > RECENT_ONLINE_WINDOW_MS) continue;
+          const matchedKey = findUserKeyInStore(store, uLower);
+          const uRec = matchedKey ? store.users?.[matchedKey] : null;
+          if (!uRec || uRec.role === 'teacher' || uRec.isGuest || isUserSuspended(uRec)) continue;
+          onlineSet.add(uRec.username);
+        }
+      }
+      sendJsonResponse(
+        res,
+        200,
+        {
+          ok: true,
+          onlineUsernames: Array.from(onlineSet),
+          sseOnlineUsernames: Array.from(sseOnlineSet),
+          serverTime: nowMs
+        },
+        req
+      );
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/game/host-add-players') {
+      if (!viewer || (viewer.role !== 'teacher' && !viewer.isSuperAdmin)) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Giáo viên hoặc Quản trị viên mới có quyền thêm học viên vào phòng.' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const cleanPin = String(body?.pin || '').trim();
+        const targetRoom = cleanPin ? store.rooms?.[cleanPin] : null;
+        if (!targetRoom) {
+          sendJsonResponse(res, 404, { ok: false, error: `Không tìm thấy phòng "${cleanPin}".` });
+          return;
+        }
+        const normRoom = normalizeServerRoom(targetRoom, cleanPin);
+        if (normRoom.status === 'ENDED') {
+          sendJsonResponse(res, 400, { ok: false, error: 'Phòng đấu đã kết thúc. Hãy mở lại sảnh trước khi thêm học viên.' });
+          return;
+        }
+        const rawUsernames = Array.isArray(body?.usernames)
+          ? body.usernames
+          : body?.username
+          ? [body.username]
+          : [];
+        const requestedList = Array.from(
+          new Set(rawUsernames.map(u => String(u || '').trim()).filter(Boolean))
+        ).slice(0, 30);
+        if (requestedList.length === 0) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Vui lòng chọn ít nhất 1 học viên để thêm vào phòng.' });
+          return;
+        }
+
+        const nowMs = Date.now();
+        const activeTeams = getActiveTeamIds(normRoom.teamCount);
+        const addedUsernames = [];
+        const skippedUsernames = [];
+        const inviteToken = crypto.randomBytes(12).toString('hex');
+
+        for (const rawUname of requestedList) {
+          const matchedKey = findUserKeyInStore(store, rawUname);
+          const uRec = matchedKey ? store.users?.[matchedKey] : null;
+          if (!uRec || uRec.isGuest || uRec.role === 'teacher' || isUserSuspended(uRec)) {
+            skippedUsernames.push(rawUname);
+            continue;
+          }
+          const canonicalUsername = uRec.username;
+          const uLower = canonicalUsername.toLowerCase();
+          const existingLobbyKey =
+            Object.keys(normRoom.lobbyPlayers || {}).find(k => k.toLowerCase() === uLower) || '';
+          const existingPlayer = existingLobbyKey ? normRoom.lobbyPlayers[existingLobbyKey] : undefined;
+          const currentLobbyCount = Object.keys(normRoom.lobbyPlayers || {}).length;
+          if (!existingPlayer && currentLobbyCount >= normRoom.maxPlayers) {
+            skippedUsernames.push(canonicalUsername);
+            continue;
+          }
+          if (existingLobbyKey && existingLobbyKey !== canonicalUsername) {
+            delete normRoom.lobbyPlayers[existingLobbyKey];
+          }
+          const resolvedTeamId = activeTeams.length > 0
+            ? (activeTeams.includes(existingPlayer?.teamId)
+                ? existingPlayer.teamId
+                : pickBalancedTeamId(normRoom.lobbyPlayers, normRoom.teamCount, normRoom.roomMode, canonicalUsername))
+            : '';
+          const avatarUrl = resolveEffectiveUserAvatarUrl(uRec);
+          normRoom.lobbyPlayers[canonicalUsername] = {
+            ...(existingPlayer || {}),
+            username: canonicalUsername,
+            name: uRec.name || canonicalUsername,
+            role: 'student',
+            isHost: false,
+            ...(Number(uRec.aieoVipExpiresAt) > 0 ? { aieoVipExpiresAt: Number(uRec.aieoVipExpiresAt) } : {}),
+            ...(uRec.vipRedNameEnabled !== undefined ? { vipRedNameEnabled: Boolean(uRec.vipRedNameEnabled) } : {}),
+            ...(uRec.vipNameColor ? { vipNameColor: normalizeVipNameColor(uRec.vipNameColor) } : {}),
+            ...(uRec.vipTagEnabled !== undefined ? { vipTagEnabled: Boolean(uRec.vipTagEnabled) } : {}),
+            ...(uRec.vipNeonCoverEnabled !== undefined ? { vipNeonCoverEnabled: Boolean(uRec.vipNeonCoverEnabled) } : {}),
+            ...(uRec.vipNeonCoverColor ? { vipNeonCoverColor: normalizeVipNeonCoverColor(uRec.vipNeonCoverColor) } : {}),
+            ...(resolvedTeamId ? { teamId: resolvedTeamId } : {}),
+            colorId: existingPlayer?.colorId || 'cyan',
+            animalId: existingPlayer?.animalId || 'cat',
+            accessoryId: existingPlayer?.accessoryId || 'crown',
+            avatarUrl,
+            approved: true,
+            ready: true,
+            addedByHost: true,
+            addedByHostAt: nowMs,
+            addedByHostName: viewer.name || viewer.username,
+            chat: existingPlayer?.chat || '',
+            chatAt: existingPlayer?.chatAt || 0,
+            joinedAt: existingPlayer?.joinedAt || nowMs
+          };
+          if (normRoom.status === 'PLAYING') {
+            const existingLiveKey =
+              Object.keys(normRoom.liveMatch || {}).find(k => k.toLowerCase() === uLower) || '';
+            if (!existingLiveKey) {
+              normRoom.liveMatch[canonicalUsername] = {
+                username: canonicalUsername,
+                name: uRec.name || canonicalUsername,
+                role: 'student',
+                teamId: resolvedTeamId,
+                colorId: existingPlayer?.colorId || 'cyan',
+                animalId: existingPlayer?.animalId || 'cat',
+                accessoryId: existingPlayer?.accessoryId || 'crown',
+                avatarUrl,
+                score: 0,
+                streak: 0,
+                lives: 3,
+                round: 1,
+                progressText: 'Đang vào trận...',
+                finished: false,
+                eliminated: false,
+                outcome: null,
+                missed: [],
+                updatedAt: nowMs
+              };
+            }
+          }
+          addedUsernames.push(canonicalUsername);
+        }
+
+        if (addedUsernames.length === 0) {
+          sendJsonResponse(res, 400, {
+            ok: false,
+            error: 'Không thêm được học viên nào (phòng đã đầy hoặc tài khoản không hợp lệ).'
+          });
+          return;
+        }
+
+        normRoom.invitedUsernames = Array.from(
+          new Set([...(normRoom.invitedUsernames || []), ...addedUsernames.map(u => u.toLowerCase())])
+        ).slice(-200);
+        normRoom.inviteTokens = Array.from(new Set([...(normRoom.inviteTokens || []), inviteToken])).slice(-30);
+        store.rooms[cleanPin] = normRoom;
+
+        const notifItem = appendStoreNotification(
+          store,
+          {
+            title: `Bạn đã được thêm vào phòng #${cleanPin}`,
+            message: `${viewer.name || 'Giáo viên'} đã thêm bạn vào "${normRoom.name}". Bấm để vào phòng ngay.`,
+            type: 'game',
+            roomPin: cleanPin,
+            roomName: normRoom.name,
+            inviteToken,
+            directAdded: true,
+            targetUsernames: addedUsernames
+          },
+          viewer
+        );
+
+        bumpStoreScopeVersions({ live: true, game: true });
+        onChanged?.(store);
+        scheduleBroadcast(60, { scopes: ['game', 'live', 'notifications'], broadcastAll: true });
+        sendDirectSseEvent(
+          'room_host_pull',
+          {
+            pin: cleanPin,
+            roomName: normRoom.name,
+            hostName: viewer.name || viewer.username,
+            status: normRoom.status,
+            inviteToken,
+            notificationId: notifItem?.id || '',
+            pulledAt: nowMs
+          },
+          { targetUsernames: addedUsernames }
+        );
+
+        const snap = getSnapshotForViewer(store, viewer, { scope: 'game' });
+        sendJsonResponse(
+          res,
+          200,
+          {
+            ok: true,
+            addedUsernames,
+            skippedUsernames,
+            room: snap.rooms?.[cleanPin] || normRoom,
+            snapshot: snap
+          },
+          req
+        );
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Không thể thêm học viên vào phòng.' });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/game/invite') {
+      if (!viewer || (viewer.role !== 'teacher' && !viewer.isSuperAdmin)) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Giáo viên hoặc Quản trị viên mới có quyền gửi lời mời phòng game.' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const cleanPin = String(body?.pin || '').trim();
+        const targetRoom = cleanPin ? store.rooms?.[cleanPin] : null;
+        if (!targetRoom) {
+          sendJsonResponse(res, 404, { ok: false, error: `Không tìm thấy phòng "${cleanPin}".` });
+          return;
+        }
+        const normRoom = normalizeServerRoom(targetRoom, cleanPin);
+        if (normRoom.status === 'ENDED') {
+          sendJsonResponse(res, 400, { ok: false, error: 'Phòng đấu đã kết thúc. Hãy mở lại sảnh trước khi gửi lời mời.' });
+          return;
+        }
+        const targetSet = new Set();
+        const rawUsernames = Array.isArray(body?.usernames)
+          ? body.usernames
+          : body?.username
+          ? [body.username]
+          : [];
+        rawUsernames.forEach(rawU => {
+          const matchedKey = findUserKeyInStore(store, rawU);
+          const uRec = matchedKey ? store.users?.[matchedKey] : null;
+          if (uRec && uRec.role !== 'teacher' && !uRec.isGuest && !isUserSuspended(uRec)) {
+            targetSet.add(uRec.username);
+          }
+        });
+        const cleanClassIds = normalizeClassIdList(body?.classIds);
+        cleanClassIds.forEach(cid => {
+          const cls = store.classes?.[cid];
+          if (cls && Array.isArray(cls.studentUsernames)) {
+            cls.studentUsernames.forEach(rawU => {
+              const matchedKey = findUserKeyInStore(store, rawU);
+              const uRec = matchedKey ? store.users?.[matchedKey] : null;
+              if (uRec && uRec.role !== 'teacher' && !uRec.isGuest && !isUserSuspended(uRec)) {
+                targetSet.add(uRec.username);
+              }
+            });
+          }
+        });
+        const targetUsernames = Array.from(targetSet).slice(0, 100);
+        if (targetUsernames.length === 0 && cleanClassIds.length === 0) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Vui lòng chọn ít nhất 1 học viên hoặc 1 lớp để gửi lời mời.' });
+          return;
+        }
+
+        const nowMs = Date.now();
+        const inviteToken = crypto.randomBytes(12).toString('hex');
+        normRoom.inviteTokens = Array.from(new Set([...(normRoom.inviteTokens || []), inviteToken])).slice(-30);
+        if (targetUsernames.length > 0) {
+          normRoom.invitedUsernames = Array.from(
+            new Set([...(normRoom.invitedUsernames || []), ...targetUsernames.map(u => u.toLowerCase())])
+          ).slice(-200);
+        }
+        if (cleanClassIds.length > 0) {
+          normRoom.invitedClassIds = Array.from(
+            new Set([...(normRoom.invitedClassIds || []), ...cleanClassIds])
+          ).slice(-40);
+        }
+        store.rooms[cleanPin] = normRoom;
+
+        const customMsg = String(body?.message || '').trim().slice(0, 240);
+        const notifItem = appendStoreNotification(
+          store,
+          {
+            title: `Lời mời vào phòng #${cleanPin}`,
+            message: customMsg || `${viewer.name || 'Giáo viên'} mời bạn vào "${normRoom.name}". Bấm vào để vào thẳng phòng ngay.`,
+            type: 'game',
+            roomPin: cleanPin,
+            roomName: normRoom.name,
+            inviteToken,
+            targetUsernames,
+            targetClassIds: cleanClassIds
+          },
+          viewer
+        );
+
+        bumpStoreScopeVersions({ live: true, game: true });
+        onChanged?.(store);
+        scheduleBroadcast(60, { scopes: ['game', 'live', 'notifications'], broadcastAll: true });
+        if (targetUsernames.length > 0) {
+          sendDirectSseEvent(
+            'room_invite',
+            {
+              pin: cleanPin,
+              roomName: normRoom.name,
+              hostName: viewer.name || viewer.username,
+              inviteToken,
+              notificationId: notifItem?.id || '',
+              invitedAt: nowMs
+            },
+            { targetUsernames }
+          );
+        }
+
+        const snap = getSnapshotForViewer(store, viewer, { scope: 'game' });
+        sendJsonResponse(
+          res,
+          200,
+          {
+            ok: true,
+            invitedCount: targetUsernames.length,
+            invitedUsernames: targetUsernames,
+            inviteToken,
+            notificationId: notifItem?.id || '',
+            snapshot: snap
+          },
+          req
+        );
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Không thể gửi lời mời vào phòng.' });
+      }
+      return;
+    }
+
     if (req.method === 'POST' && reqUrl === '/game/join') {
       if (!viewer) {
         res.statusCode = 401;
@@ -16286,16 +16863,24 @@ export function attachSyncMiddleware(
           return;
         }
         const isRoomHostJoin = Boolean(normRoom.roomMode === 'friend_vip' && normRoom.hostUsername === viewer.username);
-        if (viewer.role !== 'teacher' && !isRoomHostJoin && normRoom.pass && String(normRoom.pass).trim() !== cleanPass) {
+        const viewerLower = String(viewer.username || '').trim().toLowerCase();
+        const existingLobbyKey = Object.keys(normRoom.lobbyPlayers || {}).find(k => k.toLowerCase() === viewerLower) || '';
+        const existingLiveKey = Object.keys(normRoom.liveMatch || {}).find(k => k.toLowerCase() === viewerLower) || '';
+        const alreadyJoined = Boolean(existingLobbyKey || existingLiveKey);
+        const hasValidInvite = isStudentInvitedToRoom(normRoom, viewer, store, body?.inviteToken);
+        if (
+          viewer.role !== 'teacher' &&
+          !isRoomHostJoin &&
+          !alreadyJoined &&
+          !hasValidInvite &&
+          normRoom.pass &&
+          String(normRoom.pass).trim() !== cleanPass
+        ) {
           res.statusCode = 403;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify({ ok: false, error: 'Mật khẩu phòng không chính xác. Vui lòng thử lại.' }));
           return;
         }
-        const viewerLower = String(viewer.username || '').trim().toLowerCase();
-        const existingLobbyKey = Object.keys(normRoom.lobbyPlayers || {}).find(k => k.toLowerCase() === viewerLower) || '';
-        const existingLiveKey = Object.keys(normRoom.liveMatch || {}).find(k => k.toLowerCase() === viewerLower) || '';
-        const alreadyJoined = Boolean(existingLobbyKey || existingLiveKey);
         const currentCount = Object.keys(normRoom.lobbyPlayers || {}).length;
         if (!alreadyJoined && viewer.role !== 'teacher' && !isRoomHostJoin && currentCount >= normRoom.maxPlayers) {
           res.statusCode = 403;
@@ -16303,7 +16888,7 @@ export function attachSyncMiddleware(
           res.end(JSON.stringify({ ok: false, error: `Phòng đấu đã đủ số lượng tối đa ${normRoom.maxPlayers} người chơi!` }));
           return;
         }
-        if (normRoom.status === 'PLAYING' && !alreadyJoined && viewer.role !== 'teacher' && !isRoomHostJoin) {
+        if (normRoom.status === 'PLAYING' && !alreadyJoined && !hasValidInvite && viewer.role !== 'teacher' && !isRoomHostJoin) {
           res.statusCode = 403;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify({ ok: false, error: 'Trận đấu đang diễn ra! Hãy bảo Giáo viên bấm Mở Sảnh Mới.' }));
@@ -16340,12 +16925,46 @@ export function attachSyncMiddleware(
           animalId: pilot.animalId || existingPlayer?.animalId || 'cat',
           accessoryId: pilot.accessoryId || existingPlayer?.accessoryId || 'crown',
           avatarUrl: resolveEffectiveUserAvatarUrl(viewer),
-          approved: normRoom.roomMode === 'friend_vip' ? true : Boolean(existingPlayer?.approved || normRoom.liveMatch?.[viewer.username]),
-          ready: (viewer.role === 'teacher' || isRoomHostJoin) ? true : Boolean(existingPlayer?.ready || normRoom.liveMatch?.[viewer.username]),
+          approved:
+            normRoom.roomMode === 'friend_vip' || hasValidInvite
+              ? true
+              : Boolean(existingPlayer?.approved || normRoom.liveMatch?.[viewer.username]),
+          ready:
+            viewer.role === 'teacher' || isRoomHostJoin || hasValidInvite
+              ? true
+              : Boolean(existingPlayer?.ready || normRoom.liveMatch?.[viewer.username]),
           chat: existingPlayer?.chat || '',
           chatAt: existingPlayer?.chatAt || 0,
           joinedAt: existingPlayer?.joinedAt || Date.now()
         };
+        if (
+          normRoom.status === 'PLAYING' &&
+          viewer.role !== 'teacher' &&
+          hasValidInvite &&
+          !existingLiveKey &&
+          !normRoom.liveMatch?.[viewer.username]
+        ) {
+          normRoom.liveMatch[viewer.username] = {
+            username: viewer.username,
+            name: viewer.name || viewer.username,
+            role: 'student',
+            teamId: resolvedTeamId,
+            colorId: pilot.colorId || existingPlayer?.colorId || 'cyan',
+            animalId: pilot.animalId || existingPlayer?.animalId || 'cat',
+            accessoryId: pilot.accessoryId || existingPlayer?.accessoryId || 'crown',
+            avatarUrl: resolveEffectiveUserAvatarUrl(viewer),
+            score: 0,
+            streak: 0,
+            lives: 3,
+            round: 1,
+            progressText: 'Đang vào trận...',
+            finished: false,
+            eliminated: false,
+            outcome: null,
+            missed: [],
+            updatedAt: Date.now()
+          };
+        }
         store.rooms[cleanPin] = normRoom;
         store.version += 1;
         store.liveVersion = (Number(store.liveVersion) || 1) + 1;

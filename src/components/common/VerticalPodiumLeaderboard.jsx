@@ -8,10 +8,20 @@ export default function VerticalPodiumLeaderboard({
   compact = false,
   maxHeightClass = '',
   listMaxHeightClass = '',
-  accentTheme = 'amber'
+  accentTheme = 'amber',
+  showSelfOutsideTop10 = true
 }) {
-  const topItems = Array.isArray(items) ? items.slice(0, 10) : [];
-  if (topItems.length === 0) return null;
+  const normalizedItems = Array.isArray(items)
+    ? items.map((item, idx) => ({
+        ...item,
+        displayRank: Number(item?.rank) > 0 ? Math.floor(Number(item.rank)) : idx + 1
+      }))
+    : [];
+  const topItems = normalizedItems.filter(item => item.displayRank <= 10).slice(0, 10);
+  const selfOutsideItem = showSelfOutsideTop10
+    ? normalizedItems.find(item => item.isMe && item.displayRank > 10) || null
+    : null;
+  if (topItems.length === 0 && !selfOutsideItem) return null;
 
   const podiumItems = topItems.slice(0, 3);
   const listItems = topItems.slice(3, 10);
@@ -33,7 +43,7 @@ export default function VerticalPodiumLeaderboard({
       {/* Top 1 - Top 3 Podium Row */}
       <div data-testid="leaderboard-podium-row" className={podiumGridClass}>
         {podiumItems.map((item, idx) => {
-          const rank = idx + 1;
+          const rank = item.displayRank || idx + 1;
           const isFirst = rank === 1;
           const isSecond = rank === 2;
           const vipVisual = resolveUserVipNameVisual(item.userObj);
@@ -171,7 +181,7 @@ export default function VerticalPodiumLeaderboard({
           className={`flex flex-col gap-2 ${listMaxHeightClass}`.trim()}
         >
           {listItems.map((item, idx) => {
-            const rank = idx + 4;
+            const rank = item.displayRank || idx + 4;
             const vipVisual = resolveUserVipNameVisual(item.userObj);
 
             const rowContent = (
@@ -239,6 +249,73 @@ export default function VerticalPodiumLeaderboard({
           })}
         </div>
       )}
+
+      {/* Current User Rank Row when outside Top 10 (never reveals total player count) */}
+      {selfOutsideItem && (() => {
+        const selfRank = selfOutsideItem.displayRank;
+        const selfVipVisual = resolveUserVipNameVisual(selfOutsideItem.userObj);
+        const selfRowInner = (
+          <div
+            data-testid="leaderboard-self-outside-top10"
+            data-leaderboard-rank={selfRank}
+            className={`w-full min-w-0 flex items-center justify-between gap-2.5 sm:gap-3 px-3 sm:px-3.5 py-2 sm:py-2.5 text-xs transition-colors ${
+              selfVipVisual.showNeonCover
+                ? 'rounded-[6px] bg-white dark:bg-[#18181B]'
+                : 'rounded-lg border bg-[#F0F9FF] dark:bg-sky-950/35 border-[#0369A1] dark:border-[#38BDF8]'
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <span className="min-w-8 h-7 sm:min-w-9 sm:h-8 px-1.5 rounded-md font-mono font-bold text-xs flex items-center justify-center shrink-0 bg-[#0369A1] dark:bg-[#0284C7] text-white tabular-nums">
+                #{selfRank}
+              </span>
+              <UserAvatarBadge
+                user={selfOutsideItem.userObj}
+                sizeClass="w-8 h-8"
+                textClass="text-xs"
+                rounded="rounded-md"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate flex items-center gap-1.5 flex-wrap">
+                  <VipMemberName
+                    user={selfOutsideItem.userObj}
+                    fallbackName={selfOutsideItem.name}
+                    badgeSize="xs"
+                  />
+                  <span className="text-[11px] font-semibold text-[#0369A1] dark:text-[#38BDF8] shrink-0">
+                    (Bạn)
+                  </span>
+                  {selfOutsideItem.extraBadges}
+                </div>
+                {selfOutsideItem.subtitle && (
+                  <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA] truncate mt-0.5">
+                    {selfOutsideItem.subtitle}
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="shrink-0 text-right">
+              <span className={`font-mono font-bold text-sm tabular-nums ${scoreAccentCls}`}>
+                {selfOutsideItem.scoreText}
+              </span>
+            </div>
+          </div>
+        );
+
+        return (
+          <div className="pt-2 border-t border-dashed border-[#CBD5E1] dark:border-[#3F3F46] space-y-1.5">
+            <p className="text-[11px] font-semibold text-[#475569] dark:text-[#A1A1AA]">
+              Vị trí hiện tại của bạn
+            </p>
+            {selfVipVisual.showNeonCover ? (
+              <div className={`rounded-lg p-[2px] transition-all ${selfVipVisual.neonCoverMeta.cardRimWrapClass}`}>
+                {selfRowInner}
+              </div>
+            ) : (
+              selfRowInner
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

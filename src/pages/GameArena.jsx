@@ -41,6 +41,7 @@ import {
   TrendingUp,
   Trophy,
   UserMinus,
+  UserPlus,
   Users,
   Volume2,
   VolumeX,
@@ -72,6 +73,7 @@ import AnimalPilotAvatar from '../components/common/AnimalPilotAvatar';
 import UserAvatarBadge from '../components/common/UserAvatarBadge';
 import VipMemberName from '../components/common/VipMemberName';
 import VerticalPodiumLeaderboard from '../components/common/VerticalPodiumLeaderboard';
+import HostRoomInviteModal from '../components/game/HostRoomInviteModal';
 import KnightDragonGame from '../components/game/KnightDragonGame';
 import { STARTER_FIRST_GAME_FREE_WISHES, getVietnamMondayWeekState } from '../constants/knightRpgData';
 import {
@@ -96,6 +98,7 @@ export default function GameArena({
   autoNextTimerRef,
   canvasRef,
   chatScrollRef,
+  classesDb = {},
   copiedRoomPin,
   currentRoomPin,
   currentUser,
@@ -143,6 +146,8 @@ export default function GameArena({
   handleGameTypingInput,
   handleRound4InputChange,
   handleSubmitRound4Answer,
+  handleHostAddStudentsToRoom = null,
+  handleHostInviteStudentsToRoom = null,
   handleKickLobbyPlayer,
   handleLeaveGameLobby,
   handleSaveHostRoomSettings,
@@ -210,6 +215,7 @@ export default function GameArena({
 }) {
   const [inspectedLobbyUsername, setInspectedLobbyUsername] = useState(null);
   const [showPilotDrawer, setShowPilotDrawer] = useState(false);
+  const [showHostInviteModal, setShowHostInviteModal] = useState(false);
   const [autoOpenKnightShopOnEnter, setAutoOpenKnightShopOnEnter] = useState(
     () => arenaInitialMode === 'knight_rpg_gacha'
   );
@@ -374,7 +380,6 @@ export default function GameArena({
   }
 
   // Dedicated Space Shooter Score Leaderboard (resets every Monday 00:00 Vietnam time)
-  // Includes BOTH students and teachers so teachers can self-practice & race the top leaderboard together!
   const spaceShooterLeaderboardRows = (() => {
     const { weekStartMs } = getVietnamMondayWeekState(Date.now());
     return buildSpaceShooterLeaderboardRows({
@@ -383,7 +388,7 @@ export default function GameArena({
       usersDb,
       weekStartMs,
       currentUser,
-      limit: 10
+      limit: 0
     });
   })();
 
@@ -397,10 +402,10 @@ export default function GameArena({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
           <Trophy className="w-4 h-4 shrink-0" />
-          <span>BXH Phi Thuyền Vũ Trụ ({spaceShooterLeaderboardRows.length})</span>
+          <span>BXH Phi Thuyền Vũ Trụ</span>
         </h3>
         <span className="text-[11px] text-[#475569] dark:text-[#A1A1AA] font-medium">
-          GV &amp; HS đua top chung · Reset 00:00 Thứ 2
+          Reset 00:00 Thứ 2
         </span>
       </div>
       {spaceShooterLeaderboardRows.length === 0 ? (
@@ -413,6 +418,7 @@ export default function GameArena({
           maxHeightClass={compact ? 'max-h-[380px] overflow-y-auto pr-1' : ''}
           items={spaceShooterLeaderboardRows.map(row => ({
             key: row.username,
+            rank: row.rank,
             userObj: row.userObj,
             name: row.name || row.username,
             isMe:
@@ -862,7 +868,7 @@ export default function GameArena({
                     className="w-full py-2.5 px-4 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors"
                   >
                     <Trophy className="w-4 h-4" />
-                    <span>Tự Luyện &amp; Đua Top →</span>
+                    <span>Tự Luyện →</span>
                   </button>
                 )}
               </div>
@@ -1030,7 +1036,7 @@ export default function GameArena({
               }`}
             >
               <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span>{isTeacher ? 'Quản Lý Phòng Live (Host)' : 'Zone Thực Chiến Live (GV Duyệt)'}</span>
+              <span>{isTeacher ? 'Phòng Live' : 'Phòng Đấu Live'}</span>
             </button>
             <button
               type="button"
@@ -1042,7 +1048,7 @@ export default function GameArena({
               }`}
             >
               <Rocket className="w-4 h-4 shrink-0" />
-              <span>{isTeacher ? 'Tự Luyện & Đua Top (GV + HS)' : 'Zone Tự Luyện Tập (BXH)'}</span>
+              <span>Tự Luyện</span>
             </button>
           </div>
 
@@ -1107,14 +1113,10 @@ export default function GameArena({
             <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-5 sm:p-6 space-y-4">
               <div className="text-center space-y-1">
                 <h1 className="text-xl font-bold text-[#0F172A] dark:text-[#FAFAFA]">
-                  {isTeacher
-                    ? 'Khu Tự Luyện Phi Thuyền — Đua Top Cùng Học Sinh'
-                    : 'Luyện Tập Game 14 Kho Từ & Câu Hỏi'}
+                  Tự Luyện Phi Thuyền
                 </h1>
                 <p className="text-xs text-[#475569] dark:text-[#A1A1AA] max-w-lg mx-auto">
-                  {isTeacher
-                    ? 'Chọn phi công, kho từ vựng và đấu đủ 4 vòng để ghi điểm trực tiếp lên BXH Phi Thuyền Vũ Trụ cùng học sinh.'
-                    : 'Chọn kho từ, số lượng từ hoặc chọn trực tiếp các câu muốn luyện.'}
+                  Chọn kho từ, số lượng từ hoặc chọn trực tiếp các câu muốn luyện.
                 </p>
               </div>
 
@@ -1713,6 +1715,17 @@ export default function GameArena({
                 </button>
                 {isTeacher && (
                   <>
+                    {!isFriendVipRoom && (
+                      <button
+                        type="button"
+                        data-testid="lobby-open-host-invite-btn"
+                        onClick={() => setShowHostInviteModal(true)}
+                        className="px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
+                        title="Thêm học viên đã đăng nhập vào phòng hoặc gửi lời mời vào thẳng không cần mật khẩu"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" /> Thêm / Mời HV
+                      </button>
+                    )}
                     <button
                       type="button"
                       data-testid="teacher-open-space-practice-btn"
@@ -1722,9 +1735,9 @@ export default function GameArena({
                         if (gameRuntimeRef?.current) gameRuntimeRef.current.subState = 'JOIN';
                       }}
                       className="px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
-                      title="Vào Khu Tự Luyện Phi Thuyền để đua top BXH cùng học sinh"
+                      title="Vào khu tự luyện"
                     >
-                      <Rocket className="w-3.5 h-3.5" /> Tự Luyện &amp; Đua Top
+                      <Rocket className="w-3.5 h-3.5" /> Tự Luyện
                     </button>
                     {!hasStudentsInLobby ? (
                       <button
@@ -1732,20 +1745,16 @@ export default function GameArena({
                         className="px-3 py-1.5 rounded-md bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] transition-colors hidden sm:inline-flex items-center gap-1"
                         title="Chỉ khả dụng khi phòng chưa có học sinh"
                       >
-                        Chơi Thử GV
+                        Chơi Thử
                       </button>
                     ) : room.status === 'PLAYING' ? (
                       <button
                         onClick={() => setGameSubState('HOST_SPECTATE')}
                         className="px-3 py-1.5 rounded-md bg-white hover:bg-slate-50 dark:bg-[#18181B] dark:hover:bg-[#27272A] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] transition-colors inline-flex items-center gap-1"
                       >
-                        <Trophy className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Bảng Đua Top
+                        <Trophy className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Bảng Xếp Hạng
                       </button>
-                    ) : (
-                      <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]">
-                        <Trophy className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Giám Sát Đua Top
-                      </span>
-                    )}
+                    ) : null}
                   </>
                 )}
               </>
@@ -2004,7 +2013,7 @@ export default function GameArena({
                     </h2>
                     <p className="text-xs text-[#475569] dark:text-[#A1A1AA] mt-0.5">
                       {isTeacher
-                        ? 'Chia sẻ Mã PIN & Mật khẩu cho lớp, sau đó bấm Bắt Đầu Đua Top.'
+                        ? 'Chia sẻ Mã PIN, thêm hoặc mời học viên vào phòng rồi bấm Bắt Đầu.'
                         : isFriendVipHost
                         ? 'Chia sẻ Mã PIN & Mật khẩu cho bạn bè rồi bấm Bắt Đầu.'
                         : isRoomAlreadyPlayingWithoutLaunch
@@ -2091,6 +2100,15 @@ export default function GameArena({
                     )}
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
+                    {isTeacher && !isFriendVipRoom && (
+                      <button
+                        type="button"
+                        onClick={() => setShowHostInviteModal(true)}
+                        className="px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" /> Thêm / Mời HV
+                      </button>
+                    )}
                     {isRoomHost && (
                       <button
                         type="button"
@@ -2544,7 +2562,7 @@ export default function GameArena({
                       type="button"
                       onClick={() => handleTeacherStartLobbyGame(activePin)}
                       disabled={!canHostLaunch}
-                      title={canHostLaunch ? 'Khởi động trận đấu Đua Top ngay' : 'Cần ít nhất 1 thành viên vào sảnh mới có thể bắt đầu'}
+                      title={canHostLaunch ? 'Khởi động trận đấu ngay' : 'Cần ít nhất 1 thành viên vào sảnh mới có thể bắt đầu'}
                       className={`px-5 py-2 rounded-md font-bold text-xs sm:text-sm transition-colors flex items-center gap-2 ${
                         canHostLaunch
                           ? 'bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white'
@@ -2553,9 +2571,9 @@ export default function GameArena({
                     >
                       <Rocket className="w-4 h-4" />
                       {isFriendVipRoom
-                        ? `BẮT ĐẦU ĐUA CÙNG BẠN (${lobbyPlayersList.length} người)`
+                        ? `BẮT ĐẦU (${lobbyPlayersList.length} người)`
                         : hasStudentsInLobby
-                        ? `BẮT ĐẦU ĐUA TOP (${studentLobbyPlayers.length} HS)`
+                        ? `BẮT ĐẦU (${studentLobbyPlayers.length} HS)`
                         : 'CHỜ HỌC SINH VÀO SẢNH (0 HS)'}
                     </button>
                   </>
@@ -2688,9 +2706,21 @@ export default function GameArena({
               {lobbyCountdown ?? 1}
             </div>
             <p className="text-sm text-[#475569] dark:text-slate-300 mt-4 font-semibold">
-              {isTeacher ? 'Đang mở Bảng Xếp Hạng Đua Top Trực Tiếp...' : 'Đang khởi động Đấu Trường Từ Vựng 4 Vòng...'}
+              {isTeacher ? 'Đang mở Bảng Xếp Hạng Trực Tiếp...' : 'Đang khởi động Đấu Trường Từ Vựng 4 Vòng...'}
             </p>
           </div>
+        )}
+
+        {isTeacher && !isFriendVipRoom && (
+          <HostRoomInviteModal
+            isOpen={showHostInviteModal}
+            onClose={() => setShowHostInviteModal(false)}
+            room={room}
+            usersDb={usersDb}
+            classesDb={classesDb}
+            onHostAddStudents={handleHostAddStudentsToRoom}
+            onHostInviteStudents={handleHostInviteStudentsToRoom}
+          />
         )}
       </div>
     );
@@ -2768,7 +2798,7 @@ export default function GameArena({
             <div className="flex items-center gap-2 bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-700/60 px-3 py-1.5 rounded-md">
               <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping shrink-0" />
               <Trophy className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-              <span className="text-xs font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wide">Đua Top Trực Tiếp</span>
+              <span className="text-xs font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wide">Trực Tiếp</span>
             </div>
             <span className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA] bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] px-3 py-1.5 rounded-md max-w-full truncate">
               PIN: <b className="font-mono text-[#0369A1] dark:text-[#38BDF8]">{room.pin}</b> • {room.name}
@@ -2802,6 +2832,16 @@ export default function GameArena({
             }`}>
               <Wifi className="w-3.5 h-3.5" /> {serverSyncConnected ? 'Live Sync' : 'Local'}
             </span>
+            {!isFriendVipRoom && (
+              <button
+                type="button"
+                data-testid="spectate-open-host-invite-btn"
+                onClick={() => setShowHostInviteModal(true)}
+                className="px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
+              >
+                <UserPlus className="w-3.5 h-3.5" /> Thêm / Mời HV
+              </button>
+            )}
             <span className="px-3 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0369A1] dark:text-[#38BDF8] flex items-center gap-1.5 tabular-nums">
               <Users className="w-3.5 h-3.5" /> {finishedCount}/{rankedPlayers.length} Đã xong
             </span>
@@ -3111,6 +3151,18 @@ export default function GameArena({
           {/* Right 4 Cols: Live Lobby Chat during Match */}
           {renderLobbyChatPanel('h-[340px] lg:h-[520px]', 'Chat Trực Tiếp')}
         </div>
+
+        {!isFriendVipRoom && (
+          <HostRoomInviteModal
+            isOpen={showHostInviteModal}
+            onClose={() => setShowHostInviteModal(false)}
+            room={room}
+            usersDb={usersDb}
+            classesDb={classesDb}
+            onHostAddStudents={handleHostAddStudentsToRoom}
+            onHostInviteStudents={handleHostInviteStudentsToRoom}
+          />
+        )}
       </div>
     );
   }
@@ -3628,13 +3680,12 @@ export default function GameArena({
         const practiceLbSource =
           spaceShooterLeaderboardRows.length > 0
             ? spaceShooterLeaderboardRows
-            : gamePracticeLeaderboard.slice(0, 10);
+            : gamePracticeLeaderboard;
         const matchEntries = Object.values(room.liveMatch || {});
-        const topStandings = (
+        const topStandings =
           matchEntries.length > 0
             ? [...matchEntries].sort((a, b) => (b.score || 0) - (a.score || 0))
-            : leaderboardPlayers
-        ).slice(0, 10);
+            : leaderboardPlayers;
         const gameoverTeamStandings = !isPracticeGameSession && isTeamRoom ? computeRoomTeamStandings(room) : [];
 
         return (
@@ -3855,9 +3906,7 @@ export default function GameArena({
                     <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl p-3.5 sm:p-4 text-xs">
                       <p className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-2.5 flex items-center gap-1.5 shrink-0">
                         <Trophy className="w-3.5 h-3.5 shrink-0" />
-                        <span>
-                          BXH Khu Tự Luyện Tập (Top {Math.min(10, practiceLbSource.length)})
-                        </span>
+                        <span>BXH Tự Luyện</span>
                       </p>
                       {practiceLbSource.length === 0 ? (
                         <p className="text-[#475569] dark:text-[#A1A1AA] text-center py-8">
@@ -3872,6 +3921,7 @@ export default function GameArena({
                             const rowIsTeacher = Boolean(st.isTeacher || rowUserObj?.role === 'teacher');
                             return {
                               key: st.id || st.username || String(sIdx),
+                              rank: st.rank,
                               userObj: rowUserObj,
                               name: st.name || st.username,
                               isMe: st.username === currentUser?.username,
@@ -3919,7 +3969,7 @@ export default function GameArena({
                       <div className="flex-1 min-h-0 flex flex-col bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl p-3.5 sm:p-4 text-xs">
                         <p className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 mb-2.5 flex items-center gap-1.5 shrink-0">
                           <Trophy className="w-3.5 h-3.5 shrink-0" />
-                          <span>Bảng Xếp Hạng Phòng #{activePin} (Top {topStandings.length})</span>
+                          <span>BXH Phòng #{activePin}</span>
                         </p>
                         {topStandings.length === 0 ? (
                           <p className="text-[#475569] dark:text-[#A1A1AA] text-center py-8">

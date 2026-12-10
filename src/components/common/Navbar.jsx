@@ -414,7 +414,7 @@ export default function Navbar({
                                         className="px-2.5 py-1 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors"
                                       >
                                         {notif.roomPin
-                                          ? `Vào Phòng #${notif.roomPin}`
+                                          ? 'Vào phòng ngay'
                                           : notif.type === 'feedback' || notif.feedbackId
                                           ? 'Xem góp ý'
                                           : notif.type === 'exercise'
