@@ -1378,6 +1378,7 @@ export default function App() {
   const missedWordsMatchRef = useRef([]);
   const [gameToast, setGameToast] = useState({ text: '', isSuccess: true, visible: false });
   const [gameReviewLog, setGameReviewLog] = useState([]);
+  const gameReviewLogRef = useRef([]);
   const [activeQuestion, setActiveQuestion] = useState(null);
   const [gameQueues, setGameQueues] = useState({ 1: [], 2: [], 3: [], 4: [] });
 
@@ -8436,25 +8437,26 @@ export default function App() {
 
   const recordGameWordReview = (questionObj, roundNum, isCorrect) => {
     if (!questionObj) return;
-    setGameReviewLog(prev => {
-      const idx = prev.findIndex(item => item.word === questionObj.word && item.round === roundNum);
-      if (idx === -1) {
-        return [...prev, {
+    const prevList = Array.isArray(gameReviewLogRef.current) ? gameReviewLogRef.current : [];
+    const idxRef = prevList.findIndex(item => item.word === questionObj.word && item.round === roundNum);
+    if (idxRef === -1) {
+      gameReviewLogRef.current = [
+        ...prevList,
+        {
           round: roundNum,
           word: questionObj.word,
           ipa: questionObj.ipa,
           prompt: questionObj.prompt,
           example: questionObj.example,
           passed: isCorrect
-        }];
-      }
-      if (!isCorrect && prev[idx].passed) {
-        const updated = [...prev];
-        updated[idx] = { ...updated[idx], passed: false };
-        return updated;
-      }
-      return prev;
-    });
+        }
+      ];
+    } else if (!isCorrect && prevList[idxRef].passed) {
+      const updatedRef = [...prevList];
+      updatedRef[idxRef] = { ...updatedRef[idxRef], passed: false };
+      gameReviewLogRef.current = updatedRef;
+    }
+    setGameReviewLog(gameReviewLogRef.current);
   };
 
   const buildRoundQueuesFromRoom = (pin, userObj = currentUser) => {
@@ -8675,6 +8677,7 @@ export default function App() {
     setGameOutcome(null);
     setSpaceStarterGiftUnlocked(false);
     setIsSandboxRound(false);
+    gameReviewLogRef.current = [];
     setGameReviewLog([]);
     setActiveQuestion(firstQ);
     setView('GAME_ARENA');
@@ -8813,6 +8816,7 @@ export default function App() {
     setGameOutcome(null);
     setSpaceStarterGiftUnlocked(false);
     setIsSandboxRound(false);
+    gameReviewLogRef.current = [];
     setGameReviewLog([]);
     setActiveQuestion(firstQ);
     resetWordTimer(restoredRound, speedMode);
@@ -9019,8 +9023,9 @@ export default function App() {
         setGameOutcome('VICTORY');
         setGameSubState('GAMEOVER');
         const allMissed = [...missedWordsMatchRef.current];
-        const passedTotal = (gameReviewLog.filter(i => i.passed).length) + (isCorrect ? 1 : 0);
-        const attemptedTotal = gameReviewLog.length + (gameReviewLog.some(i => i.word === q.word && i.round === currentRoundNum) ? 0 : 1);
+        const liveLog = Array.isArray(gameReviewLogRef.current) ? gameReviewLogRef.current : gameReviewLog;
+        const passedTotal = liveLog.filter(i => i.passed).length;
+        const attemptedTotal = Math.max(1, liveLog.length);
         if (rt.isPractice) {
           submitPracticeGameScore(finalScore, passedTotal, attemptedTotal);
         } else {
@@ -9081,8 +9086,9 @@ export default function App() {
       setGameOutcome('LOST');
       setGameSubState('GAMEOVER');
       if (rt.isPractice) {
-        const passedTotal = gameReviewLog.filter(i => i.passed).length;
-        const attemptedTotal = Math.max(1, gameReviewLog.length + 1);
+        const liveLog = Array.isArray(gameReviewLogRef.current) ? gameReviewLogRef.current : gameReviewLog;
+        const passedTotal = liveLog.filter(i => i.passed).length;
+        const attemptedTotal = Math.max(1, liveLog.length);
         submitPracticeGameScore(rt.score, passedTotal, attemptedTotal);
       } else {
         if (!rt.isSandbox && claimStarterGiftOptimisticallyIfEligible()) {

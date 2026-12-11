@@ -332,3 +332,117 @@ test('Host can directly add online student to room and send passwordless one-cli
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('High-combo 600k+ and 1M+ game scores are saved without 500k truncation while tiny-run spoofs stay capped', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webaieo-high-score-600k-'));
+  const { store } = createPersistentSyncStore(path.join(tmpDir, 'state.json'));
+  const futureVipMs = Date.now() + 30 * 24 * 60 * 60 * 1000;
+
+  store.users.stu_pro = {
+    username: 'stu_pro',
+    name: 'Pro Player',
+    role: 'student',
+    aieoVipExpiresAt: futureVipMs,
+    passwordHash: makeScryptHash('Student!2026'),
+    tokenVersion: 1
+  };
+  store.users.stu_cheater = {
+    username: 'stu_cheater',
+    name: 'Cheater',
+    role: 'student',
+    aieoVipExpiresAt: futureVipMs,
+    passwordHash: makeScryptHash('Student!2026'),
+    tokenVersion: 1
+  };
+
+  const { server, baseUrl } = await startTestServer(store);
+  try {
+    const proCookie = await loginAs(baseUrl, 'stu_pro', 'Student!2026');
+    const cheatCookie = await loginAs(baseUrl, 'stu_cheater', 'Student!2026');
+
+    // Legit 160-question Space Shooter high-combo run: 648,500 points (previously truncated to 500,000!)
+    const spaceRes = await fetch(`${baseUrl}/api/sync/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: proCookie },
+      body: JSON.stringify({
+        type: 'SUBMIT_PRACTICE_GAME_SCORE',
+        payload: {
+          username: 'stu_pro',
+          matchId: 'space_648k',
+          topicId: 'core',
+          topicLabel: 'IELTS Core',
+          mode: 'full_4',
+          gameType: 'space_shooter',
+          score: 648500,
+          passedCount: 160,
+          totalCount: 160,
+          gameCompleted: true
+        }
+      })
+    });
+    assert.equal(spaceRes.status, 200);
+    const spaceData = await spaceRes.json();
+    const spaceRow = (spaceData.snapshot?.gamePracticeLeaderboard || []).find(
+      e => e.username === 'stu_pro' && e.gameType === 'space_shooter'
+    );
+    assert.ok(spaceRow);
+    assert.equal(spaceRow.score, 648500, '648,500 Space Shooter score must NOT be truncated to 500,000');
+
+    // Legit 240-question Knight Dragon high-combo run: 1,250,000 points
+    const knightRes = await fetch(`${baseUrl}/api/sync/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: proCookie },
+      body: JSON.stringify({
+        type: 'SUBMIT_PRACTICE_GAME_SCORE',
+        payload: {
+          username: 'stu_pro',
+          matchId: 'knight_1250k',
+          topicId: 'core',
+          topicLabel: 'IELTS Core',
+          mode: 'knight_full_4',
+          gameType: 'knight_rpg',
+          score: 1250000,
+          passedCount: 240,
+          totalCount: 240,
+          gameCompleted: true,
+          knightRpgProfile: { bestScore: 1250000, monstersSlain: 240, dragonsSlain: 4 }
+        }
+      })
+    });
+    assert.equal(knightRes.status, 200);
+    const knightRow = (store.gamePracticeLeaderboard || []).find(
+      e => e.username === 'stu_pro' && e.gameType === 'knight_rpg'
+    );
+    assert.ok(knightRow);
+    assert.equal(knightRow.score, 1250000);
+    assert.equal(store.users.stu_pro.knightRpgProfile.bestScore, 1250000);
+
+    // Spoofed 648,500 score with only 2 passed questions must still be capped by comboAwareCap
+    const cheatRes = await fetch(`${baseUrl}/api/sync/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cheatCookie },
+      body: JSON.stringify({
+        type: 'SUBMIT_PRACTICE_GAME_SCORE',
+        payload: {
+          username: 'stu_cheater',
+          matchId: 'cheat_2q',
+          topicId: 'core',
+          topicLabel: 'IELTS Core',
+          mode: 'full_4',
+          gameType: 'space_shooter',
+          score: 648500,
+          passedCount: 2,
+          totalCount: 2,
+          gameCompleted: true
+        }
+      })
+    });
+    assert.equal(cheatRes.status, 200);
+    const cheatRow = (store.gamePracticeLeaderboard || []).find(e => e.username === 'stu_cheater');
+    assert.ok(cheatRow && cheatRow.score < 20000, 'Spoofed score on 2 questions must remain clamped');
+  } finally {
+    store._stopChatSweep?.();
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

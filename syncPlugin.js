@@ -1208,13 +1208,14 @@ function deleteWritingForensicPlayback(store, attemptId) {
 // ==========================================
 const GAME_MIN_SOLVE_INTERVAL_MS = 350;
 const GAME_MIN_CLIENT_REACTION_MS = 180;
+const MAX_GAME_SCORE_CEILING = 50_000_000;
 
 function computeMaxGameSolveDelta(roundNum = 1, prevStreak = 0) {
   const r = Math.max(1, Math.min(4, Math.floor(Number(roundNum) || 1)));
   // Matches exact client scoring caps in App.jsx:
   // R1: 120+90=210, R2: 200+120=320, R3: 180+90=270, R4: 260+140=400
   const maxBasePlusSpeed = r === 4 ? 400 : r === 2 ? 320 : r === 3 ? 270 : 210;
-  const safeCombo = Math.max(0, Math.min(50, Math.floor(Number(prevStreak) || 0)));
+  const safeCombo = Math.max(0, Math.min(2000, Math.floor(Number(prevStreak) || 0)));
   const feverMult = safeCombo >= 3 ? 2 : 1;
   // +25 tolerance for floating-point rounding across browser timers
   return (maxBasePlusSpeed + safeCombo * 25) * feverMult + 25;
@@ -9345,9 +9346,9 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
       const nowMs = Date.now();
       const roomEnded = base.status === 'ENDED';
-      const clampRoomScore = v => Math.max(0, Math.min(250_000, Math.round(Number(v) || 0)));
+      const clampRoomScore = v => Math.max(0, Math.min(MAX_GAME_SCORE_CEILING, Math.round(Number(v) || 0)));
       const prevClientBaseScore = clampRoomScore(sameMatchPrev?.clientBaseScore ?? sameMatchPrev?.score);
-      const prevStreakForCap = Math.max(0, Math.min(500, Math.round(Number(sameMatchPrev?.streak) || 0)));
+      const prevStreakForCap = Math.max(0, Math.min(2000, Math.round(Number(sameMatchPrev?.streak) || 0)));
       const prevRound = Math.max(1, Math.min(4, Math.floor(Number(sameMatchPrev?.round) || 1)));
       const incomingRound = entry.round !== undefined
         ? Math.max(1, Math.min(4, Math.floor(Number(entry.round) || prevRound)))
@@ -9454,7 +9455,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         ? 0
         : scoreFraudRejected
         ? prevStreakForCap
-        : Math.max(0, Math.min(500, Math.round(Number(entry.streak) || 0)));
+        : Math.max(0, Math.min(2000, Math.round(Number(entry.streak) || 0)));
 
       const prevFreezeCharges = sameMatchPrev && sameMatchPrev.freezeCharges !== undefined
         ? Math.max(0, Math.min(2, Math.floor(Number(sameMatchPrev.freezeCharges))))
@@ -9519,8 +9520,8 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const liveEntry = base.liveMatch?.[username] || null;
       if (viewer?.role !== 'teacher' && liveEntry?.eliminated === true) break;
       const prevRec = base.players[username];
-      const liveBest = Math.max(0, Math.min(250_000, Math.round(Number(liveEntry?.score) || 0)));
-      const rawIncomingScore = Math.max(0, Math.min(250_000, Math.round(Number(record.score) || 0)));
+      const liveBest = Math.max(0, Math.min(MAX_GAME_SCORE_CEILING, Math.round(Number(liveEntry?.score) || 0)));
+      const rawIncomingScore = Math.max(0, Math.min(MAX_GAME_SCORE_CEILING, Math.round(Number(record.score) || 0)));
       const clampedIncoming = viewer?.role !== 'teacher'
         ? liveEntry
           ? Math.min(rawIncomingScore, liveBest)
@@ -9531,7 +9532,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const bestScore = Math.max(Number(prevRec?.score) || 0, clampedIncoming, liveBest);
       base.players[username] = {
         ...record,
-        streak: Math.max(0, Math.min(500, Math.round(Number(record.streak) || 0))),
+        streak: Math.max(0, Math.min(2000, Math.round(Number(record.streak) || 0))),
         score: bestScore
       };
       store.rooms[cleanPin] = base;
@@ -12039,15 +12040,15 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const gameType = payload?.gameType === 'knight_rpg' || mode.startsWith('knight') ? 'knight_rpg' : 'space_shooter';
       const PROFILE_SYNC_ONLY_MODES = new Set(['knight_gacha_sync', 'knight_equip_sync', 'knight_admin_reset']);
       const isProfileOnlySync = !payload?.gameCompleted && PROFILE_SYNC_ONLY_MODES.has(mode);
-      const totalCount = Math.max(1, Math.min(400, Math.round(Number(payload?.totalCount) || 1)));
+      const totalCount = Math.max(1, Math.min(2000, Math.round(Number(payload?.totalCount) || 1)));
       const passedCount = Math.max(0, Math.min(totalCount, Math.round(Number(payload?.passedCount) || 0)));
-      const rawSubmittedScore = Math.max(0, Math.min(500_000, Math.round(Number(payload?.score) || 0)));
-      // Combo-aware upper bound: supports legitimate high-combo multi-stage/100-word runs without silently truncating real scores
+      const rawSubmittedScore = Math.max(0, Math.min(MAX_GAME_SCORE_CEILING, Math.round(Number(payload?.score) || 0)));
+      // Combo-aware upper bound: supports legitimate high-combo multi-stage runs (600k+ / 1M+ on large word banks) without truncating real scores
       const comboAwareCap =
         passedCount <= 0
           ? 0
-          : Math.min(500_000, passedCount * 2200 + passedCount * (passedCount + 1) * 25 + 5000);
-      const plausibleCap = isViewerSuperAdmin ? 500_000 : comboAwareCap;
+          : Math.min(MAX_GAME_SCORE_CEILING, passedCount * 2200 + passedCount * (passedCount + 1) * 30 + 10_000);
+      const plausibleCap = isViewerSuperAdmin ? MAX_GAME_SCORE_CEILING : comboAwareCap;
       const cleanScore = isProfileOnlySync ? 0 : Math.min(rawSubmittedScore, plausibleCap);
       const accuracyPct = Math.min(100, Math.max(0, Math.round((passedCount / totalCount) * 100)));
       const nowMs = Date.now();
