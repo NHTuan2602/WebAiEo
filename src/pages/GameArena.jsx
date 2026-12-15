@@ -229,7 +229,13 @@ export default function GameArena({
 
   useEffect(() => {
     const curSub = gameSubStateRef.current;
-    if (curSub === 'PLAYING' || curSub === 'COUNTDOWN' || curSub === 'HOST_SPECTATE') {
+    if (
+      curSub === 'PLAYING' ||
+      curSub === 'COUNTDOWN' ||
+      curSub === 'TRANSITION' ||
+      curSub === 'HOST_SPECTATE' ||
+      curSub === 'GAMEOVER'
+    ) {
       return;
     }
     if (arenaInitialMode === 'knight_rpg_gacha') {
@@ -241,7 +247,12 @@ export default function GameArena({
   }, [arenaEntryNonce, arenaInitialMode]);
 
   useEffect(() => {
-    if (gameSubState === 'COUNTDOWN' || gameSubState === 'PLAYING' || gameSubState === 'HOST_SPECTATE') {
+    if (
+      gameSubState === 'COUNTDOWN' ||
+      gameSubState === 'PLAYING' ||
+      gameSubState === 'TRANSITION' ||
+      gameSubState === 'HOST_SPECTATE'
+    ) {
       setArenaGameMode('space_shooter');
     }
   }, [gameSubState]);
@@ -3462,16 +3473,19 @@ export default function GameArena({
                 );
               })()}
 
-              {gameRound === 2 && (
-                <p className="text-xs sm:text-xs text-amber-700 dark:text-amber-300 font-mono mt-0.5">
-                  Phiên âm: {activeQuestion.ipa || 'N/A'} • {activeQuestion.word.length} ký tự (Bắt đầu: &quot;{activeQuestion.word[0]}&quot;)
-                </p>
-              )}
+              {gameRound === 2 && (() => {
+                const safeWord = String(activeQuestion.word || '');
+                return (
+                  <p className="text-xs sm:text-xs text-amber-700 dark:text-amber-300 font-mono mt-0.5">
+                    Phiên âm: {activeQuestion.ipa || 'N/A'} • {safeWord.length} ký tự (Bắt đầu: &quot;{safeWord[0] || '?'}&quot;)
+                  </p>
+                );
+              })()}
 
               {/* Full Typing Character Boxes for Round 2 (V2: GÕ TỪ FULL) */}
               {gameRound === 2 && (
                 <div className="flex justify-center gap-1 sm:gap-1.5 mt-2 flex-wrap">
-                  {activeQuestion.word.toUpperCase().split('').map((char, cIdx) => {
+                  {String(activeQuestion.word || '').toUpperCase().split('').map((char, cIdx) => {
                     const isAlpha = /^[A-Z]$/.test(char);
                     const isTyped = cIdx < gameTypedProgress || !isAlpha;
                     const isCurrent = cIdx === gameTypedProgress;

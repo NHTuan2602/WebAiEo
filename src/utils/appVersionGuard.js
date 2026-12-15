@@ -35,7 +35,10 @@ export function isProtectedWorkState({
   if (hasOpenGradingModal) {
     return true;
   }
-  if (view === 'GAME_ARENA' && (gameSubState === 'PLAYING' || gameSubState === 'COUNTDOWN')) {
+  if (
+    view === 'GAME_ARENA' &&
+    (gameSubState === 'PLAYING' || gameSubState === 'COUNTDOWN' || gameSubState === 'TRANSITION')
+  ) {
     return true;
   }
   return false;

@@ -27,6 +27,7 @@ import {
   extractReadingExamFromScreenshots
 } from '../../utils/geminiGrader';
 import { attachAutoCroppedListeningMaps } from '../../utils/pdfImageCropper';
+import { sanitizeCambridgeHtml } from '../../utils/htmlSanitizer';
 
 const MAX_READING_PDF_BYTES = 10 * 1024 * 1024;
 
@@ -127,13 +128,15 @@ export default function AiExamExtractorPanel({
 
   const handlePrintCambridgeHtml = (html) => {
     if (!html) return;
+    const safeHtml = sanitizeCambridgeHtml(html);
+    if (!safeHtml) return;
     const printWin = window.open('', '_blank', 'width=950,height=800');
     if (!printWin) {
       showToast?.('Vui lòng cho phép popup trình duyệt để mở hộp thoại in/lưu PDF.', 'error');
       return;
     }
     printWin.document.open();
-    printWin.document.write(html);
+    printWin.document.write(safeHtml);
     printWin.document.close();
     printWin.focus();
     setTimeout(() => {
@@ -143,7 +146,8 @@ export default function AiExamExtractorPanel({
 
   const handleDownloadCambridgeHtml = (html, fileName = 'cambridge_ielts_reading.html') => {
     if (!html) return;
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const safeHtml = sanitizeCambridgeHtml(html);
+    const blob = new Blob([safeHtml], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -1543,11 +1547,12 @@ export default function AiExamExtractorPanel({
               </div>
             </div>
 
-            {/* Iframe Preview */}
+            {/* Iframe Preview (sandboxed + sanitized against XSS) */}
             <div className="flex-1 min-h-[500px] bg-slate-100 dark:bg-slate-950 p-2 sm:p-4 overflow-auto">
               <iframe
                 title="Cambridge Exam A4 Preview"
-                srcDoc={cambridgeHtmlResult.fullHtml}
+                sandbox=""
+                srcDoc={sanitizeCambridgeHtml(cambridgeHtmlResult.fullHtml)}
                 className="w-full h-full min-h-[550px] bg-white rounded-xl shadow-md border border-slate-200"
               />
             </div>

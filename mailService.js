@@ -21,6 +21,59 @@ export function isValidEmailAddress(email) {
   return /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(clean);
 }
 
+export function isBlockedInternalSmtpHost(rawHost) {
+  const host = String(rawHost || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host || host.length > 255) return true;
+  if (/[\s/\\@#?*]/.test(host)) return true;
+
+  // Block loopback / local / internal / cloud metadata hostnames
+  if (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal') ||
+    host === 'metadata.google.internal' ||
+    host === 'metadata' ||
+    host === '0' ||
+    host === '::' ||
+    host === '::1'
+  ) {
+    return true;
+  }
+
+  // IPv4-mapped IPv6 e.g. ::ffff:127.0.0.1 or ::ffff:169.254.169.254
+  const v4MappedMatch = host.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  const ipCandidate = v4MappedMatch ? v4MappedMatch[1] : host;
+
+  // Check IPv4 private / loopback / link-local / metadata / CGNAT ranges
+  const ipKind = net.isIP(ipCandidate);
+  if (ipKind === 4) {
+    const parts = ipCandidate.split('.').map(Number);
+    if (parts.length !== 4 || parts.some(n => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true; // link-local & cloud metadata (169.254.169.254)
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true; // CGNAT
+    if (a >= 224) return true; // multicast/reserved
+    return false;
+  }
+
+  if (ipKind === 6) {
+    // Loopback, unspecified, unique local (fc00::/7), link-local (fe80::/10)
+    if (host === '::1' || host === '::' || /^0*:0*:0*:0*:0*:0*:0*:[01]$/.test(host)) return true;
+    if (/^(fc|fd|fe[89ab]|ff)/i.test(host)) return true;
+    if (host.startsWith('::ffff:')) return true;
+    return false;
+  }
+
+  // Decimal/hex/octal single-integer IP tricks (e.g. 2130706433 = 127.0.0.1, 0x7f000001)
+  if (/^(0x[0-9a-f]+|\d+)$/i.test(host)) return true;
+
+  return false;
+}
+
 export function isValidAppsScriptUrl(rawUrl) {
   try {
     const u = new URL(String(rawUrl || '').trim());
@@ -114,10 +167,13 @@ function encodeMimeHeaderUtf8(str) {
   return `=?UTF-8?B?${Buffer.from(String(str || ''), 'utf8').toString('base64')}?=`;
 }
 
+const MAIL_HTTP_TIMEOUT_MS = 15_000;
+
 async function sendViaResendApi(cfg, { to, subject, html, text }) {
   const from = cfg.fromEmail.includes('<') ? cfg.fromEmail : `${cfg.fromName} <${cfg.fromEmail || 'onboarding@resend.dev'}>`;
   const resp = await fetch('https://api.resend.com/emails', {
     method: 'POST',
+    signal: AbortSignal.timeout(MAIL_HTTP_TIMEOUT_MS),
     headers: {
       Authorization: `Bearer ${cfg.resendApiKey}`,
       'Content-Type': 'application/json'
@@ -134,6 +190,7 @@ async function sendViaResendApi(cfg, { to, subject, html, text }) {
 async function sendViaBrevoApi(cfg, { to, subject, html, text }) {
   const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
     method: 'POST',
+    signal: AbortSignal.timeout(MAIL_HTTP_TIMEOUT_MS),
     headers: {
       'api-key': cfg.brevoApiKey,
       'Content-Type': 'application/json'
@@ -159,6 +216,7 @@ async function sendViaAppsScript(cfg, { to, subject, html, text }) {
   }
   const resp = await fetch(cfg.appsScriptUrl, {
     method: 'POST',
+    signal: AbortSignal.timeout(MAIL_HTTP_TIMEOUT_MS),
     redirect: 'follow',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -300,6 +358,9 @@ function createSmtpLineReader(socket) {
 
 async function sendViaSmtpNode(cfg, { to, subject, html, text }) {
   const host = cfg.smtpHost;
+  if (isBlockedInternalSmtpHost(host)) {
+    throw new Error('Máy chủ SMTP không hợp lệ hoặc thuộc dải địa chỉ nội bộ bị chặn vì lý do bảo mật.');
+  }
   const port = Number(cfg.smtpPort) || 465;
   const useImplicitTls = port === 465 || (Boolean(cfg.smtpSecure) && port !== 587);
 

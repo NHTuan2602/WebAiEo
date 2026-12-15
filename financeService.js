@@ -13,6 +13,30 @@ const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
 export const DEFAULT_USD_TO_VND_RATE = 25_500;
 export const DEFAULT_DRIVE_FOLDER_URL = 'https://drive.google.com/drive/u/0/folders/1y8VWZq0xjGPvT1881R76JkggAHiv08kT';
 
+/**
+ * Neutralizes Excel/CSV formula injection (CWE-1236) in user-controlled text cells.
+ * Any string starting with =, +, -, @, \t, or \r (even after leading spaces) is prefixed with "'".
+ */
+export function sanitizeExcelCellString(value) {
+  if (value === null || value === undefined) return '';
+  const str = String(value);
+  if (!str) return '';
+  if (/^[=+\-@\t\r]/.test(str) || /^[ \u00a0]+[=+\-@\t\r]/.test(str)) {
+    return `'${str}`;
+  }
+  return str;
+}
+
+function formatExcelUsernameCell(username) {
+  const raw = String(username || '').trim();
+  if (!raw) return 'Thu thủ công';
+  // Preserve harmless "@username" display for normal alphanumeric usernames while blocking formula payloads like "@SUM(1,2)"
+  if (/^[a-z0-9_.-]{1,64}$/i.test(raw)) {
+    return `@${raw}`;
+  }
+  return sanitizeExcelCellString(`@${raw}`);
+}
+
 export const DEFAULT_FINANCE_EXPENSES = [
   {
     id: 'exp_default_gemini_pro',
@@ -548,15 +572,15 @@ export async function generateFinanceExcelBuffer(store, { monthKey = '' } = {}) 
   summary.revenueRows.forEach((r, idx) => {
     const row = wsRev.addRow({
       stt: idx + 1,
-      timeLabel: r.timeLabel,
-      orderCode: r.orderCode || r.id,
-      username: r.username ? `@${r.username}` : 'Thu thủ công',
-      userName: r.userName,
-      itemLabel: r.itemLabel,
+      timeLabel: sanitizeExcelCellString(r.timeLabel),
+      orderCode: sanitizeExcelCellString(r.orderCode || r.id),
+      username: formatExcelUsernameCell(r.username),
+      userName: sanitizeExcelCellString(r.userName),
+      itemLabel: sanitizeExcelCellString(r.itemLabel),
       amountVnd: r.amountVnd,
-      gateway: r.gateway,
-      confirmedBy: r.confirmedBy || '—',
-      note: r.note
+      gateway: sanitizeExcelCellString(r.gateway),
+      confirmedBy: sanitizeExcelCellString(r.confirmedBy || '—'),
+      note: sanitizeExcelCellString(r.note)
     });
     row.getCell(7).numFmt = vndFmt;
     row.getCell(7).font = { color: { argb: 'FF047857' }, bold: true };
@@ -590,13 +614,13 @@ export async function generateFinanceExcelBuffer(store, { monthKey = '' } = {}) 
   summary.revenueByAccount.forEach((acc, idx) => {
     const row = wsAcc.addRow({
       stt: idx + 1,
-      username: acc.username ? `@${acc.username}` : 'Thu thủ công',
-      userName: acc.userName,
+      username: formatExcelUsernameCell(acc.username),
+      userName: sanitizeExcelCellString(acc.userName),
       txCount: acc.txCount,
       totalAmountVnd: acc.totalAmountVnd,
-      gateways: acc.gateways,
-      itemsSummary: acc.itemsSummary,
-      lastPaidAtVn: acc.lastPaidAtVn
+      gateways: sanitizeExcelCellString(acc.gateways),
+      itemsSummary: sanitizeExcelCellString(acc.itemsSummary),
+      lastPaidAtVn: sanitizeExcelCellString(acc.lastPaidAtVn)
     });
     row.getCell(5).numFmt = vndFmt;
     row.getCell(5).font = { color: { argb: 'FF047857' }, bold: true };
@@ -631,13 +655,13 @@ export async function generateFinanceExcelBuffer(store, { monthKey = '' } = {}) 
   summary.expenseRows.forEach((e, idx) => {
     const row = wsExp.addRow({
       stt: idx + 1,
-      dateLabel: e.dateLabel,
-      name: e.name,
-      frequencyLabel: e.frequencyLabel,
+      dateLabel: sanitizeExcelCellString(e.dateLabel),
+      name: sanitizeExcelCellString(e.name),
+      frequencyLabel: sanitizeExcelCellString(e.frequencyLabel),
       originalAmount: e.originalAmount,
-      currency: e.currency,
+      currency: sanitizeExcelCellString(e.currency),
       amountVnd: e.amountVnd,
-      note: e.note
+      note: sanitizeExcelCellString(e.note)
     });
     row.getCell(5).numFmt = e.currency === 'USD' ? usdFmt : vndFmt;
     row.getCell(7).numFmt = vndFmt;

@@ -1673,6 +1673,16 @@ export default function App() {
       lastSyncDateKeyRef.current = snap.dateKey;
     }
     const snapScope = snap.scope || 'full';
+    // Monotonic version guards across ALL scopes so delayed Wi-Fi responses never rewind roomsDb/liveMatch
+    if (snapScope === 'game' && typeof snap.gameVersion === 'number' && snap.gameVersion < lastGameVersionRef.current) {
+      return;
+    }
+    if (snapScope === 'live' && typeof snap.liveVersion === 'number' && snap.liveVersion < lastLiveVersionRef.current) {
+      return;
+    }
+    if (snapScope === 'catalog' && typeof snap.catalogVersion === 'number' && snap.catalogVersion < lastCatalogVersionRef.current) {
+      return;
+    }
     if (typeof snap.version === 'number') {
       if (snapScope === 'full' && snap.version < lastSyncVersionRef.current) return;
       if (snap.version > lastSyncVersionRef.current) {
@@ -2302,10 +2312,14 @@ export default function App() {
       return q ? `/api/sync/stream?${q}` : '/api/sync/stream';
     };
 
+    let sseConsecutiveErrors = 0;
+    let sseAuthChecking = false;
+
     if (typeof EventSource !== 'undefined') {
       evtSource = new EventSource(buildStreamUrl());
       evtSource.onopen = () => {
         if (streamEpoch !== authEpochRef.current) return;
+        sseConsecutiveErrors = 0;
         sseOpenRef.current = true;
         markServerSyncSuccess();
       };
@@ -2428,6 +2442,26 @@ export default function App() {
         sseOpenRef.current = false;
         serverSyncConnectedRef.current = false;
         setServerSyncConnected(false);
+        sseConsecutiveErrors += 1;
+        // If stream failed repeatedly (e.g. HTTP 401 after session expired), verify auth once and stop reconnect loop
+        if (sseConsecutiveErrors >= 2 && !sseAuthChecking) {
+          sseAuthChecking = true;
+          fetch('/api/sync/auth/session', { cache: 'no-store' })
+            .then(r => (r.ok ? r.json() : null))
+            .then(data => {
+              if (streamEpoch !== authEpochRef.current) return;
+              if (data && data.authenticated === false) {
+                try {
+                  evtSource?.close();
+                } catch {}
+                applyRemoteSnapshotData.current?.({ authenticated: false });
+              }
+            })
+            .catch(() => {})
+            .finally(() => {
+              sseAuthChecking = false;
+            });
+        }
       };
     }
 
@@ -2750,7 +2784,8 @@ export default function App() {
       joinedRoomPin === activePin &&
       room.status === 'LOBBY' &&
       !myLobbyEntry &&
-      Date.now() - justJoinedLobbyAtRef.current > 2500
+      !myLiveEntry &&
+      Date.now() - justJoinedLobbyAtRef.current > 6000
     ) {
       setJoinedRoomPin(null);
       setGameSubState('JOIN');
@@ -2787,11 +2822,17 @@ export default function App() {
 
       let count = 3;
       lobbyCountdownTimerRef.current = setInterval(() => {
+        if (viewRef.current !== 'GAME_ARENA' || gameRuntimeRef.current?.subState !== 'COUNTDOWN') {
+          clearInterval(lobbyCountdownTimerRef.current);
+          setLobbyCountdown(null);
+          return;
+        }
         count -= 1;
         if (count <= 0) {
           clearInterval(lobbyCountdownTimerRef.current);
           setLobbyCountdown(null);
           const freshUser = currentUserRef.current || currentUser;
+          if (!freshUser) return;
           if (freshUser?.role === 'teacher') {
             prevLiveRanksRef.current = {};
             setLiveRankDeltas({});
@@ -3247,9 +3288,11 @@ export default function App() {
   }) => {
     if (!currentUser || currentUser.role === 'teacher' || gameRuntimeRef.current.isSandbox) return;
     const targetPin = joinedRoomPin || currentRoomPin;
-    const roomObj = roomsDb[targetPin];
-    const lobbyInfo = roomObj?.lobbyPlayers?.[currentUser.username];
+    const roomObj = roomsDbRef.current?.[targetPin] || roomsDb[targetPin];
+    const lobbyInfo = findRoomEntryCaseInsensitive(roomObj?.lobbyPlayers, currentUser.username);
     const clientBaseScore = Math.max(0, Number(scoreVal) - serverBonusTotalRef.current);
+    const parsedFreeze = Number(freezeCharges);
+    const safeFreezeCharges = Number.isFinite(parsedFreeze) ? Math.max(0, Math.min(2, Math.floor(parsedFreeze))) : 2;
     const liveEntry = {
       username: currentUser.username,
       name: currentUser.name || currentUser.username,
@@ -3264,7 +3307,7 @@ export default function App() {
       lives: livesVal,
       round: roundNum,
       wordIdx: Math.max(0, Math.floor(Number(gameRuntimeRef.current?.wordIdx) || 0)),
-      freezeCharges: Math.max(0, Math.min(2, Math.floor(Number(freezeCharges) ?? 2))),
+      freezeCharges: safeFreezeCharges,
       progressText,
       finished,
       outcome,
@@ -3668,13 +3711,19 @@ export default function App() {
           setView('AUTH');
           return false;
         }
-        setRoomJoinForm(prev => ({ ...prev, pin: cleanPin }));
-        setRoomJoinError(data?.error || 'Không thể vào phòng lúc này.');
-        setArenaInitialMode('space_shooter');
-        setArenaEntryNonce(n => n + 1);
-        setGameSubState('JOIN');
-        gameRuntimeRef.current.subState = 'JOIN';
-        setView('GAME_ARENA');
+        const curActiveSub = gameRuntimeRef.current?.subState;
+        const isCurrentlyMidGame =
+          viewRef.current === 'GAME_ARENA' &&
+          (curActiveSub === 'PLAYING' || curActiveSub === 'COUNTDOWN' || curActiveSub === 'TRANSITION');
+        if (!isCurrentlyMidGame) {
+          setRoomJoinForm(prev => ({ ...prev, pin: cleanPin }));
+          setRoomJoinError(data?.error || 'Không thể vào phòng lúc này.');
+          setArenaInitialMode('space_shooter');
+          setArenaEntryNonce(n => n + 1);
+          setGameSubState('JOIN');
+          gameRuntimeRef.current.subState = 'JOIN';
+          setView('GAME_ARENA');
+        }
         showToast(data?.error || 'Không thể vào phòng lúc này.', 'error');
         return false;
       }
@@ -3760,7 +3809,16 @@ export default function App() {
     if (!freshUser || freshUser.role === 'teacher') return;
     const activeView = viewRef.current;
     const activeSub = gameRuntimeRef.current?.subState;
-    if (activeView === 'EXAM_MODE' || activeView === 'SPEAKING_MODE') {
+    const isActivelyInSpaceMatch =
+      activeView === 'GAME_ARENA' &&
+      (activeSub === 'PLAYING' ||
+        activeSub === 'COUNTDOWN' ||
+        activeSub === 'TRANSITION' ||
+        activeSub === 'HOST_SPECTATE');
+    if (isActivelyInSpaceMatch && !gameRuntimeRef.current?.isPractice && String(joinedRoomPin || currentRoomPin) === String(evt.pin)) {
+      return;
+    }
+    if (activeView === 'EXAM_MODE' || activeView === 'SPEAKING_MODE' || isActivelyInSpaceMatch) {
       setPendingRoomInvitePopup({
         pin: evt.pin,
         roomName: evt.roomName || `Phòng #${evt.pin}`,
@@ -3770,13 +3828,6 @@ export default function App() {
         directAdded: true,
         invitedAt: evt.pulledAt || Date.now()
       });
-      return;
-    }
-    if (
-      activeView === 'GAME_ARENA' &&
-      (activeSub === 'PLAYING' || activeSub === 'COUNTDOWN') &&
-      String(joinedRoomPin || currentRoomPin) === String(evt.pin)
-    ) {
       return;
     }
     handleJoinRoomViaInvite(evt.pin, evt.inviteToken || '', {
@@ -3794,7 +3845,8 @@ export default function App() {
     const activeSub = gameRuntimeRef.current?.subState;
     if (
       activeView === 'GAME_ARENA' &&
-      (activeSub === 'LOBBY' || activeSub === 'PLAYING' || activeSub === 'COUNTDOWN') &&
+      (activeSub === 'LOBBY' || activeSub === 'PLAYING' || activeSub === 'COUNTDOWN' || activeSub === 'TRANSITION') &&
+      !gameRuntimeRef.current?.isPractice &&
       String(joinedRoomPin || currentRoomPin) === String(evt.pin)
     ) {
       return;
@@ -8395,11 +8447,12 @@ export default function App() {
     img.src = url;
   }, [currentUser?.avatarUrl]);
 
-  // Helper to spawn particle bursts inside Space Arena Canvas
+  // Helper to spawn particle bursts inside Space Arena Canvas (capped for low-end mobile devices)
   const pushGameParticles = (x, y, color = '#00f2fe', count = 18) => {
     const arr = particlesRef.current;
-    for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+    const safeCount = Math.max(1, Math.min(36, Number(count) || 12));
+    for (let i = 0; i < safeCount; i++) {
+      const angle = (Math.PI * 2 * i) / safeCount + Math.random() * 0.4;
       const speed = 1.6 + Math.random() * 4.2;
       arr.push({
         x,
@@ -8410,6 +8463,9 @@ export default function App() {
         color,
         alpha: 1
       });
+    }
+    if (arr.length > 140) {
+      arr.splice(0, arr.length - 140);
     }
   };
 
@@ -8470,7 +8526,7 @@ export default function App() {
     if (view !== 'GAME_ARENA' || !currentUser || currentUser.role === 'teacher') return;
     if (gameRuntimeRef.current?.subState !== 'PLAYING' || gameRuntimeRef.current?.isSandbox) return;
     const activePin = joinedRoomPin || currentRoomPin;
-    const myLiveEntry = roomsDb[activePin]?.liveMatch?.[currentUser.username];
+    const myLiveEntry = findRoomEntryCaseInsensitive(roomsDb[activePin]?.liveMatch, currentUser.username);
     const remoteBonus = Number(myLiveEntry?.serverFirstBonusTotal) || 0;
     if (remoteBonus > serverBonusTotalRef.current) {
       const delta = remoteBonus - serverBonusTotalRef.current;
@@ -9223,6 +9279,9 @@ export default function App() {
         color: '#f43f5e',
         progress: 0
       });
+      if (homingLasersRef.current.length > 24) {
+        homingLasersRef.current.splice(0, homingLasersRef.current.length - 24);
+      }
       pushGameParticles(hitX, hitY, '#fb7185', 5);
     }
   };
@@ -9311,6 +9370,9 @@ export default function App() {
         color: '#10b981',
         progress: 0
       });
+      if (homingLasersRef.current.length > 24) {
+        homingLasersRef.current.splice(0, homingLasersRef.current.length - 24);
+      }
       pushGameParticles(hitX, hitY, '#34d399', 6);
 
       if (nextProgress >= target.length) {
@@ -9558,15 +9620,20 @@ export default function App() {
       if (!q) return;
       let choices = [];
       if (roundNum === 1) {
+        const safeWord = String(q.word ?? '').trim();
+        const safeDistractors = Array.isArray(q.distractors)
+          ? q.distractors.map(w => String(w ?? '').trim()).filter(Boolean)
+          : [];
         choices = [
-          { word: q.word, fullValue: q.word, isCorrect: true },
-          ...q.distractors.map(w => ({ word: w, fullValue: w, isCorrect: false }))
+          ...(safeWord ? [{ word: safeWord, fullValue: safeWord, isCorrect: true }] : []),
+          ...safeDistractors.map(w => ({ word: w, fullValue: w, isCorrect: false }))
         ].sort(() => Math.random() - 0.5);
       } else if (roundNum === 3 && Array.isArray(q.v3Choices)) {
-        choices = q.v3Choices.map((c, cIdx) => {
+        choices = q.v3Choices.map((rawC, cIdx) => {
+          const c = String(rawC ?? '');
           const code = String.fromCharCode(65 + cIdx);
           const shortWord = c.length > 16 ? `${code}. ${c.slice(0, 14)}…` : `${code}. ${c}`;
-          return { word: shortWord, fullValue: c, isCorrect: c === q.v3Target };
+          return { word: shortWord, fullValue: c, isCorrect: c === String(q.v3Target ?? '') };
         });
       }
 

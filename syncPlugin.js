@@ -74,6 +74,7 @@ import {
   formatMailTransportError,
   getEffectiveMailConfig,
   getPublicMailConfigSummary,
+  isBlockedInternalSmtpHost,
   isValidAppsScriptUrl,
   isValidEmailAddress,
   maskEmailAddress,
@@ -648,6 +649,122 @@ function mergeServerAndClientViolations(
   };
 }
 
+function checkStudentTestAccessForSession(store, viewer, test, payload = {}, nowMs = Date.now(), { checkMaxAttempts = true } = {}) {
+  if (!viewer?.username) {
+    return { allowed: false, status: 401, error: 'Vui lòng đăng nhập để bắt đầu bài thi.' };
+  }
+  if (!test) {
+    return { allowed: false, status: 404, error: 'Không tìm thấy đề thi.' };
+  }
+  const isStaff = viewer.role === 'teacher' || Boolean(viewer.isSuperAdmin);
+  if (isStaff) return { allowed: true };
+
+  if (test.visibility === 'private') {
+    return { allowed: false, status: 403, error: 'Đề thi này đang ở chế độ riêng tư.' };
+  }
+  const viewerRecord = store.users?.[viewer.username] || viewer;
+  if (viewer.isGuest && test.testMode === 'single_skill') {
+    return {
+      allowed: false,
+      status: 403,
+      error: 'Tài khoản Khách không có quyền truy cập Daily Zone — chỉ được phép làm Đề Thực Chiến & Mock Test.'
+    };
+  }
+  const assigned = normalizeClassIdList(test.assignedClassIds);
+  if (assigned.length > 0) {
+    const viewerClsSet = getViewerClassIdSet(store, viewer.username);
+    if (!assigned.some(cid => viewerClsSet.has(cid))) {
+      return { allowed: false, status: 403, error: 'Đề / bài tập này chỉ giao riêng cho các lớp học được chỉ định.' };
+    }
+  }
+  if (!hasTestPurchaseAccess(viewerRecord, test)) {
+    const priceLabel = formatVndCurrency(getTestPurchasePriceVnd(test));
+    return {
+      allowed: false,
+      status: 403,
+      error: `Đề thi 4 kỹ năng này có chi phí test ${priceLabel} (1 lượt). Vui lòng mở khóa trước khi làm bài!`
+    };
+  }
+  const examPass = test?.focusSkill !== 'speaking' ? String(test?.examPassword || '').trim() : '';
+  if (examPass) {
+    const examUnlockKey = `${viewer.username}::${test.id}`;
+    const persistedExamUnlockTs = Number(store.unlockedExamRooms?.[examUnlockKey] || 0);
+    const unlockedExamPersisted = persistedExamUnlockTs > 0 && nowMs - persistedExamUnlockTs <= 24 * 60 * 60 * 1000;
+    const unlockedExamMem = Boolean(store._unlockedExamRooms?.has(examUnlockKey)) || unlockedExamPersisted;
+    const examUnlockPayload = payload?.examUnlockToken ? verifyToken(payload.examUnlockToken, store._authSecret) : null;
+    const examTokenOk = Boolean(
+      examUnlockPayload &&
+      examUnlockPayload.kind === 'exam_unlock' &&
+      examUnlockPayload.username === viewer.username &&
+      examUnlockPayload.testId === test.id
+    );
+    if (!unlockedExamMem && !examTokenOk) {
+      return {
+        allowed: false,
+        status: 403,
+        code: 'EXAM_PASSWORD_REQUIRED',
+        error: 'Bài thi yêu cầu nhập đúng Mật khẩu lớp / Team do Ms. Như cấp trước khi vào làm bài.'
+      };
+    }
+  }
+  const spRoomPass = String(test.speaking?.roomPassword || test.examPassword || '').trim();
+  const isSpExamRoom =
+    test.testMode === 'single_skill' &&
+    test.focusSkill === 'speaking' &&
+    (test.speaking?.speakingTrack === 'exam_room' || Boolean(spRoomPass));
+  if (isSpExamRoom && spRoomPass) {
+    const spUnlockKey = `${viewer.username}::${test.id}`;
+    const persistedSpUnlockTs = Number(store.unlockedSpeakingRooms?.[spUnlockKey] || 0);
+    const unlockedSpPersisted = persistedSpUnlockTs > 0 && nowMs - persistedSpUnlockTs <= 24 * 60 * 60 * 1000;
+    const unlockedMem = Boolean(store._unlockedSpeakingRooms?.has(spUnlockKey)) || unlockedSpPersisted;
+    const unlockPayload = payload?.speakingUnlockToken ? verifyToken(payload.speakingUnlockToken, store._authSecret) : null;
+    const unlockedTokenOk = Boolean(
+      unlockPayload &&
+      unlockPayload.kind === 'speaking_unlock' &&
+      unlockPayload.username === viewer.username &&
+      unlockPayload.testId === test.id
+    );
+    if (!unlockedMem && !unlockedTokenOk) {
+      return {
+        allowed: false,
+        status: 403,
+        code: 'SPEAKING_PASSWORD_REQUIRED',
+        error: 'Bài Speaking này yêu cầu nhập đúng mật khẩu Team trước khi vào làm bài.'
+      };
+    }
+  }
+  const openAtMs = parseScheduleTimestampServer(test.openAt);
+  const dueAtMs = parseScheduleTimestampServer(test.dueAt);
+  if (openAtMs && nowMs < openAtMs) {
+    return { allowed: false, status: 403, error: `Bài làm này chưa mở (Mở lúc ${formatViDateTimeServer(openAtMs)}).` };
+  }
+  if (test.scheduleMode === 'deadline_lock' && dueAtMs && nowMs > dueAtMs + 30_000) {
+    return { allowed: false, status: 403, error: `Bài làm này đã hết hạn nộp lúc ${formatViDateTimeServer(dueAtMs)}.` };
+  }
+  if (checkMaxAttempts) {
+    const isPerAttemptMock = Boolean(isPerAttemptPaidTest(test, store.paymentConfig));
+    const effectiveMaxAttempts =
+      test.testMode !== 'single_skill' && !isPerAttemptMock
+        ? (Number(test.maxAttempts) > 0 ? Number(test.maxAttempts) : 1)
+        : isPerAttemptMock
+        ? 0
+        : (Number(test?.maxAttempts) || 0);
+    if (effectiveMaxAttempts > 0) {
+      const prevCount = (store.attempts || []).filter(
+        a => a.testId === test.id && (a.studentId === viewer.username || a.studentUsername === viewer.username)
+      ).length;
+      if (prevCount >= effectiveMaxAttempts) {
+        return {
+          allowed: false,
+          status: 403,
+          error: `Đề thi thật chỉ được làm tối đa ${effectiveMaxAttempts} lượt - bạn đã hoàn thành lượt thi này.`
+        };
+      }
+    }
+  }
+  return { allowed: true };
+}
+
 function startOrResumeExamSessionInRam(store, viewer, currentSid = '', payload = {}, nowMs = Date.now()) {
   if (!viewer?.username) {
     return { ok: false, status: 401, error: 'Vui lòng đăng nhập để bắt đầu bài thi.' };
@@ -662,6 +779,19 @@ function startOrResumeExamSessionInRam(store, viewer, currentSid = '', payload =
   const maxViolations = resolveTestMaxViolations(test);
   const { sessions, activeByUser } = ensureExamSessionMaps(store);
   const uKey = String(viewer.username).trim().toLowerCase();
+
+  // Enforce full test access controls (visibility, class, purchase, password, schedule) BEFORE creating/resuming session
+  if (!isStaff) {
+    const accessCheck = checkStudentTestAccessForSession(store, viewer, test, payload, nowMs, { checkMaxAttempts: false });
+    if (!accessCheck.allowed) {
+      return {
+        ok: false,
+        status: accessCheck.status || 403,
+        error: accessCheck.error,
+        ...(accessCheck.code ? { code: accessCheck.code } : {})
+      };
+    }
+  }
 
   // Enforce Mock Test 300k single-device lock ONLY for students when an active monitored session exists
   if (!isStaff) {
@@ -729,6 +859,19 @@ function startOrResumeExamSessionInRam(store, viewer, currentSid = '', payload =
           monitorChanged: false
         };
       }
+    }
+  }
+
+  // Enforce maxAttempts before creating a brand-new exam session (existing resumable sessions already returned above)
+  if (!isStaff) {
+    const attemptLimitCheck = checkStudentTestAccessForSession(store, viewer, test, payload, nowMs, { checkMaxAttempts: true });
+    if (!attemptLimitCheck.allowed) {
+      return {
+        ok: false,
+        status: attemptLimitCheck.status || 403,
+        error: attemptLimitCheck.error,
+        ...(attemptLimitCheck.code ? { code: attemptLimitCheck.code } : {})
+      };
     }
   }
 
@@ -2851,25 +2994,87 @@ export function normalizeServerRoom(raw = {}, pinKey = '', now = Date.now()) {
       ? Array.from(new Set(raw.invitedClassIds.map(id => String(id || '').trim()).filter(Boolean))).slice(-40)
       : [],
     inviteTokens: Array.isArray(raw?.inviteTokens)
-      ? Array.from(new Set(raw.inviteTokens.map(tok => String(tok || '').trim()).filter(Boolean))).slice(-30)
+      ? (() => {
+          const seen = new Map();
+          for (const item of raw.inviteTokens) {
+            if (typeof item === 'string') {
+              const tok = item.trim();
+              if (tok) seen.set(tok, { token: tok, usernames: [], classIds: [], legacy: true });
+            } else if (item && typeof item === 'object') {
+              const tok = String(item.token || '').trim();
+              if (!tok) continue;
+              const usernames = Array.isArray(item.usernames)
+                ? Array.from(new Set(item.usernames.map(u => String(u || '').trim().toLowerCase()).filter(Boolean))).slice(0, 200)
+                : [];
+              const classIds = Array.isArray(item.classIds)
+                ? Array.from(new Set(item.classIds.map(c => String(c || '').trim()).filter(Boolean))).slice(0, 40)
+                : [];
+              seen.set(tok, {
+                token: tok,
+                usernames,
+                classIds,
+                scope: item.scope === 'all' ? 'all' : 'targeted',
+                ...(item.legacy ? { legacy: true } : {})
+              });
+            }
+          }
+          return Array.from(seen.values()).slice(-30);
+        })()
       : []
   };
 }
 
+function appendBoundRoomInviteToken(normRoom, token, { usernames = [], classIds = [] } = {}) {
+  const cleanTok = String(token || '').trim();
+  if (!cleanTok) return;
+  const cleanU = Array.from(new Set((usernames || []).map(u => String(u || '').trim().toLowerCase()).filter(Boolean))).slice(0, 200);
+  const cleanC = Array.from(new Set((classIds || []).map(c => String(c || '').trim()).filter(Boolean))).slice(0, 40);
+  const existing = Array.isArray(normRoom.inviteTokens) ? normRoom.inviteTokens : [];
+  const filtered = existing.filter(entry => {
+    const t = typeof entry === 'string' ? entry.trim() : String(entry?.token || '').trim();
+    return t && t !== cleanTok;
+  });
+  filtered.push({
+    token: cleanTok,
+    usernames: cleanU,
+    classIds: cleanC,
+    scope: cleanU.length === 0 && cleanC.length === 0 ? 'all' : 'targeted'
+  });
+  normRoom.inviteTokens = filtered.slice(-30);
+}
+
 function isStudentInvitedToRoom(normRoom, viewer, store, inviteToken = '') {
   if (!normRoom || !viewer?.username) return false;
-  const cleanToken = String(inviteToken || '').trim();
-  if (cleanToken && Array.isArray(normRoom.inviteTokens) && normRoom.inviteTokens.includes(cleanToken)) {
-    return true;
-  }
   const viewerLower = String(viewer.username).trim().toLowerCase();
+  const viewerClassSet = store ? getViewerClassIdSet(store, viewer.username) : new Set();
+
   if (Array.isArray(normRoom.invitedUsernames) && normRoom.invitedUsernames.includes(viewerLower)) {
     return true;
   }
-  if (Array.isArray(normRoom.invitedClassIds) && normRoom.invitedClassIds.length > 0 && store) {
-    const viewerClassSet = getViewerClassIdSet(store, viewer.username);
+  if (Array.isArray(normRoom.invitedClassIds) && normRoom.invitedClassIds.length > 0) {
     if (normRoom.invitedClassIds.some(cid => viewerClassSet.has(cid))) {
       return true;
+    }
+  }
+
+  const cleanToken = String(inviteToken || '').trim();
+  if (cleanToken && Array.isArray(normRoom.inviteTokens)) {
+    const matched = normRoom.inviteTokens.find(entry => {
+      const t = typeof entry === 'string' ? entry.trim() : String(entry?.token || '').trim();
+      return t === cleanToken;
+    });
+    if (matched) {
+      if (typeof matched === 'string' || matched.legacy) {
+        // Legacy unbound token only works if the room had no targeted invite restriction
+        const hasSpecificTargets =
+          (Array.isArray(normRoom.invitedUsernames) && normRoom.invitedUsernames.length > 0) ||
+          (Array.isArray(normRoom.invitedClassIds) && normRoom.invitedClassIds.length > 0);
+        if (!hasSpecificTargets) return true;
+        return false;
+      }
+      if (matched.scope === 'all') return true;
+      if (Array.isArray(matched.usernames) && matched.usernames.includes(viewerLower)) return true;
+      if (Array.isArray(matched.classIds) && matched.classIds.some(cid => viewerClassSet.has(cid))) return true;
     }
   }
   return false;
@@ -3583,7 +3788,7 @@ function writeBinaryAndMetaWithEnospcRecovery(store, binPath, buffer, metaPath, 
   }
 }
 
-function saveAudioRecord(store, { audioId, mimeType, dataBase64, buffer: rawBuffer, username = '', attemptId = '', questionId = '' }) {
+function saveAudioRecord(store, { audioId, mimeType, dataBase64, buffer: rawBuffer, username = '', uploaderRole = '', isPrompt = false, attemptId = '', questionId = '' }) {
   const safeId = sanitizeAudioId(audioId) || `spk_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
   const cleanMime = cleanAudioMimeType(mimeType);
   const rawB64 = String(dataBase64 || '').replace(/^data:[^;]+;base64,/, '');
@@ -3595,6 +3800,8 @@ function saveAudioRecord(store, { audioId, mimeType, dataBase64, buffer: rawBuff
     ext,
     sizeBytes: buffer.length,
     username,
+    ...(uploaderRole ? { uploaderRole } : {}),
+    ...(isPrompt ? { isPrompt: true } : {}),
     attemptId,
     questionId,
     createdAt: Date.now()
@@ -7698,6 +7905,10 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
       if (targetUser.role === 'teacher' && targetKey !== viewer.username && !isSuperAdmin) {
         return { allowed: false, status: 403, error: 'Chỉ Quản trị hệ thống mới có thể đổi mật khẩu của tài khoản Giáo viên khác.' };
       }
+      const nextPass = String(payload?.password || '').trim();
+      if (nextPass.length < 6 || nextPass.length > 128) {
+        return { allowed: false, status: 400, error: 'Mật khẩu mới phải dài từ 6 đến 128 ký tự.' };
+      }
       return { allowed: true };
     }
 
@@ -7736,6 +7947,9 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
         return { allowed: false, status: 403, error: 'Không thể tự xóa tài khoản đang đăng nhập.' };
       }
       if (targetUser?.role === 'teacher') {
+        if (!isSuperAdmin) {
+          return { allowed: false, status: 403, error: 'Chỉ Quản trị hệ thống mới có quyền xóa tài khoản Giáo viên.' };
+        }
         const remainingTeachers = Object.values(store.users || {}).filter(
           u => u && u.role === 'teacher' && !u.isSuperAdmin && u.username !== SUPER_ADMIN_USERNAME && u.username !== targetKey
         ).length;
@@ -7755,6 +7969,15 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
         : [];
       if (rawNames.length === 0) {
         return { allowed: false, status: 400, error: 'Chưa chọn tài khoản nào để xóa.' };
+      }
+      if (!isSuperAdmin) {
+        const hasProtectedTeacher = rawNames.some(uname => {
+          const target = store.users?.[uname];
+          return Boolean(target?.role === 'teacher' || target?.isSuperAdmin || uname === SUPER_ADMIN_USERNAME);
+        });
+        if (hasProtectedTeacher) {
+          return { allowed: false, status: 403, error: 'Chỉ Quản trị hệ thống mới có quyền xóa tài khoản Giáo viên.' };
+        }
       }
       const deletableNames = rawNames.filter(uname => {
         const target = store.users?.[uname];
@@ -8078,29 +8301,65 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
 
     case 'JOIN_LOBBY': {
       const cleanPin = String(payload?.pin || '').trim();
-      const room = store.rooms?.[cleanPin];
-      if (!cleanPin || !room) {
+      const rawRoom = store.rooms?.[cleanPin];
+      if (!cleanPin || !rawRoom) {
         return { allowed: false, status: 404, error: 'Không tìm thấy phòng đấu.' };
+      }
+      const normRoom = normalizeServerRoom(rawRoom, cleanPin);
+      if (normRoom.status === 'ENDED') {
+        return { allowed: false, status: 403, error: 'Phòng đấu này đã kết thúc.' };
       }
       if (!isTeacher) {
         if (payload?.player?.username && payload.player.username !== viewer.username) {
           return { allowed: false, status: 403, error: 'Không thể vào phòng dưới tên người khác.' };
         }
-        const alreadyIn = Boolean(room.lobbyPlayers?.[viewer.username]);
-        const isVipSelfHost = room.roomMode === 'friend_vip' && room.hostUsername === viewer.username;
-        const maxPlayers = Math.max(2, Math.min(30, Number(room.maxPlayers) || 30));
-        const currentLobbyCount = Object.keys(room.lobbyPlayers || {}).length;
+        const viewerLower = String(viewer.username || '').trim().toLowerCase();
+        const alreadyIn = Boolean(
+          Object.keys(normRoom.lobbyPlayers || {}).some(k => k.toLowerCase() === viewerLower) ||
+          Object.keys(normRoom.liveMatch || {}).some(k => k.toLowerCase() === viewerLower)
+        );
+        const isVipSelfHost = normRoom.roomMode === 'friend_vip' && normRoom.hostUsername === viewer.username;
+        const hasValidInvite = isStudentInvitedToRoom(normRoom, viewer, store, payload?.inviteToken);
+        if (normRoom.status === 'PLAYING' && !alreadyIn && !isVipSelfHost && !hasValidInvite) {
+          return { allowed: false, status: 403, error: 'Trận đấu đang diễn ra! Không thể tự ý vào phòng lúc này.' };
+        }
+        const maxPlayers = Math.max(2, Math.min(30, Number(normRoom.maxPlayers) || 30));
+        const currentLobbyCount = Object.keys(normRoom.lobbyPlayers || {}).length;
         if (!alreadyIn && !isVipSelfHost && currentLobbyCount >= maxPlayers) {
           return { allowed: false, status: 403, error: `Phòng đấu đã đủ số lượng tối đa ${maxPlayers} người chơi!` };
         }
-        if (!alreadyIn && !isVipSelfHost && room.pass && String(payload?.roomPass || '').trim() !== String(room.pass).trim()) {
+        if (
+          !alreadyIn &&
+          !isVipSelfHost &&
+          !hasValidInvite &&
+          normRoom.pass &&
+          String(payload?.roomPass || '').trim() !== String(normRoom.pass).trim()
+        ) {
           return { allowed: false, status: 403, error: 'Mật khẩu phòng không chính xác.' };
         }
       }
       return { allowed: true };
     }
 
-    case 'UPDATE_LOBBY_PLAYER':
+    case 'UPDATE_LOBBY_PLAYER': {
+      const cleanPin = String(payload?.pin || '').trim();
+      const targetUname = payload?.username;
+      const room = cleanPin ? store.rooms?.[cleanPin] : null;
+      if (!cleanPin || !room) {
+        return { allowed: false, status: 404, error: 'Không tìm thấy phòng đấu.' };
+      }
+      if (!isTeacher) {
+        if (targetUname && targetUname !== viewer.username) {
+          return { allowed: false, status: 403, error: 'Không thể thao tác dữ liệu game của người chơi khác.' };
+        }
+        const isVipSelfHost = room.roomMode === 'friend_vip' && room.hostUsername === viewer.username;
+        if (!room.lobbyPlayers?.[viewer.username] && !isVipSelfHost) {
+          return { allowed: false, status: 403, error: 'Bạn chưa tham gia sảnh chờ của phòng này.' };
+        }
+      }
+      return { allowed: true };
+    }
+
     case 'LEAVE_LOBBY':
     case 'UPDATE_LIVE_SCORE':
     case 'UPDATE_SCORE': {
@@ -8108,13 +8367,35 @@ function authorizeSyncAction(store, type, payload = {}, viewer = null) {
       if (!isTeacher && targetUname && targetUname !== viewer.username) {
         return { allowed: false, status: 403, error: 'Không thể thao tác dữ liệu game của người chơi khác.' };
       }
+      if (!isTeacher && (type === 'UPDATE_LIVE_SCORE' || type === 'UPDATE_SCORE')) {
+        const cleanPin = String(payload?.pin || '').trim();
+        const room = cleanPin ? store.rooms?.[cleanPin] : null;
+        if (!room) {
+          return { allowed: false, status: 404, error: 'Không tìm thấy phòng đấu.' };
+        }
+        if (room.status === 'LOBBY') {
+          return { allowed: false, status: 403, error: 'Trận đấu chưa bắt đầu — không thể ghi nhận điểm.' };
+        }
+      }
       return { allowed: true };
     }
 
     case 'SEND_LOBBY_CHAT': {
+      const cleanPin = String(payload?.pin || '').trim();
+      const room = cleanPin ? store.rooms?.[cleanPin] : null;
+      if (!cleanPin || !room) {
+        return { allowed: false, status: 404, error: 'Không tìm thấy phòng đấu.' };
+      }
       const msgUname = payload?.message?.username;
       if (!isTeacher && msgUname && msgUname !== viewer.username) {
         return { allowed: false, status: 403, error: 'Không thể gửi tin nhắn dưới danh nghĩa người khác.' };
+      }
+      if (!isTeacher) {
+        const isVipSelfHost = room.roomMode === 'friend_vip' && room.hostUsername === viewer.username;
+        const inRoom = Boolean(room.lobbyPlayers?.[viewer.username] || room.liveMatch?.[viewer.username] || isVipSelfHost);
+        if (!inRoom) {
+          return { allowed: false, status: 403, error: 'Bạn cần vào phòng đấu trước khi gửi tin nhắn.' };
+        }
       }
       return { allowed: true };
     }
@@ -8824,8 +9105,9 @@ function upsertSingleUserInStore(store, rawUname, rawUser, viewer) {
   return true;
 }
 
-function deleteSingleUserFromStore(store, uname, { purgeAttempts = false, viewerUsername = '' } = {}) {
+function deleteSingleUserFromStore(store, uname, { purgeAttempts = false, viewerUsername = '', isSuperAdmin = false } = {}) {
   if (!uname || uname === SUPER_ADMIN_USERNAME || store.users?.[uname]?.isSuperAdmin) return false;
+  if (store.users?.[uname]?.role === 'teacher' && !isSuperAdmin) return false;
   if (viewerUsername && uname === viewerUsername) return false;
   if (!store.deletedUserIds.includes(uname)) {
     store.deletedUserIds.push(uname);
@@ -8994,32 +9276,70 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
     case 'JOIN_LOBBY': {
       const cleanPin = String(payload.pin || '').trim();
-      const player = payload.player;
-      if (!cleanPin || !player?.username) break;
-      const base = normalizeServerRoom(store.rooms[cleanPin] || {}, cleanPin);
-      const existingPlayer = base.lobbyPlayers[player.username];
+      const rawPlayer = payload.player;
+      if (!cleanPin || !store.rooms?.[cleanPin]) break;
+      const isTeacherActor = viewer?.role === 'teacher' || Boolean(viewer?.isSuperAdmin);
+      const targetUsername = isTeacherActor
+        ? String(rawPlayer?.username || viewer?.username || '').trim()
+        : String(viewer?.username || '').trim();
+      if (!targetUsername) break;
+      const base = normalizeServerRoom(store.rooms[cleanPin], cleanPin);
+      if (base.status === 'ENDED') break;
+      const existingPlayer = base.lobbyPlayers[targetUsername];
+      const isVipSelfHost = base.roomMode === 'friend_vip' && base.hostUsername === targetUsername;
+      const hasValidInvite = !isTeacherActor && isStudentInvitedToRoom(base, viewer, store, payload?.inviteToken);
       const isFriendAutoApprove = base.roomMode === 'friend_vip';
-      const approved = isFriendAutoApprove
+      const approved = isFriendAutoApprove || hasValidInvite
         ? true
-        : viewer?.role === 'teacher'
-        ? Boolean(player.approved ?? existingPlayer?.approved)
+        : isTeacherActor
+        ? Boolean(rawPlayer?.approved ?? existingPlayer?.approved)
         : Boolean(existingPlayer?.approved);
       const activeTeams = getActiveTeamIds(base.teamCount);
-      const needsAutoTeam = activeTeams.length > 0 && (base.roomMode === 'friend_vip' || player.role !== 'teacher');
-      const requestedTeam = activeTeams.includes(player.teamId)
-        ? player.teamId
+      const playerRole = isTeacherActor ? (rawPlayer?.role || 'teacher') : 'student';
+      const needsAutoTeam = activeTeams.length > 0 && (base.roomMode === 'friend_vip' || playerRole !== 'teacher');
+      const requestedTeam = activeTeams.includes(rawPlayer?.teamId)
+        ? rawPlayer.teamId
         : activeTeams.includes(existingPlayer?.teamId)
         ? existingPlayer.teamId
         : '';
       const resolvedTeamId = needsAutoTeam
-        ? (requestedTeam || pickBalancedTeamId(base.lobbyPlayers, base.teamCount, base.roomMode, player.username))
+        ? (requestedTeam || pickBalancedTeamId(base.lobbyPlayers, base.teamCount, base.roomMode, targetUsername))
         : '';
-      base.lobbyPlayers[player.username] = {
-        ...(existingPlayer || {}),
-        ...player,
-        ...(resolvedTeamId ? { teamId: resolvedTeamId } : {}),
-        approved
-      };
+      if (isTeacherActor) {
+        base.lobbyPlayers[targetUsername] = {
+          ...(existingPlayer || {}),
+          ...(rawPlayer && typeof rawPlayer === 'object' ? rawPlayer : {}),
+          username: targetUsername,
+          ...(resolvedTeamId ? { teamId: resolvedTeamId } : {}),
+          approved
+        };
+      } else {
+        // Strict field whitelist for student JOIN_LOBBY (prevents mass assignment of isHost/role/approved/VIP)
+        const viewerRec = store.users?.[targetUsername] || viewer || {};
+        base.lobbyPlayers[targetUsername] = {
+          ...(existingPlayer || {}),
+          username: targetUsername,
+          name: viewerRec.name || targetUsername,
+          role: 'student',
+          isHost: isVipSelfHost,
+          ...(Number(viewerRec.aieoVipExpiresAt) > 0 ? { aieoVipExpiresAt: Number(viewerRec.aieoVipExpiresAt) } : {}),
+          ...(viewerRec.vipRedNameEnabled !== undefined ? { vipRedNameEnabled: Boolean(viewerRec.vipRedNameEnabled) } : {}),
+          ...(viewerRec.vipNameColor ? { vipNameColor: normalizeVipNameColor(viewerRec.vipNameColor) } : {}),
+          ...(viewerRec.vipTagEnabled !== undefined ? { vipTagEnabled: Boolean(viewerRec.vipTagEnabled) } : {}),
+          ...(viewerRec.vipNeonCoverEnabled !== undefined ? { vipNeonCoverEnabled: Boolean(viewerRec.vipNeonCoverEnabled) } : {}),
+          ...(viewerRec.vipNeonCoverColor ? { vipNeonCoverColor: normalizeVipNeonCoverColor(viewerRec.vipNeonCoverColor) } : {}),
+          colorId: typeof rawPlayer?.colorId === 'string' && rawPlayer.colorId.trim() ? rawPlayer.colorId.trim().slice(0, 32) : (existingPlayer?.colorId || 'cyan'),
+          animalId: typeof rawPlayer?.animalId === 'string' && rawPlayer.animalId.trim() ? rawPlayer.animalId.trim().slice(0, 32) : (existingPlayer?.animalId || 'cat'),
+          accessoryId: typeof rawPlayer?.accessoryId === 'string' && rawPlayer.accessoryId.trim() ? rawPlayer.accessoryId.trim().slice(0, 32) : (existingPlayer?.accessoryId || 'crown'),
+          avatarUrl: resolveEffectiveUserAvatarUrl(viewerRec),
+          ready: isVipSelfHost || hasValidInvite ? true : Boolean(rawPlayer?.ready ?? existingPlayer?.ready),
+          ...(resolvedTeamId ? { teamId: resolvedTeamId } : {}),
+          approved,
+          chat: existingPlayer?.chat || '',
+          chatAt: existingPlayer?.chatAt || 0,
+          joinedAt: existingPlayer?.joinedAt || Date.now()
+        };
+      }
       store.rooms[cleanPin] = base;
       changed = true;
       break;
@@ -9069,12 +9389,31 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
     case 'UPDATE_LOBBY_PLAYER': {
       const cleanPin = String(payload.pin || '').trim();
-      const username = payload.username;
-      if (!cleanPin || !username) break;
-      const base = normalizeServerRoom(store.rooms[cleanPin] || {}, cleanPin);
-      const current = base.lobbyPlayers[username] || payload.fallbackPlayer;
+      const isTeacherActor = viewer?.role === 'teacher' || Boolean(viewer?.isSuperAdmin);
+      const username = isTeacherActor ? String(payload.username || '').trim() : String(viewer?.username || '').trim();
+      if (!cleanPin || !username || !store.rooms?.[cleanPin]) break;
+      const base = normalizeServerRoom(store.rooms[cleanPin], cleanPin);
+      const current = base.lobbyPlayers[username];
       if (!current) break;
-      const nextPatch = { ...(payload.patch || {}) };
+
+      const rawPatch = payload.patch && typeof payload.patch === 'object' ? payload.patch : {};
+      let nextPatch;
+      if (isTeacherActor) {
+        nextPatch = { ...rawPatch };
+      } else {
+        // Strict whitelist for student self-updates (blocks approved/isHost/role/username/VIP tampering)
+        nextPatch = {};
+        if (rawPatch.ready !== undefined) nextPatch.ready = Boolean(rawPatch.ready);
+        if (typeof rawPatch.colorId === 'string' && rawPatch.colorId.trim()) nextPatch.colorId = rawPatch.colorId.trim().slice(0, 32);
+        if (typeof rawPatch.animalId === 'string' && rawPatch.animalId.trim()) nextPatch.animalId = rawPatch.animalId.trim().slice(0, 32);
+        if (typeof rawPatch.accessoryId === 'string' && rawPatch.accessoryId.trim()) nextPatch.accessoryId = rawPatch.accessoryId.trim().slice(0, 32);
+        if (typeof rawPatch.displayName === 'string' && rawPatch.displayName.trim()) nextPatch.name = rawPatch.displayName.trim().slice(0, 60);
+        if (typeof rawPatch.avatarUrl === 'string') nextPatch.avatarUrl = rawPatch.avatarUrl;
+        if (typeof rawPatch.teamId === 'string') {
+          const activeTeams = getActiveTeamIds(base.teamCount);
+          if (activeTeams.includes(rawPatch.teamId)) nextPatch.teamId = rawPatch.teamId;
+        }
+      }
       if (typeof nextPatch.avatarUrl === 'string' && nextPatch.avatarUrl.startsWith('data:')) {
         nextPatch.avatarUrl = externalizeDataUrl(store, nextPatch.avatarUrl).url;
       }
@@ -9086,7 +9425,8 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       }
       base.lobbyPlayers[username] = {
         ...current,
-        ...nextPatch
+        ...nextPatch,
+        username: current.username
       };
       store.rooms[cleanPin] = base;
       changed = true;
@@ -9108,31 +9448,46 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
     case 'SEND_LOBBY_CHAT': {
       const cleanPin = String(payload.pin || '').trim();
-      const message = payload.message;
-      if (!cleanPin || !message?.username || !message?.text) break;
+      const rawMessage = payload.message;
+      const cleanText = String(rawMessage?.text || '').trim().slice(0, 300);
+      if (!cleanPin || !store.rooms?.[cleanPin] || !cleanText) break;
       const now = Date.now();
-      const base = normalizeServerRoom(store.rooms[cleanPin] || {}, cleanPin, now);
-      const player = base.lobbyPlayers[message.username] || payload.fallbackPlayer || {
-        username: message.username,
-        name: message.name || message.username,
-        role: message.role || 'student',
-        colorId: message.colorId || 'cyan',
-        animalId: message.animalId || 'cat',
-        accessoryId: message.accessoryId || 'crown',
-        ready: true,
-        joinedAt: now
+      const base = normalizeServerRoom(store.rooms[cleanPin], cleanPin, now);
+      const isTeacherActor = viewer?.role === 'teacher' || Boolean(viewer?.isSuperAdmin);
+      const senderUsername = isTeacherActor
+        ? String(rawMessage?.username || viewer?.username || '').trim()
+        : String(viewer?.username || '').trim();
+      if (!senderUsername) break;
+      const existingLobbyPlayer = base.lobbyPlayers[senderUsername];
+      const existingLivePlayer = base.liveMatch[senderUsername];
+      const isVipSelfHost = base.roomMode === 'friend_vip' && base.hostUsername === senderUsername;
+      if (!isTeacherActor && !existingLobbyPlayer && !existingLivePlayer && !isVipSelfHost) {
+        break;
+      }
+      const cleanMsg = {
+        id: rawMessage?.id || now,
+        username: senderUsername,
+        name: existingLobbyPlayer?.name || existingLivePlayer?.name || viewer?.name || senderUsername,
+        role: isTeacherActor ? (rawMessage?.role || viewer?.role || 'teacher') : 'student',
+        colorId: existingLobbyPlayer?.colorId || rawMessage?.colorId || 'cyan',
+        animalId: existingLobbyPlayer?.animalId || rawMessage?.animalId || 'cat',
+        accessoryId: existingLobbyPlayer?.accessoryId || rawMessage?.accessoryId || 'crown',
+        text: cleanText,
+        time: rawMessage?.time || new Date(now).toLocaleTimeString('vi-VN')
       };
-      base.lobbyPlayers[message.username] = {
-        ...player,
-        chat: message.text,
-        chatAt: message.id || now
-      };
+      if (existingLobbyPlayer) {
+        base.lobbyPlayers[senderUsername] = {
+          ...existingLobbyPlayer,
+          chat: cleanText,
+          chatAt: cleanMsg.id || now
+        };
+      }
       const prevChats = Array.isArray(base.chatMessages) ? base.chatMessages : [];
-      if (!prevChats.some(m => m.id === message.id)) {
-        base.chatMessages = [...prevChats, message].slice(-50);
+      if (!prevChats.some(m => m.id === cleanMsg.id)) {
+        base.chatMessages = [...prevChats, cleanMsg].slice(-50);
       }
       if (!base.chatCycleStartedAt || prevChats.length === 0) {
-        base.chatCycleStartedAt = getServerChatMsgTs(message) || now;
+        base.chatCycleStartedAt = getServerChatMsgTs(cleanMsg) || now;
       }
       store.rooms[cleanPin] = base;
       changed = true;
@@ -9247,17 +9602,41 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
     case 'KICK_LOBBY_PLAYER': {
       const cleanPin = String(payload.pin || '').trim();
-      const username = payload.username;
+      const username = String(payload.username || '').trim();
       if (!cleanPin || !username || !store.rooms[cleanPin]) break;
       const base = normalizeServerRoom(store.rooms[cleanPin], cleanPin);
+      const uLower = username.toLowerCase();
       let touched = false;
-      if (base.lobbyPlayers[username]) {
-        delete base.lobbyPlayers[username];
+      Object.keys(base.lobbyPlayers || {}).forEach(k => {
+        if (k.toLowerCase() === uLower) {
+          delete base.lobbyPlayers[k];
+          touched = true;
+        }
+      });
+      Object.keys(base.liveMatch || {}).forEach(k => {
+        if (k.toLowerCase() === uLower) {
+          delete base.liveMatch[k];
+          touched = true;
+        }
+      });
+      if (Array.isArray(base.invitedUsernames) && base.invitedUsernames.includes(uLower)) {
+        base.invitedUsernames = base.invitedUsernames.filter(u => u !== uLower);
         touched = true;
       }
-      if (base.liveMatch[username]) {
-        delete base.liveMatch[username];
-        touched = true;
+      if (Array.isArray(base.inviteTokens) && base.inviteTokens.length > 0) {
+        const nextTokens = [];
+        for (const entry of base.inviteTokens) {
+          if (entry && typeof entry === 'object' && Array.isArray(entry.usernames) && entry.usernames.includes(uLower)) {
+            touched = true;
+            const remainingU = entry.usernames.filter(u => u !== uLower);
+            if (remainingU.length > 0 || (Array.isArray(entry.classIds) && entry.classIds.length > 0) || entry.scope === 'all') {
+              nextTokens.push({ ...entry, usernames: remainingU });
+            }
+          } else {
+            nextTokens.push(entry);
+          }
+        }
+        base.inviteTokens = nextTokens;
       }
       if (touched) {
         store.rooms[cleanPin] = base;
@@ -9290,10 +9669,11 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
     case 'UPDATE_LIVE_SCORE': {
       const cleanPin = String(payload.pin || '').trim();
-      const username = payload.username;
+      const username = viewer?.role === 'teacher' ? payload.username : (viewer?.username || payload.username);
       const entry = payload.entry;
-      if (!cleanPin || !username || !entry) break;
-      const base = normalizeServerRoom(store.rooms[cleanPin] || {}, cleanPin);
+      if (!cleanPin || !username || !entry || !store.rooms?.[cleanPin]) break;
+      const base = normalizeServerRoom(store.rooms[cleanPin], cleanPin);
+      if (viewer?.role !== 'teacher' && base.status !== 'PLAYING') break;
       const isRoomParticipant =
         viewer?.role === 'teacher' ||
         Boolean(base.lobbyPlayers?.[username] || base.liveMatch?.[username]);
@@ -9512,24 +9892,25 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
 
     case 'UPDATE_SCORE': {
       const cleanPin = String(payload.pin || '').trim();
-      const username = payload.username;
+      const username = viewer?.role === 'teacher' ? payload.username : (viewer?.username || payload.username);
       const record = payload.record;
       if (!cleanPin || !username || !record || !store.rooms?.[cleanPin]) break;
-      const base = normalizeServerRoom(store.rooms[cleanPin] || {}, cleanPin);
+      const base = normalizeServerRoom(store.rooms[cleanPin], cleanPin);
+      if (viewer?.role !== 'teacher' && base.status !== 'PLAYING' && base.status !== 'ENDED') break;
       if (viewer?.role !== 'teacher' && !base.lobbyPlayers?.[username] && !base.liveMatch?.[username]) break;
       const liveEntry = base.liveMatch?.[username] || null;
       if (viewer?.role !== 'teacher' && liveEntry?.eliminated === true) break;
       const prevRec = base.players[username];
       const liveBest = Math.max(0, Math.min(MAX_GAME_SCORE_CEILING, Math.round(Number(liveEntry?.score) || 0)));
       const rawIncomingScore = Math.max(0, Math.min(MAX_GAME_SCORE_CEILING, Math.round(Number(record.score) || 0)));
+      // Never accept unvalidated client rawIncomingScore when liveEntry is missing (blocks 50M leaderboard spoof)
       const clampedIncoming = viewer?.role !== 'teacher'
         ? liveEntry
           ? Math.min(rawIncomingScore, liveBest)
-          : base.status === 'ENDED'
-          ? Math.min(rawIncomingScore, Number(prevRec?.score) || 0)
-          : rawIncomingScore
+          : Math.min(rawIncomingScore, Number(prevRec?.score) || 0)
         : rawIncomingScore;
       const bestScore = Math.max(Number(prevRec?.score) || 0, clampedIncoming, liveBest);
+      if (viewer?.role !== 'teacher' && !liveEntry && bestScore <= (Number(prevRec?.score) || 0)) break;
       base.players[username] = {
         ...record,
         streak: Math.max(0, Math.min(2000, Math.round(Number(record.streak) || 0))),
@@ -9969,12 +10350,11 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       if (cleanPin && store.rooms?.[cleanPin]) {
         const normRoom = normalizeServerRoom(store.rooms[cleanPin], cleanPin);
         const inviteToken = crypto.randomBytes(12).toString('hex');
-        const nextTokens = Array.from(new Set([...(normRoom.inviteTokens || []), inviteToken])).slice(-30);
         const targetU = Array.isArray(payload?.targetUsernames)
           ? payload.targetUsernames.map(u => String(u || '').trim().toLowerCase()).filter(Boolean)
           : [];
         const targetC = normalizeClassIdList(payload?.targetClassIds);
-        normRoom.inviteTokens = nextTokens;
+        appendBoundRoomInviteToken(normRoom, inviteToken, { usernames: targetU, classIds: targetC });
         if (targetU.length > 0) {
           normRoom.invitedUsernames = Array.from(new Set([...(normRoom.invitedUsernames || []), ...targetU])).slice(-200);
         }
@@ -11437,7 +11817,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
     case 'DELETE_USER': {
       const uname = findUserKeyInStore(store, payload.username) || normalizeUsernameKey(payload.username);
       const targetSnap = uname ? store.users?.[uname] : null;
-      if (deleteSingleUserFromStore(store, uname, { purgeAttempts: Boolean(payload.purgeAttempts), viewerUsername: viewer?.username || '' })) {
+      if (deleteSingleUserFromStore(store, uname, { purgeAttempts: Boolean(payload.purgeAttempts), viewerUsername: viewer?.username || '', isSuperAdmin: Boolean(viewer?.isSuperAdmin) })) {
         appendAdminAuditLog(store, viewer, {
           action: 'DELETE_USER',
           category: 'user',
@@ -11455,7 +11835,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const purgeAttempts = payload.purgeAttempts !== false;
       for (const rawName of rawNames) {
         const uname = findUserKeyInStore(store, rawName) || normalizeUsernameKey(rawName);
-        if (deleteSingleUserFromStore(store, uname, { purgeAttempts, viewerUsername: viewer?.username || '' })) {
+        if (deleteSingleUserFromStore(store, uname, { purgeAttempts, viewerUsername: viewer?.username || '', isSuperAdmin: Boolean(viewer?.isSuperAdmin) })) {
           changed = true;
         }
       }
@@ -14995,8 +15375,8 @@ export function attachSyncMiddleware(
           });
           return;
         }
-        if (password.length < 4 || password.length > 128) {
-          sendJsonResponse(res, 400, { ok: false, error: 'Mật khẩu phải dài ít nhất 4 ký tự.' });
+        if (password.length < 6 || password.length > 128) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Mật khẩu phải dài ít nhất 6 ký tự.' });
           return;
         }
         const existingKey = findUserKeyInStore(store, rawUsername);
@@ -15137,8 +15517,8 @@ export function attachSyncMiddleware(
           sendJsonResponse(res, 400, { ok: false, error: 'Vui lòng nhập đầy đủ mật khẩu cũ và mật khẩu mới.' });
           return;
         }
-        if (newPassword.length < 4 || newPassword.length > 128) {
-          sendJsonResponse(res, 400, { ok: false, error: 'Mật khẩu mới phải dài từ 4 đến 128 ký tự.' });
+        if (newPassword.length < 6 || newPassword.length > 128) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Mật khẩu mới phải dài từ 6 đến 128 ký tự.' });
           return;
         }
         const target = store.users?.[viewer.username];
@@ -15467,8 +15847,8 @@ export function attachSyncMiddleware(
           sendJsonResponse(res, 400, { ok: false, error: 'Mã OTP phải gồm đúng 6 chữ số.' });
           return;
         }
-        if (newPassword.length < 4 || newPassword.length > 128) {
-          sendJsonResponse(res, 400, { ok: false, error: 'Mật khẩu mới phải dài từ 4 đến 128 ký tự.' });
+        if (newPassword.length < 6 || newPassword.length > 128) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Mật khẩu mới phải dài từ 6 đến 128 ký tự.' });
           return;
         }
         const matchedKey = findUserKeyInStore(store, rawUsername);
@@ -15553,12 +15933,20 @@ export function attachSyncMiddleware(
           });
           return;
         }
+        const nextSmtpHost = body?.smtpHost !== undefined ? String(body.smtpHost).trim() : (prev.smtpHost || '');
+        if ((nextProvider === 'smtp' || (body?.smtpHost !== undefined && nextSmtpHost)) && nextSmtpHost && isBlockedInternalSmtpHost(nextSmtpHost)) {
+          sendJsonResponse(res, 400, {
+            ok: false,
+            error: 'Địa chỉ máy chủ SMTP không hợp lệ (không được dùng localhost, IP nội bộ hoặc địa chỉ metadata).'
+          });
+          return;
+        }
         store.mailConfig = {
           provider: nextProvider,
           resendApiKey: body?.clearResendKey ? '' : (String(body?.resendApiKey || '').trim() || prev.resendApiKey || ''),
           brevoApiKey: body?.clearBrevoKey ? '' : (String(body?.brevoApiKey || '').trim() || prev.brevoApiKey || ''),
           appsScriptUrl: body?.clearAppsScriptUrl ? '' : (rawAppsScriptUrl || prev.appsScriptUrl || ''),
-          smtpHost: body?.smtpHost !== undefined ? String(body.smtpHost).trim() : (prev.smtpHost || ''),
+          smtpHost: nextSmtpHost,
           smtpPort: body?.smtpPort !== undefined ? (Number(body.smtpPort) || 465) : (prev.smtpPort || 465),
           smtpSecure: body?.smtpSecure !== undefined ? Boolean(body.smtpSecure) : (prev.smtpSecure !== false),
           smtpUser: body?.smtpUser !== undefined ? String(body.smtpUser).trim() : (prev.smtpUser || ''),
@@ -16652,7 +17040,7 @@ export function attachSyncMiddleware(
         normRoom.invitedUsernames = Array.from(
           new Set([...(normRoom.invitedUsernames || []), ...addedUsernames.map(u => u.toLowerCase())])
         ).slice(-200);
-        normRoom.inviteTokens = Array.from(new Set([...(normRoom.inviteTokens || []), inviteToken])).slice(-30);
+        appendBoundRoomInviteToken(normRoom, inviteToken, { usernames: addedUsernames, classIds: [] });
         store.rooms[cleanPin] = normRoom;
 
         const notifItem = appendStoreNotification(
@@ -16758,7 +17146,7 @@ export function attachSyncMiddleware(
 
         const nowMs = Date.now();
         const inviteToken = crypto.randomBytes(12).toString('hex');
-        normRoom.inviteTokens = Array.from(new Set([...(normRoom.inviteTokens || []), inviteToken])).slice(-30);
+        appendBoundRoomInviteToken(normRoom, inviteToken, { usernames: targetUsernames, classIds: cleanClassIds });
         if (targetUsernames.length > 0) {
           normRoom.invitedUsernames = Array.from(
             new Set([...(normRoom.invitedUsernames || []), ...targetUsernames.map(u => u.toLowerCase())])
@@ -16979,7 +17367,7 @@ export function attachSyncMiddleware(
           (existingLiveKey ? normRoom.liveMatch?.[existingLiveKey] : null) ||
           null;
         const safeFallbackRoom = (() => {
-          const { pass: _hiddenPass, ...rest } = normRoom;
+          const { pass: _hiddenPass, inviteTokens: _hiddenInviteTokens, ...rest } = normRoom;
           return { ...rest, hasPassword: Boolean(_hiddenPass) };
         })();
         sendJsonResponse(
@@ -17003,10 +17391,20 @@ export function attachSyncMiddleware(
         res.end(JSON.stringify({ ok: false, error: 'Vui lòng đăng nhập để tải file ghi âm.' }));
         return;
       }
+      const isTeacherUploader = viewer.role === 'teacher' || Boolean(viewer.isSuperAdmin);
+      const isGuestUploader = Boolean(viewer.isGuest && !isTeacherUploader);
+      // Per-username upload rate-limit (NEVER per-IP so shared classroom Wi-Fi works smoothly)
+      const audioRateMax = isTeacherUploader ? 300 : isGuestUploader ? 15 : 60;
+      if (!checkRateLimit(store._rateLimits, `upload_audio:${viewer.username.toLowerCase()}`, audioRateMax, 10 * 60 * 1000)) {
+        sendJsonResponse(res, 429, { ok: false, error: 'Bạn tải lên quá nhiều file âm thanh liên tiếp. Vui lòng đợi ít phút rồi thử lại.' }, req);
+        return;
+      }
+      const maxAllowedAudioBytes = isGuestUploader ? 15 * 1024 * 1024 : MAX_AUDIO_UPLOAD_BYTES;
+      const maxAllowedAudioLabel = isGuestUploader ? '15MB' : '100MB';
       try {
         const contentType = String(req.headers?.['content-type'] || '').split(';')[0].trim().toLowerCase();
         const isLegacyJsonUpload = contentType === 'application/json';
-        const body = isLegacyJsonUpload ? await readJsonBody(req) : null;
+        const body = isLegacyJsonUpload ? await readJsonBody(req, Math.ceil(maxAllowedAudioBytes * 1.45)) : null;
         if (isLegacyJsonUpload && !body?.dataBase64) {
           res.statusCode = 400;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -17034,10 +17432,10 @@ export function attachSyncMiddleware(
         if (isLegacyJsonUpload) {
           const rawB64 = String(body.dataBase64 || '').replace(/^data:[^;]+;base64,/, '');
           const approxBytes = Math.ceil((rawB64.length * 3) / 4);
-          if (approxBytes > MAX_AUDIO_UPLOAD_BYTES) {
+          if (approxBytes > maxAllowedAudioBytes) {
             res.statusCode = 413;
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
-            res.end(JSON.stringify({ ok: false, error: 'File ghi âm vượt quá giới hạn 100MB.' }));
+            res.end(JSON.stringify({ ok: false, error: `File ghi âm vượt quá giới hạn ${maxAllowedAudioLabel}.` }));
             return;
           }
           buffer = Buffer.from(rawB64, 'base64');
@@ -17045,7 +17443,7 @@ export function attachSyncMiddleware(
           attemptIdInput = body.attemptId || '';
           questionIdInput = body.questionId || '';
         } else {
-          buffer = await readBinaryBody(req, MAX_AUDIO_UPLOAD_BYTES);
+          buffer = await readBinaryBody(req, maxAllowedAudioBytes);
           if (!buffer.length) {
             res.statusCode = 400;
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -17067,8 +17465,11 @@ export function attachSyncMiddleware(
         let audioUrl = '';
         let meta;
         let storageBackend = 'local';
-        const isTeacherUploader = viewer.role === 'teacher';
-        const userTag = String(viewer.username || 'user').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'user';
+        const rawUserTag = String(viewer.username || 'user').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'user';
+        // Prevent student username starting with "prompt" from colliding with teacher "spk_prompt_" namespace
+        const userTag = !isTeacherUploader && rawUserTag.toLowerCase().startsWith('prompt')
+          ? `u_${rawUserTag.slice(0, 22)}`
+          : rawUserTag;
         const generateSafeAudioId = () => `spk_${userTag}_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
         const audioExt = inferAudioExtension(cleanMime) || 'mp3';
 
@@ -17108,6 +17509,8 @@ export function attachSyncMiddleware(
           safeAudioId = generateSafeAudioId();
         }
 
+        const isTeacherPromptUpload = Boolean(isTeacherUploader && safeAudioId.startsWith('spk_prompt_'));
+
         if (isR2Configured()) {
           try {
             const r2Key = `audio/${safeAudioId}.${audioExt}`;
@@ -17126,6 +17529,8 @@ export function attachSyncMiddleware(
                 ext: audioExt,
                 sizeBytes: buffer.length,
                 username: viewer.username,
+                uploaderRole: viewer.role,
+                ...(isTeacherPromptUpload ? { isPrompt: true } : {}),
                 attemptId: attemptIdInput,
                 questionId: questionIdInput,
                 createdAt: Date.now()
@@ -17150,6 +17555,8 @@ export function attachSyncMiddleware(
             mimeType: cleanMime,
             buffer,
             username: viewer.username,
+            uploaderRole: viewer.role,
+            isPrompt: isTeacherPromptUpload,
             attemptId: attemptIdInput,
             questionId: questionIdInput
           });
@@ -17168,9 +17575,10 @@ export function attachSyncMiddleware(
         }));
       } catch (err) {
         const isSpaceErr = isDiskFullError(err);
+        const isTooLarge = /vượt quá giới hạn|too large|100MB|15MB/i.test(String(err?.message || ''));
         res.statusCode = isSpaceErr
           ? 507
-          : String(err?.message || '').includes('vượt quá giới hạn 100MB')
+          : isTooLarge
           ? 413
           : 400;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -17184,12 +17592,21 @@ export function attachSyncMiddleware(
         sendJsonResponse(res, 401, { ok: false, error: 'Vui lòng đăng nhập để tải file media.' }, req);
         return;
       }
+      const isTeacherMedia = viewer.role === 'teacher' || Boolean(viewer.isSuperAdmin);
+      const isGuestMedia = Boolean(viewer.isGuest && !isTeacherMedia);
+      // Per-username upload rate-limit (NEVER per-IP)
+      const mediaRateMax = isTeacherMedia ? 300 : isGuestMedia ? 15 : 60;
+      if (!checkRateLimit(store._rateLimits, `upload_media:${viewer.username.toLowerCase()}`, mediaRateMax, 10 * 60 * 1000)) {
+        sendJsonResponse(res, 429, { ok: false, error: 'Bạn tải lên quá nhiều ảnh/media liên tiếp. Vui lòng đợi ít phút rồi thử lại.' }, req);
+        return;
+      }
+      const maxAllowedMediaBytes = isTeacherMedia ? MAX_AUDIO_UPLOAD_BYTES : isGuestMedia ? 10 * 1024 * 1024 : 25 * 1024 * 1024;
       try {
         const contentType = String(req.headers?.['content-type'] || '').split(';')[0].trim().toLowerCase();
         let buffer;
         let cleanMime = contentType;
         if (contentType === 'application/json') {
-          const body = await readJsonBody(req, MAX_AUDIO_UPLOAD_BYTES);
+          const body = await readJsonBody(req, Math.ceil(maxAllowedMediaBytes * 1.45));
           const rawB64 = String(body?.dataBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
           cleanMime = String(body?.mimeType || '').split(';')[0].trim().toLowerCase();
           if (!rawB64) {
@@ -17198,7 +17615,11 @@ export function attachSyncMiddleware(
           }
           buffer = Buffer.from(rawB64, 'base64');
         } else {
-          buffer = await readBinaryBody(req, MAX_AUDIO_UPLOAD_BYTES);
+          buffer = await readBinaryBody(req, maxAllowedMediaBytes);
+        }
+        if (buffer.length > maxAllowedMediaBytes) {
+          sendJsonResponse(res, 413, { ok: false, error: 'File media vượt quá dung lượng cho phép.' }, req);
+          return;
         }
         let ext = MEDIA_MIME_TO_EXT[cleanMime];
         if (!ext || !buffer?.length) {
@@ -17890,32 +18311,49 @@ export function attachSyncMiddleware(
       }
       const safeReqAudioId = sanitizeAudioId(rawId);
       const audioPathNeedle = safeReqAudioId ? `/api/sync/audio/${safeReqAudioId}` : '';
-      const isReferencedInTestAudio = Boolean(
-        audioPathNeedle &&
-        Array.isArray(store.tests) &&
-        store.tests.some(t => {
-          if (!t || typeof t !== 'object') return false;
-          if (String(t.listening?.audioUrl || '').includes(audioPathNeedle)) return true;
-          if (
-            Array.isArray(t.listening?.tracks) &&
-            t.listening.tracks.some(tr => String(tr?.audioUrl || '').includes(audioPathNeedle))
-          ) {
-            return true;
-          }
-          if (t.speaking && typeof t.speaking === 'object') {
-            if (String(t.speaking.part2?.audioUrl || '').includes(audioPathNeedle)) return true;
-            for (const partKey of ['part1', 'part2', 'part3']) {
-              const pList = t.speaking[partKey]?.questions;
-              if (Array.isArray(pList) && pList.some(q => String(q?.audioUrl || '').includes(audioPathNeedle))) {
+      const referencingTests =
+        audioPathNeedle && Array.isArray(store.tests)
+          ? store.tests.filter(t => {
+              if (!t || typeof t !== 'object') return false;
+              if (String(t.listening?.audioUrl || '').includes(audioPathNeedle)) return true;
+              if (
+                Array.isArray(t.listening?.tracks) &&
+                t.listening.tracks.some(tr => String(tr?.audioUrl || '').includes(audioPathNeedle))
+              ) {
                 return true;
               }
-            }
-          }
-          return false;
-        })
-      );
-      const isPublicExamAudio = rawId.startsWith('spk_prompt_') || isReferencedInTestAudio;
-      if (!viewer && !isPublicExamAudio) {
+              if (t.speaking && typeof t.speaking === 'object') {
+                if (String(t.speaking.part2?.audioUrl || '').includes(audioPathNeedle)) return true;
+                for (const partKey of ['part1', 'part2', 'part3']) {
+                  const pList = t.speaking[partKey]?.questions;
+                  if (Array.isArray(pList) && pList.some(q => String(q?.audioUrl || '').includes(audioPathNeedle))) {
+                    return true;
+                  }
+                }
+              }
+              return false;
+            })
+          : [];
+
+      const isPublicFreeUnrestrictedTest = (t) => {
+        if (!t || typeof t !== 'object') return false;
+        if (t.visibility === 'private') return false;
+        if (getTestPurchasePriceVnd(t) > 0) return false;
+        if (normalizeClassIdList(t.assignedClassIds).length > 0) return false;
+        if (String(t.examPassword || '').trim()) return false;
+        if (String(t.speaking?.roomPassword || '').trim()) return false;
+        return true;
+      };
+      const canViewerAccessReferencedTest = (t) => {
+        if (!viewer) return isPublicFreeUnrestrictedTest(t);
+        if (viewer.role === 'teacher' || viewer.isSuperAdmin) return true;
+        return checkStudentTestAccessForSession(store, viewer, t, {}, Date.now(), { checkMaxAttempts: false }).allowed;
+      };
+
+      const isReferencedInTestAudio = referencingTests.length > 0;
+      const hasPublicFreeTestRef = referencingTests.some(isPublicFreeUnrestrictedTest);
+      const looksLikePromptAudio = safeReqAudioId.startsWith('spk_prompt_');
+      if (!viewer && !hasPublicFreeTestRef && !looksLikePromptAudio) {
         res.statusCode = 401;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
         res.end(JSON.stringify({ ok: false, error: 'Vui lòng đăng nhập để nghe audio.' }));
@@ -17931,17 +18369,54 @@ export function attachSyncMiddleware(
       }
       const ownerName = String(record.meta?.username || '').trim();
       const ownerKey = ownerName ? findUserKeyInStore(store, ownerName) : null;
-      const ownerIsTeacher = Boolean(ownerKey && store.users?.[ownerKey]?.role === 'teacher');
-      const isQuestionPromptAudio = isPublicExamAudio || ownerIsTeacher;
+      const ownerIsTeacher = Boolean(
+        record.meta?.uploaderRole === 'teacher' ||
+        (ownerKey && store.users?.[ownerKey]?.role === 'teacher')
+      );
+      const ownerIsStudent = Boolean(
+        record.meta?.uploaderRole === 'student' ||
+        (ownerKey && store.users?.[ownerKey]?.role === 'student')
+      );
+      const isVerifiedPromptAudio = Boolean(
+        !ownerIsStudent &&
+        (record.meta?.isPrompt === true || (safeReqAudioId.startsWith('spk_prompt_') && (!ownerName || ownerIsTeacher)))
+      );
       const isOwnerMatch = Boolean(
         ownerName &&
         viewer?.username &&
         ownerName.toLowerCase() === String(viewer.username).toLowerCase()
       );
-      if (!isQuestionPromptAudio && (!viewer || (viewer.role !== 'teacher' && ownerName && !isOwnerMatch))) {
-        res.statusCode = 403;
+      const isViewerStaff = Boolean(viewer && (viewer.role === 'teacher' || viewer.isSuperAdmin));
+
+      let isAllowedAudio = false;
+      let isCacheablePublicAudio = false;
+      if (isReferencedInTestAudio) {
+        isAllowedAudio = referencingTests.some(canViewerAccessReferencedTest);
+        isCacheablePublicAudio = hasPublicFreeTestRef;
+      } else if (isVerifiedPromptAudio) {
+        isAllowedAudio = true;
+        isCacheablePublicAudio = true;
+      } else if (ownerIsTeacher) {
+        // Teacher-uploaded unreferenced audio: allow authenticated users (or staff), keep private cache
+        isAllowedAudio = Boolean(viewer);
+        isCacheablePublicAudio = false;
+      } else {
+        // Personal student recording or orphan unowned file: FAIL-CLOSED unless staff or verified owner
+        isAllowedAudio = Boolean(viewer && (isViewerStaff || (ownerName && isOwnerMatch)));
+        isCacheablePublicAudio = false;
+      }
+
+      if (!isAllowedAudio) {
+        res.statusCode = viewer ? 403 : 401;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({ ok: false, error: 'Bạn không có quyền truy cập bản ghi âm này.' }));
+        res.end(
+          JSON.stringify({
+            ok: false,
+            error: viewer
+              ? 'Bạn không có quyền truy cập bản ghi âm này.'
+              : 'Vui lòng đăng nhập để nghe audio.'
+          })
+        );
         return;
       }
       const totalLen = record.buffer.length;
@@ -17951,7 +18426,7 @@ export function attachSyncMiddleware(
       res.setHeader('ETag', audioEtag);
       res.setHeader(
         'Cache-Control',
-        isQuestionPromptAudio
+        isCacheablePublicAudio
           ? 'public, max-age=31536000, immutable'
           : 'private, max-age=31536000, immutable'
       );
@@ -18429,6 +18904,44 @@ Return ONLY strictly valid JSON (no markdown):
     }
 
     if (req.method === 'GET' && reqUrl === '/stream') {
+      if (!viewer) {
+        sendJsonResponse(res, 401, { ok: false, error: 'Vui lòng đăng nhập để kết nối đồng bộ realtime.' }, req);
+        return;
+      }
+      // Cleanup dead SSE sockets before enforcing caps
+      for (const existingRes of sseClients) {
+        if (existingRes.destroyed || existingRes.writableEnded) {
+          sseClients.delete(existingRes);
+        }
+      }
+      // Classroom Wi-Fi safe limits: NO low per-IP cap (30-50+ students share 1 classroom IP cleanly).
+      // Enforce per-sid tab cap (evict oldest tab when >6 tabs share same sid) + high global RAM guard (2000).
+      const MAX_SSE_PER_SID = 6;
+      const MAX_SSE_GLOBAL = 2000;
+      const currentSid = String(viewerPayload?.sid || '').trim();
+      if (currentSid) {
+        const sameSidStreams = [];
+        for (const existingRes of sseClients) {
+          const info = sseClientUsers.get(existingRes);
+          if (info && info.sid === currentSid) {
+            sameSidStreams.push(existingRes);
+          }
+        }
+        while (sameSidStreams.length >= MAX_SSE_PER_SID) {
+          const oldest = sameSidStreams.shift();
+          if (oldest) {
+            sseClients.delete(oldest);
+            try {
+              oldest.end();
+            } catch {}
+          }
+        }
+      }
+      if (sseClients.size >= MAX_SSE_GLOBAL) {
+        sendJsonResponse(res, 503, { ok: false, error: 'Hệ thống đang quá tải kết nối realtime. Vui lòng thử lại sau giây lát.' }, req);
+        return;
+      }
+
       if (pruneExpiredStoreChats(store, Date.now())) {
         onChanged?.(store);
         scheduleBroadcast(120, { scopes: ['game'], broadcastAll: true });

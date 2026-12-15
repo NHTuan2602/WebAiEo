@@ -311,6 +311,13 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
     }
   );
 
+  const clientCrashIpBuckets = new Map();
+  let clientCrashTelegramWindowStart = 0;
+  let clientCrashTelegramCount = 0;
+  const CLIENT_CRASH_WINDOW_MS = 5 * 60 * 1000;
+  const CLIENT_CRASH_MAX_PER_IP = 20;
+  const CLIENT_CRASH_MAX_TELEGRAM_GLOBAL = 3;
+
   const server = http.createServer((req, res) => {
     // Harden HTTP responses with standard defensive security headers
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -318,6 +325,10 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('Permissions-Policy', 'camera=(), geolocation=(), microphone=(self)');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    const forwardedProto = String(req.headers?.['x-forwarded-proto'] || '').toLowerCase();
+    if (req.socket?.encrypted || forwardedProto.split(',').some(p => p.trim() === 'https')) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
 
     const rawUrl = req.url || '/';
     const pathname = rawUrl.split('?')[0];
@@ -332,6 +343,29 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
     }
 
     if (pathname === '/api/client-crash' && req.method === 'POST') {
+      const contentLen = Number(req.headers?.['content-length'] || 0);
+      if (Number.isFinite(contentLen) && contentLen > 4096) {
+        res.statusCode = 413;
+        res.end();
+        return;
+      }
+      const nowMs = Date.now();
+      const xff = String(req.headers?.['x-forwarded-for'] || '');
+      const crashIp = (xff.split(',').map(s => s.trim()).filter(Boolean).pop() || req.socket?.remoteAddress || 'unknown').slice(0, 64);
+      if (clientCrashIpBuckets.size > 500) {
+        for (const [k, rec] of clientCrashIpBuckets.entries()) {
+          if (nowMs - rec.start > CLIENT_CRASH_WINDOW_MS) clientCrashIpBuckets.delete(k);
+        }
+      }
+      const ipRec = clientCrashIpBuckets.get(crashIp);
+      let ipAllowed = true;
+      if (!ipRec || nowMs - ipRec.start > CLIENT_CRASH_WINDOW_MS) {
+        clientCrashIpBuckets.set(crashIp, { count: 1, start: nowMs });
+      } else {
+        ipRec.count += 1;
+        if (ipRec.count > CLIENT_CRASH_MAX_PER_IP) ipAllowed = false;
+      }
+
       let rawBody = '';
       let aborted = false;
       req.on('data', chunk => {
@@ -345,8 +379,18 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
       });
       req.on('end', () => {
         if (aborted) return;
+        if (!ipAllowed) {
+          res.statusCode = 429;
+          res.end();
+          return;
+        }
         try {
           const info = JSON.parse(rawBody || '{}');
+          if (!info || typeof info !== 'object' || Array.isArray(info)) {
+            res.statusCode = 204;
+            res.end();
+            return;
+          }
           const summary = String(info?.summary || '').trim().slice(0, 280);
           const componentHint = String(info?.componentHint || '').trim().slice(0, 220);
           const viewName = String(info?.view || '').trim().slice(0, 60);
@@ -356,20 +400,28 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
             console.error(
               `[ClientCrash] ${summary} | view=${viewName || '-'} | bundle=${bundle || '-'} | comp=${componentHint || '-'}\n${stack}`
             );
-            notifier
-              ?.notifyCriticalError?.({
-                source: `Client React Crash (${bundle || 'web'})`,
-                message: summary,
-                details: [viewName ? `View: ${viewName}` : '', componentHint ? `Comp: ${componentHint}` : '', stack]
-                  .filter(Boolean)
-                  .join('\n')
-                  .slice(0, 400),
-                dedupKey: `clientCrash:${bundle}:${summary.slice(0, 90)}`
-              })
-              ?.catch?.(() => {});
+            // Global Telegram alert throttle: at most 3 client-crash Telegram notifications per 5 minutes
+            if (nowMs - clientCrashTelegramWindowStart > CLIENT_CRASH_WINDOW_MS) {
+              clientCrashTelegramWindowStart = nowMs;
+              clientCrashTelegramCount = 0;
+            }
+            if (clientCrashTelegramCount < CLIENT_CRASH_MAX_TELEGRAM_GLOBAL) {
+              clientCrashTelegramCount += 1;
+              notifier
+                ?.notifyCriticalError?.({
+                  source: `Client React Crash (${bundle || 'web'})`,
+                  message: summary,
+                  details: [viewName ? `View: ${viewName}` : '', componentHint ? `Comp: ${componentHint}` : '', stack]
+                    .filter(Boolean)
+                    .join('\n')
+                    .slice(0, 400),
+                  dedupKey: `clientCrash:${bundle}:${summary.slice(0, 90)}`
+                })
+                ?.catch?.(() => {});
+            }
           }
         } catch {
-          // Ignore malformed crash telemetry payloads
+          // Ignore malformed crash telemetry payloads (never 5xx)
         }
         res.statusCode = 204;
         res.end();
