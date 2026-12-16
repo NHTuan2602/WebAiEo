@@ -253,7 +253,9 @@ export default function CoverUnlockQrCard({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/15 border border-emerald-200 dark:border-emerald-500/35">
               <span className="text-xs font-extrabold text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                <span>Đang chờ giao dịch tự động (SePay / PayOS)... Tự mở khóa sau 2–5 giây khi nhận đủ {priceLabel}!</span>
+                <span>
+                  Đang chờ giao dịch tự động{paymentConfig?.hasBankBridgeSecret ? ' trực tiếp' : ''}... Tự mở khóa sau 2–5 giây khi nhận đủ {priceLabel}!
+                </span>
               </span>
               {onRequestUnlock && (
                 <button

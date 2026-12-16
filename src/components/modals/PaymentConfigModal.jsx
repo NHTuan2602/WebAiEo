@@ -3,15 +3,20 @@ import {
   AlertTriangle,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Crown,
   Eye,
   EyeOff,
+  KeyRound,
   Lock,
   QrCode,
   RefreshCw,
   Save,
   ShieldCheck,
+  Smartphone,
+  Terminal,
   Trash2,
   Upload,
   Webhook,
@@ -157,6 +162,90 @@ function SecretKeySlot({
   );
 }
 
+const BANK_BRIDGE_SAMPLES = {
+  MB: {
+    label: 'Mẫu MB Bank',
+    packageName: 'com.mbmobile',
+    text: 'TK 0680123456789|GD: +50,000VND 16/12/26 07:30 |SD: 12,350,000VND|ND: MKN8F2A9C HOC VIEN CHUYEN KHOAN'
+  },
+  VCB: {
+    label: 'Mẫu Vietcombank',
+    packageName: 'com.VCB',
+    text: 'Số dư TK VCB 1012345678 +50,000 VND lúc 16-12-2026 07:30:15. Số dư 5,450,000 VND. Ref MBVCB.7812345678.012345.MKN8F2A9C.CT tu NGUYEN VAN A'
+  },
+  STB: {
+    label: 'Mẫu Sacombank',
+    packageName: 'com.sacombank.pay',
+    text: 'Sacombank: TK 060123456789 +50,000 VND luc 16/12/2026 07:30. So du kha dung: 3,200,000 VND. ND: MKN8F2A9C NGUYEN VAN A'
+  }
+};
+
+function generateClientBridgeSecret() {
+  const bytes = new Uint8Array(18);
+  if (typeof window !== 'undefined' && window.crypto?.getRandomValues) {
+    window.crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i += 1) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  return `aieo_bk_${hex}`;
+}
+
+function buildSacombankAppsScriptSnippet(bridgeUrl, secretPlaceholder) {
+  return `// Dán vào https://script.google.com (đăng nhập bằng Gmail nhận email Sacombank)
+// Sau đó vào mục Triggers (Đồng hồ bên trái) -> Thêm Trigger chạy syncBankEmails mỗi 1 phút.
+const BRIDGE_URL = ${JSON.stringify(bridgeUrl)};
+const BRIDGE_SECRET = ${JSON.stringify(secretPlaceholder)};
+
+function syncBankEmails() {
+  const threads = GmailApp.search('from:(sacombank.com OR sacombank.com.vn OR mbbank.com.vn OR vietcombank.com.vn) is:unread newer_than:1d', 0, 10);
+  for (const thread of threads) {
+    for (const msg of thread.getMessages()) {
+      if (!msg.isUnread()) continue;
+      const res = UrlFetchApp.fetch(BRIDGE_URL, {
+        method: 'post',
+        contentType: 'application/json',
+        headers: { Authorization: 'Bearer ' + BRIDGE_SECRET },
+        muteHttpExceptions: true,
+        payload: JSON.stringify({
+          source: 'gmail',
+          from: msg.getFrom(),
+          subject: msg.getSubject(),
+          body: msg.getPlainBody() || msg.getBody(),
+          messageId: msg.getId()
+        })
+      });
+      if (res.getResponseCode() === 200) {
+        msg.markRead();
+      }
+    }
+  }
+}`;
+}
+
+function bridgeLogStatusBadge(status = '') {
+  switch (status) {
+    case 'unlocked':
+      return { label: 'Đã mở khóa', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200' };
+    case 'donate_matched':
+      return { label: 'Ủng hộ tự động', cls: 'bg-teal-100 text-teal-800 dark:bg-teal-500/20 dark:text-teal-200' };
+    case 'duplicate':
+      return { label: 'Trùng lặp', cls: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200' };
+    case 'insufficient_amount':
+      return { label: 'Thiếu tiền', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200' };
+    case 'no_pending_order':
+      return { label: 'Không khớp đơn', cls: 'bg-sky-100 text-sky-800 dark:bg-sky-500/20 dark:text-sky-200' };
+    case 'outgoing_transfer':
+      return { label: 'Bỏ qua (tiền ra)', cls: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' };
+    case 'untrusted_source':
+      return { label: 'Chặn nguồn lạ', cls: 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-200' };
+    default:
+      return { label: status || 'Bỏ qua', cls: 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200' };
+  }
+}
+
 export default function PaymentConfigModal({
   isOpen,
   paymentConfig = null,
@@ -166,10 +255,27 @@ export default function PaymentConfigModal({
 }) {
   const [draft, setDraft] = useState(() => normalizePaymentConfig(paymentConfig || {}));
   const [payosClientId, setPayosClientId] = useState('');
-  const [secretsForm, setSecretsForm] = useState({ sepayApiKey: '', payosApiKey: '', payosChecksumKey: '' });
-  const [clearSecrets, setClearSecrets] = useState({ sepayApiKey: false, payosApiKey: false, payosChecksumKey: false });
-  const [editingSecrets, setEditingSecrets] = useState({ sepayApiKey: false, payosApiKey: false, payosChecksumKey: false });
+  const [secretsForm, setSecretsForm] = useState({
+    bankBridgeSecret: '',
+    sepayApiKey: '',
+    payosApiKey: '',
+    payosChecksumKey: ''
+  });
+  const [clearSecrets, setClearSecrets] = useState({
+    bankBridgeSecret: false,
+    sepayApiKey: false,
+    payosApiKey: false,
+    payosChecksumKey: false
+  });
+  const [editingSecrets, setEditingSecrets] = useState({
+    bankBridgeSecret: false,
+    sepayApiKey: false,
+    payosApiKey: false,
+    payosChecksumKey: false
+  });
   const [flags, setFlags] = useState({
+    hasBankBridgeSecret: Boolean(paymentConfig?.hasBankBridgeSecret),
+    bankBridgeSecretMasked: '',
     hasSepayApiKey: Boolean(paymentConfig?.hasSepayApiKey),
     sepayApiKeyMasked: '',
     hasPayosClientId: Boolean(paymentConfig?.hasPayosClientId),
@@ -182,6 +288,16 @@ export default function PaymentConfigModal({
   });
   const [showSecrets, setShowSecrets] = useState(false);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
+  const [copiedFieldKey, setCopiedFieldKey] = useState('');
+  const [showBridgeGuide, setShowBridgeGuide] = useState(false);
+  const [bridgeGuideTab, setBridgeGuideTab] = useState('android');
+  const [showBridgeTester, setShowBridgeTester] = useState(false);
+  const [testAlertText, setTestAlertText] = useState(BANK_BRIDGE_SAMPLES.MB.text);
+  const [testAlertPkg, setTestAlertPkg] = useState(BANK_BRIDGE_SAMPLES.MB.packageName);
+  const [testingBridge, setTestingBridge] = useState(false);
+  const [bridgeTestResult, setBridgeTestResult] = useState(null);
+  const [bridgeLogs, setBridgeLogs] = useState([]);
+  const [loadingBridgeLogs, setLoadingBridgeLogs] = useState(false);
   const [saving, setSaving] = useState(false);
   const [testingPayos, setTestingPayos] = useState(false);
   const [payosTestResult, setPayosTestResult] = useState(null);
@@ -192,6 +308,8 @@ export default function PaymentConfigModal({
     setDraft(normalizePaymentConfig(c));
     setPayosClientId(String(c.payosClientId || ''));
     setFlags({
+      hasBankBridgeSecret: Boolean(c.hasBankBridgeSecret),
+      bankBridgeSecretMasked: String(c.bankBridgeSecretMasked || ''),
       hasSepayApiKey: Boolean(c.hasSepayApiKey),
       sepayApiKeyMasked: String(c.sepayApiKeyMasked || ''),
       hasPayosClientId: Boolean(c.hasPayosClientId),
@@ -202,20 +320,43 @@ export default function PaymentConfigModal({
       hasPayosFull: Boolean(c.hasPayosFull),
       autoVerifyEnabled: Boolean(c.autoVerifyEnabled)
     });
-    setSecretsForm({ sepayApiKey: '', payosApiKey: '', payosChecksumKey: '' });
-    setClearSecrets({ sepayApiKey: false, payosApiKey: false, payosChecksumKey: false });
-    setEditingSecrets({ sepayApiKey: false, payosApiKey: false, payosChecksumKey: false });
+    setSecretsForm({ bankBridgeSecret: '', sepayApiKey: '', payosApiKey: '', payosChecksumKey: '' });
+    setClearSecrets({ bankBridgeSecret: false, sepayApiKey: false, payosApiKey: false, payosChecksumKey: false });
+    setEditingSecrets({ bankBridgeSecret: false, sepayApiKey: false, payosApiKey: false, payosChecksumKey: false });
+  };
+
+  const fetchBridgeLogs = async () => {
+    setLoadingBridgeLogs(true);
+    try {
+      const r = await fetch('/api/sync/payment/bank-bridge-logs', { cache: 'no-store' });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok && data?.ok && Array.isArray(data.logs)) {
+        setBridgeLogs(data.logs);
+      }
+    } catch {
+      // ignore transient network errors
+    } finally {
+      setLoadingBridgeLogs(false);
+    }
   };
 
   useEffect(() => {
     if (!isOpen) return undefined;
     let cancelled = false;
     setPayosTestResult(null);
+    setBridgeTestResult(null);
     fetch('/api/sync/payment/config', { cache: 'no-store' })
       .then(r => r.json())
       .then(data => {
         if (cancelled || !data?.ok || !data.config) return;
         applyServerConfigToState(data.config);
+      })
+      .catch(() => {});
+    fetch('/api/sync/payment/bank-bridge-logs', { cache: 'no-store' })
+      .then(r => r.json())
+      .then(data => {
+        if (cancelled || !data?.ok || !Array.isArray(data.logs)) return;
+        setBridgeLogs(data.logs);
       })
       .catch(() => {});
     return () => {
@@ -225,10 +366,70 @@ export default function PaymentConfigModal({
 
   if (!isOpen) return null;
 
-  const webhookUrl =
+  const originBase =
     typeof window !== 'undefined' && window.location?.origin
-      ? `${window.location.origin}/api/sync/payment/webhook`
-      : 'https://luyenthiieltsnhatrang.up.railway.app/api/sync/payment/webhook';
+      ? window.location.origin
+      : 'https://luyenthiieltsnhatrang.up.railway.app';
+  const webhookUrl = `${originBase}/api/sync/payment/webhook`;
+  const bankBridgeUrl = `${originBase}/api/sync/payment/bank-bridge`;
+
+  const copySnippet = (key, text, toastMsg) => {
+    navigator.clipboard?.writeText(text);
+    setCopiedFieldKey(key);
+    showToast?.(toastMsg || 'Đã sao chép!');
+    setTimeout(() => {
+      setCopiedFieldKey(prev => (prev === key ? '' : prev));
+    }, 1800);
+  };
+
+  const handleGenerateBridgeSecret = () => {
+    const fresh = generateClientBridgeSecret();
+    setShowSecrets(true);
+    setClearSecrets(p => ({ ...p, bankBridgeSecret: false }));
+    setEditingSecrets(p => ({ ...p, bankBridgeSecret: true }));
+    setSecretsForm(p => ({ ...p, bankBridgeSecret: fresh }));
+    copySnippet('bridge_secret_gen', fresh, 'Đã tạo & sao chép khóa Bank Bridge mới! Nhớ bấm Lưu ở cuối.');
+  };
+
+  const handleTestBankBridge = async () => {
+    if (testingBridge) return;
+    setTestingBridge(true);
+    setBridgeTestResult(null);
+    try {
+      const res = await fetch('/api/sync/payment/test-bank-bridge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          packageName: testAlertPkg,
+          text: testAlertText,
+          source: 'manual_test'
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setBridgeTestResult({ ok: false, error: data?.error || 'Kiểm tra thất bại.' });
+      } else {
+        setBridgeTestResult({ ok: true, parsed: data.parsed, matchPreview: data.matchPreview });
+      }
+    } catch (err) {
+      setBridgeTestResult({ ok: false, error: err?.message || 'Lỗi kết nối máy chủ.' });
+    } finally {
+      setTestingBridge(false);
+    }
+  };
+
+  const handleClearBridgeLogs = async () => {
+    try {
+      const r = await fetch('/api/sync/payment/bank-bridge-logs', { method: 'DELETE' });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok && data?.ok) {
+        setBridgeLogs([]);
+        showToast?.('Đã xóa nhật ký Bank Bridge.');
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const handleBankChange = nextCode => {
     const found = VIETQR_BANK_OPTIONS.find(b => b.code === nextCode);
@@ -260,10 +461,12 @@ export default function PaymentConfigModal({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         paymentConfig: normalized,
+        bankBridgeSecret: secretsForm.bankBridgeSecret.trim(),
         sepayApiKey: secretsForm.sepayApiKey.trim(),
         payosClientId: payosClientId.trim(),
         payosApiKey: secretsForm.payosApiKey.trim(),
         payosChecksumKey: secretsForm.payosChecksumKey.trim(),
+        clearBankBridgeSecret: clearSecrets.bankBridgeSecret && !secretsForm.bankBridgeSecret.trim(),
         clearSepayApiKey: clearSecrets.sepayApiKey && !secretsForm.sepayApiKey.trim(),
         clearPayosClientId: !payosClientId.trim() && flags.hasPayosClientId,
         clearPayosApiKey: clearSecrets.payosApiKey && !secretsForm.payosApiKey.trim(),
@@ -330,12 +533,29 @@ export default function PaymentConfigModal({
     (payosClientId.trim() || secretsForm.payosApiKey.trim() || secretsForm.payosChecksumKey.trim() || flags.hasPayosChecksumKey || flags.hasPayosApiKey) &&
     !effectivePayosFull
   );
+  const effectiveBankBridgeActive = Boolean(
+    secretsForm.bankBridgeSecret.trim() ||
+    (flags.hasBankBridgeSecret && !clearSecrets.bankBridgeSecret)
+  );
   const effectiveAutoVerify = Boolean(
+    effectiveBankBridgeActive ||
     effectivePayosFull ||
     secretsForm.sepayApiKey.trim() ||
     (flags.hasSepayApiKey && !clearSecrets.sepayApiKey) ||
     (flags.hasPayosChecksumKey && !clearSecrets.payosChecksumKey)
   );
+  const activeBridgeSecretPreview = secretsForm.bankBridgeSecret.trim() || '<DAN_KHOA_BANK_BRIDGE_CUA_BAN>';
+  const macrodroidJsonSnippet = JSON.stringify(
+    {
+      packageName: '{not_app_package}',
+      title: '{not_title}',
+      text: '{not_text}',
+      source: 'android_ott'
+    },
+    null,
+    2
+  );
+  const appsScriptSnippet = buildSacombankAppsScriptSnippet(bankBridgeUrl, activeBridgeSecretPreview);
 
   return (
     <div
@@ -674,7 +894,7 @@ export default function PaymentConfigModal({
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-extrabold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
                     <Webhook className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    Tự Động Duyệt Quét QR (PayOS / SePay)
+                    Tự Động Duyệt Quét QR (Trực Tiếp 0đ / PayOS / SePay)
                   </span>
                   <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
                     effectiveAutoVerify
@@ -685,9 +905,364 @@ export default function PaymentConfigModal({
                   </span>
                 </div>
 
+                {/* Self-Hosted Bank Bridge Card (No SePay / No PayOS needed!) */}
+                <div className="p-3 rounded-xl bg-white dark:bg-slate-900/90 border-2 border-teal-400/80 dark:border-teal-500/50 space-y-2.5 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-teal-900 dark:text-teal-200 flex items-center gap-1.5">
+                      <Smartphone className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                      1. Tự Động Trực Tiếp — Không Cần SePay (MB · VCB · Sacombank)
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-teal-100 dark:bg-teal-500/20 text-teal-800 dark:text-teal-200 text-xs font-black">
+                      {effectiveBankBridgeActive ? '✓ Đang bật • 0đ' : '0đ • Tự chủ'}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    Nhận trực tiếp biến động số dư từ app <b>MB Bank</b>, <b>Vietcombank</b> hoặc <b>Sacombank</b> rồi mở khóa đơn tự động trong 2–5 giây, không giới hạn số giao dịch và không qua bên trung gian.
+                  </p>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
+                      Bridge Endpoint URL (POST)
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        readOnly
+                        value={bankBridgeUrl}
+                        className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-700 dark:text-slate-200"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => copySnippet('bridge_url', bankBridgeUrl, 'Đã sao chép Bridge URL!')}
+                        className="shrink-0 px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold inline-flex items-center gap-1"
+                      >
+                        {copiedFieldKey === 'bridge_url' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        {copiedFieldKey === 'bridge_url' ? 'Đã chép' : 'Copy'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <SecretKeySlot
+                      label="Bank Bridge Secret Key"
+                      subtitle="(tự tạo khóa bí mật để điện thoại gửi tin lên)"
+                      hasSaved={flags.hasBankBridgeSecret}
+                      maskedHint={flags.bankBridgeSecretMasked}
+                      markedClear={clearSecrets.bankBridgeSecret}
+                      isEditing={editingSecrets.bankBridgeSecret}
+                      value={secretsForm.bankBridgeSecret}
+                      placeholder="Bấm 'Tạo khóa mới' hoặc tự nhập chuỗi bí mật (>= 16 ký tự)..."
+                      showSecret={showSecrets}
+                      onToggleShow={() => setShowSecrets(v => !v)}
+                      onStartEdit={() => setEditingSecrets(p => ({ ...p, bankBridgeSecret: true }))}
+                      onCancelEdit={() => {
+                        setEditingSecrets(p => ({ ...p, bankBridgeSecret: false }));
+                        setSecretsForm(p => ({ ...p, bankBridgeSecret: '' }));
+                      }}
+                      onMarkClear={() => setClearSecrets(p => ({ ...p, bankBridgeSecret: true }))}
+                      onUndoClear={() => setClearSecrets(p => ({ ...p, bankBridgeSecret: false }))}
+                      onChange={v => {
+                        setSecretsForm(p => ({ ...p, bankBridgeSecret: v }));
+                        if (v.trim()) setClearSecrets(p => ({ ...p, bankBridgeSecret: false }));
+                      }}
+                    />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleGenerateBridgeSecret}
+                        className="px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-500/15 hover:bg-teal-100 dark:hover:bg-teal-500/25 border border-teal-300 dark:border-teal-500/40 text-teal-800 dark:text-teal-200 text-xs font-bold inline-flex items-center gap-1"
+                      >
+                        <KeyRound className="w-3 h-3" /> Tạo khóa ngẫu nhiên
+                      </button>
+                      {secretsForm.bankBridgeSecret.trim() && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copySnippet(
+                              'bridge_secret_cur',
+                              secretsForm.bankBridgeSecret.trim(),
+                              'Đã sao chép Bank Bridge Secret!'
+                            )
+                          }
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1"
+                        >
+                          {copiedFieldKey === 'bridge_secret_cur' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                          Copy khóa vừa tạo
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Collapsible 2-minute setup guide */}
+                  <div className="pt-1 border-t border-slate-200/80 dark:border-slate-700/80 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowBridgeGuide(v => !v)}
+                        className="text-xs font-extrabold text-teal-700 dark:text-teal-300 hover:underline inline-flex items-center gap-1"
+                      >
+                        {showBridgeGuide ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                        Hướng dẫn cài đặt 2 phút (Android / iPhone / Email)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowBridgeTester(v => {
+                            const next = !v;
+                            if (next) fetchBridgeLogs();
+                            return next;
+                          });
+                        }}
+                        className="text-xs font-extrabold text-slate-700 dark:text-slate-300 hover:underline inline-flex items-center gap-1 ml-auto"
+                      >
+                        <Terminal className="w-3.5 h-3.5" />
+                        Kiểm tra đọc tin &amp; Nhật ký ({bridgeLogs.length})
+                      </button>
+                    </div>
+
+                    {showBridgeGuide && (
+                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-2 text-xs text-slate-700 dark:text-slate-300">
+                        <div className="flex flex-wrap gap-1.5">
+                          {[
+                            { id: 'android', label: 'Android OTT (0đ • Khuyên dùng)' },
+                            { id: 'iphone', label: 'iPhone Phím tắt SMS' },
+                            { id: 'gmail', label: 'Email (Apps Script)' }
+                          ].map(tab => (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => setBridgeGuideTab(tab.id)}
+                              className={`px-2 py-1 rounded-lg text-xs font-bold transition ${
+                                bridgeGuideTab === tab.id
+                                  ? 'bg-teal-700 text-white'
+                                  : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                              }`}
+                            >
+                              {tab.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        {bridgeGuideTab === 'android' && (
+                          <div className="space-y-1.5 leading-relaxed">
+                            <p>
+                              <b>Bước 1:</b> Bật thông báo biến động số dư OTT miễn phí trong app <b>MBBank</b> (<code>com.mbmobile</code>), <b>VCB Digibank</b> (<code>com.VCB</code>), hoặc <b>Sacombank Pay / mBanking</b> (<code>com.sacombank.pay</code> / <code>com.sacombank.mobilebanking</code>).
+                            </p>
+                            <p>
+                              <b>Bước 2:</b> Cài <b>MacroDroid</b> trên CH Play → Tạo Macro mới:
+                            </p>
+                            <ul className="list-disc pl-4 space-y-0.5">
+                              <li><b>Trigger (Kích hoạt):</b> Thiết bị → <i>Thông báo đã nhận</i> → chọn đúng app ngân hàng (MB / VCB / Sacombank).</li>
+                              <li><b>Action (Hành động):</b> Web → <i>HTTP Request</i> → Phương thức <b>POST</b> → dán <b>Bridge Endpoint URL</b>.</li>
+                              <li>
+                                <b>Header:</b> tên <code>Authorization</code>, giá trị <code>Bearer {activeBridgeSecretPreview}</code>{' '}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    copySnippet(
+                                      'auth_hdr',
+                                      `Bearer ${activeBridgeSecretPreview}`,
+                                      'Đã sao chép giá trị Header Authorization!'
+                                    )
+                                  }
+                                  className="text-teal-700 dark:text-teal-300 font-bold underline"
+                                >
+                                  Copy
+                                </button>
+                              </li>
+                              <li><b>Body (Content-Type: application/json hoặc Form URL-encoded):</b></li>
+                            </ul>
+                            <div className="relative">
+                              <pre className="p-2 rounded-lg bg-slate-900 text-emerald-300 font-mono text-[11px] overflow-x-auto">
+                                {macrodroidJsonSnippet}
+                              </pre>
+                              <button
+                                type="button"
+                                onClick={() => copySnippet('md_json', macrodroidJsonSnippet, 'Đã sao chép JSON cho MacroDroid!')}
+                                className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold"
+                              >
+                                {copiedFieldKey === 'md_json' ? 'Đã chép' : 'Copy JSON'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {bridgeGuideTab === 'iphone' && (
+                          <div className="space-y-1.5 leading-relaxed">
+                            <p>Dùng cho iPhone có bật SMS Banking của <b>MBBANK</b>, <b>VIETCOMBANK</b> hoặc <b>SACOMBANK</b>:</p>
+                            <ol className="list-decimal pl-4 space-y-0.5">
+                              <li>Mở app <b>Phím tắt (Shortcuts)</b> → tab <b>Tự động hóa</b> → dấu <b>+</b> → chọn <b>Tin nhắn</b>.</li>
+                              <li>Mục <b>Người gửi</b>: chọn đầu số ngân hàng (<code>MBBANK</code> / <code>VIETCOMBANK</code> / <code>SACOMBANK</code>), bật <b>Chạy ngay lập tức</b>.</li>
+                              <li>Thêm tác vụ <b>Lấy nội dung của URL</b> → dán <b>Bridge Endpoint URL</b> → Phương thức <b>POST</b>.</li>
+                              <li>Thêm Header: <code>X-Bridge-Secret</code> = khóa bí mật ở trên.</li>
+                              <li>Body JSON gồm 3 trường: <code>source</code> = <code>sms</code>, <code>sender</code> = <code>MBBANK</code> (hoặc <code>VIETCOMBANK</code> / <code>SACOMBANK</code>), <code>text</code> = biến <i>Nội dung tin nhắn</i>.</li>
+                            </ol>
+                          </div>
+                        )}
+
+                        {bridgeGuideTab === 'gmail' && (
+                          <div className="space-y-1.5 leading-relaxed">
+                            <p>Nếu bật thông báo biến động qua Email (như <b>Sacombank Alert</b>), không cần treo điện thoại — chạy trực tiếp trên Gmail bằng Google Apps Script miễn phí:</p>
+                            <div className="relative">
+                              <pre className="p-2 rounded-lg bg-slate-900 text-emerald-300 font-mono text-[11px] overflow-x-auto max-h-44">
+                                {appsScriptSnippet}
+                              </pre>
+                              <button
+                                type="button"
+                                onClick={() => copySnippet('apps_script', appsScriptSnippet, 'Đã sao chép Google Apps Script!')}
+                                className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold"
+                              >
+                                {copiedFieldKey === 'apps_script' ? 'Đã chép' : 'Copy Script'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {showBridgeTester && (
+                      <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {Object.entries(BANK_BRIDGE_SAMPLES).map(([code, sample]) => (
+                            <button
+                              key={code}
+                              type="button"
+                              onClick={() => {
+                                setTestAlertPkg(sample.packageName);
+                                setTestAlertText(sample.text);
+                                setBridgeTestResult(null);
+                              }}
+                              className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:border-teal-500 text-xs font-bold text-slate-700 dark:text-slate-200"
+                            >
+                              {sample.label}
+                            </button>
+                          ))}
+                        </div>
+
+                        <textarea
+                          rows={3}
+                          value={testAlertText}
+                          onChange={e => setTestAlertText(e.target.value)}
+                          placeholder="Dán 1 tin nhắn biến động số dư thật của MB / VCB / Sacombank để thử tách số tiền & mã đơn..."
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-xs font-mono"
+                        />
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            disabled={testingBridge || !testAlertText.trim()}
+                            onClick={handleTestBankBridge}
+                            className="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                          >
+                            <RefreshCw className={`w-3 h-3 ${testingBridge ? 'animate-spin' : ''}`} />
+                            {testingBridge ? 'Đang phân tích...' : 'Kiểm tra đọc tin (Dry-run)'}
+                          </button>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={loadingBridgeLogs}
+                              onClick={fetchBridgeLogs}
+                              className="text-xs font-bold text-teal-700 dark:text-teal-300 hover:underline inline-flex items-center gap-1"
+                            >
+                              <RefreshCw className={`w-3 h-3 ${loadingBridgeLogs ? 'animate-spin' : ''}`} />
+                              Tải lại nhật ký
+                            </button>
+                            {bridgeLogs.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={handleClearBridgeLogs}
+                                className="text-xs font-bold text-rose-600 dark:text-rose-400 hover:underline"
+                              >
+                                Xóa log
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {bridgeTestResult && (
+                          <div
+                            className={`p-2 rounded-lg border text-xs ${
+                              bridgeTestResult.ok && bridgeTestResult.parsed?.ok
+                                ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-500/40 text-emerald-900 dark:text-emerald-200'
+                                : 'bg-amber-50 dark:bg-amber-950/30 border-amber-300 dark:border-amber-500/40 text-amber-900 dark:text-amber-200'
+                            }`}
+                          >
+                            {!bridgeTestResult.ok ? (
+                              <p className="font-bold">{bridgeTestResult.error}</p>
+                            ) : bridgeTestResult.parsed?.ok ? (
+                              <div className="space-y-0.5">
+                                <p className="font-extrabold">
+                                  ✓ Đọc thành công: {bridgeTestResult.parsed.bankName} · +{formatVndCurrency(bridgeTestResult.parsed.amount)}
+                                </p>
+                                <p>
+                                  Mã đơn phát hiện: <b>{bridgeTestResult.parsed.orderCodes?.join(', ') || '(không có mã MKN)'}</b>
+                                  {bridgeTestResult.parsed.accountNumber ? ` · TK: ${bridgeTestResult.parsed.accountNumber}` : ''}
+                                </p>
+                                {bridgeTestResult.matchPreview?.kind === 'order' && (
+                                  <p className="font-bold text-emerald-700 dark:text-emerald-300">
+                                    → Khớp đơn đang chờ {bridgeTestResult.matchPreview.orderCode} (@{bridgeTestResult.matchPreview.username})
+                                    {bridgeTestResult.matchPreview.sufficient ? ' — ĐỦ TIỀN MỞ KHÓA!' : ' — CHƯA ĐỦ TIỀN!'}
+                                  </p>
+                                )}
+                              </div>
+                            ) : (
+                              <p className="font-bold">
+                                Bỏ qua ({bridgeTestResult.parsed?.reason}): {bridgeTestResult.parsed?.detail}
+                              </p>
+                            )}
+                          </div>
+                        )}
+
+                        <div className="space-y-1 pt-1 border-t border-slate-200 dark:border-slate-800">
+                          <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Nhật ký nhận gần đây từ điện thoại / Email ({bridgeLogs.length})
+                          </p>
+                          {bridgeLogs.length === 0 ? (
+                            <p className="text-slate-500 dark:text-slate-400 italic">
+                              Chưa nhận tín hiệu nào. Sau khi cài MacroDroid / Phím tắt và chuyển thử 2.000đ, bản ghi sẽ hiện ngay tại đây.
+                            </p>
+                          ) : (
+                            <div className="space-y-1 max-h-40 overflow-y-auto pr-1">
+                              {bridgeLogs.slice(0, 10).map(log => {
+                                const badge = bridgeLogStatusBadge(log.status);
+                                return (
+                                  <div
+                                    key={log.id}
+                                    className="p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-0.5"
+                                  >
+                                    <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                      <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${badge.cls}`}>
+                                        {badge.label}
+                                      </span>
+                                      <span className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                                        {log.bankName || log.bank || 'Bank'}
+                                        {log.amount > 0 ? ` · +${formatVndCurrency(log.amount)}` : ''}
+                                      </span>
+                                      <span className="text-[11px] text-slate-400 ml-auto">
+                                        {new Date(log.at).toLocaleTimeString('vi-VN')}
+                                      </span>
+                                    </div>
+                                    {log.detail && (
+                                      <p className="text-[11px] text-slate-700 dark:text-slate-300 font-medium">{log.detail}</p>
+                                    )}
+                                    {log.rawPreview && (
+                                      <p className="text-[11px] text-slate-400 font-mono truncate">{log.rawPreview}</p>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 <div>
                   <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    Webhook URL (dán vào my.payos.vn hoặc my.sepay.vn)
+                    Webhook URL (chỉ dùng nếu vẫn nối qua PayOS / SePay)
                   </label>
                   <div className="flex items-center gap-1.5">
                     <input
@@ -716,7 +1291,7 @@ export default function PaymentConfigModal({
                 <div className="p-3 rounded-xl bg-white/85 dark:bg-slate-900/70 border border-emerald-200/80 dark:border-slate-700 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-slate-800 dark:text-white">
-                      1. Cổng PayOS (dán đủ 3 mã từ Thông tin tích hợp)
+                      2. Hoặc Cổng PayOS (dán đủ 3 mã từ Thông tin tích hợp)
                     </span>
                     {effectivePayosFull && (
                       <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-black">
@@ -814,7 +1389,7 @@ export default function PaymentConfigModal({
                 {/* SePay Card */}
                 <div className="p-3 rounded-xl bg-white/85 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-700 space-y-2">
                   <SecretKeySlot
-                    label="2. Hoặc SePay API Key"
+                    label="3. Hoặc SePay API Key"
                     subtitle="(tùy chọn • miễn phí 50 GD/tháng)"
                     hasSaved={flags.hasSepayApiKey}
                     maskedHint={flags.sepayApiKeyMasked}
@@ -854,6 +1429,7 @@ export default function PaymentConfigModal({
                 orderCode="MKN8F2A9C"
                 paymentConfig={{
                   ...draft,
+                  hasBankBridgeSecret: effectiveBankBridgeActive,
                   autoVerifyEnabled: effectiveAutoVerify
                 }}
                 isPreview={true}

@@ -34,6 +34,10 @@ import {
   pushFinanceExcelToDrive
 } from './financeService.js';
 import {
+  parseBankAlertPayload,
+  SUPPORTED_BRIDGE_BANKS
+} from './bankAlertParser.js';
+import {
   buildSpeakingExaminerPrompt,
   cleanAudioMimeType,
   inferAudioExtension,
@@ -1434,6 +1438,7 @@ function maskSecretHint(secret = '') {
 function getEffectivePaymentSecrets(store) {
   const sec = store?.paymentSecrets && typeof store.paymentSecrets === 'object' ? store.paymentSecrets : {};
   return {
+    bankBridgeSecret: String(sec.bankBridgeSecret || process.env.BANK_BRIDGE_SECRET || '').trim(),
     sepayApiKey: String(sec.sepayApiKey || process.env.SEPAY_API_KEY || '').trim(),
     payosClientId: String(sec.payosClientId || process.env.PAYOS_CLIENT_ID || '').trim(),
     payosApiKey: String(sec.payosApiKey || process.env.PAYOS_API_KEY || '').trim(),
@@ -1444,6 +1449,7 @@ function getEffectivePaymentSecrets(store) {
 function getPublicPaymentConfigSummary(store) {
   const cfg = normalizePaymentConfig(store?.paymentConfig || {});
   const secrets = getEffectivePaymentSecrets(store);
+  const hasBankBridgeSecret = Boolean(secrets.bankBridgeSecret);
   const hasSepayApiKey = Boolean(secrets.sepayApiKey);
   const hasPayosClientId = Boolean(secrets.payosClientId);
   const hasPayosApiKey = Boolean(secrets.payosApiKey);
@@ -1452,12 +1458,13 @@ function getPublicPaymentConfigSummary(store) {
   return {
     ...cfg,
     qrReady: Boolean(cfg.customQrUrl || (cfg.bankCode && cfg.accountNumber) || hasPayosFull),
+    hasBankBridgeSecret,
     hasSepayApiKey,
     hasPayosClientId,
     hasPayosApiKey,
     hasPayosChecksumKey,
     hasPayosFull,
-    autoVerifyEnabled: Boolean(hasSepayApiKey || hasPayosFull || hasPayosChecksumKey)
+    autoVerifyEnabled: Boolean(hasBankBridgeSecret || hasSepayApiKey || hasPayosFull || hasPayosChecksumKey)
   };
 }
 
@@ -1466,6 +1473,7 @@ function getAdminPaymentConfigSummary(store) {
   const secrets = getEffectivePaymentSecrets(store);
   return {
     ...base,
+    bankBridgeSecretMasked: maskSecretHint(secrets.bankBridgeSecret),
     sepayApiKeyMasked: maskSecretHint(secrets.sepayApiKey),
     payosClientId: secrets.payosClientId,
     payosApiKeyMasked: maskSecretHint(secrets.payosApiKey),
@@ -3454,9 +3462,10 @@ function createInitialStore(audioDir = '', mediaDir = '', { skipProtectedAccount
     aiConfig: { geminiApiKey: '' },
     aiUsageLogs: [],
     paymentConfig: normalizePaymentConfig({}),
-    paymentSecrets: { sepayApiKey: '', payosClientId: '', payosApiKey: '', payosChecksumKey: '' },
+    paymentSecrets: { bankBridgeSecret: '', sepayApiKey: '', payosClientId: '', payosApiKey: '', payosChecksumKey: '' },
     paymentOrders: [],
     paymentTransactions: [],
+    bankBridgeLogs: [],
     financeExpenses: [],
     financeConfig: {
       usdToVndRate: 25_500,
@@ -4657,11 +4666,17 @@ function applyParsedStoreSnapshot(store, parsed) {
   }
   if (parsed.paymentSecrets && typeof parsed.paymentSecrets === 'object') {
     store.paymentSecrets = {
+      bankBridgeSecret: String(parsed.paymentSecrets.bankBridgeSecret || '').trim(),
       sepayApiKey: String(parsed.paymentSecrets.sepayApiKey || '').trim(),
       payosClientId: String(parsed.paymentSecrets.payosClientId || '').trim(),
       payosApiKey: String(parsed.paymentSecrets.payosApiKey || '').trim(),
       payosChecksumKey: String(parsed.paymentSecrets.payosChecksumKey || '').trim()
     };
+  }
+  if (Array.isArray(parsed.bankBridgeLogs)) {
+    store.bankBridgeLogs = parsed.bankBridgeLogs
+      .filter(entry => entry && typeof entry === 'object' && entry.at)
+      .slice(0, 40);
   }
   if (Array.isArray(parsed.paymentOrders)) {
     store.paymentOrders = parsed.paymentOrders.filter(o => o && o.orderCode && o.username).slice(0, 500);
@@ -5310,6 +5325,89 @@ function readJsonBody(req, maxBytes = 24 * 1024 * 1024) {
   });
 }
 
+function readFlexibleBridgeBody(req, maxBytes = 128 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let totalBytes = 0;
+    req.on('data', chunk => {
+      totalBytes += chunk.length;
+      if (totalBytes > maxBytes) {
+        reject(new Error('Payload too large'));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      const rawText = Buffer.concat(chunks).toString('utf8').trim();
+      if (!rawText) {
+        resolve({});
+        return;
+      }
+      const contentType = String(req.headers?.['content-type'] || '').toLowerCase();
+      if (contentType.includes('application/x-www-form-urlencoded')) {
+        const params = new URLSearchParams(rawText);
+        const obj = {};
+        for (const [k, v] of params.entries()) {
+          obj[k] = v;
+        }
+        resolve(obj);
+        return;
+      }
+      try {
+        const parsed = JSON.parse(rawText);
+        resolve(parsed && typeof parsed === 'object' ? parsed : { text: String(parsed) });
+        return;
+      } catch {
+        // MacroDroid/Tasker templates may inject raw newlines inside JSON string literals.
+        if (rawText.startsWith('{') && rawText.endsWith('}')) {
+          try {
+            const escaped = rawText.replace(/\r?\n/g, '\\n').replace(/\t/g, '\\t');
+            const parsed = JSON.parse(escaped);
+            if (parsed && typeof parsed === 'object') {
+              resolve(parsed);
+              return;
+            }
+          } catch {}
+          // Best-effort key extraction if raw quotes broke JSON syntax
+          const fallback = { text: rawText };
+          const pkgM = /"packageName"\s*:\s*"([^"\r\n]+)"/i.exec(rawText);
+          const senderM = /"(?:sender|from)"\s*:\s*"([^"\r\n]+)"/i.exec(rawText);
+          const sourceM = /"source"\s*:\s*"([^"\r\n]+)"/i.exec(rawText);
+          const titleM = /"(?:title|subject)"\s*:\s*"([^"\r\n]+)"/i.exec(rawText);
+          if (pkgM) fallback.packageName = pkgM[1].trim();
+          if (senderM) fallback.sender = senderM[1].trim();
+          if (sourceM) fallback.source = sourceM[1].trim();
+          if (titleM) fallback.title = titleM[1].trim();
+          resolve(fallback);
+          return;
+        }
+        resolve({ text: rawText });
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function appendBankBridgeLog(store, entry = {}) {
+  if (!Array.isArray(store.bankBridgeLogs)) store.bankBridgeLogs = [];
+  const clean = {
+    id: `bbl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    at: Date.now(),
+    status: String(entry.status || 'unknown').slice(0, 48),
+    bank: String(entry.bank || '').slice(0, 16),
+    bankName: String(entry.bankName || '').slice(0, 40),
+    source: String(entry.source || '').slice(0, 24),
+    amount: Number(entry.amount) || 0,
+    orderCode: String(entry.orderCode || '').slice(0, 32),
+    username: String(entry.username || '').slice(0, 64),
+    detail: String(entry.detail || '').slice(0, 180),
+    rawPreview: String(entry.rawPreview || '').slice(0, 180)
+  };
+  store.bankBridgeLogs = [clean, ...store.bankBridgeLogs].slice(0, 40);
+  return clean;
+}
+
 function readBinaryBody(req, maxBytes) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -5586,6 +5684,14 @@ function recordPaymentTransactionAndNotifyAdmin(
       ? 'PayOS'
       : gateway === 'sepay'
       ? 'SePay'
+      : gateway === 'bank_bridge_mb'
+      ? 'MB Bank (Tự động)'
+      : gateway === 'bank_bridge_vcb'
+      ? 'Vietcombank (Tự động)'
+      : gateway === 'bank_bridge_stb'
+      ? 'Sacombank (Tự động)'
+      : gateway === 'bank_bridge'
+      ? 'Ngân hàng trực tiếp'
       : gateway === 'manual_donate'
       ? 'Ủng hộ tùy tâm'
       : gateway === 'manual_request'
@@ -16024,13 +16130,16 @@ export function attachSyncMiddleware(
         ).config;
         const prevSec = store.paymentSecrets && typeof store.paymentSecrets === 'object'
           ? store.paymentSecrets
-          : { sepayApiKey: '', payosClientId: '', payosApiKey: '', payosChecksumKey: '' };
+          : { bankBridgeSecret: '', sepayApiKey: '', payosClientId: '', payosApiKey: '', payosChecksumKey: '' };
         const nextClientId = body?.clearPayosClientId
           ? ''
           : body?.payosClientId !== undefined
           ? String(body.payosClientId || '').trim()
           : String(prevSec.payosClientId || '');
         store.paymentSecrets = {
+          bankBridgeSecret: body?.clearBankBridgeSecret
+            ? ''
+            : (String(body?.bankBridgeSecret || '').trim() || prevSec.bankBridgeSecret || ''),
           sepayApiKey: body?.clearSepayApiKey
             ? ''
             : (String(body?.sepayApiKey || '').trim() || prevSec.sepayApiKey || ''),
@@ -16492,6 +16601,259 @@ export function attachSyncMiddleware(
       return;
     }
 
+    const extractBridgeToken = reqObj => {
+      const authHeader = String(reqObj?.headers?.authorization || '').trim();
+      const authMatch = /^(?:Bearer|Apikey)\s+(.+)$/i.exec(authHeader);
+      if (authMatch) return authMatch[1].trim();
+      const xBridge = String(reqObj?.headers?.['x-bridge-secret'] || '').trim();
+      if (xBridge) return xBridge;
+      const xApiKey = String(reqObj?.headers?.['x-api-key'] || '').trim();
+      return xApiKey;
+    };
+
+    const previewPendingOrderMatch = ({ amount, descriptionUpper, numericOrderCode = null }) => {
+      const orders = Array.isArray(store.paymentOrders) ? store.paymentOrders : [];
+      const codeMatches = descriptionUpper.match(/(?<![A-Z0-9])MKN[A-Z0-9]{6}(?![A-Z0-9])/g) || [];
+      let matchedOrder = orders.find(o => {
+        if (!o || o.status !== 'pending') return false;
+        if (numericOrderCode && o.numericOrderCode === numericOrderCode) return true;
+        if (codeMatches.includes(o.orderCode)) return true;
+        return descriptionUpper.includes(o.orderCode);
+      });
+      if (!matchedOrder && descriptionUpper.includes('MOKHOANEN')) {
+        matchedOrder = orders.find(o => {
+          if (!o || o.status !== 'pending') return false;
+          const cleanU = String(o.username || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+          return cleanU && descriptionUpper.includes(cleanU);
+        });
+      }
+      if (matchedOrder) {
+        return {
+          kind: 'order',
+          order: matchedOrder,
+          sufficient: amount >= Number(matchedOrder.amount || 0)
+        };
+      }
+      if (amount >= MIN_DONATE_AMOUNT_VND && descriptionUpper.includes('UNGHO')) {
+        const matchedDonateUserKey = Object.keys(store.users || {}).find(uKey => {
+          if (!uKey || uKey === SUPER_ADMIN_USERNAME) return false;
+          const cleanU = String(uKey).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+          return cleanU.length >= 3 && descriptionUpper.includes(cleanU);
+        });
+        if (matchedDonateUserKey && store.users?.[matchedDonateUserKey]) {
+          return {
+            kind: 'donate',
+            username: matchedDonateUserKey,
+            sufficient: true
+          };
+        }
+      }
+      return { kind: 'none', sufficient: false };
+    };
+
+    const processVerifiedIncomingPayment = ({
+      gateway,
+      txKey: rawTxKey,
+      amount: rawAmount,
+      descriptionUpper,
+      numericOrderCode = null,
+      fallbackTimeHint = ''
+    }) => {
+      const parsedWebhookAmount = Number(rawAmount);
+      if (!Number.isFinite(parsedWebhookAmount) || parsedWebhookAmount <= 0) {
+        return {
+          outcome: 'invalid_amount',
+          payload: { error: 0, success: true, ignored: 'invalid_amount' }
+        };
+      }
+      const amount = Math.round(parsedWebhookAmount);
+      let txKey = String(rawTxKey || '').trim();
+      if (!txKey) {
+        const fallbackDigest = crypto
+          .createHash('sha256')
+          .update(
+            `${gateway}|${numericOrderCode || ''}|${amount}|${descriptionUpper.slice(0, 140)}|${String(fallbackTimeHint || '')}`
+          )
+          .digest('hex')
+          .slice(0, 24);
+        txKey = `${gateway}:auto_${fallbackDigest}`;
+      }
+
+      if (!Array.isArray(store.processedWebhookTxIds)) store.processedWebhookTxIds = [];
+      if (txKey && store.processedWebhookTxIds.includes(txKey)) {
+        return {
+          outcome: 'duplicate',
+          txKey,
+          amount,
+          payload: { error: 0, success: true, duplicate: true }
+        };
+      }
+
+      if (!Array.isArray(store.paymentOrders)) store.paymentOrders = [];
+      const match = previewPendingOrderMatch({ amount, descriptionUpper, numericOrderCode });
+
+      if (match.kind === 'donate') {
+        const matchedDonateUserKey = match.username;
+        const nowMs = Date.now();
+        if (txKey) {
+          store.processedWebhookTxIds = [txKey, ...store.processedWebhookTxIds].slice(0, 500);
+        }
+        const donorName = store.users[matchedDonateUserKey]?.name || matchedDonateUserKey;
+        const fulfillDonate = fulfillPaidEntitlementForUser(store, {
+          userKey: matchedDonateUserKey,
+          itemType: 'donate',
+          itemLabel: `Ủng hộ tùy tâm (${formatVndCurrency(amount)})`,
+          amount,
+          gateway,
+          txId: txKey,
+          nowMs
+        });
+        recordPaymentTransactionAndNotifyAdmin(store, {
+          username: matchedDonateUserKey,
+          userName: donorName,
+          itemType: 'donate',
+          itemLabel: `Ủng hộ tùy tâm (${formatVndCurrency(amount)})`,
+          amount,
+          status: 'paid',
+          gateway,
+          txId: txKey,
+          balanceBefore: fulfillDonate.balanceBefore,
+          balanceAfter: fulfillDonate.balanceAfter,
+          paidAt: nowMs
+        });
+        bumpStoreScopeVersions({ live: true });
+        store._localMutated = true;
+        if (onFlush) onFlush(store);
+        else onChanged?.(store);
+        scheduleBroadcast(10, {
+          scopes: ['live'],
+          broadcastAll: false,
+          includeStaff: true,
+          targetUsernames: matchedDonateUserKey ? [matchedDonateUserKey] : []
+        });
+        return {
+          outcome: 'donate_matched',
+          txKey,
+          amount,
+          username: matchedDonateUserKey,
+          payload: {
+            error: 0,
+            success: true,
+            unlocked: true,
+            donateMatched: true,
+            username: matchedDonateUserKey,
+            amount
+          }
+        };
+      }
+
+      if (match.kind !== 'order' || !match.order) {
+        return {
+          outcome: 'no_pending_order',
+          txKey,
+          amount,
+          payload: { error: 0, success: true, matched: false }
+        };
+      }
+
+      const matchedOrder = match.order;
+      if (matchedOrder.status === 'paid') {
+        return {
+          outcome: 'duplicate',
+          txKey,
+          amount,
+          orderCode: matchedOrder.orderCode,
+          username: matchedOrder.username,
+          payload: { error: 0, success: true, duplicate: true }
+        };
+      }
+
+      if (amount < Number(matchedOrder.amount || 0)) {
+        return {
+          outcome: 'insufficient_amount',
+          txKey,
+          amount,
+          orderCode: matchedOrder.orderCode,
+          username: matchedOrder.username,
+          expectedAmount: Number(matchedOrder.amount || 0),
+          payload: {
+            error: 0,
+            success: true,
+            matched: true,
+            unlocked: false,
+            reason: 'insufficient_amount'
+          }
+        };
+      }
+
+      const nowMs = Date.now();
+      const targetKey = findUserKeyInStore(store, matchedOrder.username);
+      const targetUser = targetKey ? store.users?.[targetKey] : null;
+      if (txKey) {
+        store.processedWebhookTxIds = [txKey, ...store.processedWebhookTxIds].slice(0, 500);
+      }
+      matchedOrder.status = 'paid';
+      matchedOrder.paidAt = nowMs;
+      matchedOrder.paidAmount = amount;
+      matchedOrder.txId = txKey;
+      matchedOrder.gateway = gateway;
+
+      if (targetKey && targetUser) {
+        const fulfillRes = fulfillPaidEntitlementForUser(store, {
+          userKey: targetKey,
+          itemType: matchedOrder.itemType || 'cover',
+          itemId: matchedOrder.itemId || '',
+          itemLabel: matchedOrder.itemLabel || matchedOrder.itemType || 'Thanh toán',
+          amount,
+          orderCode: matchedOrder.orderCode,
+          gateway,
+          txId: txKey,
+          nowMs
+        });
+        const latestUserRec = store.users[targetKey] || targetUser;
+        recordPaymentTransactionAndNotifyAdmin(store, {
+          orderCode: matchedOrder.orderCode,
+          username: targetKey,
+          userName: latestUserRec.name || targetKey,
+          itemType: matchedOrder.itemType || 'cover',
+          itemId: matchedOrder.itemId || '',
+          itemLabel: matchedOrder.itemLabel || matchedOrder.itemType || 'Thanh toán',
+          amount,
+          status: 'paid',
+          gateway,
+          txId: txKey,
+          balanceBefore: fulfillRes.balanceBefore,
+          balanceAfter: fulfillRes.balanceAfter,
+          paidAt: nowMs
+        });
+      }
+
+      bumpStoreScopeVersions({ live: true });
+      store._localMutated = true;
+      if (onFlush) onFlush(store);
+      else onChanged?.(store);
+      scheduleBroadcast(10, {
+        scopes: ['live'],
+        broadcastAll: false,
+        includeStaff: true,
+        targetUsernames: targetKey ? [targetKey] : (matchedOrder.username ? [matchedOrder.username] : [])
+      });
+      return {
+        outcome: 'unlocked',
+        txKey,
+        amount,
+        orderCode: matchedOrder.orderCode,
+        username: matchedOrder.username,
+        payload: {
+          error: 0,
+          success: true,
+          unlocked: true,
+          orderCode: matchedOrder.orderCode,
+          username: matchedOrder.username
+        }
+      };
+    };
+
     if ((req.method === 'GET' || req.method === 'HEAD') && reqUrl === '/payment/webhook') {
       if (req.method === 'HEAD') {
         res.statusCode = 200;
@@ -16547,190 +16909,190 @@ export function attachSyncMiddleware(
           descriptionUpper = `${body?.code || ''} ${body?.content || ''} ${body?.description || ''}`.toUpperCase();
         }
 
-        const parsedWebhookAmount = Number(amount);
-        if (!Number.isFinite(parsedWebhookAmount) || parsedWebhookAmount <= 0) {
-          sendJsonResponse(res, 200, { error: 0, success: true, ignored: 'invalid_amount' });
-          return;
-        }
-        amount = Math.round(parsedWebhookAmount);
-
-        if (!txKey) {
-          const fallbackDigest = crypto
-            .createHash('sha256')
-            .update(
-              `${gateway}|${numericOrderCode || ''}|${amount}|${descriptionUpper.slice(0, 140)}|${String(
-                body?.transactionDate || body?.when || body?.data?.transactionDateTime || ''
-              )}`
-            )
-            .digest('hex')
-            .slice(0, 24);
-          txKey = `${gateway}:auto_${fallbackDigest}`;
-        }
-
-        if (!Array.isArray(store.processedWebhookTxIds)) store.processedWebhookTxIds = [];
-        if (txKey && store.processedWebhookTxIds.includes(txKey)) {
-          sendJsonResponse(res, 200, { error: 0, success: true, duplicate: true });
-          return;
-        }
-
-        if (!Array.isArray(store.paymentOrders)) store.paymentOrders = [];
-        const codeMatches = descriptionUpper.match(/\bMKN[A-Z0-9]{6}\b/g) || [];
-        let matchedOrder = store.paymentOrders.find(o => {
-          if (!o || o.status !== 'pending') return false;
-          if (numericOrderCode && o.numericOrderCode === numericOrderCode) return true;
-          if (codeMatches.includes(o.orderCode)) return true;
-          return descriptionUpper.includes(o.orderCode);
+        const result = processVerifiedIncomingPayment({
+          gateway,
+          txKey,
+          amount,
+          descriptionUpper,
+          numericOrderCode,
+          fallbackTimeHint: body?.transactionDate || body?.when || body?.data?.transactionDateTime || ''
         });
-
-        // Fallback match by MOKHOANEN <USERNAME> if user made manual transfer while keeping pending order
-        if (!matchedOrder && descriptionUpper.includes('MOKHOANEN')) {
-          matchedOrder = store.paymentOrders.find(o => {
-            if (!o || o.status !== 'pending') return false;
-            const cleanU = String(o.username || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-            return cleanU && descriptionUpper.includes(cleanU);
-          });
-        }
-
-        // Fallback match direct Donate QR transfer: "UNGHO <USERNAME> ..." (>= 5.000đ)
-        if (!matchedOrder && amount >= MIN_DONATE_AMOUNT_VND && descriptionUpper.includes('UNGHO')) {
-          const matchedDonateUserKey = Object.keys(store.users || {}).find(uKey => {
-            if (!uKey || uKey === SUPER_ADMIN_USERNAME) return false;
-            const cleanU = String(uKey).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-            return cleanU.length >= 3 && descriptionUpper.includes(cleanU);
-          });
-          if (matchedDonateUserKey && store.users?.[matchedDonateUserKey]) {
-            const nowMs = Date.now();
-            if (txKey) {
-              store.processedWebhookTxIds = [txKey, ...store.processedWebhookTxIds].slice(0, 500);
-            }
-            const donorName = store.users[matchedDonateUserKey]?.name || matchedDonateUserKey;
-            const fulfillDonate = fulfillPaidEntitlementForUser(store, {
-              userKey: matchedDonateUserKey,
-              itemType: 'donate',
-              itemLabel: `Ủng hộ tùy tâm (${formatVndCurrency(amount)})`,
-              amount,
-              gateway,
-              txId: txKey,
-              nowMs
-            });
-            recordPaymentTransactionAndNotifyAdmin(store, {
-              username: matchedDonateUserKey,
-              userName: donorName,
-              itemType: 'donate',
-              itemLabel: `Ủng hộ tùy tâm (${formatVndCurrency(amount)})`,
-              amount,
-              status: 'paid',
-              gateway,
-              txId: txKey,
-              balanceBefore: fulfillDonate.balanceBefore,
-              balanceAfter: fulfillDonate.balanceAfter,
-              paidAt: nowMs
-            });
-            bumpStoreScopeVersions({ live: true });
-            store._localMutated = true;
-            if (onFlush) onFlush(store);
-            else onChanged?.(store);
-            scheduleBroadcast(10, {
-              scopes: ['live'],
-              broadcastAll: false,
-              includeStaff: true,
-              targetUsernames: matchedDonateUserKey ? [matchedDonateUserKey] : []
-            });
-            sendJsonResponse(res, 200, {
-              error: 0,
-              success: true,
-              unlocked: true,
-              donateMatched: true,
-              username: matchedDonateUserKey,
-              amount
-            });
-            return;
-          }
-        }
-
-        if (!matchedOrder) {
-          sendJsonResponse(res, 200, { error: 0, success: true, matched: false });
-          return;
-        }
-
-        if (matchedOrder.status === 'paid') {
-          sendJsonResponse(res, 200, { error: 0, success: true, duplicate: true });
-          return;
-        }
-
-        if (amount < Number(matchedOrder.amount || 0)) {
-          sendJsonResponse(res, 200, {
-            error: 0,
-            success: true,
-            matched: true,
-            unlocked: false,
-            reason: 'insufficient_amount'
-          });
-          return;
-        }
-
-        const nowMs = Date.now();
-        const targetKey = findUserKeyInStore(store, matchedOrder.username);
-        const targetUser = targetKey ? store.users?.[targetKey] : null;
-        if (txKey) {
-          store.processedWebhookTxIds = [txKey, ...store.processedWebhookTxIds].slice(0, 500);
-        }
-        matchedOrder.status = 'paid';
-        matchedOrder.paidAt = nowMs;
-        matchedOrder.paidAmount = amount;
-        matchedOrder.txId = txKey;
-        matchedOrder.gateway = gateway;
-
-        if (targetKey && targetUser) {
-          const fulfillRes = fulfillPaidEntitlementForUser(store, {
-            userKey: targetKey,
-            itemType: matchedOrder.itemType || 'cover',
-            itemId: matchedOrder.itemId || '',
-            itemLabel: matchedOrder.itemLabel || matchedOrder.itemType || 'Thanh toán',
-            amount,
-            orderCode: matchedOrder.orderCode,
-            gateway,
-            txId: txKey,
-            nowMs
-          });
-          const latestUserRec = store.users[targetKey] || targetUser;
-          recordPaymentTransactionAndNotifyAdmin(store, {
-            orderCode: matchedOrder.orderCode,
-            username: targetKey,
-            userName: latestUserRec.name || targetKey,
-            itemType: matchedOrder.itemType || 'cover',
-            itemId: matchedOrder.itemId || '',
-            itemLabel: matchedOrder.itemLabel || matchedOrder.itemType || 'Thanh toán',
-            amount,
-            status: 'paid',
-            gateway,
-            txId: txKey,
-            balanceBefore: fulfillRes.balanceBefore,
-            balanceAfter: fulfillRes.balanceAfter,
-            paidAt: nowMs
-          });
-        }
-
-        bumpStoreScopeVersions({ live: true });
-        store._localMutated = true;
-        if (onFlush) onFlush(store);
-        else onChanged?.(store);
-        scheduleBroadcast(10, {
-          scopes: ['live'],
-          broadcastAll: false,
-          includeStaff: true,
-          targetUsernames: targetKey ? [targetKey] : (matchedOrder.username ? [matchedOrder.username] : [])
-        });
-        sendJsonResponse(res, 200, {
-          error: 0,
-          success: true,
-          unlocked: true,
-          orderCode: matchedOrder.orderCode,
-          username: matchedOrder.username
-        });
+        sendJsonResponse(res, 200, result.payload);
       } catch (err) {
         sendJsonResponse(res, 400, { error: -1, success: false, message: err?.message || 'Webhook failed' });
       }
+      return;
+    }
+
+    if ((req.method === 'GET' || req.method === 'HEAD') && reqUrl === '/payment/bank-bridge') {
+      if (req.method === 'HEAD') {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end();
+      } else {
+        sendJsonResponse(res, 200, {
+          ok: true,
+          ready: true,
+          banks: Object.keys(SUPPORTED_BRIDGE_BANKS)
+        });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/payment/bank-bridge') {
+      try {
+        const ip = getClientIp(req);
+        const secrets = getEffectivePaymentSecrets(store);
+        const token = extractBridgeToken(req);
+        if (!secrets.bankBridgeSecret || !timingSafeStringMatch(token, secrets.bankBridgeSecret)) {
+          if (!checkRateLimit(store._rateLimits, `bank_bridge_auth:${ip}`, 30, 10 * 60 * 1000)) {
+            sendJsonResponse(res, 429, { ok: false, success: false, message: 'Too many invalid attempts' });
+            return;
+          }
+          sendJsonResponse(res, 401, { ok: false, success: false, message: 'Unauthorized bank bridge secret' });
+          return;
+        }
+
+        const body = await readFlexibleBridgeBody(req, 128 * 1024);
+        const parsed = parseBankAlertPayload(body);
+
+        if (!parsed.ok) {
+          appendBankBridgeLog(store, {
+            status: parsed.reason,
+            bank: parsed.bank,
+            bankName: parsed.bankName,
+            source: parsed.source,
+            amount: parsed.amount,
+            detail: parsed.detail,
+            rawPreview: parsed.rawPreview
+          });
+          store._localMutated = true;
+          onChanged?.(store);
+          sendJsonResponse(res, 200, {
+            ok: true,
+            error: 0,
+            success: true,
+            ignored: parsed.reason,
+            detail: parsed.detail,
+            bank: parsed.bank
+          });
+          return;
+        }
+
+        const result = processVerifiedIncomingPayment({
+          gateway: parsed.gateway,
+          txKey: parsed.txKey,
+          amount: parsed.amount,
+          descriptionUpper: parsed.descriptionUpper,
+          numericOrderCode: null,
+          fallbackTimeHint: parsed.txTime
+        });
+
+        appendBankBridgeLog(store, {
+          status: result.outcome,
+          bank: parsed.bank,
+          bankName: parsed.bankName,
+          source: parsed.source,
+          amount: parsed.amount,
+          orderCode: result.orderCode || parsed.orderCodes[0] || '',
+          username: result.username || '',
+          detail:
+            result.outcome === 'unlocked'
+              ? `Đã tự động mở khóa đơn ${result.orderCode} cho @${result.username}`
+              : result.outcome === 'donate_matched'
+              ? `Đã ghi nhận ủng hộ ${formatVndCurrency(parsed.amount)} từ @${result.username}`
+              : result.outcome === 'insufficient_amount'
+              ? `Chuyển thiếu tiền đơn ${result.orderCode} (${formatVndCurrency(parsed.amount)} / ${formatVndCurrency(result.expectedAmount)})`
+              : result.outcome === 'duplicate'
+              ? 'Giao dịch trùng lặp (đã xử lý trước đó)'
+              : 'Đã đọc tiền vào hợp lệ nhưng không có đơn hàng đang chờ khớp nội dung',
+          rawPreview: parsed.rawPreview
+        });
+        store._localMutated = true;
+        if (onFlush && (result.outcome === 'unlocked' || result.outcome === 'donate_matched')) {
+          onFlush(store);
+        } else {
+          onChanged?.(store);
+        }
+
+        sendJsonResponse(res, 200, {
+          ok: true,
+          ...result.payload,
+          bank: parsed.bank,
+          bankName: parsed.bankName,
+          amount: parsed.amount,
+          txKey: result.txKey || parsed.txKey
+        });
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: -1, success: false, message: err?.message || 'Bank bridge failed' });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/payment/test-bank-bridge') {
+      const isViewerSuperAdmin = Boolean(viewer?.isSuperAdmin && viewer.username === SUPER_ADMIN_USERNAME);
+      if (!isViewerSuperAdmin) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Quản Trị Hệ Thống mới kiểm tra được Bank Bridge.' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req, 64 * 1024);
+        const parsed = parseBankAlertPayload(body);
+        const matchPreview = parsed.ok
+          ? previewPendingOrderMatch({
+              amount: parsed.amount,
+              descriptionUpper: parsed.descriptionUpper
+            })
+          : { kind: 'none', sufficient: false };
+        sendJsonResponse(res, 200, {
+          ok: true,
+          parsed,
+          matchPreview:
+            matchPreview.kind === 'order' && matchPreview.order
+              ? {
+                  kind: 'order',
+                  orderCode: matchPreview.order.orderCode,
+                  username: matchPreview.order.username,
+                  expectedAmount: Number(matchPreview.order.amount || 0),
+                  sufficient: matchPreview.sufficient
+                }
+              : matchPreview.kind === 'donate'
+              ? {
+                  kind: 'donate',
+                  username: matchPreview.username,
+                  sufficient: true
+                }
+              : { kind: 'none', sufficient: false }
+        });
+      } catch (err) {
+        sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Không thể kiểm tra tin nhắn ngân hàng.' });
+      }
+      return;
+    }
+
+    if (req.method === 'GET' && reqUrl === '/payment/bank-bridge-logs') {
+      const isViewerSuperAdmin = Boolean(viewer?.isSuperAdmin && viewer.username === SUPER_ADMIN_USERNAME);
+      if (!isViewerSuperAdmin) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Quản Trị Hệ Thống mới xem được nhật ký Bank Bridge.' });
+        return;
+      }
+      sendJsonResponse(res, 200, {
+        ok: true,
+        logs: Array.isArray(store.bankBridgeLogs) ? store.bankBridgeLogs : []
+      });
+      return;
+    }
+
+    if (req.method === 'DELETE' && reqUrl === '/payment/bank-bridge-logs') {
+      const isViewerSuperAdmin = Boolean(viewer?.isSuperAdmin && viewer.username === SUPER_ADMIN_USERNAME);
+      if (!isViewerSuperAdmin) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Quản Trị Hệ Thống mới xóa được nhật ký Bank Bridge.' });
+        return;
+      }
+      store.bankBridgeLogs = [];
+      store._localMutated = true;
+      onChanged?.(store);
+      sendJsonResponse(res, 200, { ok: true, logs: [] });
       return;
     }
 

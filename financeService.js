@@ -186,6 +186,14 @@ function gatewayLabelVi(gateway) {
       return 'PayOS';
     case 'sepay':
       return 'SePay';
+    case 'bank_bridge_mb':
+      return 'Tự động (MB Bank)';
+    case 'bank_bridge_vcb':
+      return 'Tự động (Vietcombank)';
+    case 'bank_bridge_stb':
+      return 'Tự động (Sacombank)';
+    case 'bank_bridge':
+      return 'Tự động (Trực tiếp)';
     case 'manual_donate':
       return 'Ủng hộ tùy tâm';
     case 'manual_request':
@@ -236,7 +244,11 @@ export function buildFinanceSummary(store, { monthKey = '' } = {}) {
       itemType: tx.itemType || 'payment',
       itemLabel: tx.itemLabel || tx.itemType || 'Thanh toán',
       gateway: gatewayLabelVi(tx.gateway),
-      confirmedBy: tx.confirmedBy || (tx.gateway === 'sepay' || tx.gateway === 'payos' ? 'Tự động' : ''),
+      confirmedBy:
+        tx.confirmedBy ||
+        (tx.gateway === 'sepay' || tx.gateway === 'payos' || String(tx.gateway || '').startsWith('bank_bridge')
+          ? 'Tự động'
+          : ''),
       amountVnd,
       monthKey: txMonth,
       dateKey: txDate,
