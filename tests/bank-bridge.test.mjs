@@ -96,6 +96,30 @@ test('parseBankAlertPayload: MB Bank OTT pipe format & Vietnamese sentence forma
   assert.equal(r2.amount, 199000);
   assert.equal(r2.balance, 15230450);
   assert.deepEqual(r2.orderCodes, ['MKNAB12CD']);
+
+  // MacroDroid bigText placeholder left unexpanded while {notification} expanded normally
+  const r3 = parseBankAlertPayload({
+    packageName: 'com.mbmobile',
+    title: 'Thông báo biến động số dư',
+    text: 'TK 0335613426|GD: +5,000VND 17/12/26 01:54 |SD: 500,000VND|ND: MKN8F2A9C TEST',
+    bigText: '{not_text_big}',
+    source: 'android_ott'
+  });
+  assert.equal(r3.ok, true);
+  assert.equal(r3.bank, 'MB');
+  assert.equal(r3.amount, 5000);
+  assert.deepEqual(r3.orderCodes, ['MKN8F2A9C']);
+
+  // Unexpanded wrong MacroDroid body token ({not_text}) reports clear placeholder reason
+  const r4 = parseBankAlertPayload({
+    packageName: 'com.mbmobile',
+    title: 'Thông báo biến động số dư',
+    text: '{not_text}',
+    source: 'android_ott'
+  });
+  assert.equal(r4.ok, false);
+  assert.equal(r4.reason, 'unexpanded_placeholder');
+  assert.ok(r4.detail.includes('{notification}'));
 });
 
 test('parseBankAlertPayload: Vietcombank Digibank OTT (comma & dot) and SMS 6167', () => {

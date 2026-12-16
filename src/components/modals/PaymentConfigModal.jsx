@@ -549,7 +549,8 @@ export default function PaymentConfigModal({
     {
       packageName: '{not_app_package}',
       title: '{not_title}',
-      text: '{not_text}',
+      text: '{notification}',
+      bigText: '{not_text_big}',
       source: 'android_ott'
     },
     null,

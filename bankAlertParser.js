@@ -485,6 +485,11 @@ function resolveSourceTrust(payload = {}) {
   };
 }
 
+function isUnexpandedTemplateToken(val = '') {
+  const s = String(val || '').trim();
+  return /^\{[a-z0-9_]+\}$/i.test(s) || /^\[[a-z0-9_]+\]$/i.test(s) || /^%[A-Z0-9_]+$/i.test(s);
+}
+
 /**
  * Parse a raw bank alert payload (Android notification, SMS, Gmail email, or test text)
  * into a normalized transaction structure compatible with the order-matching engine.
@@ -516,11 +521,50 @@ export function parseBankAlertPayload(payload = {}) {
     };
   }
 
-  const title = stripHtmlToText(input.title ?? input.subject ?? '').trim();
-  const primaryBody = stripHtmlToText(
-    input.bigText ?? input.big_text ?? input.text ?? input.body ?? input.message ?? input.content ?? ''
-  ).trim();
-  const secondaryText = stripHtmlToText(input.text ?? '').trim();
+  const rawTitleVal = stripHtmlToText(input.title ?? input.subject ?? '').trim();
+  const title = isUnexpandedTemplateToken(rawTitleVal) ? '' : rawTitleVal;
+
+  const rawBodyCandidates = [
+    input.bigText,
+    input.big_text,
+    input.text,
+    input.body,
+    input.message,
+    input.content
+  ]
+    .map(v => stripHtmlToText(v ?? '').trim())
+    .filter(Boolean);
+
+  const unexpandedBodyTokens = rawBodyCandidates.filter(isUnexpandedTemplateToken);
+  const validBodyCandidates = rawBodyCandidates.filter(v => !isUnexpandedTemplateToken(v));
+
+  if (validBodyCandidates.length === 0 && unexpandedBodyTokens.length > 0) {
+    const tokenPreview = unexpandedBodyTokens[0];
+    return {
+      ok: false,
+      reason: 'unexpanded_placeholder',
+      detail: `Biến nội dung thông báo chưa được MacroDroid thay giá trị (${tokenPreview}). Hãy đổi thành {notification} hoặc bấm nút "..." chọn Văn bản thông báo trong MacroDroid.`,
+      source: trust.source,
+      bank: trust.bankCode,
+      bankName: SUPPORTED_BRIDGE_BANKS[trust.bankCode]?.name || '',
+      gateway: SUPPORTED_BRIDGE_BANKS[trust.bankCode]?.gateway || 'bank_bridge',
+      direction: 'unknown',
+      amount: 0,
+      balance: 0,
+      accountNumber: '',
+      referenceCode: '',
+      txTime: '',
+      content: '',
+      descriptionUpper: '',
+      orderCodes: [],
+      txKey: '',
+      rawPreview: [title, tokenPreview].filter(Boolean).join(' ').slice(0, 220)
+    };
+  }
+
+  const primaryBody = validBodyCandidates[0] || '';
+  const rawSecondary = stripHtmlToText(input.text ?? '').trim();
+  const secondaryText = isUnexpandedTemplateToken(rawSecondary) ? '' : rawSecondary;
   const body =
     secondaryText && primaryBody && !primaryBody.includes(secondaryText)
       ? `${secondaryText}\n${primaryBody}`
