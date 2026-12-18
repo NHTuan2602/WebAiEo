@@ -7,9 +7,11 @@ import zlib from 'node:zlib';
 import QRCode from 'qrcode';
 import {
   buildR2PublicUrl,
+  createR2PresignedUrl,
   downloadBufferFromR2,
   getR2ConfigSummary,
   isR2Configured,
+  isR2S3Configured,
   r2ObjectExists,
   uploadBufferToR2
 } from './r2Storage.js';
@@ -3218,6 +3220,46 @@ const GAME_ACTION_TYPES = new Set([
   'KNIGHT_PVP_FINISH_NPC_MATCH'
 ]);
 
+const SINGLE_ROOM_DELTA_ACTIONS = new Set([
+  'UPDATE_LIVE_SCORE',
+  'SEND_LOBBY_CHAT',
+  'UPDATE_LOBBY_PLAYER',
+  'SET_PLAYER_TEAM',
+  'SHUFFLE_ROOM_TEAMS',
+  'APPROVE_LOBBY_PLAYER',
+  'KICK_LOBBY_PLAYER',
+  'UPDATE_SCORE'
+]);
+
+// High-frequency in-match / PvP game actions that bump gameVersion ONLY (never invalidating non-game scope=live caches)
+const GAME_TICK_ONLY_ACTIONS = new Set([
+  'UPDATE_LIVE_SCORE',
+  'SEND_LOBBY_CHAT',
+  'UPDATE_LOBBY_PLAYER',
+  'SET_PLAYER_TEAM',
+  'SHUFFLE_ROOM_TEAMS',
+  'APPROVE_LOBBY_PLAYER',
+  'KICK_LOBBY_PLAYER',
+  'KNIGHT_PVP_FIND_MATCH',
+  'KNIGHT_PVP_CANCEL_QUEUE',
+  'KNIGHT_PVP_CREATE_ROOM',
+  'KNIGHT_PVP_JOIN_ROOM',
+  'KNIGHT_PVP_LEAVE_ROOM',
+  'KNIGHT_PVP_ACCEPT_READY',
+  'KNIGHT_PVP_DECLINE_READY',
+  'KNIGHT_PVP_BAN_TOPIC',
+  'KNIGHT_PVP_TICK_TOPIC_DRAFT',
+  'KNIGHT_PVP_SYNC_COMBAT'
+]);
+
+const KNIGHT_PVP_MATCH_SCOPED_ACTIONS = new Set([
+  'KNIGHT_PVP_ACCEPT_READY',
+  'KNIGHT_PVP_DECLINE_READY',
+  'KNIGHT_PVP_BAN_TOPIC',
+  'KNIGHT_PVP_TICK_TOPIC_DRAFT',
+  'KNIGHT_PVP_SYNC_COMBAT'
+]);
+
 const FEEDBACK_ACTION_TYPES = new Set([
   'SUBMIT_ADMIN_FEEDBACK',
   'REPLY_ADMIN_FEEDBACK',
@@ -3332,6 +3374,52 @@ function classifyActionBroadcast(type, payload, viewer, store) {
   }
 
   if (gameChanged) {
+    if (SINGLE_ROOM_DELTA_ACTIONS.has(type)) {
+      const cleanPin = String(payload?.pin || '').trim();
+      const targetRoom = cleanPin ? store.rooms?.[cleanPin] : null;
+      if (cleanPin && targetRoom) {
+        const participantSet = new Set();
+        Object.keys(targetRoom.lobbyPlayers || {}).forEach(u => u && participantSet.add(u));
+        Object.keys(targetRoom.liveMatch || {}).forEach(u => u && participantSet.add(u));
+        if (targetRoom.hostUsername) participantSet.add(targetRoom.hostUsername);
+        if (viewer?.username) participantSet.add(viewer.username);
+        if (payload?.username) participantSet.add(String(payload.username));
+        return {
+          catalogChanged: false,
+          gameChanged: true,
+          responseScope: 'game',
+          scopes: ['game'],
+          broadcastAll: false,
+          includeStaff: true,
+          targetUsernames: Array.from(participantSet),
+          changedPin: cleanPin
+        };
+      }
+    }
+    if (KNIGHT_PVP_MATCH_SCOPED_ACTIONS.has(type) && viewer?.username) {
+      const vLower = String(viewer.username).trim().toLowerCase();
+      const targetSet = new Set([viewer.username]);
+      if (store._knightPvpMatches instanceof Map) {
+        for (const m of store._knightPvpMatches.values()) {
+          if (!m) continue;
+          const p1u = String(m.p1?.username || '').trim();
+          const p2u = !m.p2?.isNpc ? String(m.p2?.username || '').trim() : '';
+          if (p1u.toLowerCase() === vLower || (p2u && p2u.toLowerCase() === vLower)) {
+            if (p1u) targetSet.add(p1u);
+            if (p2u) targetSet.add(p2u);
+          }
+        }
+      }
+      return {
+        catalogChanged: false,
+        gameChanged: true,
+        responseScope: 'game',
+        scopes: ['game'],
+        broadcastAll: false,
+        includeStaff: false,
+        targetUsernames: Array.from(targetSet)
+      };
+    }
     return {
       catalogChanged: false,
       gameChanged: true,
@@ -3829,6 +3917,88 @@ function saveAudioRecord(store, { audioId, mimeType, dataBase64, buffer: rawBuff
     store._audioMem.set(safeId, { buffer, meta });
   }
   return meta;
+}
+
+function loadAudioMeta(store, rawId) {
+  const safeId = sanitizeAudioId(rawId);
+  if (!safeId) return null;
+  const memRec = store?._audioMem?.get(safeId);
+  if (memRec?.meta) return memRec.meta;
+  if (store?._audioDir) {
+    const metaPath = path.join(store._audioDir, `${safeId}.meta.json`);
+    const binPath = path.join(store._audioDir, `${safeId}.bin`);
+    if (fs.existsSync(metaPath)) {
+      try {
+        return { audioId: safeId, mimeType: 'audio/webm', ext: 'webm', ...JSON.parse(fs.readFileSync(metaPath, 'utf8')) };
+      } catch {}
+    }
+    if (fs.existsSync(binPath)) {
+      return { audioId: safeId, mimeType: 'audio/webm', ext: 'webm' };
+    }
+  }
+  return null;
+}
+
+const R2_KEY_CACHE_POSITIVE_TTL_MS = 10 * 60 * 1000;
+const R2_KEY_CACHE_NEGATIVE_TTL_MS = 60 * 1000;
+const R2_KEY_CACHE_MAX_ENTRIES = 2000;
+const R2_AUDIO_PROBE_EXTS = ['mp3', 'webm', 'm4a', 'ogg', 'wav'];
+
+function isR2RedirectAvailable(store) {
+  if (typeof store?._isR2S3Configured === 'function') {
+    return Boolean(store._isR2S3Configured());
+  }
+  return isR2S3Configured();
+}
+
+async function checkR2KeyExistsCached(store, r2Key) {
+  const cleanKey = String(r2Key || '').replace(/^\/+/, '');
+  if (!cleanKey || !isR2RedirectAvailable(store)) return false;
+  if (!(store._r2KeyCache instanceof Map)) store._r2KeyCache = new Map();
+  const nowMs = Date.now();
+  const cached = store._r2KeyCache.get(cleanKey);
+  if (cached) {
+    const ttl = cached.exists ? R2_KEY_CACHE_POSITIVE_TTL_MS : R2_KEY_CACHE_NEGATIVE_TTL_MS;
+    if (nowMs - cached.checkedAt < ttl) return cached.exists;
+  }
+  const checker = typeof store?._r2ObjectExists === 'function' ? store._r2ObjectExists : r2ObjectExists;
+  let exists = false;
+  try {
+    exists = Boolean(await checker(cleanKey));
+  } catch {
+    exists = false;
+  }
+  if (store._r2KeyCache.size >= R2_KEY_CACHE_MAX_ENTRIES) {
+    const oldest = store._r2KeyCache.keys().next().value;
+    if (oldest) store._r2KeyCache.delete(oldest);
+  }
+  store._r2KeyCache.set(cleanKey, { exists, checkedAt: nowMs });
+  return exists;
+}
+
+function buildPresignedR2RedirectUrl(store, r2Key, method = 'GET', expiresInSeconds = 2700) {
+  const signer = typeof store?._createR2PresignedUrl === 'function' ? store._createR2PresignedUrl : createR2PresignedUrl;
+  return signer(r2Key, { method, expiresInSeconds });
+}
+
+async function resolveR2AudioKey(store, safeId, meta = null) {
+  if (!safeId || !isR2RedirectAvailable(store)) return '';
+  if (meta?.r2Key) {
+    const ok = await checkR2KeyExistsCached(store, meta.r2Key);
+    if (ok) return meta.r2Key;
+  }
+  const candidateExts = [];
+  if (meta?.ext) candidateExts.push(String(meta.ext).replace(/^\.+/, '').toLowerCase());
+  const inferred = meta?.mimeType ? inferAudioExtension(cleanAudioMimeType(meta.mimeType)) : '';
+  if (inferred && !candidateExts.includes(inferred)) candidateExts.push(inferred);
+  for (const ext of R2_AUDIO_PROBE_EXTS) {
+    if (!candidateExts.includes(ext)) candidateExts.push(ext);
+  }
+  for (const ext of candidateExts) {
+    const key = `audio/${safeId}.${ext}`;
+    if (await checkR2KeyExistsCached(store, key)) return key;
+  }
+  return '';
 }
 
 function loadAudioRecord(store, rawId) {
@@ -7143,6 +7313,85 @@ function buildKnightPvpRealtimeForViewer(store, viewer, nowMs = Date.now()) {
   };
 }
 
+function serializeRoomForViewer(room, pin, viewer, { full = false } = {}) {
+  if (!room || typeof room !== 'object') return room;
+  // questionSolves is server-only anti-cheat / speed-bonus state — never needed on the client
+  const { questionSolves: _omitQuestionSolves, ...withoutSolves } = room;
+  const isStaff = Boolean(viewer && (viewer.role === 'teacher' || viewer.isSuperAdmin));
+  if (isStaff) {
+    return withoutSolves;
+  }
+  const viewerUsername = String(viewer?.username || '').trim();
+  const viewerLower = viewerUsername.toLowerCase();
+  const isMyHostedFriendRoom = Boolean(
+    withoutSolves.roomMode === 'friend_vip' &&
+    withoutSolves.hostUsername &&
+    withoutSolves.hostUsername === viewerUsername
+  );
+  const isParticipant = Boolean(
+    viewerLower &&
+    (Object.keys(withoutSolves.lobbyPlayers || {}).some(k => k.toLowerCase() === viewerLower) ||
+      Object.keys(withoutSolves.liveMatch || {}).some(k => k.toLowerCase() === viewerLower))
+  );
+  if (isMyHostedFriendRoom) {
+    return withoutSolves;
+  }
+  const { pass: _hiddenPass, inviteTokens: _hiddenInviteTokens, ...safeRoom } = withoutSolves;
+  const baseSafe = { ...safeRoom, hasPassword: Boolean(_hiddenPass) };
+  if (full || isParticipant) {
+    return baseSafe;
+  }
+  // Compact non-joined rooms for students: omit heavy rawVocab/selectedWords/chatMessages
+  const compact = {
+    ...baseSafe,
+    rawVocab: '',
+    selectedWords: [],
+    chatMessages: []
+  };
+  if (compact.status === 'ENDED') {
+    const compactPlayers = {};
+    Object.entries(compact.players || {}).forEach(([pKey, pRec]) => {
+      if (!pRec || typeof pRec !== 'object') return;
+      const isSelfPlayer = pKey.toLowerCase() === viewerLower;
+      compactPlayers[pKey] = {
+        name: pRec.name || pKey,
+        score: Number(pRec.score) || 0,
+        streak: Number(pRec.streak) || 0,
+        status: pRec.status || '',
+        ...(isSelfPlayer && Array.isArray(pRec.missed) ? { missed: pRec.missed.slice(0, 60) } : {})
+      };
+    });
+    compact.lobbyPlayers = {};
+    compact.liveMatch = {};
+    compact.players = compactPlayers;
+  }
+  return compact;
+}
+
+function buildSingleRoomSnapshotForViewer(store, viewer, cleanPin) {
+  const nowMs = Date.now();
+  const todayKey = getVietnamDateKey(nowMs);
+  const targetRoom = cleanPin ? store.rooms?.[cleanPin] : null;
+  const patchedRooms = {};
+  if (cleanPin && targetRoom) {
+    patchedRooms[cleanPin] = serializeRoomForViewer(targetRoom, cleanPin, viewer, { full: true });
+  }
+  return {
+    scope: 'game_room',
+    authenticated: Boolean(viewer),
+    bootId: store._bootId || '',
+    buildId: store._buildId || '',
+    version: store.version,
+    catalogVersion: Number(store.catalogVersion) || 1,
+    liveVersion: Number(store.liveVersion) || Math.max(1, Number(store.version) || 1),
+    gameVersion: Number(store.gameVersion) || 1,
+    dateKey: todayKey,
+    seeded: store.seeded,
+    serverTime: nowMs,
+    patchedRooms
+  };
+}
+
 function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
   const cleanScope = ['full', 'catalog', 'live', 'game'].includes(scope) ? scope : 'full';
   const includeCatalog = cleanScope === 'full' || cleanScope === 'catalog';
@@ -7367,7 +7616,7 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
     const sanitizedRooms = {};
     if (includeGame) {
       Object.entries(store.rooms || {}).forEach(([pin, r]) => {
-        sanitizedRooms[pin] = r;
+        sanitizedRooms[pin] = serializeRoomForViewer(r, pin, viewer);
       });
     }
     return {
@@ -7579,17 +7828,7 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
   if (includeGame) {
     Object.entries(store.rooms || {}).forEach(([pin, r]) => {
       if (!r) return;
-      const isMyHostedFriendRoom = Boolean(
-        r.roomMode === 'friend_vip' &&
-        r.hostUsername &&
-        r.hostUsername === viewer.username
-      );
-      if (isMyHostedFriendRoom) {
-        studentRooms[pin] = r;
-      } else {
-        const { pass: _hiddenPass, inviteTokens: _hiddenInviteTokens, ...rest } = r;
-        studentRooms[pin] = { ...rest, hasPassword: Boolean(_hiddenPass) };
-      }
+      studentRooms[pin] = serializeRoomForViewer(r, pin, viewer);
     });
   }
 
@@ -7671,7 +7910,7 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
           lastScore: nextScore,
           accuracyPct: candidate.accuracyPct ?? existing?.accuracyPct ?? 100,
           updatedAt: candidate.updatedAt || '',
-          updatedAtMs: Number(candidate.updatedAtMs) || nowMs,
+          updatedAtMs: Number(candidate.updatedAtMs) || 0,
           publicProfile: buildPublicLeaderboardProfile({ username: canonicalUsername }, displayName)
         });
       }
@@ -7708,7 +7947,7 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
           monstersSlain,
           dragonsSlain,
           updatedAt: candidate.updatedAt || '',
-          updatedAtMs: Number(candidate.updatedAtMs) || nowMs,
+          updatedAtMs: Number(candidate.updatedAtMs) || 0,
           publicProfile: buildPublicLeaderboardProfile({ username: canonicalUsername }, displayName)
         });
       } else {
@@ -7747,7 +7986,7 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
           score: Number(pVal.score) || 0,
           accuracyPct: pVal.accuracyPct ?? 100,
           topicLabel: roomLabel,
-          updatedAtMs: pTs || nowMs
+          updatedAtMs: pTs || 0
         });
       });
     });
@@ -9951,9 +10190,21 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         : prevFreezeCharges;
       const authoritativeFreezeCharges = Math.min(prevFreezeCharges, incomingFreezeCharges);
 
+      const cleanEntryAvatar =
+        typeof entry.avatarUrl === 'string' && entry.avatarUrl.startsWith('data:')
+          ? externalizeDataUrl(store, entry.avatarUrl).url
+          : entry.avatarUrl;
+      const cappedMissed = Array.isArray(entry.missed)
+        ? entry.missed.slice(0, 100)
+        : Array.isArray(sameMatchPrev?.missed)
+        ? sameMatchPrev.missed.slice(0, 100)
+        : [];
+
       base.liveMatch[username] = {
         ...(sameMatchPrev || {}),
         ...entry,
+        ...(cleanEntryAvatar !== undefined ? { avatarUrl: cleanEntryAvatar } : {}),
+        missed: cappedMissed,
         username,
         matchId: activeMatchId || sameMatchPrev?.matchId || '',
         round: authoritativeRound,
@@ -9984,7 +10235,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
           score: bestScore,
           status: nowEliminated ? (entry.progressText || `Hết mạng ở Vòng ${entry.round || sameMatchPrev?.round || 1}`) : (entry.progressText || `Vòng ${entry.round || 1}`),
           streak: cleanStreak,
-          missed: Array.isArray(entry.missed) ? entry.missed : [],
+          missed: cappedMissed,
           updatedAt: new Date().toLocaleTimeString('vi-VN')
         };
       }
@@ -13696,7 +13947,9 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
     }
     if (GAME_ACTION_TYPES.has(type)) {
       store.gameVersion = (Number(store.gameVersion) || 1) + 1;
-      store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+      if (!GAME_TICK_ONLY_ACTIONS.has(type)) {
+        store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+      }
     } else if (!CATALOG_ACTION_TYPES.has(type)) {
       store.liveVersion = (Number(store.liveVersion) || 1) + 1;
     } else {
@@ -14830,8 +15083,9 @@ export function attachSyncMiddleware(
       });
   };
 
-  const computeStateEtag = (viewerUser, todayKey, scope = 'full') => {
+  const computeStateEtag = (viewerUser, todayKey, scope = 'full', pin = '') => {
     const cleanScope = ['full', 'catalog', 'live', 'game'].includes(scope) ? scope : 'full';
+    const cleanPin = cleanScope === 'game' ? String(pin || '').trim().slice(0, 32) : '';
     const bootShort = String(store._bootId || '').slice(0, 8);
     const viewerSig = viewerUser
       ? `${viewerUser.username}:${viewerUser.role}:${viewerUser.tokenVersion || 1}`
@@ -14860,7 +15114,7 @@ export function attachSyncMiddleware(
       }
     } else if (cleanScope === 'game') {
       versionSig = `g${gameVer}`;
-      extraSig = 'game';
+      extraSig = cleanPin ? `pin:${cleanPin}` : 'game';
     } else if (cleanScope === 'live') {
       versionSig = `l${liveVer}:${gameVer}`;
     }
@@ -14870,24 +15124,69 @@ export function attachSyncMiddleware(
       .update(`${cleanScope}|${versionSig}|${bootShort}|${viewerSig}|${todayKey}|${extraSig}`)
       .digest('hex')
       .slice(0, 16);
-    return `W/"${cleanScope[0]}-${versionSig}-${hash}"`;
+    return `W/"${cleanScope[0]}${cleanPin ? 'p' : ''}-${versionSig}-${hash}"`;
   };
 
   const stateCompressedCache = new Map();
-  const MAX_STATE_COMPRESSED_CACHE = 48;
+  const MAX_STATE_COMPRESSED_CACHE = 96;
+  const viewerVersionToContentEtag = new Map();
+  const MAX_VIEWER_ETAG_MAP = 512;
 
-  const sendCachedCompressedState = (req, res, stateEtag, viewer, scope = 'full') => {
+  const rememberVersionContentEtag = (versionEtag, contentEtag) => {
+    if (!versionEtag || !contentEtag) return;
+    if (viewerVersionToContentEtag.size >= MAX_VIEWER_ETAG_MAP) {
+      const oldest = viewerVersionToContentEtag.keys().next().value;
+      if (oldest) viewerVersionToContentEtag.delete(oldest);
+    }
+    viewerVersionToContentEtag.set(versionEtag, contentEtag);
+  };
+
+  const sendCachedCompressedState = (req, res, stateVersionKey, viewer, scope = 'full', { pin = '' } = {}) => {
     const cleanScope = ['full', 'catalog', 'live', 'game'].includes(scope) ? scope : 'full';
+    const cleanPin = cleanScope === 'game' ? String(pin || '').trim().slice(0, 32) : '';
     const acceptEnc = String(req?.headers?.['accept-encoding'] || '').toLowerCase();
     const enc = /\bbr\b/.test(acceptEnc) ? 'br' : /\bgzip\b/.test(acceptEnc) ? 'gzip' : '';
-    const cacheKey = `${stateEtag}:${cleanScope}:${enc || 'raw'}`;
+
+    // Build viewer snapshot once and derive a stable content ETag (excluding volatile serverTime/version counters)
+    // so idle users in other classes/rooms get 304 Not Modified (0 bytes) even when global store.liveVersion advances.
+    const snapObj =
+      cleanScope === 'game' && cleanPin
+        ? buildSingleRoomSnapshotForViewer(store, viewer, cleanPin)
+        : getSnapshotForViewer(store, viewer, { scope: cleanScope });
+    const {
+      serverTime: _volatileServerTime,
+      version: _volatileVersion,
+      liveVersion: _volatileLiveVer,
+      gameVersion: _volatileGameVer,
+      ...stablePayload
+    } = snapObj;
+    const viewerScopeTag = viewer ? `${viewer.username}:${viewer.role}:${viewer.tokenVersion || 1}` : 'anon';
+    const contentHash = crypto
+      .createHash('sha1')
+      .update(`${cleanScope}|${cleanPin}|${viewerScopeTag}|`)
+      .update(JSON.stringify(stablePayload, (k, v) => (k === 'serverNowMs' ? undefined : v)))
+      .digest('hex')
+      .slice(0, 16);
+    const contentEtag = `W/"${cleanScope[0]}${cleanPin ? 'p' : ''}-${contentHash}"`;
+    rememberVersionContentEtag(stateVersionKey, contentEtag);
+
+    if (matchesIfNoneMatch(req?.headers?.['if-none-match'], contentEtag)) {
+      res.statusCode = 304;
+      res.setHeader('ETag', contentEtag);
+      res.setHeader('Cache-Control', 'private, no-cache');
+      res.setHeader('Vary', 'Accept-Encoding, Cookie');
+      res.end();
+      return;
+    }
+
+    const cacheKey = `${contentEtag}:${cleanScope}:${cleanPin}:${enc || 'raw'}`;
     let entry = stateCompressedCache.get(cacheKey);
     if (!entry) {
-      const jsonStr = JSON.stringify(getSnapshotForViewer(store, viewer, { scope: cleanScope }));
+      const jsonStr = JSON.stringify(snapObj);
       const rawBuf = Buffer.from(jsonStr, 'utf8');
       let bodyBuf = rawBuf;
       let usedEnc = '';
-      if (rawBuf.length >= 1024 && enc) {
+      if (rawBuf.length >= 512 && enc) {
         const compressed =
           enc === 'br'
             ? zlib.brotliCompressSync(rawBuf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } })
@@ -14906,13 +15205,17 @@ export function attachSyncMiddleware(
     }
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
-    res.setHeader('ETag', stateEtag);
+    res.setHeader('ETag', contentEtag);
     res.setHeader('Cache-Control', 'private, no-cache');
     res.setHeader('Vary', 'Accept-Encoding, Cookie');
     if (entry.usedEnc) {
       res.setHeader('Content-Encoding', entry.usedEnc);
     }
     res.setHeader('Content-Length', String(entry.bodyBuf.length));
+    if (req?.method === 'HEAD') {
+      res.end();
+      return;
+    }
     res.end(entry.bodyBuf);
   };
 
@@ -14920,6 +15223,7 @@ export function attachSyncMiddleware(
   let pendingBroadcastAll = false;
   let pendingIncludeStaff = false;
   let pendingTargetUsers = new Set();
+  let pendingChangedPins = new Set();
 
   const bumpStoreScopeVersions = ({ catalog = false, live = false, game = false } = {}) => {
     store.version = (Number(store.version) || 0) + 1;
@@ -14940,12 +15244,16 @@ export function attachSyncMiddleware(
     const liveVer = Number(store.liveVersion) || Math.max(1, Number(store.version) || 1);
     const gameVer = Number(store.gameVersion) || 1;
 
+    const changedPins = Array.isArray(batch?.changedPins) ? batch.changedPins.filter(Boolean) : [];
+    const singleChangedPin = changedPins.length === 1 ? changedPins[0] : '';
+
     const versionFrame = `event: sync_version\ndata: ${JSON.stringify({
       version: store.version,
       catalogVersion: catVer,
       liveVersion: liveVer,
       gameVersion: gameVer,
       changedScopes,
+      ...(singleChangedPin ? { changedPin: singleChangedPin } : {}),
       bootId: store._bootId || '',
       buildId: store._buildId || '',
       dateKey: todayKey,
@@ -15006,6 +15314,9 @@ export function attachSyncMiddleware(
   const scheduleBroadcast = (delayMs = 120, meta = null) => {
     const scopes = Array.isArray(meta?.scopes) && meta.scopes.length > 0 ? meta.scopes : ['live'];
     scopes.forEach(s => pendingBroadcastScopes.add(s));
+    if (meta?.changedPin) {
+      pendingChangedPins.add(String(meta.changedPin).trim());
+    }
     if (!meta || meta.broadcastAll !== false) {
       pendingBroadcastAll = true;
     } else {
@@ -15021,12 +15332,14 @@ export function attachSyncMiddleware(
         scopes: Array.from(pendingBroadcastScopes),
         broadcastAll: pendingBroadcastAll,
         includeStaff: pendingIncludeStaff,
-        targetUsernames: Array.from(pendingTargetUsers)
+        targetUsernames: Array.from(pendingTargetUsers),
+        changedPins: Array.from(pendingChangedPins)
       };
       pendingBroadcastScopes = new Set();
       pendingBroadcastAll = false;
       pendingIncludeStaff = false;
       pendingTargetUsers = new Set();
+      pendingChangedPins = new Set();
       broadcast(batch);
     }, delayMs);
     broadcastTimer.unref?.();
@@ -15569,6 +15882,33 @@ export function attachSyncMiddleware(
     }
 
     if (req.method === 'GET' && reqUrl === '/auth/session') {
+      let checkOnly = false;
+      let sessionScope = 'full';
+      try {
+        const parsedSessionQs = new URL(req.url || '/auth/session', 'http://localhost').searchParams;
+        checkOnly = parsedSessionQs.get('checkOnly') === '1' || parsedSessionQs.get('light') === '1';
+        const rawSessionScope = String(parsedSessionQs.get('scope') || '').trim().toLowerCase();
+        if (['full', 'live', 'game'].includes(rawSessionScope)) {
+          sessionScope = rawSessionScope;
+        }
+      } catch {}
+
+      if (checkOnly) {
+        sendJsonResponse(
+          res,
+          200,
+          {
+            ok: true,
+            authenticated: Boolean(viewer),
+            user: viewer
+              ? { username: viewer.username, role: viewer.role, isSuperAdmin: Boolean(viewer.isSuperAdmin) }
+              : null
+          },
+          req
+        );
+        return;
+      }
+
       // Sliding session cookie refresh: extend active sessions with < 3 days left so students never expire mid-exam
       if (viewer && viewerPayload?.exp && Number(viewerPayload.exp) - Date.now() < 3 * 24 * 60 * 60 * 1000) {
         refreshActiveSessionCookie(req, res, viewerPayload, viewer);
@@ -15598,7 +15938,7 @@ export function attachSyncMiddleware(
           authenticated: Boolean(viewer),
           user: viewer ? sanitizeUserForViewer(viewer, viewer) : null,
           ...(activeExamSessionForViewer ? { activeExamSession: activeExamSessionForViewer } : {}),
-          snapshot: getSnapshotForViewer(store, viewer)
+          snapshot: getSnapshotForViewer(store, viewer, { scope: sessionScope })
         },
         req
       );
@@ -17718,24 +18058,45 @@ export function attachSyncMiddleware(
         }
         store.rooms[cleanPin] = normRoom;
         store.version += 1;
-        store.liveVersion = (Number(store.liveVersion) || 1) + 1;
         store.gameVersion = (Number(store.gameVersion) || 1) + 1;
         onChanged?.(store);
-        scheduleBroadcast(100, { scopes: ['game'], broadcastAll: true });
+        const joinTargetUsers = Array.from(
+          new Set([
+            ...Object.keys(normRoom.lobbyPlayers || {}),
+            ...Object.keys(normRoom.liveMatch || {}),
+            normRoom.hostUsername,
+            viewer.username
+          ].filter(Boolean))
+        );
+        scheduleBroadcast(120, {
+          scopes: ['game'],
+          broadcastAll: false,
+          includeStaff: true,
+          targetUsernames: joinTargetUsers,
+          changedPin: cleanPin
+        });
 
-        const gameSnap = getSnapshotForViewer(store, viewer, { scope: 'game' });
+        const wantsRoomDelta = String(req.headers?.['x-sync-room-delta'] || '').trim() === '1';
         const myMatchState =
           normRoom.liveMatch?.[viewer.username] ||
           (existingLiveKey ? normRoom.liveMatch?.[existingLiveKey] : null) ||
           null;
-        const safeFallbackRoom = (() => {
-          const { pass: _hiddenPass, inviteTokens: _hiddenInviteTokens, ...rest } = normRoom;
-          return { ...rest, hasPassword: Boolean(_hiddenPass) };
-        })();
+        const serializedJoinedRoom = serializeRoomForViewer(normRoom, cleanPin, viewer, { full: true });
+        if (wantsRoomDelta) {
+          const roomDeltaSnap = buildSingleRoomSnapshotForViewer(store, viewer, cleanPin);
+          sendJsonResponse(
+            res,
+            200,
+            { ok: true, room: serializedJoinedRoom, myMatchState, snapshot: roomDeltaSnap },
+            req
+          );
+          return;
+        }
+        const gameSnap = getSnapshotForViewer(store, viewer, { scope: 'game' });
         sendJsonResponse(
           res,
           200,
-          { ok: true, room: gameSnap.rooms?.[cleanPin] || safeFallbackRoom, myMatchState, snapshot: gameSnap },
+          { ok: true, room: gameSnap.rooms?.[cleanPin] || serializedJoinedRoom, myMatchState, snapshot: gameSnap },
           req
         );
       } catch (err) {
@@ -17889,6 +18250,7 @@ export function attachSyncMiddleware(
                 audioId: safeAudioId,
                 mimeType: cleanMime,
                 ext: audioExt,
+                r2Key,
                 sizeBytes: buffer.length,
                 username: viewer.username,
                 uploaderRole: viewer.role,
@@ -17897,6 +18259,8 @@ export function attachSyncMiddleware(
                 questionId: questionIdInput,
                 createdAt: Date.now()
               };
+              if (!(store._r2KeyCache instanceof Map)) store._r2KeyCache = new Map();
+              store._r2KeyCache.set(r2Key, { exists: true, checkedAt: Date.now() });
               // Cache recent short speaking clip in memory (max 20) so immediate AI grading avoids re-fetch
               if (buffer.length <= 15 * 1024 * 1024 && store._audioMem) {
                 if (store._audioMem.size >= 20) {
@@ -18011,6 +18375,8 @@ export function attachSyncMiddleware(
             }
             mediaUrl = buildR2PublicUrl(key);
             storageBackend = 'r2';
+            if (!(store._r2KeyCache instanceof Map)) store._r2KeyCache = new Map();
+            store._r2KeyCache.set(key, { exists: true, checkedAt: Date.now() });
           } catch (r2Err) {
             console.error('[R2 Media Upload] Failed, falling back to local Volume:', r2Err?.message || r2Err);
           }
@@ -18612,7 +18978,54 @@ export function attachSyncMiddleware(
         return;
       }
       const safeId = sanitizeMediaId(rawId);
-      const record = safeId ? loadMediaRecord(store, safeId) : null;
+      if (!safeId) {
+        res.statusCode = 404;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(JSON.stringify({ ok: false, error: 'Media not found' }));
+        return;
+      }
+
+      let forceProxy = false;
+      try {
+        const parsedMediaQs = new URL(req.url || reqUrl, 'http://localhost').searchParams;
+        forceProxy = parsedMediaQs.get('proxy') === '1';
+      } catch {}
+      const isCorsCanvasFetch =
+        forceProxy || String(req.headers?.['sec-fetch-mode'] || '').trim().toLowerCase() === 'cors';
+      const r2MediaKey = `media/${safeId}`;
+
+      // Zero-egress path: redirect normal <img>/<video> requests directly to a short-lived R2 Presigned URL
+      if (!isCorsCanvasFetch && (await checkR2KeyExistsCached(store, r2MediaKey))) {
+        const presignedMediaUrl = buildPresignedR2RedirectUrl(
+          store,
+          r2MediaKey,
+          req.method === 'HEAD' ? 'HEAD' : 'GET',
+          2700
+        );
+        if (presignedMediaUrl) {
+          res.statusCode = 302;
+          res.setHeader('Location', presignedMediaUrl);
+          res.setHeader('Cache-Control', 'private, no-store');
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          res.setHeader('X-Storage-Redirect', 'r2-presigned');
+          res.end();
+          return;
+        }
+      }
+
+      let record = loadMediaRecord(store, safeId);
+      if (!record && isCorsCanvasFetch && (await checkR2KeyExistsCached(store, r2MediaKey))) {
+        try {
+          const downloaded = await downloadBufferFromR2(r2MediaKey);
+          if (downloaded?.ok && downloaded.buffer?.length) {
+            record = {
+              buffer: downloaded.buffer,
+              meta: { mediaId: safeId, mimeType: downloaded.contentType || 'application/octet-stream', sizeBytes: downloaded.buffer.length }
+            };
+          }
+        } catch {}
+      }
       if (!record) {
         res.statusCode = 404;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -18721,34 +19134,65 @@ export function attachSyncMiddleware(
         res.end(JSON.stringify({ ok: false, error: 'Vui lòng đăng nhập để nghe audio.' }));
         return;
       }
-      const record = loadAudioRecord(store, rawId);
-      if (!record) {
-        res.statusCode = 404;
+
+      // Read lightweight metadata first (never loading multi-MB .bin into RAM before auth & R2 redirect check)
+      const localMeta = loadAudioMeta(store, rawId);
+      const isViewerStaff = Boolean(viewer && (viewer.role === 'teacher' || viewer.isSuperAdmin));
+
+      // If no local metadata exists and viewer cannot possibly be authorized for an unreferenced/non-prompt file,
+      // fail closed immediately without touching R2.
+      if (!localMeta && !isReferencedInTestAudio && !looksLikePromptAudio && !isViewerStaff) {
+        if (!isR2RedirectAvailable(store)) {
+          res.statusCode = 404;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          res.end(JSON.stringify({ ok: false, error: 'Audio recording not found' }));
+          return;
+        }
+        res.statusCode = viewer ? 403 : 401;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-store');
-        res.end(JSON.stringify({ ok: false, error: 'Audio recording not found' }));
+        res.end(
+          JSON.stringify({
+            ok: false,
+            error: viewer
+              ? 'Bạn không có quyền truy cập bản ghi âm này.'
+              : 'Vui lòng đăng nhập để nghe audio.'
+          })
+        );
         return;
       }
-      const ownerName = String(record.meta?.username || '').trim();
+
+      let r2AudioKey = '';
+      if (!localMeta) {
+        r2AudioKey = safeReqAudioId ? await resolveR2AudioKey(store, safeReqAudioId, null) : '';
+        if (!r2AudioKey) {
+          res.statusCode = 404;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          res.end(JSON.stringify({ ok: false, error: 'Audio recording not found' }));
+          return;
+        }
+      }
+      const meta = localMeta || { audioId: safeReqAudioId, mimeType: 'audio/mpeg', r2Key: r2AudioKey };
+      const ownerName = String(meta?.username || '').trim();
       const ownerKey = ownerName ? findUserKeyInStore(store, ownerName) : null;
       const ownerIsTeacher = Boolean(
-        record.meta?.uploaderRole === 'teacher' ||
+        meta?.uploaderRole === 'teacher' ||
         (ownerKey && store.users?.[ownerKey]?.role === 'teacher')
       );
       const ownerIsStudent = Boolean(
-        record.meta?.uploaderRole === 'student' ||
+        meta?.uploaderRole === 'student' ||
         (ownerKey && store.users?.[ownerKey]?.role === 'student')
       );
       const isVerifiedPromptAudio = Boolean(
         !ownerIsStudent &&
-        (record.meta?.isPrompt === true || (safeReqAudioId.startsWith('spk_prompt_') && (!ownerName || ownerIsTeacher)))
+        (meta?.isPrompt === true || (safeReqAudioId.startsWith('spk_prompt_') && (!ownerName || ownerIsTeacher)))
       );
       const isOwnerMatch = Boolean(
         ownerName &&
         viewer?.username &&
         ownerName.toLowerCase() === String(viewer.username).toLowerCase()
       );
-      const isViewerStaff = Boolean(viewer && (viewer.role === 'teacher' || viewer.isSuperAdmin));
 
       let isAllowedAudio = false;
       let isCacheablePublicAudio = false;
@@ -18779,6 +19223,39 @@ export function attachSyncMiddleware(
               : 'Vui lòng đăng nhập để nghe audio.'
           })
         );
+        return;
+      }
+
+      // Authorization PASSED -> check R2 (if not already resolved) and redirect 302 directly to a
+      // short-lived R2 Presigned URL (45 min) so audio bytes & iOS Safari Range streaming bypass Railway Egress!
+      if (!r2AudioKey && safeReqAudioId) {
+        r2AudioKey = await resolveR2AudioKey(store, safeReqAudioId, meta);
+      }
+      if (r2AudioKey) {
+        const presignedAudioUrl = buildPresignedR2RedirectUrl(
+          store,
+          r2AudioKey,
+          req.method === 'HEAD' ? 'HEAD' : 'GET',
+          2700
+        );
+        if (presignedAudioUrl) {
+          res.statusCode = 302;
+          res.setHeader('Location', presignedAudioUrl);
+          res.setHeader('Cache-Control', 'private, no-store');
+          res.setHeader('Vary', 'Cookie');
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          res.setHeader('X-Storage-Redirect', 'r2-presigned');
+          res.end();
+          return;
+        }
+      }
+
+      const record = loadAudioRecord(store, rawId);
+      if (!record) {
+        res.statusCode = 404;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.end(JSON.stringify({ ok: false, error: 'Audio recording not found' }));
         return;
       }
       const totalLen = record.buffer.length;
@@ -19200,7 +19677,7 @@ Return ONLY strictly valid JSON (no markdown):
       return;
     }
 
-    if (req.method === 'GET' && (reqUrl === '/state' || reqUrl === '/catalog' || reqUrl === '/live')) {
+    if ((req.method === 'GET' || req.method === 'HEAD') && (reqUrl === '/state' || reqUrl === '/catalog' || reqUrl === '/live')) {
       if (pruneExpiredStoreChats(store, Date.now())) {
         onChanged?.(store);
         scheduleBroadcast(120, { scopes: ['game'], broadcastAll: true });
@@ -19213,6 +19690,7 @@ Return ONLY strictly valid JSON (no markdown):
       }
       const todayKey = getVietnamDateKey(Date.now());
       let requestedScope = reqUrl === '/catalog' ? 'catalog' : reqUrl === '/live' ? 'live' : 'full';
+      let requestedPin = '';
       let qSinceVersion = NaN;
       let qBootId = '';
       let qDateKey = '';
@@ -19222,6 +19700,9 @@ Return ONLY strictly valid JSON (no markdown):
         const rawScope = String(parsedQuery.get('scope') || '').trim().toLowerCase();
         if (['full', 'catalog', 'live', 'game'].includes(rawScope)) {
           requestedScope = rawScope;
+        }
+        if (requestedScope === 'game') {
+          requestedPin = String(parsedQuery.get('pin') || '').trim().slice(0, 32);
         }
         if (parsedQuery.has('sinceVersion')) {
           qSinceVersion = Number(parsedQuery.get('sinceVersion'));
@@ -19242,7 +19723,8 @@ Return ONLY strictly valid JSON (no markdown):
           ? Number(store.liveVersion) || Math.max(1, Number(store.version) || 1)
           : store.version;
 
-      const stateEtag = computeStateEtag(viewer, todayKey, requestedScope);
+      const stateVersionKey = computeStateEtag(viewer, todayKey, requestedScope, requestedPin);
+      const knownContentEtag = viewerVersionToContentEtag.get(stateVersionKey) || '';
       const versionQueryUnchanged = Boolean(
         viewer &&
         Number.isFinite(qSinceVersion) &&
@@ -19252,16 +19734,21 @@ Return ONLY strictly valid JSON (no markdown):
         (!qUser || qUser === viewer.username)
       );
 
-      if (matchesIfNoneMatch(req.headers?.['if-none-match'], stateEtag) || versionQueryUnchanged) {
+      const ifNoneMatch = req.headers?.['if-none-match'];
+      if (
+        (knownContentEtag && matchesIfNoneMatch(ifNoneMatch, knownContentEtag)) ||
+        matchesIfNoneMatch(ifNoneMatch, stateVersionKey) ||
+        versionQueryUnchanged
+      ) {
         res.statusCode = 304;
-        res.setHeader('ETag', stateEtag);
+        res.setHeader('ETag', knownContentEtag || stateVersionKey);
         res.setHeader('Cache-Control', 'private, no-cache');
         res.setHeader('Vary', 'Accept-Encoding, Cookie');
         res.end();
         return;
       }
 
-      sendCachedCompressedState(req, res, stateEtag, viewer, requestedScope);
+      sendCachedCompressedState(req, res, stateVersionKey, viewer, requestedScope, { pin: requestedPin });
       return;
     }
 
@@ -19505,11 +19992,16 @@ Return ONLY strictly valid JSON (no markdown):
         return;
       }
       const nowMs = Date.now();
-      sendJsonResponse(res, 200, {
-        ok: true,
-        serverNowMs: nowMs,
-        sessions: buildLiveExamMonitorList(nowMs)
-      });
+      sendJsonResponse(
+        res,
+        200,
+        {
+          ok: true,
+          serverNowMs: nowMs,
+          sessions: buildLiveExamMonitorList(nowMs)
+        },
+        req
+      );
       return;
     }
 
@@ -19963,14 +20455,19 @@ Return ONLY strictly valid JSON (no markdown):
           } else {
             onChanged?.(store);
           }
-          const delayMs = broadcastMeta.gameChanged ? 120 : 100;
+          const delayMs = body.type === 'UPDATE_LIVE_SCORE' ? 400 : broadcastMeta.gameChanged ? 150 : 100;
           scheduleBroadcast(delayMs, broadcastMeta);
         }
+        const wantsRoomDelta = String(req.headers?.['x-sync-room-delta'] || '').trim() === '1';
+        const deltaPin = SINGLE_ROOM_DELTA_ACTIONS.has(body.type) ? String(body.payload?.pin || '').trim() : '';
         const effectiveResponseScope =
           !changed && body.type === 'SEED_DEFAULTS' ? 'live' : broadcastMeta.responseScope || 'live';
-        const actionSnapshot = getSnapshotForViewer(store, activeViewer, {
-          scope: effectiveResponseScope
-        });
+        const actionSnapshot =
+          wantsRoomDelta && deltaPin && store.rooms?.[deltaPin]
+            ? buildSingleRoomSnapshotForViewer(store, activeViewer, deltaPin)
+            : getSnapshotForViewer(store, activeViewer, {
+                scope: effectiveResponseScope
+              });
         // If a student just submitted an exam with allowViewAnswers=true, attach ONLY that single unlocked test
         // so ResultView can display answer keys immediately without downloading 600+ other tests!
         if (changed && body.type === 'UPSERT_ATTEMPT' && activeViewer && activeViewer.role !== 'teacher') {

@@ -128,7 +128,7 @@ const CACHEABLE_MEDIA_EXTS = new Set([
   '.woff', '.woff2', '.mp3', '.wav', '.ogg', '.m4a', '.webm', '.pdf', '.webmanifest'
 ]);
 const compressedAssetCache = new Map();
-const MAX_COMPRESSED_CACHE_ENTRIES = 64;
+const MAX_COMPRESSED_CACHE_ENTRIES = 128;
 
 function pickAcceptedEncoding(req) {
   const raw = String(req?.headers?.['accept-encoding'] || '').toLowerCase();

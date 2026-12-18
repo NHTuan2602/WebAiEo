@@ -2,6 +2,7 @@
  * Cloudflare R2 (S3-compatible) storage client with transparent local-disk fallback.
  * Reads: R2_ACCOUNT_ENDPOINT, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET_NAME, R2_PUBLIC_URL.
  */
+import crypto from 'node:crypto';
 import {
   S3Client,
   PutObjectCommand,
@@ -23,9 +24,107 @@ function readR2Env() {
   return { endpoint, accessKeyId, secretAccessKey, bucket, publicUrl };
 }
 
+export function isR2S3Configured() {
+  const cfg = readR2Env();
+  return Boolean(cfg.endpoint && cfg.accessKeyId && cfg.secretAccessKey && cfg.bucket);
+}
+
 export function isR2Configured() {
   const cfg = readR2Env();
   return Boolean(cfg.endpoint && cfg.accessKeyId && cfg.secretAccessKey && cfg.bucket && cfg.publicUrl);
+}
+
+function encodeRfc3986(value) {
+  return encodeURIComponent(String(value || '')).replace(
+    /[!'()*]/g,
+    ch => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+}
+
+function hmacSha256(key, data, encoding) {
+  const h = crypto.createHmac('sha256', key).update(data, 'utf8');
+  return encoding ? h.digest(encoding) : h.digest();
+}
+
+/**
+ * Generate an AWS Signature Version 4 presigned GET/HEAD URL for Cloudflare R2 (path-style, region='auto').
+ * Range headers are intentionally unsigned so Safari/iOS byte-range audio streaming works directly against R2.
+ */
+export function createR2PresignedUrl(
+  key,
+  { method = 'GET', expiresInSeconds = 2700, nowMs = Date.now(), responseContentType = '' } = {}
+) {
+  const cfg = readR2Env();
+  const cleanKey = String(key || '').replace(/^\/+/, '');
+  if (!cfg.endpoint || !cfg.accessKeyId || !cfg.secretAccessKey || !cfg.bucket || !cleanKey) {
+    return '';
+  }
+  let parsedEndpoint;
+  try {
+    parsedEndpoint = new URL(cfg.endpoint);
+  } catch {
+    return '';
+  }
+
+  const httpMethod = String(method || 'GET').toUpperCase() === 'HEAD' ? 'HEAD' : 'GET';
+  const clampedExpires = Math.max(60, Math.min(3600, Math.round(Number(expiresInSeconds) || 2700)));
+  const d = new Date(Number.isFinite(Number(nowMs)) ? Number(nowMs) : Date.now());
+  const pad2 = n => String(n).padStart(2, '0');
+  const dateStamp = `${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(d.getUTCDate())}`;
+  const amzDate = `${dateStamp}T${pad2(d.getUTCHours())}${pad2(d.getUTCMinutes())}${pad2(d.getUTCSeconds())}Z`;
+  const region = 'auto';
+  const service = 's3';
+  const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
+
+  const basePath = parsedEndpoint.pathname.replace(/\/+$/, '');
+  const encodedBucket = encodeRfc3986(cfg.bucket);
+  const encodedKeyPath = cleanKey.split('/').map(encodeRfc3986).join('/');
+  const canonicalUri = `${basePath}/${encodedBucket}/${encodedKeyPath}`;
+  const host = parsedEndpoint.host;
+
+  const queryPairs = [
+    ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
+    ['X-Amz-Credential', `${cfg.accessKeyId}/${credentialScope}`],
+    ['X-Amz-Date', amzDate],
+    ['X-Amz-Expires', String(clampedExpires)],
+    ['X-Amz-SignedHeaders', 'host']
+  ];
+  const cleanRespContentType = String(responseContentType || '').trim();
+  if (cleanRespContentType) {
+    queryPairs.push(['response-content-type', cleanRespContentType]);
+  }
+  queryPairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+
+  const canonicalQueryString = queryPairs
+    .map(([k, v]) => `${encodeRfc3986(k)}=${encodeRfc3986(v)}`)
+    .join('&');
+
+  const canonicalHeaders = `host:${host}\n`;
+  const signedHeaders = 'host';
+  const canonicalRequest = [
+    httpMethod,
+    canonicalUri,
+    canonicalQueryString,
+    canonicalHeaders,
+    signedHeaders,
+    'UNSIGNED-PAYLOAD'
+  ].join('\n');
+
+  const hashedCanonicalRequest = crypto.createHash('sha256').update(canonicalRequest, 'utf8').digest('hex');
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    credentialScope,
+    hashedCanonicalRequest
+  ].join('\n');
+
+  const kDate = hmacSha256(`AWS4${cfg.secretAccessKey}`, dateStamp);
+  const kRegion = hmacSha256(kDate, region);
+  const kService = hmacSha256(kRegion, service);
+  const kSigning = hmacSha256(kService, 'aws4_request');
+  const signature = hmacSha256(kSigning, stringToSign, 'hex');
+
+  return `${parsedEndpoint.origin}${canonicalUri}?${canonicalQueryString}&X-Amz-Signature=${signature}`;
 }
 
 export function getR2ConfigSummary() {

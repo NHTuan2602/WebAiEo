@@ -633,7 +633,7 @@ export default function App() {
     }
     const snap = await dispatchSyncAction('UPSERT_USER', { username, user: updatedUser });
     if (!snap && lastSyncRejectionStatusRef.current > 0) {
-      await pullServerSyncState(true);
+      await pullServerSyncState(true, 'live');
       return false;
     }
     if (!patch.silentToast) {
@@ -968,7 +968,7 @@ export default function App() {
       if (lastSyncRejectionStatusRef.current === 404) {
         setEditingStudentAccount(null);
         setStudentPasswordDraft('');
-        await pullServerSyncState(true);
+        await pullServerSyncState(true, 'live');
       }
       return;
     }
@@ -1408,7 +1408,12 @@ export default function App() {
   const lastCatalogEtagRef = useRef('');
   const lastLiveEtagRef = useRef('');
   const lastGameEtagRef = useRef('');
+  const lastGamePinEtagsRef = useRef({});
   const lastSyncDateKeyRef = useRef('');
+  const joinedRoomPinRef = useRef(joinedRoomPin);
+  joinedRoomPinRef.current = joinedRoomPin;
+  const currentRoomPinRef = useRef(currentRoomPin);
+  currentRoomPinRef.current = currentRoomPin;
   const selectedPassageRangeRef = useRef(null);
   const sseOpenRef = useRef(false);
   const lastSyncRejectionStatusRef = useRef(0);
@@ -1429,6 +1434,7 @@ export default function App() {
     lastCatalogEtagRef.current = '';
     lastLiveEtagRef.current = '';
     lastGameEtagRef.current = '';
+    lastGamePinEtagsRef.current = {};
   };
 
   const serverSyncConnectedRef = useRef(false);
@@ -1607,6 +1613,7 @@ export default function App() {
       lastCatalogEtagRef.current = '';
       lastLiveEtagRef.current = '';
       lastGameEtagRef.current = '';
+      lastGamePinEtagsRef.current = {};
       if (snap.bootId) {
         lastBootIdRef.current = snap.bootId;
       }
@@ -1663,6 +1670,7 @@ export default function App() {
         lastCatalogEtagRef.current = '';
         lastLiveEtagRef.current = '';
         lastGameEtagRef.current = '';
+        lastGamePinEtagsRef.current = {};
       }
       lastBootIdRef.current = snap.bootId;
     }
@@ -1675,6 +1683,9 @@ export default function App() {
     const snapScope = snap.scope || 'full';
     // Monotonic version guards across ALL scopes so delayed Wi-Fi responses never rewind roomsDb/liveMatch
     if (snapScope === 'game' && typeof snap.gameVersion === 'number' && snap.gameVersion < lastGameVersionRef.current) {
+      return;
+    }
+    if (snapScope === 'game_room' && typeof snap.gameVersion === 'number' && snap.gameVersion < lastGameVersionRef.current) {
       return;
     }
     if (snapScope === 'live' && typeof snap.liveVersion === 'number' && snap.liveVersion < lastLiveVersionRef.current) {
@@ -1702,7 +1713,7 @@ export default function App() {
         lastLiveVersionRef.current = snap.liveVersion;
       }
     }
-    if ((snapScope === 'full' || snapScope === 'live' || snapScope === 'game') && typeof snap.gameVersion === 'number') {
+    if ((snapScope === 'full' || snapScope === 'live' || snapScope === 'game' || snapScope === 'game_room') && typeof snap.gameVersion === 'number') {
       if (snap.gameVersion > lastGameVersionRef.current) {
         lastGameEtagRef.current = '';
         lastGameVersionRef.current = snap.gameVersion;
@@ -1711,7 +1722,7 @@ export default function App() {
     // If a lightweight live/game response tells us catalogVersion moved ahead of our cached catalog,
     // lazily pull ONLY the catalog scope in the background (never blocks UI).
     if (
-      (snapScope === 'live' || snapScope === 'game') &&
+      (snapScope === 'live' || snapScope === 'game' || snapScope === 'game_room') &&
       typeof snap.catalogVersion === 'number' &&
       lastCatalogVersionRef.current >= 0 &&
       snap.catalogVersion > lastCatalogVersionRef.current
@@ -1741,6 +1752,28 @@ export default function App() {
       roomsDbRef.current = normalized;
       skipNextRoomBroadcastRef.current = true;
       setRoomsDb(prev => (JSON.stringify(prev) === JSON.stringify(normalized) ? prev : normalized));
+    } else if (snap.patchedRooms && typeof snap.patchedRooms === 'object' && Object.keys(snap.patchedRooms).length > 0) {
+      const merged = { ...(roomsDbRef.current || {}) };
+      Object.entries(snap.patchedRooms).forEach(([k, v]) => {
+        if (v && typeof v === 'object') {
+          merged[k] = normalizeRoomObject(v, k);
+        }
+      });
+      roomsDbRef.current = merged;
+      skipNextRoomBroadcastRef.current = true;
+      setRoomsDb(prev => {
+        const next = { ...(prev || {}) };
+        let changedAny = false;
+        Object.entries(snap.patchedRooms).forEach(([k, v]) => {
+          if (!v || typeof v !== 'object') return;
+          const normRoom = normalizeRoomObject(v, k);
+          if (JSON.stringify(next[k]) !== JSON.stringify(normRoom)) {
+            next[k] = normRoom;
+            changedAny = true;
+          }
+        });
+        return changedAny ? next : prev;
+      });
     }
     if (Array.isArray(snap.tests) && (snap.tests.length > 0 || snap.seeded)) {
       const cleanTests = snap.tests.filter(t => t && typeof t === 'object');
@@ -1946,7 +1979,7 @@ export default function App() {
         const data = await res.json().catch(() => ({}));
         if (data?.ok) {
           markServerSyncSuccess();
-          await pullServerSyncState(true);
+          await pullServerSyncState(false, 'live');
           return true;
         }
       }
@@ -1963,7 +1996,7 @@ export default function App() {
     }
   };
 
-  const pullServerSyncState = async (forceApply = false, requestedScope = null) => {
+  const pullServerSyncState = async (forceApply = false, requestedScope = null, extraOpts = null) => {
     if (!forceApply && typeof document !== 'undefined' && document.hidden) {
       return null;
     }
@@ -1972,6 +2005,8 @@ export default function App() {
     const effectiveScope =
       requestedScope ||
       (lastCatalogVersionRef.current > 0 ? 'live' : 'full');
+    const requestedPin =
+      effectiveScope === 'game' ? String(extraOpts?.pin || '').trim() : '';
 
     const getScopeEtagRef = () => {
       if (effectiveScope === 'catalog') return lastCatalogEtagRef;
@@ -1988,6 +2023,9 @@ export default function App() {
 
     const etagRef = getScopeEtagRef();
     const verRef = getScopeVersionRef();
+    const currentEtagVal = requestedPin
+      ? lastGamePinEtagsRef.current[requestedPin] || ''
+      : etagRef.current;
 
     try {
       const headers = {};
@@ -1995,26 +2033,37 @@ export default function App() {
       if (effectiveScope !== 'full') {
         qs.set('scope', effectiveScope);
       }
+      if (requestedPin) {
+        qs.set('pin', requestedPin);
+      }
       if (!forceApply) {
-        if (etagRef.current) {
-          headers['If-None-Match'] = etagRef.current;
+        if (currentEtagVal) {
+          headers['If-None-Match'] = currentEtagVal;
         }
-        const activeUname = currentUserRef.current?.username || '';
-        if (activeUname && verRef.current >= 0 && lastBootIdRef.current && lastSyncDateKeyRef.current) {
-          qs.set('v', String(verRef.current));
-          qs.set('sinceVersion', String(verRef.current));
-          qs.set('bootId', lastBootIdRef.current);
-          qs.set('dateKey', lastSyncDateKeyRef.current);
-          qs.set('user', activeUname);
+        // Keep /api/sync/state?scope=catalog URL canonical so browser HTTP cache (cache: 'no-cache')
+        // revalidates with ETag -> 304 across full page reloads (0 bytes on F5!).
+        if (effectiveScope !== 'catalog' && !requestedPin) {
+          const activeUname = currentUserRef.current?.username || '';
+          if (activeUname && verRef.current >= 0 && lastBootIdRef.current && lastSyncDateKeyRef.current) {
+            qs.set('v', String(verRef.current));
+            qs.set('sinceVersion', String(verRef.current));
+            qs.set('bootId', lastBootIdRef.current);
+            qs.set('dateKey', lastSyncDateKeyRef.current);
+            qs.set('user', activeUname);
+          }
         }
       }
       const queryStr = qs.toString();
       const url = queryStr ? `/api/sync/state?${queryStr}` : '/api/sync/state';
-      const res = await fetch(url, { cache: 'no-store', headers });
+      const fetchCacheMode = effectiveScope === 'catalog' && !forceApply ? 'no-cache' : 'no-store';
+      const res = await fetch(url, { cache: fetchCacheMode, headers });
       if (res.status === 304) {
         if (epochAtStart !== authEpochRef.current) return null;
         const freshEtag = res.headers.get('etag');
-        if (freshEtag) etagRef.current = freshEtag;
+        if (freshEtag) {
+          if (requestedPin) lastGamePinEtagsRef.current[requestedPin] = freshEtag;
+          else etagRef.current = freshEtag;
+        }
         markServerSyncSuccess();
         return null;
       }
@@ -2032,7 +2081,10 @@ export default function App() {
       if (epochAtStart !== authEpochRef.current) return null;
       markServerSyncSuccess();
       if (snap?.authenticated === false && !currentUserRef.current && !forceApply) {
-        if (responseEtag) etagRef.current = responseEtag;
+        if (responseEtag) {
+          if (requestedPin) lastGamePinEtagsRef.current[requestedPin] = responseEtag;
+          else etagRef.current = responseEtag;
+        }
         if (snap.bootId) lastBootIdRef.current = snap.bootId;
         if (typeof snap.aiConfigured === 'boolean') {
           setAiConfigured(snap.aiConfigured);
@@ -2049,10 +2101,13 @@ export default function App() {
           ? snap?.liveVersion
           : snap?.version;
       const isNewerScopeVer = typeof incomingScopeVer === 'number' && incomingScopeVer > verRef.current;
-      if (forceApply || isNewBoot || isNewerScopeVer || snap?.authenticated === false) {
+      if (forceApply || isNewBoot || isNewerScopeVer || requestedPin || snap?.authenticated === false) {
         applyRemoteSnapshotData.current?.(snap);
       }
-      if (responseEtag) etagRef.current = responseEtag;
+      if (responseEtag) {
+        if (requestedPin) lastGamePinEtagsRef.current[requestedPin] = responseEtag;
+        else etagRef.current = responseEtag;
+      }
       return snap;
     } catch (_err) {
       markServerSyncFailure(false, { statusCode: 0, mode: 'disconnected' });
@@ -2066,7 +2121,10 @@ export default function App() {
     try {
       const res = await fetch('/api/sync/action', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Sync-Room-Delta': '1'
+        },
         body: JSON.stringify({ type, payload })
       });
       if (res.status >= 500) {
@@ -2188,7 +2246,7 @@ export default function App() {
       const bootEpoch = authEpochRef.current;
       let sessionData = null;
       try {
-        const res = await fetch('/api/sync/auth/session', { cache: 'no-store' });
+        const res = await fetch('/api/sync/auth/session?scope=live', { cache: 'no-store' });
         if (res.ok) {
           sessionData = await res.json();
           markServerSyncSuccess();
@@ -2223,6 +2281,9 @@ export default function App() {
           if (sessionData.snapshot) {
             applyRemoteSnapshotData.current?.(sessionData.snapshot);
           }
+          // Pull cacheable catalog scope separately (HTTP ETag -> 304 = 0 bytes on F5 reload!)
+          await pullServerSyncState(false, 'catalog');
+          if (cancelled || bootEpoch !== authEpochRef.current) return;
           if (cleanUser.role === 'teacher' && !sessionData.snapshot?.seeded) {
             await dispatchSyncAction('SEED_DEFAULTS', {
               customVocabTopics
@@ -2272,24 +2333,39 @@ export default function App() {
     let sseLiveDebounceTimer = null;
     let sseCatalogDebounceTimer = null;
     let pendingLiveScope = null; // 'game' | 'live' | 'full'
+    let pendingGamePin = '';
     sseOpenRef.current = false;
 
     const jitterMs = (minMs = 300, maxMs = 800) => minMs + Math.floor(Math.random() * Math.max(1, maxMs - minMs));
 
-    const scheduleDebouncedLivePull = (scopeToPull = 'live', delayMs = jitterMs(300, 800)) => {
+    const scheduleDebouncedLivePull = (scopeToPull = 'live', delayMs = jitterMs(300, 800), pinHint = '') => {
       // Promote pending scope: game -> live -> full
       if (!pendingLiveScope || pendingLiveScope === 'game' || scopeToPull === 'full') {
         pendingLiveScope = scopeToPull;
       }
+      if (scopeToPull === 'game') {
+        const cleanHint = String(pinHint || '').trim();
+        if (!cleanHint) {
+          pendingGamePin = '';
+        } else if (!pendingGamePin) {
+          pendingGamePin = cleanHint;
+        } else if (pendingGamePin !== cleanHint) {
+          pendingGamePin = '';
+        }
+      } else {
+        pendingGamePin = '';
+      }
       if (sseLiveDebounceTimer) return;
       sseLiveDebounceTimer = setTimeout(() => {
         const targetScope = pendingLiveScope || 'live';
+        const targetPin = targetScope === 'game' ? pendingGamePin : '';
         pendingLiveScope = null;
+        pendingGamePin = '';
         sseLiveDebounceTimer = null;
         if (streamEpoch !== authEpochRef.current) return;
         if (typeof document !== 'undefined' && document.hidden) return;
         lastFallbackPollAt = Date.now();
-        pullServerSyncState(targetScope === 'full', targetScope);
+        pullServerSyncState(targetScope === 'full', targetScope, targetPin ? { pin: targetPin } : null);
       }, delayMs);
     };
 
@@ -2387,8 +2463,15 @@ export default function App() {
             // Clients outside Game Arena / Teacher Dashboard do NOT refetch game ticks!
             const inGameContext = viewRef.current === 'GAME_ARENA' || viewRef.current === 'TEACHER_DASHBOARD';
             if (inGameContext && (gameAdvanced || liveAdvanced)) {
-              const delay = viewRef.current === 'GAME_ARENA' ? jitterMs(150, 350) : jitterMs(400, 800);
-              scheduleDebouncedLivePull('game', delay);
+              const changedPin = String(meta?.changedPin || '').trim();
+              const activePin = String(joinedRoomPinRef.current || currentRoomPinRef.current || '').trim();
+              // In Game Arena, ignore ticks for unrelated rooms when user is inside a specific room
+              if (viewRef.current === 'GAME_ARENA' && changedPin && joinedRoomPinRef.current && changedPin !== joinedRoomPinRef.current) {
+                return;
+              }
+              const pinToPull = changedPin || (viewRef.current === 'GAME_ARENA' && joinedRoomPinRef.current ? activePin : '');
+              const delay = viewRef.current === 'GAME_ARENA' ? jitterMs(150, 380) : jitterMs(450, 900);
+              scheduleDebouncedLivePull('game', delay, pinToPull);
             }
             return;
           }
@@ -2443,10 +2526,10 @@ export default function App() {
         serverSyncConnectedRef.current = false;
         setServerSyncConnected(false);
         sseConsecutiveErrors += 1;
-        // If stream failed repeatedly (e.g. HTTP 401 after session expired), verify auth once and stop reconnect loop
+        // If stream failed repeatedly (e.g. HTTP 401 after session expired), verify auth once (lightweight ~120B check) and stop reconnect loop
         if (sseConsecutiveErrors >= 2 && !sseAuthChecking) {
           sseAuthChecking = true;
-          fetch('/api/sync/auth/session', { cache: 'no-store' })
+          fetch('/api/sync/auth/session?checkOnly=1', { cache: 'no-store' })
             .then(r => (r.ok ? r.json() : null))
             .then(data => {
               if (streamEpoch !== authEpochRef.current) return;
@@ -2478,14 +2561,24 @@ export default function App() {
       const minIntervalMs = isSseHealthy ? 60_000 : isRealtimeArena ? 10_000 : 30_000;
       if (now - lastFallbackPollAt < minIntervalMs) return;
       lastFallbackPollAt = now;
-      pullServerSyncState(false, isRealtimeArena && !isSseHealthy ? 'game' : 'live');
+      if (isRealtimeArena && !isSseHealthy) {
+        const activePin = String(joinedRoomPinRef.current || '').trim();
+        pullServerSyncState(false, 'game', activePin ? { pin: activePin } : null);
+      } else {
+        pullServerSyncState(false, 'live');
+      }
     }, 10_000);
 
     const handleVisibilityChange = () => {
       if (streamEpoch !== authEpochRef.current) return;
       if (typeof document !== 'undefined' && !document.hidden) {
         lastFallbackPollAt = Date.now();
-        pullServerSyncState(false, viewRef.current === 'GAME_ARENA' ? 'game' : 'live');
+        if (viewRef.current === 'GAME_ARENA') {
+          const activePin = String(joinedRoomPinRef.current || '').trim();
+          pullServerSyncState(false, 'game', activePin ? { pin: activePin } : null);
+        } else {
+          pullServerSyncState(false, 'live');
+        }
       }
     };
     if (typeof document !== 'undefined') {
@@ -3392,7 +3485,7 @@ export default function App() {
 
     const snap = await dispatchSyncAction('UPSERT_USER', { username: currentUser.username, user: updatedUser });
     if (!snap && lastSyncRejectionStatusRef.current > 0) {
-      await pullServerSyncState(true);
+      await pullServerSyncState(true, 'live');
       return false;
     }
 
@@ -3529,7 +3622,10 @@ export default function App() {
     try {
       const res = await fetch('/api/sync/game/join', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Sync-Room-Delta': '1'
+        },
         body: JSON.stringify({ pin: cleanPin, pass: cleanPass, pilot: pilotPrefs })
       });
       serverSyncConnectedRef.current = true;
@@ -3691,7 +3787,10 @@ export default function App() {
     try {
       const res = await fetch('/api/sync/game/join', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Sync-Room-Delta': '1'
+        },
         body: JSON.stringify({
           pin: cleanPin,
           pass: '',
@@ -10559,7 +10658,7 @@ export default function App() {
           onOpenAccountSecurity={tab => setAccountSecurityTab(tab || 'password')}
           onOpenAdminTitleManager={targetUsername => setAdminTitleModalState({ isOpen: true, targetUsername: targetUsername || null })}
           onOpenRealExamPricing={() => setShowRealExamPricingModal(true)}
-          onPullSync={() => pullServerSyncState(true)}
+          onPullSync={() => pullServerSyncState(true, 'live')}
           onRequestCoverUnlock={handleRequestCoverUnlock}
           onToggleUserCoverUnlock={currentUser?.isSuperAdmin ? handleToggleUserCoverUnlock : undefined}
           onToggleUserSubscription={currentUser?.isSuperAdmin ? handleToggleUserSubscription : undefined}
@@ -11309,7 +11408,7 @@ export default function App() {
           onClose={() => setGlobalCheckoutState(null)}
           onNavigateAfterPurchase={handleNavigateAfterPurchase}
           onRequestUnlock={handleRequestCoverUnlock}
-          onPullSync={() => pullServerSyncState(true)}
+          onPullSync={() => pullServerSyncState(true, 'live')}
           showToast={showToast}
         />
       )}
