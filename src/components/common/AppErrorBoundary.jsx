@@ -1,11 +1,21 @@
 import { Component } from 'react';
 import ServerMaintenanceOverlay from './ServerMaintenanceOverlay';
+import { buildCacheBustedReloadUrl } from '../../utils/appVersionGuard';
+import { consumeChunkReloadBudget, isChunkLoadError } from '../../utils/lazyWithRetry';
 
 function extractComponentHint(componentStack = '') {
   const lines = String(componentStack || '')
     .split('\n')
     .map(l => l.trim())
-    .filter(l => l.startsWith('at ') || l.startsWith('in '));
+    .filter(Boolean)
+    .map(l => {
+      if (l.startsWith('at ') || l.startsWith('in ')) return l;
+      // Safari / WebKit format: "ComponentName@https://.../assets/index-xxx.js:1:234"
+      const atIdx = l.indexOf('@');
+      if (atIdx > 0) return `at ${l.slice(0, atIdx)}`;
+      return '';
+    })
+    .filter(Boolean);
   return lines.slice(0, 3).join(' → ');
 }
 
@@ -102,6 +112,24 @@ export default class AppErrorBoundary extends Component {
       }
     }));
 
+    const chunkError = isChunkLoadError(error);
+    if (
+      chunkError &&
+      typeof window !== 'undefined' &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false)
+    ) {
+      const budget = consumeChunkReloadBudget(`boundary:${ctx.view || 'root'}`);
+      if (budget.allowed) {
+        const bustedUrl = buildCacheBustedReloadUrl(window.location.href, Date.now().toString(36), '_chunk_retry');
+        try {
+          window.location.replace(bustedUrl);
+        } catch {
+          window.location.reload();
+        }
+        return;
+      }
+    }
+
     // Best-effort client crash telemetry so server logs record exact production stack traces
     try {
       if (typeof window !== 'undefined' && typeof fetch === 'function') {
@@ -111,6 +139,7 @@ export default class AppErrorBoundary extends Component {
           stack: stackPreview,
           view: ctx.view,
           bundle: ctx.bundle,
+          isChunkError: chunkError,
           href: String(window.location?.pathname || '/').slice(0, 120),
           userAgent: String(navigator?.userAgent || '').slice(0, 180)
         });
@@ -140,7 +169,12 @@ export default class AppErrorBoundary extends Component {
           crashDetails={this.state.crashDetails}
           onRetry={() => {
             if (typeof window !== 'undefined') {
-              window.location.reload();
+              const bustedUrl = buildCacheBustedReloadUrl(window.location.href, Date.now().toString(36), '_recover');
+              try {
+                window.location.replace(bustedUrl);
+              } catch {
+                window.location.reload();
+              }
             }
           }}
           onResetView={resetPersistedViewState}

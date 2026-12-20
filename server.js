@@ -191,6 +191,7 @@ function sendStaticFile(req, res, filePath, isAsset) {
     stat = fs.statSync(filePath);
   } catch {
     res.statusCode = 404;
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.end('Not Found');
     return;
@@ -199,6 +200,10 @@ function sendStaticFile(req, res, filePath, isAsset) {
   const cacheControl = resolveStaticCacheControl(filePath, ext, isAsset);
   const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
   res.setHeader('Cache-Control', cacheControl);
+  if (cacheControl.includes('no-store')) {
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+  }
   res.setHeader('ETag', etag);
   if (COMPRESSIBLE_EXTS.has(ext)) {
     res.setHeader('Vary', 'Accept-Encoding');
@@ -396,28 +401,36 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
           const viewName = String(info?.view || '').trim().slice(0, 60);
           const bundle = String(info?.bundle || '').trim().slice(0, 60);
           const stack = String(info?.stack || '').trim().slice(0, 420);
+          const isTransientChunkFetchError =
+            Boolean(info?.isChunkError) ||
+            /Importing a module script failed|Failed to fetch dynamically imported module|error loading dynamically imported module|Loading chunk [\w-]+ failed|Unable to preload CSS for|Failed to load module script/i.test(
+              summary
+            );
           if (summary) {
             console.error(
-              `[ClientCrash] ${summary} | view=${viewName || '-'} | bundle=${bundle || '-'} | comp=${componentHint || '-'}\n${stack}`
+              `[ClientCrash${isTransientChunkFetchError ? ':ChunkFetch' : ''}] ${summary} | view=${viewName || '-'} | bundle=${bundle || '-'} | comp=${componentHint || '-'}\n${stack}`
             );
-            // Global Telegram alert throttle: at most 3 client-crash Telegram notifications per 5 minutes
-            if (nowMs - clientCrashTelegramWindowStart > CLIENT_CRASH_WINDOW_MS) {
-              clientCrashTelegramWindowStart = nowMs;
-              clientCrashTelegramCount = 0;
-            }
-            if (clientCrashTelegramCount < CLIENT_CRASH_MAX_TELEGRAM_GLOBAL) {
-              clientCrashTelegramCount += 1;
-              notifier
-                ?.notifyCriticalError?.({
-                  source: `Client React Crash (${bundle || 'web'})`,
-                  message: summary,
-                  details: [viewName ? `View: ${viewName}` : '', componentHint ? `Comp: ${componentHint}` : '', stack]
-                    .filter(Boolean)
-                    .join('\n')
-                    .slice(0, 400),
-                  dedupKey: `clientCrash:${bundle}:${summary.slice(0, 90)}`
-                })
-                ?.catch?.(() => {});
+            // Global Telegram alert throttle: at most 3 real client-crash Telegram notifications per 5 minutes.
+            // Skip paging Telegram for transient browser dynamic-import network blips (already logged above & auto-recovered client-side).
+            if (!isTransientChunkFetchError) {
+              if (nowMs - clientCrashTelegramWindowStart > CLIENT_CRASH_WINDOW_MS) {
+                clientCrashTelegramWindowStart = nowMs;
+                clientCrashTelegramCount = 0;
+              }
+              if (clientCrashTelegramCount < CLIENT_CRASH_MAX_TELEGRAM_GLOBAL) {
+                clientCrashTelegramCount += 1;
+                notifier
+                  ?.notifyCriticalError?.({
+                    source: `Client React Crash (${bundle || 'web'})`,
+                    message: summary,
+                    details: [viewName ? `View: ${viewName}` : '', componentHint ? `Comp: ${componentHint}` : '', stack]
+                      .filter(Boolean)
+                      .join('\n')
+                      .slice(0, 400),
+                    dedupKey: `clientCrash:${bundle}:${summary.slice(0, 90)}`
+                  })
+                  ?.catch?.(() => {});
+              }
             }
           }
         } catch {
@@ -525,6 +538,7 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
     }
 
     res.statusCode = 404;
+    res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.end('Not Found — Run `npm run build` first.');
   });
