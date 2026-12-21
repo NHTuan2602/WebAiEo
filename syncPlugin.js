@@ -45,8 +45,10 @@ import {
   inferAudioExtension,
   normalizeSpeakingEvaluation,
   roundSpeakingBand,
+  roundSpeakingCriterionBand,
   simulateAISpeakingGrading
 } from './src/utils/speakingAiEngine.js';
+import { mergeAiErrorsForAttempt } from './src/utils/teacherGradingSnippets.js';
 import {
   AI_MEDIA_LIMITS,
   AI_TASK_MAX_TOKENS,
@@ -64,8 +66,7 @@ import {
   getQuestionCorrectAnswers,
   getWordCount,
   matchChoiceOption,
-  pickBalancedTeamId,
-  roundWholeBand
+  pickBalancedTeamId
 } from './src/utils/examHelpers.js';
 import {
   dedupeCrossScopeGhostQuestions,
@@ -11566,12 +11567,18 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
           t2Crit = null;
         }
 
+        const t1Num = Number(t1Band) || 0;
+        const t2Num = Number(t2Band) || 0;
         const autoWritingBand =
           writingScope === 'task1'
-            ? roundHalfIelts(t1Band ?? 0)
+            ? roundHalfIelts(t1Num)
             : writingScope === 'task2'
-            ? roundHalfIelts(t2Band ?? 0)
-            : roundHalfIelts(((Number(t2Band) || 0) * 2 + (Number(t1Band) || 0)) / 3);
+            ? roundHalfIelts(t2Num)
+            : t1Num > 0 && t2Num === 0
+            ? roundHalfIelts(t1Num)
+            : t2Num > 0 && t1Num === 0
+            ? roundHalfIelts(t2Num)
+            : roundHalfIelts((t2Num * 2 + t1Num) / 3);
         const manualWritingUsed = Boolean(wrPayload.useManualOverall) && hasExplicitNumber(wrPayload.manualOverall);
         const finalWritingBand = manualWritingUsed
           ? roundHalfIelts(wrPayload.manualOverall)
@@ -11801,7 +11808,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         let aiDraftBand = null;
         let aiDraftFeedback = '';
         if (isSpeakingMode && ticketOk && typeof validTicket.band === 'number') {
-          aiDraftBand = roundWholeBand(validTicket.band);
+          aiDraftBand = roundSpeakingBand(validTicket.band);
           aiDraftFeedback = typeof validTicket.overallFeedback === 'string' ? validTicket.overallFeedback : '';
           finalAiGraded = false;
           finalTeacherGraded = false;
@@ -14895,32 +14902,34 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
   });
 
   const gradedSpokenEvals = spokenItems.map(it => evalByQid.get(it.qid)).filter(Boolean);
-  const avgMetric = (getter) => {
+  const avgCriterionMetric = (getter) => {
     const vals = gradedSpokenEvals.map(getter).map(Number).filter(v => Number.isFinite(v) && v > 0);
     if (vals.length === 0) return 0;
-    return roundSpeakingBand(vals.reduce((s, v) => s + v, 0) / vals.length);
+    return roundSpeakingCriterionBand(vals.reduce((s, v) => s + v, 0) / vals.length);
   };
 
   const singleParsed = parsedBatchObjects.length === 1 ? parsedBatchObjects[0] : null;
   const mergedCriteria =
     singleParsed?.criteria && gradedSpokenEvals.length <= 2
-      ? singleParsed.criteria
+      ? {
+          fc: roundSpeakingCriterionBand(singleParsed.criteria.fc ?? singleParsed.overallBand),
+          lr: roundSpeakingCriterionBand(singleParsed.criteria.lr ?? singleParsed.overallBand),
+          gra: roundSpeakingCriterionBand(singleParsed.criteria.gra ?? singleParsed.overallBand),
+          pr: roundSpeakingCriterionBand(singleParsed.criteria.pr ?? singleParsed.overallBand)
+        }
       : {
-          fc: avgMetric(ev => ev?.criteria?.fc ?? ev?.band),
-          lr: avgMetric(ev => ev?.criteria?.lr ?? ev?.band),
-          gra: avgMetric(ev => ev?.criteria?.gra ?? ev?.band),
-          pr: avgMetric(ev => ev?.criteria?.pr ?? ev?.band)
+          fc: avgCriterionMetric(ev => ev?.criteria?.fc ?? ev?.band),
+          lr: avgCriterionMetric(ev => ev?.criteria?.lr ?? ev?.band),
+          gra: avgCriterionMetric(ev => ev?.criteria?.gra ?? ev?.band),
+          pr: avgCriterionMetric(ev => ev?.criteria?.pr ?? ev?.band)
         };
-  const mergedOverall =
-    singleParsed && gradedSpokenEvals.length <= 2
-      ? singleParsed.overallBand
-      : roundSpeakingBand(
-          ((Number(mergedCriteria.fc) || 0) +
-            (Number(mergedCriteria.lr) || 0) +
-            (Number(mergedCriteria.gra) || 0) +
-            (Number(mergedCriteria.pr) || 0)) /
-            4
-        );
+  const mergedOverall = roundSpeakingBand(
+    ((Number(mergedCriteria.fc) || 0) +
+      (Number(mergedCriteria.lr) || 0) +
+      (Number(mergedCriteria.gra) || 0) +
+      (Number(mergedCriteria.pr) || 0)) /
+      4
+  );
 
   const collectUniqueStrings = (extractor, limit = 5) => {
     const out = [];
@@ -14951,7 +14960,7 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
     overallFeedback:
       singleParsed?.overallFeedback ||
       collectUniqueStrings(p => p?.overallFeedback, 3).join('\n\n') ||
-      `Đã chấm AI chi tiết ${gradedSpokenEvals.length}/${spokenItems.length} câu trả lời Speaking theo chuẩn giám khảo IELTS nghiêm khắc.`,
+      `Đã chấm AI chi tiết ${gradedSpokenEvals.length}/${spokenItems.length} câu trả lời Speaking theo chuẩn giám khảo IELTS thực tế.`,
     strengths: collectUniqueStrings(p => p?.strengths, 4),
     improvements: collectUniqueStrings(p => p?.improvements, 6),
     questionEvaluations: mergedQuestionEvaluations
@@ -19616,7 +19625,7 @@ Return ONLY strictly valid JSON (no markdown):
                   : 'both');
               const effectiveScope =
                 targetAtt.testMode === 'single_skill' && targetAtt.focusSkill === 'writing'
-                  ? (rawScope === 'task2' ? 'task2' : 'task1')
+                  ? (rawScope === 'task1' || rawScope === 'task2' ? rawScope : 'both')
                   : 'both';
               const wBandFinal =
                 effectiveScope === 'task1'
@@ -19640,6 +19649,14 @@ Return ONLY strictly valid JSON (no markdown):
               const nextOverall = targetAtt.testMode === 'single_skill' && targetAtt.focusSkill === 'writing'
                 ? wBandFinal
                 : calculateOverallIeltsBand(activeBands);
+              const mergedInlineRes = mergeAiErrorsForAttempt({
+                w1Text: targetAtt.answers?.w1 || task1Text,
+                w2Text: targetAtt.answers?.w2 || task2Text,
+                aiErrors: evaluation.spellingGrammarNotes || [],
+                existingAnnotations: targetAtt.inlineAnnotations || [],
+                writingTaskScope: effectiveScope,
+                replacePreviousAi: true
+              });
               updatedAttempt = {
                 ...targetAtt,
                 writingTaskScope: effectiveScope,
@@ -19647,6 +19664,7 @@ Return ONLY strictly valid JSON (no markdown):
                 // Keep existing approval state: AI draft grading stays hidden from students until Ms. Nhu clicks Approve!
                 teacherGraded: Boolean(targetAtt.teacherGraded),
                 aiDetails: { ...evaluation, overallBand: wBandFinal },
+                inlineAnnotations: mergedInlineRes.annotations,
                 scores: nextScores,
                 overallBand: nextOverall,
                 teacherFeedback: evaluation.feedback || targetAtt.teacherFeedback || ''

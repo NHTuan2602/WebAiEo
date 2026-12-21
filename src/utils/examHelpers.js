@@ -71,11 +71,18 @@ export function createUniqueAttemptId(prefix = 'att', username = 'std') {
   return `${cleanPrefix}-${cleanUser}-${Date.now()}-${rand}`;
 }
 
-/** Compute official IELTS Writing band ((Task 1 + Task 2 * 2) / 3, rounded DOWN to nearest 0.5 step). */
+/**
+ * Compute official IELTS Writing band:
+ * - Both tasks present (> 0): (Task 1 + Task 2 * 2) / 3, rounded DOWN to nearest 0.5 step.
+ * - Single-task submission (only Task 1 or only Task 2 > 0): 100% of the submitted task band
+ *   (never diluted with 0 from the omitted task).
+ */
 export function calculateWritingBand(task1Band, task2Band) {
   const t1 = Math.min(9.0, Math.max(0, Number(task1Band) || 0));
   const t2 = Math.min(9.0, Math.max(0, Number(task2Band) || 0));
   if (t1 === 0 && t2 === 0) return 0;
+  if (t1 > 0 && t2 === 0) return roundDownIeltsHalfBand(t1);
+  if (t2 > 0 && t1 === 0) return roundDownIeltsHalfBand(t2);
   return roundDownIeltsHalfBand((t1 + t2 * 2) / 3);
 }
 

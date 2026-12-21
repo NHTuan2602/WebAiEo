@@ -39,6 +39,7 @@ import {
   buildEssayInlineDiffSegments,
   getAnnotationCategoryBadgeClass,
   loadCustomTeacherSnippets,
+  mapAiErrorsToInlineAnnotations,
   saveCustomTeacherSnippets
 } from '../../utils/teacherGradingSnippets';
 import TeacherWritingAiEditor from '../teacher/TeacherWritingAiEditor';
@@ -96,6 +97,7 @@ export default function TeacherGradingModal({
   );
   const [draftInlineAnnotations, setDraftInlineAnnotations] = useState([]);
   const [inlineSelectionDraft, setInlineSelectionDraft] = useState(null);
+  const [activeInlineNoteId, setActiveInlineNoteId] = useState('');
   const [savingOverride, setSavingOverride] = useState(false);
   const [savingGrading, setSavingGrading] = useState(false);
 
@@ -209,7 +211,8 @@ export default function TeacherGradingModal({
       Array.isArray(gradingAttempt.inlineAnnotations) ? gradingAttempt.inlineAnnotations : []
     );
     setInlineSelectionDraft(null);
-  }, [gradingAttempt?.id, gradingAttempt?.aiDetails, gradingAttempt?.teacherOverride]);
+    setActiveInlineNoteId('');
+  }, [gradingAttempt?.id, gradingAttempt?.aiDetails, gradingAttempt?.teacherOverride, gradingAttempt?.inlineAnnotations]);
 
   const [snippetCategoryFilter, setSnippetCategoryFilter] = useState('all');
   const [customSnippets, setCustomSnippets] = useState(() => loadCustomTeacherSnippets());
@@ -287,17 +290,57 @@ export default function TeacherGradingModal({
     const raw = String(essayText || '');
     const taskAnnotations = draftInlineAnnotations.filter(a => a.task === taskKey);
     const segments = buildEssayInlineDiffSegments(raw, draftInlineAnnotations, taskKey);
+    const aiSpellingNotes = Array.isArray(draftAiDetails?.spellingGrammarNotes)
+      ? draftAiDetails.spellingGrammarNotes
+      : [];
+    const pendingAiSync =
+      raw && aiSpellingNotes.length > 0
+        ? mapAiErrorsToInlineAnnotations(raw, aiSpellingNotes, draftInlineAnnotations, { taskKey })
+        : { addedCount: 0, annotations: draftInlineAnnotations };
+    const selectedAnnotation = activeInlineNoteId
+      ? taskAnnotations.find(a => a.id === activeInlineNoteId) || null
+      : null;
+
+    const handleSyncAiAnnotationsForTask = () => {
+      if (!raw || aiSpellingNotes.length === 0) return;
+      setDraftInlineAnnotations(prev => {
+        const res = mapAiErrorsToInlineAnnotations(raw, aiSpellingNotes, prev, { taskKey });
+        return res.addedCount > 0 ? res.annotations : prev;
+      });
+    };
+
     return (
       <div className="bg-[#F8FAFC] dark:bg-[#09090B] p-4 rounded-lg border border-[#E2E8F0] dark:border-[#27272A] space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="font-semibold text-xs text-[#475569] dark:text-[#A1A1AA] tabular-nums">
-            {labelText} ({getWordCount(raw)} từ)
-          </p>
-          {raw && (
-            <span className="text-[11px] font-medium text-[#0369A1] dark:text-[#38BDF8] inline-flex items-center gap-1">
-              <Highlighter className="w-3 h-3" /> Bôi đen đoạn chữ trong bài để gạch sửa Inline Diff
-            </span>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="font-semibold text-xs text-[#475569] dark:text-[#A1A1AA] tabular-nums">
+              {labelText} ({getWordCount(raw)} từ)
+            </p>
+            {taskAnnotations.length > 0 && (
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 tabular-nums">
+                {taskAnnotations.length} lỗi đã gạch
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {pendingAiSync.addedCount > 0 && (
+              <button
+                type="button"
+                onClick={handleSyncAiAnnotationsForTask}
+                data-testid={`sync-ai-annotations-${taskKey}`}
+                className="px-2.5 py-1 rounded-md text-[11px] font-bold bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white inline-flex items-center gap-1 transition-colors"
+                title="Tự động ánh xạ các lỗi chính tả / ngữ pháp / dùng từ từ AI lên đúng vị trí trong bài làm (giữ nguyên ghi chú tay của giáo viên)"
+              >
+                <Sparkles className="w-3 h-3" />
+                Tự động gạch lỗi AI lên bài (+{pendingAiSync.addedCount})
+              </button>
+            )}
+            {raw && (
+              <span className="text-[11px] font-medium text-[#0369A1] dark:text-[#38BDF8] inline-flex items-center gap-1">
+                <Highlighter className="w-3 h-3" /> Bôi đen đoạn chữ trong bài để gạch sửa Inline Diff
+              </span>
+            )}
+          </div>
         </div>
         <div
           onMouseUp={() => raw && handleCaptureEssaySelection(taskKey)}
@@ -306,41 +349,88 @@ export default function TeacherGradingModal({
           {!raw ? (
             'Không có bài làm'
           ) : (
-            segments.map((seg, idx) =>
-              seg.type === 'text' ? (
-                <span key={idx}>{seg.text}</span>
-              ) : (
+            segments.map((seg, idx) => {
+              if (seg.type === 'text') {
+                return <span key={idx}>{seg.text}</span>;
+              }
+              const ann = seg.annotation;
+              const isSelected = Boolean(ann.id && activeInlineNoteId === ann.id);
+              const tooltipParts = [
+                ann.correction ? `Sửa: ${ann.correction}` : '',
+                ann.note ? ann.note : ''
+              ].filter(Boolean);
+              return (
                 <span
-                  key={seg.annotation.id || idx}
-                  className="inline items-center mx-0.5 px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70"
-                  title={seg.annotation.note || ''}
+                  key={ann.id || idx}
+                  onClick={e => {
+                    e.stopPropagation();
+                    if (!ann.id) return;
+                    setActiveInlineNoteId(prev => (prev === ann.id ? '' : ann.id));
+                  }}
+                  className={`inline items-center mx-0.5 px-1.5 py-0.5 rounded border cursor-pointer transition-colors ${
+                    isSelected
+                      ? 'bg-rose-100 dark:bg-rose-900/60 border-rose-400 dark:border-rose-500 ring-1 ring-rose-400/50'
+                      : 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/70 hover:border-rose-400 dark:hover:border-rose-600'
+                  }`}
+                  title={tooltipParts.join(' — ')}
                 >
-                  <span className={`text-[10px] font-bold px-1 py-0.2 rounded mr-1 border ${getAnnotationCategoryBadgeClass(seg.annotation.category)}`}>
-                    {seg.annotation.category}
+                  <span className={`text-[10px] font-bold px-1 py-0.2 rounded mr-1 border ${getAnnotationCategoryBadgeClass(ann.category)}`}>
+                    {ann.category}
                   </span>
-                  <span className={seg.annotation.correction ? 'line-through text-rose-700 dark:text-rose-300' : 'underline decoration-rose-500 font-medium'}>
+                  <span className={ann.correction ? 'line-through text-rose-700 dark:text-rose-300' : 'underline decoration-rose-500 font-medium'}>
                     {seg.text}
                   </span>
-                  {seg.annotation.correction && (
+                  {ann.correction && (
                     <span className="ml-1 font-semibold text-emerald-700 dark:text-emerald-300">
-                      → {seg.annotation.correction}
+                      → {ann.correction}
                     </span>
                   )}
                   <button
                     type="button"
-                    onClick={() =>
-                      setDraftInlineAnnotations(prev => prev.filter(a => a.id !== seg.annotation.id))
-                    }
+                    onClick={e => {
+                      e.stopPropagation();
+                      if (activeInlineNoteId === ann.id) setActiveInlineNoteId('');
+                      setDraftInlineAnnotations(prev => prev.filter(a => a.id !== ann.id));
+                    }}
                     className="ml-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 font-bold"
                     title="Xóa ghi chú inline này"
                   >
                     ×
                   </button>
                 </span>
-              )
-            )
+              );
+            })
           )}
         </div>
+
+        {selectedAnnotation && (
+          <div className="p-2.5 rounded-md bg-white dark:bg-[#18181B] border border-[#BAE6FD] dark:border-sky-800/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${getAnnotationCategoryBadgeClass(selectedAnnotation.category)}`}>
+                {selectedAnnotation.category}
+              </span>
+              {selectedAnnotation.source === 'ai' && (
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60">
+                  AI gợi ý
+                </span>
+              )}
+              <span className="line-through text-rose-600 dark:text-rose-400 font-semibold">{selectedAnnotation.quote}</span>
+              {selectedAnnotation.correction && (
+                <span className="font-bold text-emerald-700 dark:text-emerald-300">→ {selectedAnnotation.correction}</span>
+              )}
+              {selectedAnnotation.note && (
+                <span className="text-[#334155] dark:text-[#D4D4D8]">— {selectedAnnotation.note}</span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveInlineNoteId('')}
+              className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
+            >
+              Đóng
+            </button>
+          </div>
+        )}
 
         {inlineSelectionDraft?.task === taskKey && (
           <div className="p-3 rounded-md bg-sky-50 dark:bg-sky-950/30 border border-[#0369A1]/40 dark:border-[#38BDF8]/40 space-y-2.5">
@@ -363,6 +453,8 @@ export default function TeacherGradingModal({
                 className="px-2.5 py-1.5 rounded bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
               >
                 <option value="GR">[GR] Ngữ pháp</option>
+                <option value="SP">[SP] Chính tả</option>
+                <option value="WC">[WC] Dùng từ</option>
                 <option value="LR">[LR] Từ vựng</option>
                 <option value="TA_TR">[TA/TR] Ý / Số liệu</option>
                 <option value="CC">[CC] Mạch lạc</option>
@@ -443,7 +535,7 @@ export default function TeacherGradingModal({
       : 'both');
   const writingTaskScope =
     isSingleSkill && focusSkill === 'writing'
-      ? (rawScope === 'task2' ? 'task2' : 'task1')
+      ? (rawScope === 'task1' || rawScope === 'task2' ? rawScope : 'both')
       : 'both';
   const isSingleSpeakingOnly = isSingleSkill && focusSkill === 'speaking';
   const isSpeakingAttempt =
@@ -499,6 +591,10 @@ export default function TeacherGradingModal({
     writingTaskScope === 'task1'
       ? autoT1FromCriteria
       : writingTaskScope === 'task2'
+      ? autoT2FromCriteria
+      : autoT1FromCriteria > 0 && autoT2FromCriteria === 0
+      ? autoT1FromCriteria
+      : autoT2FromCriteria > 0 && autoT1FromCriteria === 0
       ? autoT2FromCriteria
       : roundIeltsBand((autoT2FromCriteria * 2 + autoT1FromCriteria) / 3);
   const previewWriting = gradingScores.writingUseManualOverall

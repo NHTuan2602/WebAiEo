@@ -54,7 +54,7 @@ import {
   normalizeSpeakingForecastBank
 } from './constants/speakingForecast';
 import { drawAnimalSpaceshipCanvas } from './utils/animalRenderer';
-import { appendSnippetFeedback } from './utils/teacherGradingSnippets';
+import { appendSnippetFeedback, mergeAiErrorsForAttempt } from './utils/teacherGradingSnippets';
 import {
   calculateAutoBand,
   calculateOverallIeltsBand,
@@ -62,7 +62,6 @@ import {
   getWordCount,
   roundIeltsBand,
   roundDownIeltsHalfBand,
-  roundWholeBand,
   createUniqueAttemptId,
   getSpeedAdjustedTimeLimit,
   getObjectiveAnswerMaxScore,
@@ -6545,7 +6544,7 @@ export default function App() {
     setAiGradingStep('AI Examiner đang phân tích lỗi ngữ pháp, chính tả, bảng sửa câu & nâng band qua máy chủ...');
     const testCfg = test ? normalizeExamConfig(test) : null;
     const effectiveScope = targetAttempt.writingTaskScope || testCfg?.writingTaskScope || 'both';
-    const { evaluation } = await requestAiWritingGrading({
+    const { evaluation, attempt: serverUpdatedAttempt } = await requestAiWritingGrading({
       attemptId: targetAttempt.id,
       writingTaskScope: effectiveScope,
       task1Prompt: effectiveScope === 'task2' ? '' : (test?.writing?.task1?.prompt || ''),
@@ -6555,8 +6554,19 @@ export default function App() {
     });
     const usedModel = evaluation?._usedModel || 'built-in-writing-examiner';
     const isLiveAi = usedModel.includes('gemini') || usedModel.includes('google/');
+    const mergedInline = Array.isArray(serverUpdatedAttempt?.inlineAnnotations)
+      ? serverUpdatedAttempt.inlineAnnotations
+      : mergeAiErrorsForAttempt({
+          w1Text: targetAttempt.answers?.w1 || '',
+          w2Text: targetAttempt.answers?.w2 || '',
+          aiErrors: evaluation?.spellingGrammarNotes || [],
+          existingAnnotations: targetAttempt.inlineAnnotations || [],
+          writingTaskScope: effectiveScope,
+          replacePreviousAi: true
+        }).annotations;
     return {
       ...evaluation,
+      _autoInlineAnnotations: mergedInline,
       _engineLabel: isLiveAi ? `AI Examiner (${usedModel})` : 'AI Examiner Tích Hợp (Strict Mode)'
     };
   };
@@ -6625,6 +6635,9 @@ export default function App() {
         teacherGraded: wasAlreadyApproved,
         aiGraded: true,
         aiDetails: aiResult,
+        inlineAnnotations: Array.isArray(aiResult._autoInlineAnnotations)
+          ? aiResult._autoInlineAnnotations
+          : targetAttempt.inlineAnnotations || [],
         aiWritingTicket: aiResult.aiWritingTicket || undefined,
         scores: nextScores,
         overallBand: finalOverall,
@@ -6931,6 +6944,9 @@ export default function App() {
         ...(nextTeacherOverrideAfterAi ? { teacherOverride: nextTeacherOverrideAfterAi } : {}),
         aiGraded: true,
         aiDetails: aiResult,
+        inlineAnnotations: Array.isArray(aiResult._autoInlineAnnotations)
+          ? aiResult._autoInlineAnnotations
+          : targetAttempt.inlineAnnotations || [],
         aiWritingTicket: aiResult.aiWritingTicket || targetAttempt.aiWritingTicket || undefined
       };
       setGradingAttempt(prev => (prev && prev.id === targetAttempt.id ? updatedWithAi : prev));
@@ -7231,6 +7247,10 @@ export default function App() {
           ? (t1 ?? 0)
           : writingScope === 'task2'
           ? (t2 ?? 0)
+          : (t1 ?? 0) > 0 && (t2 ?? 0) === 0
+          ? (t1 ?? 0)
+          : (t2 ?? 0) > 0 && (t1 ?? 0) === 0
+          ? (t2 ?? 0)
           : roundIeltsBand(((t2 ?? 0) * 2 + (t1 ?? 0)) / 3);
       const wrManualUsed = Boolean(gradingScores.writingUseManualOverall);
       const writingOverall = wrManualUsed
@@ -7465,14 +7485,15 @@ export default function App() {
       } else if (att.testMode === 'single_skill' && att.focusSkill === 'speaking') {
         const aiSpBand = Number(att.speakingAiDetails?.overallBand || att.scores?.speaking?.band);
         if ((nextOverall == null || nextOverall === '') && Number.isFinite(aiSpBand) && aiSpBand > 0) {
+          const normalizedSpBand = roundIeltsBand(aiSpBand);
           nextScores = {
             ...nextScores,
             speaking: {
               ...(nextScores.speaking || {}),
-              band: roundWholeBand(aiSpBand)
+              band: normalizedSpBand
             }
           };
-          nextOverall = roundWholeBand(aiSpBand);
+          nextOverall = normalizedSpBand;
         }
       } else if (nextOverall == null && nextScores?.writing?.overallBand != null) {
         nextOverall = computeAttemptFinalOverall(nextScores, nextScores.writing.overallBand, att);

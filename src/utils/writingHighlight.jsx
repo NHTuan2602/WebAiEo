@@ -86,10 +86,15 @@ export function createEditableAiDetailsSnapshot(rawDetails = null, { task1Band =
       : [],
     spellingGrammarNotes: Array.isArray(src.spellingGrammarNotes)
       ? src.spellingGrammarNotes.map(item => ({
-          wrong: String(item?.wrong || ''),
-          fixed: String(item?.fixed || ''),
-          type: String(item?.type || 'Ngữ pháp'),
-          note: String(item?.note || '')
+          ...(item?.task ? { task: String(item.task) } : {}),
+          wrong: String(item?.wrong ?? item?.original ?? ''),
+          fixed: String(item?.fixed ?? item?.correction ?? ''),
+          type: String(item?.type ?? item?.category ?? 'Ngữ pháp'),
+          note: String(item?.note ?? item?.explanation ?? ''),
+          ...(item?.contextSnippet || item?.context_snippet
+            ? { contextSnippet: String(item.contextSnippet ?? item.context_snippet) }
+            : {}),
+          ...(item?.sentence ? { sentence: String(item.sentence) } : {})
         }))
       : [],
     grErrorSummaryVi: Array.isArray(src.grErrorSummaryVi)

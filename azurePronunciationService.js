@@ -201,9 +201,16 @@ export async function assessPronunciationWithAzure({
   }
 }
 
+function roundWholeCriterionBand(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(9, Math.max(1, Math.round(n)));
+}
+
 /**
  * Calibrate final IELTS criteria bands by blending acoustic metrics (when available)
  * with LLM criteria scores and enforcing cross-criterion ceiling rules.
+ * All 4 individual IELTS Speaking criteria are rounded to whole integers (1..9, or 0 if empty).
  */
 export function calibrateHybridSpeakingCriteria({
   llmCriteria = {},
@@ -211,43 +218,53 @@ export function calibrateHybridSpeakingCriteria({
   hasAudioBinary = false,
   globalCap = 9.0
 } = {}) {
-  let fc = roundHalfBand(llmCriteria.fc ?? 0);
-  let lr = roundHalfBand(llmCriteria.lr ?? 0);
-  let gra = roundHalfBand(llmCriteria.gra ?? 0);
-  let pr = roundHalfBand(llmCriteria.pr ?? 0);
+  const rawFc = Number(llmCriteria.fc ?? 0);
+  const rawLr = Number(llmCriteria.lr ?? 0);
+  const rawGra = Number(llmCriteria.gra ?? 0);
+  let fc = roundWholeCriterionBand(rawFc);
+  let lr = roundWholeCriterionBand(rawLr);
+  let gra = roundWholeCriterionBand(rawGra);
+  let pr = roundWholeCriterionBand(llmCriteria.pr ?? 0);
 
   if (acousticAggregate && hasAudioBinary) {
     if (Number.isFinite(acousticAggregate.mappedPronunBand) && acousticAggregate.mappedPronunBand > 0) {
       // Blend 65% real acoustic score + 35% LLM holistic assessment
       pr = pr > 0
-        ? roundHalfBand(acousticAggregate.mappedPronunBand * 0.65 + pr * 0.35)
-        : acousticAggregate.mappedPronunBand;
+        ? roundWholeCriterionBand(acousticAggregate.mappedPronunBand * 0.65 + pr * 0.35)
+        : roundWholeCriterionBand(acousticAggregate.mappedPronunBand);
     }
     if (Number.isFinite(acousticAggregate.mappedFluencyBand) && acousticAggregate.mappedFluencyBand > 0) {
       // Merge acoustic Fluency (45%) + LLM Coherence & Discourse (55%)
       fc = fc > 0
-        ? roundHalfBand(acousticAggregate.mappedFluencyBand * 0.45 + fc * 0.55)
-        : acousticAggregate.mappedFluencyBand;
+        ? roundWholeCriterionBand(acousticAggregate.mappedFluencyBand * 0.45 + fc * 0.55)
+        : roundWholeCriterionBand(acousticAggregate.mappedFluencyBand);
     }
   }
 
   // Enforce strict global cap first
-  if (globalCap <= 0) {
+  const intGlobalCap = Math.max(0, Math.floor(Number(globalCap) + 1e-9));
+  if (intGlobalCap <= 0) {
     return { fc: 0, lr: 0, gra: 0, pr: 0 };
   }
-  fc = Math.min(fc, roundHalfBand(globalCap));
-  lr = Math.min(lr, roundHalfBand(globalCap));
-  gra = Math.min(gra, roundHalfBand(globalCap));
+  fc = Math.min(fc, intGlobalCap);
+  lr = Math.min(lr, intGlobalCap);
+  gra = Math.min(gra, intGlobalCap);
 
   if (!hasAudioBinary) {
-    // Only cap Pronunciation <= 5.0 when NO real audio binary was available
-    pr = Math.min(pr, roundHalfBand(Math.min(globalCap, 5.0)));
+    // Only cap Pronunciation <= 5 when NO real audio binary was available
+    pr = Math.min(pr, Math.min(intGlobalCap, 5));
   } else {
-    // When audio IS present: no 5.0 cap; apply luyennoi-style cross-criterion realism cap:
-    // if any of FC/LR/GRA < 6.0, cap PR <= 7.0 so pronunciation never floats unrealistically high
-    pr = Math.min(pr, roundHalfBand(globalCap));
-    if (fc < 6.0 || lr < 6.0 || gra < 6.0) {
-      pr = Math.min(pr, 7.0);
+    // When audio IS present: apply cross-criterion realism cap (PR <= 7 if any other criterion < 6)
+    pr = Math.min(pr, intGlobalCap);
+    const hasSubSix =
+      fc < 6 ||
+      lr < 6 ||
+      gra < 6 ||
+      (Number.isFinite(rawFc) && rawFc > 0 && rawFc < 6) ||
+      (Number.isFinite(rawLr) && rawLr > 0 && rawLr < 6) ||
+      (Number.isFinite(rawGra) && rawGra > 0 && rawGra < 6);
+    if (hasSubSix) {
+      pr = Math.min(pr, 7);
     }
   }
 

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   BookOpen,
   CheckCircle,
@@ -64,6 +65,7 @@ export default function ResultView({
   tests,
   toggleTestAllowViewAnswers
 }) {
+  const [expandedInlineAnnId, setExpandedInlineAnnId] = useState('');
   const attempt = attempts.find(a => a.id === selectedAttemptId);
   if (!attempt) {
     const fallbackView = currentUser?.role === 'teacher' ? 'TEACHER_DASHBOARD' : 'HOME';
@@ -128,8 +130,16 @@ export default function ResultView({
   const rawScope = attempt.writingTaskScope || targetTestCfg?.writingTaskScope || 'both';
   const writingTaskScope =
     isSingleSkill && focusSkill === 'writing'
-      ? (rawScope === 'task2' ? 'task2' : 'task1')
+      ? (rawScope === 'task1' || rawScope === 'task2' ? rawScope : 'both')
       : rawScope;
+  const hasW1Answer = getWordCount(attempt.answers?.w1 || '') > 0;
+  const hasW2Answer = getWordCount(attempt.answers?.w2 || '') > 0;
+  const effectiveWritingDisplayScope =
+    writingTaskScope === 'task1' || (writingTaskScope === 'both' && hasW1Answer && !hasW2Answer)
+      ? 'task1'
+      : writingTaskScope === 'task2' || (writingTaskScope === 'both' && hasW2Answer && !hasW1Answer)
+      ? 'task2'
+      : writingTaskScope;
   const isSpeakingAttempt = isSingleSkill
     ? focusSkill === 'speaking'
     : Boolean(
@@ -191,9 +201,9 @@ export default function ResultView({
     <div className="space-y-4">
       <div data-surface-panel="true" className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-[#F0F9FF] dark:bg-sky-950/35 border border-[#BAE6FD] dark:border-sky-800/60 text-xs text-[#0F172A] dark:text-[#FAFAFA] font-medium">
         <span>
-          {writingTaskScope === 'task1' ? (
+          {effectiveWritingDisplayScope === 'task1' ? (
             <>Quy chuẩn IELTS Examiner (Task 1): 4 tiêu chí TA · CC · LR · GRA tính <strong>điểm chẵn (1–9)</strong></>
-          ) : writingTaskScope === 'task2' ? (
+          ) : effectiveWritingDisplayScope === 'task2' ? (
             <>Quy chuẩn IELTS Examiner (Task 2): 4 tiêu chí TR · CC · LR · GRA tính <strong>điểm chẵn (1–9)</strong></>
           ) : (
             <>Quy chuẩn IELTS Examiner: 4 tiêu chí tính <strong>điểm chẵn (1–9)</strong> · Overall Writing = <strong>(Bài 2 × 2 + Bài 1) ÷ 3 → làm tròn xuống 0.5</strong></>
@@ -1397,6 +1407,7 @@ export default function ResultView({
                       return <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed break-words">{essay}</p>;
                     }
                     const segments = buildEssayInlineDiffSegments(essay, anns, 'w1');
+                    const activeAnnW1 = expandedInlineAnnId ? anns.find(a => a.id === expandedInlineAnnId) : null;
                     return (
                       <>
                         <div className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed break-words">
@@ -1406,8 +1417,16 @@ export default function ResultView({
                             ) : (
                               <span
                                 key={seg.annotation.id || idx}
-                                className="inline mx-0.5 px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70"
-                                title={seg.annotation.note || ''}
+                                onClick={() =>
+                                  seg.annotation.id &&
+                                  setExpandedInlineAnnId(prev => (prev === seg.annotation.id ? '' : seg.annotation.id))
+                                }
+                                className={`inline mx-0.5 px-1.5 py-0.5 rounded border cursor-pointer transition-colors print:border-rose-400 ${
+                                  expandedInlineAnnId === seg.annotation.id
+                                    ? 'bg-rose-100 dark:bg-rose-900/60 border-rose-400 dark:border-rose-500'
+                                    : 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/70 hover:border-rose-400'
+                                }`}
+                                title={[seg.annotation.correction ? `Sửa: ${seg.annotation.correction}` : '', seg.annotation.note || ''].filter(Boolean).join(' — ')}
                               >
                                 <span className={`text-[10px] font-bold px-1 rounded mr-1 border ${getAnnotationCategoryBadgeClass(seg.annotation.category)}`}>
                                   {seg.annotation.category}
@@ -1424,7 +1443,28 @@ export default function ResultView({
                             )
                           )}
                         </div>
-                        <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-1">
+                        {activeAnnW1 && (
+                          <div className="p-2.5 rounded-md bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${getAnnotationCategoryBadgeClass(activeAnnW1.category)}`}>
+                                {activeAnnW1.category}
+                              </span>
+                              <span className="line-through text-rose-600 dark:text-rose-400 font-semibold">{activeAnnW1.quote}</span>
+                              {activeAnnW1.correction && (
+                                <span className="font-bold text-emerald-700 dark:text-emerald-300">→ {activeAnnW1.correction}</span>
+                              )}
+                              {activeAnnW1.note && <span className="text-[#334155] dark:text-[#D4D4D8]">— {activeAnnW1.note}</span>}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedInlineAnnId('')}
+                              className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
+                            >
+                              Đóng
+                            </button>
+                          </div>
+                        )}
+                        <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-1 print:break-inside-avoid">
                           {anns.map((ann, idx) => (
                             <div key={ann.id || idx} className="flex flex-wrap items-center gap-1.5 text-[11px]">
                               <span className={`px-1.5 py-0.5 rounded font-bold border ${getAnnotationCategoryBadgeClass(ann.category)}`}>
@@ -1489,6 +1529,7 @@ export default function ResultView({
                       return <p className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed break-words">{essay}</p>;
                     }
                     const segments = buildEssayInlineDiffSegments(essay, anns, 'w2');
+                    const activeAnnW2 = expandedInlineAnnId ? anns.find(a => a.id === expandedInlineAnnId) : null;
                     return (
                       <>
                         <div className="text-xs text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line leading-relaxed break-words">
@@ -1498,8 +1539,16 @@ export default function ResultView({
                             ) : (
                               <span
                                 key={seg.annotation.id || idx}
-                                className="inline mx-0.5 px-1.5 py-0.5 rounded bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/70"
-                                title={seg.annotation.note || ''}
+                                onClick={() =>
+                                  seg.annotation.id &&
+                                  setExpandedInlineAnnId(prev => (prev === seg.annotation.id ? '' : seg.annotation.id))
+                                }
+                                className={`inline mx-0.5 px-1.5 py-0.5 rounded border cursor-pointer transition-colors print:border-rose-400 ${
+                                  expandedInlineAnnId === seg.annotation.id
+                                    ? 'bg-rose-100 dark:bg-rose-900/60 border-rose-400 dark:border-rose-500'
+                                    : 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/70 hover:border-rose-400'
+                                }`}
+                                title={[seg.annotation.correction ? `Sửa: ${seg.annotation.correction}` : '', seg.annotation.note || ''].filter(Boolean).join(' — ')}
                               >
                                 <span className={`text-[10px] font-bold px-1 rounded mr-1 border ${getAnnotationCategoryBadgeClass(seg.annotation.category)}`}>
                                   {seg.annotation.category}
@@ -1516,7 +1565,28 @@ export default function ResultView({
                             )
                           )}
                         </div>
-                        <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-1">
+                        {activeAnnW2 && (
+                          <div className="p-2.5 rounded-md bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${getAnnotationCategoryBadgeClass(activeAnnW2.category)}`}>
+                                {activeAnnW2.category}
+                              </span>
+                              <span className="line-through text-rose-600 dark:text-rose-400 font-semibold">{activeAnnW2.quote}</span>
+                              {activeAnnW2.correction && (
+                                <span className="font-bold text-emerald-700 dark:text-emerald-300">→ {activeAnnW2.correction}</span>
+                              )}
+                              {activeAnnW2.note && <span className="text-[#334155] dark:text-[#D4D4D8]">— {activeAnnW2.note}</span>}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedInlineAnnId('')}
+                              className="text-[11px] font-semibold text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
+                            >
+                              Đóng
+                            </button>
+                          </div>
+                        )}
+                        <div className="pt-2 border-t border-[#E2E8F0] dark:border-[#27272A] space-y-1 print:break-inside-avoid">
                           {anns.map((ann, idx) => (
                             <div key={ann.id || idx} className="flex flex-wrap items-center gap-1.5 text-[11px]">
                               <span className={`px-1.5 py-0.5 rounded font-bold border ${getAnnotationCategoryBadgeClass(ann.category)}`}>

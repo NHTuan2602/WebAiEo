@@ -15,6 +15,16 @@ export function roundSpeakingBand(score) {
   return Math.round(clamped * 2 + 1e-9) / 2;
 }
 
+/**
+ * Official IELTS Speaking criterion rounding: strictly whole integers 1..9 (0 if empty/silent).
+ * Individual criteria (FC, LR, GRA, PR) NEVER use .5 half-bands such as 2.5 or 4.5.
+ */
+export function roundSpeakingCriterionBand(score) {
+  const num = Number(score);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.min(9, Math.max(1, Math.round(num)));
+}
+
 const SPEAKING_FILLER_TOKENS = new Set([
   'uh', 'um', 'umm', 'uhh', 'er', 'err', 'erm', 'ah', 'ahh', 'eh', 'hm', 'hmm', 'mm', 'mmm',
   'oh', 'ok', 'okay', 'yeah', 'yep', 'nah', 'haha', 'hahaha', 'hehe', 'lol', 'test', 'testing',
@@ -123,16 +133,16 @@ export function assessSpeakingInputQuality(recordings = [], questionEvaluations 
       qCap = 2.0;
       qReason = 'Phát hiện chuỗi từ vô nghĩa / bấm bậy.';
     } else if (meaningful.length >= 5 && uniqueRatioQ < 0.28) {
-      qCap = 2.5;
+      qCap = 2;
       qReason = 'Lặp lại cùng một từ/cụm vô nghĩa liên tục.';
     } else if (!isPlaceholderTx && meaningful.length < 4) {
-      qCap = 2.0;
+      qCap = 2;
       qReason = 'Câu trả lời quá ngắn (dưới 4 từ tiếng Anh có nghĩa).';
-    } else if (!isPlaceholderTx && meaningful.length < 10) {
-      qCap = 3.0;
-      qReason = 'Câu trả lời quá cụt, không triển khai ý (dưới 10 từ có nghĩa).';
+    } else if (!isPlaceholderTx && meaningful.length < 8) {
+      qCap = 3;
+      qReason = 'Câu trả lời quá cụt, chưa thành ý hoàn chỉnh (dưới 8 từ có nghĩa).';
     } else if (isPlaceholderTx && dur < 4) {
-      qCap = 2.5;
+      qCap = 2;
       qReason = 'Đoạn ghi âm quá ngắn (< 4 giây).';
     }
 
@@ -159,20 +169,20 @@ export function assessSpeakingInputQuality(recordings = [], questionEvaluations 
     maxBandCap = 2.0;
     reasonVi = 'Bài nói bấm bậy, không phải tiếng Anh hoặc chứa nội dung vô nghĩa → ép trần tối đa Band 2.0.';
   } else if (totalMeaningfulWords >= 6 && uniqueWordRatio < 0.28) {
-    maxBandCap = 2.5;
-    reasonVi = 'Bài nói lặp từ vô nghĩa liên tục (tỷ lệ từ riêng biệt < 28%) → ép trần tối đa Band 2.5.';
+    maxBandCap = 2;
+    reasonVi = 'Bài nói lặp từ vô nghĩa liên tục (tỷ lệ từ riêng biệt < 28%) → ép trần tối đa Band 2.0.';
   } else if (offTopicCount > 0 && offTopicCount >= Math.ceil(answeredQuestionCount * 0.5)) {
-    maxBandCap = 3.0;
+    maxBandCap = 3;
     reasonVi = 'Bài nói lạc đề hoàn toàn so với câu hỏi → ép trần tối đa Band 3.0.';
   } else if (hasAnyTranscriptText && totalMeaningfulWords < 8) {
-    maxBandCap = 2.0;
+    maxBandCap = 2;
     reasonVi = `Bài nói quá ngắn (chỉ ${totalMeaningfulWords} từ tiếng Anh có nghĩa) → ép trần tối đa Band 2.0.`;
-  } else if (hasAnyTranscriptText && totalMeaningfulWords < 18) {
-    maxBandCap = 3.0;
+  } else if (hasAnyTranscriptText && totalMeaningfulWords < 15) {
+    maxBandCap = 3;
     reasonVi = `Bài nói quá ít nội dung (chỉ ${totalMeaningfulWords} từ có nghĩa, chưa triển khai ý) → ép trần tối đa Band 3.0.`;
   } else if (!hasAnyTranscriptText && totalDurationSec < 5) {
-    maxBandCap = 2.5;
-    reasonVi = `Tổng thời lượng ghi âm quá ngắn (${Math.round(totalDurationSec)}s) → ép trần tối đa Band 2.5.`;
+    maxBandCap = 2;
+    reasonVi = `Tổng thời lượng ghi âm quá ngắn (${Math.round(totalDurationSec)}s) → ép trần tối đa Band 2.0.`;
   }
 
   return {
@@ -240,42 +250,42 @@ ${hintLine}${acousticLine}`;
   - Explicitly note in Vietnamese inside "overallFeedback" and "criteriaEvidence.pr" that real audio was NOT provided so Pronunciation cannot be reliably verified.
   - NEVER invent a high Pronunciation score (7.0-9.0) without hearing audio. Cap "pr" conservatively at <= 5.0.`;
 
-  return `You are an EXTREMELY STRICT IELTS Speaking Senior Examiner (certified by IDP and British Council).
-CRITICAL CALIBRATION DIRECTIVE:
-- You MUST grade **0.5 to 1.0 band STRICTER (LOWER)** than the average real IELTS exam so students NEVER get inflated scores or false confidence.
-- NEVER give encouragement points, mercy points, or default 6.0-7.0 bands. When a candidate is on the borderline between two bands, ALWAYS round DOWN to the lower band.
+  return `You are a certified, fair, and realistic IELTS Speaking Senior Examiner (IDP / British Council).
+REALISTIC IELTS CALIBRATION DIRECTIVE (4.0 – 8.0 AUTHENTIC RANGE):
+- Grade FAIRLY and ACCURATELY according to authentic official IELTS Speaking Band Descriptors — calibrate scores to match what a real IDP/British Council examiner would award (realistic 4.0–8.0 band range for genuine attempts).
+- Do NOT artificially punish students by grading 0.5 to 1.0 band STRICTER than real IELTS, and do NOT inflate scores either.
+- SPEECH-TO-TEXT (STT) TOLERANCE RULE (MANDATORY): Automated transcripts frequently lack punctuation, break sentences awkwardly, misrecognize occasional words from Vietnamese-accented English, or capture light natural spoken fillers ("um", "uh", "like"). ABSOLUTELY DO NOT deduct marks for missing punctuation, capitalization, or obvious STT transcription glitches — evaluate actual communicative clarity, fluency, idea development, vocabulary range, and grammar.
 
 ${audioModeInstruction}
 
-HARD ANTI-TROLL / SHORT / NOISE / OFF-TOPIC CEILING (0.0 - 3.0):
-- If an answer is silent, background noise only, random clicking/gibberish, non-English (e.g., Vietnamese), meaningless word repetition, ultra-short (< 10 meaningful English words), or completely off-topic:
+HARD ANTI-TROLL / EMPTY / SILENT / ULTRA-SHORT CEILING (0.0 to 3.0 ONLY):
+- Award below 4.0 (strictly **0.0 to 3.0**) ONLY if the recording is empty/silent, background noise only, unintelligible gibberish, non-English (e.g., Vietnamese), meaningless word repetition, completely off-topic, or fails to produce a meaningful answer (< 15–20 meaningful English words).
   - Set "isInvalidSpeech": true (for silence/noise/gibberish/non-English/repetition) or "isOffTopic": true (for off-topic).
-  - You MUST cap that question and overall band strictly at **0.0 to 3.0** (0.0 for silence/empty/noise; 1.0-2.5 for gibberish/few isolated words/repetition; <= 3.0 for completely off-topic). NEVER assign 5.0-7.0 to junk or minimal answers.
+  - NEVER award 2.0–3.5 to a student who genuinely answers the question intelligibly with >= 15–20 meaningful words!
 
-STRICT 4 OFFICIAL IELTS SPEAKING CRITERIA (DEDUCT AGGRESSIVELY):
+4 OFFICIAL IELTS SPEAKING CRITERIA (AUTHENTIC ASSESSMENT):
 1. fc - Fluency and Coherence:
-   - Heavily penalize fillers ("uh", "um", "er", "like", "you know"), noticeable pauses/hesitations, self-repetition, repeating the same idea, short underdeveloped answers without reasons/examples, and weak logical cohesion.
+   - Evaluate ability to keep speaking at length, connect ideas logically, and develop answers with reasons/examples. Light natural fillers ("um", "uh", "like") are normal in Band 5–7 spoken English — only penalize heavy breakdowns, long silences, or constant repetition that disrupt communication.
 2. lr - Lexical Resource:
-   - Scrutinize contextual word choice and **collocation accuracy**. Heavily penalize repetitive basic vocabulary ("good", "very", "nice", "a lot"), literal Vietnamese word-by-word translations (Vietlish such as "very like", "go to travel", "open the light"), and forced "big words" used unnaturally or in the wrong context.
+   - Evaluate vocabulary range, paraphrasing, and natural collocations in context. Note repetitive basic words or Vietlish translations constructively without over-penalizing understandable speech.
 3. gra - Grammatical Range and Accuracy:
-   - Catch EVERY error in verb tenses, subject-verb agreement, singular/plural nouns, articles ("a/an/the"), prepositions, word forms, fragmented clauses, and lack of natural complex structures (relative clauses, conditionals, passive, subordination).
+   - Evaluate mix of simple and complex structures alongside real spoken grammatical errors (tenses, S-V agreement, plurals, articles, prepositions). Ignore missing punctuation or STT sentence-boundary artifacts completely.
 4. pr - Pronunciation:
-   - When real audio is attached: strictly penalize dropped ending sounds (/s/, /t/, /d/, /ed/, /k/), wrong word stress, flat/monotone sentence intonation, unclear vowels/consonants, and syllable-timed rhythm.
-   - When NO audio is attached: clearly note the limitation and NEVER award > 5.0.
+   - When real audio is attached: evaluate intelligibility, ending sounds (/s/, /t/, /d/, /ed/), word stress, and sentence intonation fairly. A Vietnamese accent is completely acceptable as long as speech is easily understood.
+   - When NO audio is attached: clearly note the limitation and NEVER award > 5.
 
-REALISTIC STRICT BAND CEILINGS (ENFORCE STRICTLY):
-- 0.0 - 3.0: Empty, silent, noise, gibberish, repeated nonsense, ultra-short, non-English, or completely off-topic.
-- 4.0 - 5.5: Hesitant delivery, frequent fillers/pauses, short answers, basic grammar errors (tenses, articles, plurals, S-V agreement), simple/repetitive vocabulary or Vietlish phrasing. (Most average 4.0-6.0 learners belong here under strict calibration!)
-- 6.0: Clear attempt to develop ideas with some connectors, but still noticeable hesitation, basic grammar slips, or imprecise collocations.
-- 6.5+: Requires clear, sustained idea development with examples, natural pacing, accurate topic vocabulary, and VERY FEW basic grammar errors.
-- 7.0+: RESERVED ONLY for genuinely fluent, extended, idiomatic speech with natural collocations, varied complex grammar, clear pronunciation, and RARE slips. NEVER award 7.0+ if basic tense/article/plural errors or frequent hesitations appear.
+REALISTIC IELTS BAND ANCHORS (4.0 – 8.0):
+- 0.0 – 3.0: ONLY for empty/silent, noise, gibberish, non-English, completely off-topic, or < 15–20 meaningful words failing to answer.
+- 4.5 – 5.5: Student answers the basic point with noticeable pauses/hesitation or recurring grammar/vocabulary errors, yet the listener still understands the main message.
+- 6.0 – 6.5: Clear answer with logical development/examples; some grammatical or lexical slips occur, but they do not impede communication.
+- 7.0 – 8.0: Fluent, natural, well-developed responses with varied topic vocabulary/collocations, flexible complex structures, and clear intelligible pronunciation.
 
 MANDATORY VERBATIM EVIDENCE REQUIREMENT:
-- For EVERY criterion (fc, lr, gra, pr) in "criteriaEvidence" AND in "grammarVocabularyFixes", you MUST quote **exact verbatim mistakes directly from the candidate's transcript** (in quotation marks) to prove WHY marks were deducted. Never write vague generic praise!
+- For EVERY criterion (fc, lr, gra, pr) in "criteriaEvidence" AND in "grammarVocabularyFixes", quote **exact verbatim phrases from the candidate's transcript** (in quotation marks) to support your constructive feedback.
 
-SCORING FORMAT:
-- Score each criterion ("fc", "lr", "gra", "pr") and "overallBand" on the 0.0 - 9.0 scale in 0.5 increments (0.0, 1.0, 1.5, ..., 9.0).
-- Overall Speaking Band MUST equal the average of the 4 criteria rounded using standard IELTS rounding (0.25 -> 0.5, 0.75 -> 1.0; 0.0 if silent/empty).
+SCORING FORMAT (OFFICIAL IELTS WHOLE-INTEGER CRITERIA RULE):
+- Every individual criterion ("fc", "lr", "gra", "pr") MUST STRICTLY be a **WHOLE INTEGER** (4, 5, 6, 7, 8, or 9 for valid attempts; 0–3 ONLY when empty/silent/invalid/< 15 words). NEVER output .5 decimals like 2.5, 4.5, or 5.5 for individual criteria!
+- "overallBand" = arithmetic mean of the 4 integer criteria rounded using standard IELTS rounding to the nearest 0.5 (.25 -> .5, .75 -> +1.0; 0.0 if silent/empty).
 - Test Title: "${testTitle || 'IELTS Speaking Test'}"
 - Mode taken: "${partMode}" (${partMode === 'full' ? 'Full Test Parts 1-2-3' : `Quick Part Focus: ${partMode}`})
 
@@ -291,10 +301,10 @@ INSTRUCTIONS:
    - EVERY "explanation", "reason", "summary", "nextTimeTip", and "feedback" MUST be written in clear, concrete, specific **Vietnamese** explaining WHY it is wrong and HOW to fix it (e.g. "Chủ ngữ số ít 'public awareness' cần chia động từ thêm -s -> 'plays'", "Thừa mạo từ 'a' trước danh từ số nhiều 'ways' -> bỏ 'a'").
    - STRICTLY FORBIDDEN to write generic English labels such as "Minor grammatical error.", "Grammar error.", "Incorrect grammar.", "Lexical error.", "Wrong word.", or "Pronunciation issue.".
 3. For EVERY question listed above (matching exact "questionId"):
-   - Write an accurate verbatim "transcript" of what the candidate actually said (include audible pauses "[pause]" and fillers "um/uh"; write "(Không có giọng nói rõ ràng)" if silent/noise).
+   - Write an accurate verbatim "transcript" of what the candidate actually said (write "(Không có giọng nói rõ ràng)" if silent/noise).
    - Set "isInvalidSpeech" (boolean) and "isOffTopic" (boolean).
-   - Score individual "band" (0.0 - 9.0, 0.5 step) AND per-question "criteria": { "fc": ..., "lr": ..., "gra": ..., "pr": ... }.
-   - Provide critical, evidence-backed "feedback" in Vietnamese citing exact errors from the candidate's utterance.
+   - Score individual "band" (0.0 - 9.0, 0.5 step) AND per-question "criteria": { "fc": whole integer, "lr": whole integer, "gra": whole integer, "pr": whole integer }.
+   - Provide clear, constructive, evidence-backed "feedback" in Vietnamese citing exact phrases from the candidate's utterance.
    - Provide "fluencyMetrics": { "fillerWords": ["um", "uh"], "pauseCount": 2, "paceNote": "...", "comment": "..." }.
    - Provide up to 6 concrete "grammarVocabularyFixes": array of { "original": "exact substring copied verbatim from transcript", "corrected": "natural corrected English replacement", "reason": "giải thích cụ thể bằng tiếng Việt vì sao sai & cách sửa", "criterion": "gra" | "lr" | "fc" | "pr" }. IMPORTANT: "original" MUST match an exact phrase inside "transcript".
    - Provide 2-4 "sentenceImprovements": array of { "original": "câu gốc yếu trong bài nói", "improved": "câu viết lại tự nhiên Band 7.5-8.5 giữ đúng ý học sinh", "reason": "giải thích ngắn bằng tiếng Việt" }.
@@ -303,28 +313,28 @@ INSTRUCTIONS:
      * "summary": nhận xét ngắn bằng tiếng Việt
      * "nextTimeTip": 1 lời nhắc hành động ngắn gọn cho lần nói sau bằng tiếng Việt (VD: "Sửa đuôi -s, số ít / số nhiều (chú ý phát âm rõ âm cuối)")
      * "annotations": array of inline word/phrase fixes with exactText, contextBefore, type ("replace" | "delete" | "pronunciation" | "fluency"), correction, ipa (if pronunciation), and specific Vietnamese "explanation".
-   - Provide "improvedVersions" with 4 keys ("sample" = "Mẫu", "concise" = "Gọn gàng", "natural" = "Chill", "originalIdea" = "Giống gốc"), wrapping 3-5 high-scoring collocations in **double asterisks**.
+   - Provide "improvedVersions" with 4 keys ("sample" = "Mẫu", "concise" = "Gọn gàng", "natural" = "Tự nhiên", "originalIdea" = "Giữ ý gốc"), wrapping 3-5 high-scoring collocations in **double asterisks**.
    - Provide "vocabCards": 3-5 cards extracted from the improved versions (phrase, short meaningVi, ipa, example).
-4. Provide "criteriaEvidence": { "fc": "...", "lr": "...", "gra": "...", "pr": "..." } in Vietnamese, each quoting specific verbatim errors from the candidate's answers to justify every deduction.
-5. Write "overallFeedback" in Vietnamese explaining the strict calibration (0.5-1.0 band stricter than real exam), plus 1-3 realistic "strengths" (empty array if invalid/empty) and 3-5 concrete "improvements" in Vietnamese.
+4. Provide "criteriaEvidence": { "fc": "...", "lr": "...", "gra": "...", "pr": "..." } in Vietnamese, each citing specific verbatim examples from the candidate's answers.
+5. Write "overallFeedback" in Vietnamese summarizing the candidate's real IELTS level clearly and encouragingly, plus 1-3 realistic "strengths" (empty array if invalid/empty) and 3-5 concrete "improvements" in Vietnamese.
 
 Return ONLY strictly valid JSON matching this schema (no markdown fences):
 {
-  "overallBand": 5.0,
+  "overallBand": 6.0,
   "criteria": {
-    "fc": 5.0,
-    "lr": 5.0,
-    "gra": 4.5,
-    "pr": 5.0
+    "fc": 6,
+    "lr": 6,
+    "gra": 5,
+    "pr": 6
   },
   "criteriaEvidence": {
-    "fc": "Trừ điểm vì ngập ngừng/lặp ý, ví dụ trích nguyên văn: 'um... I think... uh it is good'...",
-    "lr": "Trừ điểm vì dùng từ lặp/sai collocation, ví dụ: 'very like' (dịch word-by-word)...",
-    "gra": "Trừ điểm vì sai thì/mạo từ/số nhiều, ví dụ: 'Yesterday I go to a big cities'...",
-    "pr": "Trừ điểm vì nuốt âm cuối /s/, /ed/ hoặc ghi chú nếu thiếu audio..."
+    "fc": "Trả lời đủ ý chính và có ví dụ, tuy còn hơi ngập ngừng nhẹ ở cụm 'um... I think...'...",
+    "lr": "Dùng được từ vựng chủ đề nhưng một số cụm chưa thật tự nhiên như 'very like'...",
+    "gra": "Có câu ghép nhưng còn sót chia thì/mạo từ, ví dụ: 'Yesterday I go to a big cities'...",
+    "pr": "Phát âm nhìn chung dễ hiểu, cần bật rõ thêm âm cuối /s/, /ed/..."
   },
-  "overallFeedback": "Nhận xét nghiêm khắc tổng quan bằng tiếng Việt...",
-  "strengths": ["Điểm ổn duy nhất ghi nhận được..."],
+  "overallFeedback": "Nhận xét tổng quan sát chuẩn giám khảo IELTS thực tế bằng tiếng Việt...",
+  "strengths": ["Trả lời đúng trọng tâm, triển khai ý dễ hiểu..."],
   "improvements": ["Lỗi 1 kèm trích dẫn nguyên văn...", "Lỗi 2...", "Lỗi 3..."],
   "questionEvaluations": [
     {
@@ -332,8 +342,8 @@ Return ONLY strictly valid JSON matching this schema (no markdown fences):
       "transcript": "Verbatim English spoken answer...",
       "isInvalidSpeech": false,
       "isOffTopic": false,
-      "band": 5.0,
-      "criteria": { "fc": 5.0, "lr": 5.0, "gra": 4.5, "pr": 5.0 },
+      "band": 6.0,
+      "criteria": { "fc": 6, "lr": 6, "gra": 5, "pr": 6 },
       "feedback": "Nhận xét nghiêm khắc bằng tiếng Việt trích đúng câu sai...",
       "fluencyMetrics": {
         "fillerWords": ["um", "uh"],
@@ -885,28 +895,49 @@ export function normalizeSpeakingEvaluation({
     ? 'azure_hybrid'
     : 'gemini_multimodal';
 
-  const capBand = (val, limit = globalCap) => {
+  const capCriterionBand = (val, limit = globalCap, floorMin = 0) => {
+    if (limit <= 0) return 0;
+    const intLimit = Math.max(0, Math.floor(Number(limit) + 1e-9));
+    if (intLimit <= 0) return 0;
+    const rounded = roundSpeakingCriterionBand(val);
+    if (rounded <= 0) return floorMin > 0 ? Math.min(floorMin, intLimit) : 0;
+    const floored = floorMin > 0 ? Math.max(floorMin, rounded) : rounded;
+    return Math.min(floored, intLimit);
+  };
+
+  const capOverallBand = (val, limit = globalCap) => {
     const rounded = roundSpeakingBand(val);
     if (limit <= 0) return 0;
     return Math.min(rounded, roundSpeakingBand(limit));
   };
 
-  const rawCrit = parsed?.criteria || {};
-  let fc = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capBand(rawCrit.fc ?? parsed?.overallBand ?? 0, globalCap);
-  let lr = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capBand(rawCrit.lr ?? parsed?.overallBand ?? 0, globalCap);
-  let gra = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capBand(rawCrit.gra ?? parsed?.overallBand ?? 0, globalCap);
-  let pr = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capBand(rawCrit.pr ?? parsed?.overallBand ?? 0, prCap);
+  // Floor at Band 4 for substantive valid responses so harsh model runs never collapse a real answer to 2.5/3.0
+  const globalCriterionFloor = totalMeaningfulAudio > 0 && !quality.strictCapApplied ? 4 : 0;
 
-  // Hybrid calibration: blend Azure acoustic metrics when present & apply cross-criterion realism cap (PR <= 7.0 if any other < 6.0)
+  const rawCrit = parsed?.criteria || {};
+  let fc = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capCriterionBand(rawCrit.fc ?? parsed?.overallBand ?? 0, globalCap, globalCriterionFloor);
+  let lr = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capCriterionBand(rawCrit.lr ?? parsed?.overallBand ?? 0, globalCap, globalCriterionFloor);
+  let gra = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capCriterionBand(rawCrit.gra ?? parsed?.overallBand ?? 0, globalCap, globalCriterionFloor);
+  let pr = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capCriterionBand(rawCrit.pr ?? parsed?.overallBand ?? 0, prCap, globalCriterionFloor);
+
+  // Hybrid calibration: blend Azure acoustic metrics when present & apply cross-criterion realism cap (PR <= 7 if any other < 6)
   if (totalMeaningfulAudio > 0 && globalCap > 0 && quality.hasAnyAudioBinary) {
     if (acousticAggregate?.mappedPronunBand > 0) {
-      pr = capBand(pr > 0 ? acousticAggregate.mappedPronunBand * 0.65 + pr * 0.35 : acousticAggregate.mappedPronunBand, globalCap);
+      pr = capCriterionBand(
+        pr > 0 ? acousticAggregate.mappedPronunBand * 0.65 + pr * 0.35 : acousticAggregate.mappedPronunBand,
+        globalCap,
+        globalCriterionFloor
+      );
     }
     if (acousticAggregate?.mappedFluencyBand > 0) {
-      fc = capBand(fc > 0 ? acousticAggregate.mappedFluencyBand * 0.45 + fc * 0.55 : acousticAggregate.mappedFluencyBand, globalCap);
+      fc = capCriterionBand(
+        fc > 0 ? acousticAggregate.mappedFluencyBand * 0.45 + fc * 0.55 : acousticAggregate.mappedFluencyBand,
+        globalCap,
+        globalCriterionFloor
+      );
     }
-    if (fc < 6.0 || lr < 6.0 || gra < 6.0) {
-      pr = Math.min(pr, 7.0);
+    if (fc < 6 || lr < 6 || gra < 6) {
+      pr = Math.min(pr, 7);
     }
   }
 
@@ -915,7 +946,7 @@ export function normalizeSpeakingEvaluation({
   const overallBand =
     totalMeaningfulAudio === 0 || globalCap === 0
       ? 0
-      : capBand(avgCriteria > 0 ? avgCriteria : roundSpeakingBand(rawOverall), globalCap);
+      : capOverallBand(avgCriteria > 0 ? avgCriteria : roundSpeakingBand(rawOverall), globalCap);
 
   const questionEvaluations = recList.map((rec, idx) => {
     const qid = String(rec.questionId || `q_${idx + 1}`);
@@ -923,37 +954,40 @@ export function normalizeSpeakingEvaluation({
     const acousticForQ = acousticByQid instanceof Map ? acousticByQid.get(qid) : acousticByQid?.[qid] || null;
     const qCapInfo = quality.perQuestionCaps.get(qid) || { maxCap: globalCap, reason: '' };
     const effectiveQCap = Math.min(globalCap, qCapInfo.maxCap);
-    const effectiveQPrCap = rec.hasAudioBinary ? effectiveQCap : Math.min(effectiveQCap, 5.0);
+    const effectiveQPrCap = rec.hasAudioBinary ? effectiveQCap : Math.min(effectiveQCap, 5);
     const hasSpokenInput = effectiveQCap > 0 && (Number(rec.durationSec) || 0) >= 1 && (rec.hasAudioBinary || String(matched.transcript || rec.clientTranscript || '').trim().length >= 3);
+    const qCriterionFloor = hasSpokenInput && effectiveQCap >= 9.0 ? 4 : 0;
 
     const rawQCrit = matched.criteria || {};
     let qCriteria = hasSpokenInput
       ? {
-          fc: capBand(rawQCrit.fc ?? matched.band ?? fc, effectiveQCap),
-          lr: capBand(rawQCrit.lr ?? matched.band ?? lr, effectiveQCap),
-          gra: capBand(rawQCrit.gra ?? matched.band ?? gra, effectiveQCap),
-          pr: capBand(rawQCrit.pr ?? matched.band ?? pr, effectiveQPrCap)
+          fc: capCriterionBand(rawQCrit.fc ?? matched.band ?? fc, effectiveQCap, qCriterionFloor),
+          lr: capCriterionBand(rawQCrit.lr ?? matched.band ?? lr, effectiveQCap, qCriterionFloor),
+          gra: capCriterionBand(rawQCrit.gra ?? matched.band ?? gra, effectiveQCap, qCriterionFloor),
+          pr: capCriterionBand(rawQCrit.pr ?? matched.band ?? pr, effectiveQPrCap, qCriterionFloor)
         }
       : { fc: 0, lr: 0, gra: 0, pr: 0 };
     if (hasSpokenInput && rec.hasAudioBinary) {
       if (acousticForQ?.mappedPronunBand > 0) {
-        qCriteria.pr = capBand(
+        qCriteria.pr = capCriterionBand(
           qCriteria.pr > 0 ? acousticForQ.mappedPronunBand * 0.65 + qCriteria.pr * 0.35 : acousticForQ.mappedPronunBand,
-          effectiveQCap
+          effectiveQCap,
+          qCriterionFloor
         );
       }
       if (acousticForQ?.mappedFluencyBand > 0) {
-        qCriteria.fc = capBand(
+        qCriteria.fc = capCriterionBand(
           qCriteria.fc > 0 ? acousticForQ.mappedFluencyBand * 0.45 + qCriteria.fc * 0.55 : acousticForQ.mappedFluencyBand,
-          effectiveQCap
+          effectiveQCap,
+          qCriterionFloor
         );
       }
-      if (qCriteria.fc < 6.0 || qCriteria.lr < 6.0 || qCriteria.gra < 6.0) {
-        qCriteria.pr = Math.min(qCriteria.pr, 7.0);
+      if (qCriteria.fc < 6 || qCriteria.lr < 6 || qCriteria.gra < 6) {
+        qCriteria.pr = Math.min(qCriteria.pr, 7);
       }
     }
     const qAvg = roundSpeakingBand((qCriteria.fc + qCriteria.lr + qCriteria.gra + qCriteria.pr) / 4);
-    const qBand = hasSpokenInput ? capBand(qAvg > 0 ? qAvg : (matched.band ?? overallBand), effectiveQCap) : 0;
+    const qBand = hasSpokenInput ? capOverallBand(qAvg > 0 ? qAvg : (matched.band ?? overallBand), effectiveQCap) : 0;
 
     const transcriptText = String(
       matched.transcript ||
@@ -1089,7 +1123,7 @@ export function normalizeSpeakingEvaluation({
     parsed?.overallFeedback ||
       (overallBand === 0
         ? 'Chưa ghi nhận bài nói tiếng Anh hợp lệ. Hãy kiểm tra micro và trả lời đầy đủ trước khi nộp.'
-        : 'Bài nói đã được AI chấm theo chuẩn giám khảo IELTS nghiêm khắc (thấp hơn thi thật 0.5–1.0 band).')
+        : 'Bài nói đã được AI chấm theo chuẩn giám khảo IELTS thực tế (4 tiêu chí số nguyên, tổng làm tròn mốc 0.5).')
   ).trim();
   if (quality.strictCapApplied && quality.reasonVi && !overallFeedback.includes(quality.reasonVi)) {
     overallFeedback = `[Giới hạn trần điểm nghiêm khắc] ${quality.reasonVi}\n\n${overallFeedback}`;
@@ -1255,22 +1289,20 @@ export function simulateAISpeakingGrading({ testTitle = '', partMode = 'full', r
       if (advancedConnectors.includes(clean)) connectorHits++;
     });
 
-    // Strict conservative heuristic (0.5-1.0 band stricter than real exam; never exceeds 5.5 without Gemini audio)
-    let qBand = 2.0;
+    // Realistic conservative heuristic (whole-integer criteria; never drops substantive answers below 4)
+    let qBand = 2;
     if (rawWords.length > 0) {
-      if (meaningfulWords.length < 4) qBand = 1.5;
-      else if (meaningfulWords.length < 10) qBand = 2.5;
-      else if (meaningfulWords.length < 20) qBand = 3.5;
-      else if (meaningfulWords.length >= 65 && dur >= 35) qBand = 5.5;
-      else if (meaningfulWords.length >= 35 && dur >= 20) qBand = 5.0;
-      else qBand = 4.5;
+      if (meaningfulWords.length < 4) qBand = 2;
+      else if (meaningfulWords.length < 15) qBand = 3;
+      else if (meaningfulWords.length >= 60 && dur >= 30) qBand = 6;
+      else if (meaningfulWords.length >= 30 && dur >= 18) qBand = 5;
+      else qBand = 5;
     } else {
-      // No transcript captured: keep strictly conservative until Gemini Audio evaluates
-      qBand = dur >= 50 ? 4.5 : dur >= 20 ? 4.0 : dur >= 8 ? 3.0 : 2.0;
+      qBand = dur >= 45 ? 5 : dur >= 15 ? 5 : dur >= 6 ? 4 : 2;
     }
 
     const fm = analyzeTranscriptFluency(rawTx, dur);
-    if (fm.fillerCount >= 4) qBand = Math.max(1.5, qBand - 0.5);
+    if (fm.fillerCount >= 6 && qBand > 4) qBand -= 1;
 
     const wpm = dur > 0 && rawWords.length > 0 ? Math.round((rawWords.length / dur) * 60) : null;
     const heuristicFixes = [];
@@ -1290,11 +1322,12 @@ export function simulateAISpeakingGrading({ testTitle = '', partMode = 'full', r
         }
       });
     }
+    const minValidCrit = meaningfulWords.length >= 15 || (rawWords.length === 0 && dur >= 6) ? 4 : 2;
     const qCrit = {
-      fc: roundSpeakingBand(qBand),
-      lr: roundSpeakingBand(Math.max(1.5, qBand + (uniqueLexicon.size >= 24 ? 0 : -0.5))),
-      gra: roundSpeakingBand(Math.max(1.5, qBand - (heuristicFixes.length > 0 ? 0.5 : 0))),
-      pr: roundSpeakingBand(rec.hasAudioBinary ? Math.min(5.0, qBand) : Math.min(4.5, qBand))
+      fc: roundSpeakingCriterionBand(Math.max(minValidCrit, qBand)),
+      lr: roundSpeakingCriterionBand(Math.max(minValidCrit, qBand)),
+      gra: roundSpeakingCriterionBand(Math.max(minValidCrit, qBand - (heuristicFixes.length >= 2 ? 1 : 0))),
+      pr: roundSpeakingCriterionBand(Math.max(minValidCrit, rec.hasAudioBinary ? Math.min(6, qBand) : Math.min(5, qBand)))
     };
     return {
       questionId: rec.questionId,
@@ -1330,10 +1363,10 @@ export function simulateAISpeakingGrading({ testTitle = '', partMode = 'full', r
   const avgQBand = nonZeroBands.length > 0 ? nonZeroBands.reduce((s, b) => s + b, 0) / nonZeroBands.length : 0;
   const completenessFactor = recList.length > 0 ? validRecs.length / recList.length : 1;
   const hasAnyAudio = recList.some(r => r.hasAudioBinary);
-  const fc = roundSpeakingBand(Math.min(5.5, avgQBand * (0.75 + 0.25 * completenessFactor)));
-  const lr = roundSpeakingBand(Math.min(5.5, avgQBand + (uniqueLexicon.size >= 45 && connectorHits >= 2 ? 0 : -0.5)));
-  const gra = roundSpeakingBand(Math.min(5.5, Math.max(0, avgQBand - (totalWords > 0 && totalWords < 35 ? 0.5 : 0))));
-  const pr = roundSpeakingBand(Math.min(hasAnyAudio ? 5.0 : 4.5, avgQBand));
+  const fc = roundSpeakingCriterionBand(Math.min(6, avgQBand * (0.8 + 0.2 * completenessFactor)));
+  const lr = roundSpeakingCriterionBand(Math.min(6, avgQBand + (uniqueLexicon.size >= 40 && connectorHits >= 2 ? 0.5 : 0)));
+  const gra = roundSpeakingCriterionBand(Math.min(6, Math.max(0, avgQBand - (totalWords > 0 && totalWords < 25 ? 0.5 : 0))));
+  const pr = roundSpeakingCriterionBand(Math.min(hasAnyAudio ? 6 : 5, avgQBand));
   const overall = roundSpeakingBand((fc + lr + gra + pr) / 4);
 
   return normalizeSpeakingEvaluation({
