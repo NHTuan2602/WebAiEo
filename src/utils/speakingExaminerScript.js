@@ -1,4 +1,9 @@
+import { containsVietnameseDiacritics, sanitizeEnglishTtsText } from './englishTts.js';
+
 // Official Cambridge IELTS Speaking Examiner lead-in scripts with per-test dynamic slot substitution.
+
+const INTERNAL_TEST_TITLE_RE =
+  /\b(?:MOCK\s*TEST|IELTS\s*MOCK|FULL\s*TEST|FINAL\s*TEST|MINI\s*TEST|T\d+\.\d+|ĐỀ\s*THI|THỰC\s*CHIẾN|KIỂM\s*TRA|PHÒNG\s*THI)\b/i;
 
 export const DEFAULT_EXAMINER_SCRIPTS = {
   part1Intro:
@@ -13,12 +18,23 @@ export const DEFAULT_EXAMINER_SCRIPTS = {
   closing: 'Thank you. That is the end of the speaking test.'
 };
 
-function cleanSlotText(raw, fallback) {
-  const s = String(raw || '')
+function cleanSlotText(raw, fallback, { allowInternalTitle = false } = {}) {
+  const rawStr = String(raw || '')
     .replace(/\s+/g, ' ')
     .replace(/[.?!:;,\s]+$/, '')
     .trim();
-  return s || fallback;
+  if (!rawStr) return fallback;
+  if (!allowInternalTitle && INTERNAL_TEST_TITLE_RE.test(rawStr)) return fallback;
+  if (containsVietnameseDiacritics(rawStr)) {
+    const cleaned = sanitizeEnglishTtsText(rawStr)
+      .replace(/[.?!:;,\s]+$/, '')
+      .trim();
+    if (!cleaned || containsVietnameseDiacritics(cleaned) || (!allowInternalTitle && INTERNAL_TEST_TITLE_RE.test(cleaned))) {
+      return fallback;
+    }
+    return cleaned;
+  }
+  return rawStr;
 }
 
 /**
@@ -104,25 +120,25 @@ export function buildSpeakingExaminerLeadIn({
   const enabled = customScripts.enabled !== false;
 
   const part1TopicRaw =
-    (item.part === 1 ? item.topic : '') ||
-    speakingCfg?.part1?.topic ||
-    testTitle ||
+    cleanSlotText(item.part === 1 ? item.topic : '', '') ||
+    cleanSlotText(speakingCfg?.part1?.topic, '') ||
+    cleanSlotText(testTitle, '') ||
     'your daily life and interests';
   const part2Raw =
-    speakingCfg?.part2?.cueCardTitle ||
-    (item.part === 2 ? item.prompt : '') ||
-    speakingCfg?.part2?.topic ||
-    testTitle ||
+    cleanSlotText(speakingCfg?.part2?.cueCardTitle, '') ||
+    cleanSlotText(item.part === 2 ? item.prompt : '', '') ||
+    cleanSlotText(speakingCfg?.part2?.topic, '') ||
+    cleanSlotText(testTitle, '') ||
     'a topic of interest';
   const part3TopicRaw =
-    (item.part === 3 ? item.topic : '') ||
-    speakingCfg?.part3?.topic ||
+    cleanSlotText(item.part === 3 ? item.topic : '', '') ||
+    cleanSlotText(speakingCfg?.part3?.topic, '') ||
     part1TopicRaw ||
     'this topic';
 
   const slots = {
-    candidate_name: cleanSlotText(candidateName, 'candidate'),
-    part1_topic: cleanSlotText(part1TopicRaw, 'your daily life'),
+    candidate_name: cleanSlotText(candidateName, 'candidate', { allowInternalTitle: true }),
+    part1_topic: cleanSlotText(part1TopicRaw, 'your daily life and interests'),
     part2_title: formatPart2ActionPhrase(part2Raw),
     part2_title_noun: formatPart2NounPhrase(part2Raw),
     part3_topic: cleanSlotText(part3TopicRaw, 'this topic')
@@ -162,10 +178,10 @@ export function buildSpeakingExaminerLeadIn({
   ).text;
 
   // Build full TTS speech text: examiner intro + actual question (without repeating Part 2 title twice)
-  let questionSpeechBody = String(item.prompt || '').trim();
+  let questionSpeechBody = sanitizeEnglishTtsText(item.prompt || '');
   if (item.part === 2) {
     const bullets = Array.isArray(item.bullets)
-      ? item.bullets.map(b => String(b || '').trim()).filter(Boolean)
+      ? item.bullets.map(b => sanitizeEnglishTtsText(b || '')).filter(Boolean)
       : [];
     if (interpolated.text) {
       // Part 2 intro already spoke the cue card title via {{part2_title}}; add the "You should say" bullets next.
@@ -175,11 +191,11 @@ export function buildSpeakingExaminerLeadIn({
     }
   }
 
-  const fullSpokenText = [interpolated.text, questionSpeechBody]
-    .filter(Boolean)
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const fullSpokenText = sanitizeEnglishTtsText(
+    [interpolated.text, questionSpeechBody]
+      .filter(Boolean)
+      .join(' ')
+  );
 
   return {
     leadInText: interpolated.text,

@@ -201,12 +201,12 @@ export default function SpeakingQuestionLuyennoiCard({
       return;
     }
     setSpeakingTtsKey(ttsKey);
-    speakWord(clean, { rate, lang: 'en-US' });
-    // Clear active indicator cleanly after estimated duration
-    const estMs = Math.min(25000, Math.max(1800, clean.split(/\s+/).length * (rate < 0.85 ? 580 : 420)));
-    setTimeout(() => {
-      setSpeakingTtsKey(prev => (prev === ttsKey ? '' : prev));
-    }, estMs);
+    speakWord(clean, {
+      rate,
+      lang: 'en-GB',
+      onEnd: () => setSpeakingTtsKey(prev => (prev === ttsKey ? '' : prev)),
+      onFail: () => setSpeakingTtsKey(prev => (prev === ttsKey ? '' : prev))
+    });
   };
 
   const selectedFixObj =

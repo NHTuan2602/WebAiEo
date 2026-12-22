@@ -1,5 +1,6 @@
 import { Suspense, useCallback, useState, useEffect, useRef } from 'react';
 import { lazyWithRetry } from './utils/lazyWithRetry';
+import { speakEnglishAudio, stopEnglishTts } from './utils/englishTts';
 import { normalizeBrandTeacherUser } from './constants/brandInfo';
 import {
   AIEO_VIP_PRICE_VND,
@@ -5515,9 +5516,7 @@ export default function App() {
       examAudioRef.current.pause();
       examAudioRef.current = null;
     }
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopEnglishTts();
     clearBuilderDraft(currentUser?.username);
     clearNavSession();
     setSelectedTestId(null);
@@ -5584,9 +5583,7 @@ export default function App() {
       } catch (_err) {}
       examAudioRef.current = null;
     }
-    if ('speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopEnglishTts();
     setIsPlayingAudio(false);
     setPlayingAudioKey(null);
     setAudioProgress({ currentTime: 0, duration: 0 });
@@ -5920,7 +5917,7 @@ export default function App() {
       return;
     }
 
-    if (!customAudioUrl && !('speechSynthesis' in window && effectiveTranscript)) {
+    if (!customAudioUrl && !effectiveTranscript) {
       showToast('Phần nghe này chưa có file âm thanh hoặc transcript. Vui lòng báo giáo viên kiểm tra lại đề.', 'error');
       return;
     }
@@ -6063,27 +6060,29 @@ export default function App() {
       audioPlays: { ...prev.audioPlays, [effectiveAudioKey]: latestCurrentPlays + 1 }
     }));
 
-    if ('speechSynthesis' in window && effectiveTranscript) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(effectiveTranscript);
-      utterance.rate = 0.9;
-      utterance.lang = 'en-US';
-      utterance.onstart = () => {
-        if (examAudioSessionIdRef.current !== sessionId) return;
-        setIsPlayingAudio(true);
-        setPlayingAudioKey(effectiveAudioKey);
-      };
-      utterance.onend = () => {
-        if (examAudioSessionIdRef.current !== sessionId) return;
-        setIsPlayingAudio(false);
-        setPlayingAudioKey(null);
-      };
-      utterance.onerror = () => {
-        if (examAudioSessionIdRef.current !== sessionId) return;
-        setIsPlayingAudio(false);
-        setPlayingAudioKey(null);
-      };
-      window.speechSynthesis.speak(utterance);
+    if (effectiveTranscript) {
+      speakEnglishAudio({
+        text: effectiveTranscript,
+        lang: 'en-GB',
+        rate: 0.92,
+        preferServerTts: true,
+        onStart: () => {
+          if (examAudioSessionIdRef.current !== sessionId) return;
+          setIsPlayingAudio(true);
+          setPlayingAudioKey(effectiveAudioKey);
+        },
+        onEnd: () => {
+          if (examAudioSessionIdRef.current !== sessionId) return;
+          setIsPlayingAudio(false);
+          setPlayingAudioKey(null);
+        },
+        onFail: () => {
+          if (examAudioSessionIdRef.current !== sessionId) return;
+          setIsPlayingAudio(false);
+          setPlayingAudioKey(null);
+          showToast('Không thể phát giọng đọc tiếng Anh lúc này. Vui lòng kiểm tra kết nối mạng và thử lại.', 'error');
+        }
+      });
     } else {
       showToast('Phần nghe này chưa có file âm thanh hoặc transcript. Vui lòng báo giáo viên kiểm tra lại đề.', 'error');
     }
@@ -6681,6 +6680,7 @@ export default function App() {
         return {
           ...r,
           questionId: r.questionId || qid,
+          speechStatus: ev?.speechStatus || r.speechStatus || '',
           transcript: ev?.transcript || r.transcript || r.clientTranscript || '',
           band: ev?.band ?? r.band ?? 0,
           criteria: ev?.criteria || r.criteria || null,
@@ -6713,6 +6713,10 @@ export default function App() {
         teacherGraded: wasAlreadyApproved,
         aiGraded: true,
         speakingRecordings: refreshedRecordings,
+        aiOriginalScores: {
+          ...(targetAttempt.aiOriginalScores || {}),
+          speaking: { band: spBand, criteria }
+        },
         aiSpeakingDetail: evaluation?.aiSpeakingDetail || targetAttempt.aiSpeakingDetail || null,
         speakingAiDetails: {
           criteria,

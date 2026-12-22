@@ -40,6 +40,11 @@ import {
   SUPPORTED_BRIDGE_BANKS
 } from './bankAlertParser.js';
 import {
+  normalizeEnglishTtsLang,
+  sanitizeEnglishTtsText,
+  splitTextForTtsChunks
+} from './src/utils/englishTts.js';
+import {
   buildSpeakingExaminerPrompt,
   cleanAudioMimeType,
   inferAudioExtension,
@@ -14558,23 +14563,102 @@ async function callGeminiServerJson({
   throw primaryErr || notFoundErr || new Error('Không tìm thấy model Gemini khả dụng hoặc máy chủ AI tạm quá tải (503).');
 }
 
-async function loadAudioBufferForGrading(store, rec = {}) {
+const SERVER_MAX_AI_AUDIO_SINGLE_CLIP_BYTES = 12 * 1024 * 1024;
+
+export function detectAudioMimeFromBuffer(buf, fallbackMime = '', urlHint = '') {
+  if (!Buffer.isBuffer(buf) || buf.length < 16) return null;
+  // Reject HTML / JSON / XML error payloads mistakenly returned as 200 OK
+  const headText = buf.subarray(0, Math.min(buf.length, 96)).toString('utf8').trimStart().toLowerCase();
+  if (
+    headText.startsWith('<!doctype') ||
+    headText.startsWith('<html') ||
+    headText.startsWith('<?xml') ||
+    headText.startsWith('<error') ||
+    headText.startsWith('{') ||
+    headText.startsWith('[')
+  ) {
+    return null;
+  }
+
+  // Binary audio magic bytes detection
+  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) {
+    return 'audio/webm';
+  }
+  if (buf.length >= 12 && buf.subarray(4, 8).toString('ascii') === 'ftyp') {
+    return 'audio/mp4';
+  }
+  if (buf.subarray(0, 4).toString('ascii') === 'OggS') {
+    return 'audio/ogg';
+  }
+  if (buf.length >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WAVE') {
+    return 'audio/wav';
+  }
+  if (
+    buf.subarray(0, 3).toString('ascii') === 'ID3' ||
+    (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0)
+  ) {
+    return 'audio/mpeg';
+  }
+  if (buf.subarray(0, 4).toString('ascii') === 'fLaC') {
+    return 'audio/flac';
+  }
+
+  const hintLower = String(urlHint || '').split('?')[0].toLowerCase();
+  if (hintLower.endsWith('.m4a') || hintLower.endsWith('.mp4')) return 'audio/mp4';
+  if (hintLower.endsWith('.mp3')) return 'audio/mpeg';
+  if (hintLower.endsWith('.ogg') || hintLower.endsWith('.opus')) return 'audio/ogg';
+  if (hintLower.endsWith('.wav')) return 'audio/wav';
+  if (hintLower.endsWith('.webm')) return 'audio/webm';
+
+  const cleanFallback = String(fallbackMime || '').split(';')[0].trim().toLowerCase();
+  if (cleanFallback.startsWith('audio/')) return cleanFallback;
+  return 'audio/webm';
+}
+
+export async function loadAudioBufferForGrading(store, rec = {}) {
   let audioBuffer = null;
   let resolvedMime = cleanAudioMimeType(rec.mimeType);
+  const rawUrl = String(rec.audioUrl || '').trim();
 
-  const safeId = sanitizeAudioId(rec.audioId || '');
-  if (safeId) {
-    const saved = loadAudioRecord(store, safeId);
-    if (saved?.buffer?.length > 0) {
-      audioBuffer = saved.buffer;
-      resolvedMime = cleanAudioMimeType(saved.meta?.mimeType || resolvedMime);
+  // Extract safeId from rec.audioId OR fallback from rec.audioUrl (/api/sync/audio/<id> or /audio/<id>.<ext>)
+  let safeId = sanitizeAudioId(rec.audioId || '');
+  if (!safeId && rawUrl) {
+    const apiAudioMatch = rawUrl.match(/\/api\/sync\/audio\/([^/?#]+)/i);
+    if (apiAudioMatch?.[1]) {
+      try {
+        safeId = sanitizeAudioId(decodeURIComponent(apiAudioMatch[1]));
+      } catch {
+        safeId = sanitizeAudioId(apiAudioMatch[1]);
+      }
+    } else {
+      const r2KeyMatch = rawUrl.match(/\/audio\/([a-zA-Z0-9._-]{4,160})(?:\?|$)/i);
+      if (r2KeyMatch?.[1]) {
+        const stem = r2KeyMatch[1].replace(/\.(?:webm|m4a|mp4|ogg|mp3|wav)$/i, '');
+        safeId = sanitizeAudioId(stem);
+      }
     }
   }
 
-  // Fallback 1: Download stored audio directly from Cloudflare R2 when not cached on local disk/RAM
-  if (!audioBuffer && isR2Configured()) {
+  const acceptCandidateBuffer = (buf, candidateMime = '') => {
+    if (!Buffer.isBuffer(buf) || buf.length <= 256) return false;
+    const detected = detectAudioMimeFromBuffer(buf, candidateMime || resolvedMime, rawUrl);
+    if (!detected) return false;
+    audioBuffer = buf;
+    resolvedMime = cleanAudioMimeType(detected);
+    return true;
+  };
+
+  if (safeId) {
+    const saved = loadAudioRecord(store, safeId);
+    if (saved?.buffer?.length > 256) {
+      acceptCandidateBuffer(saved.buffer, saved.meta?.mimeType || resolvedMime);
+    }
+  }
+
+  // Fallback 1: Download stored audio directly from Cloudflare R2 S3 when not cached on local disk/RAM
+  // Uses isR2S3Configured() so Presigned URL setups (without R2_PUBLIC_URL) still download binary audio reliably!
+  if (!audioBuffer && (isR2S3Configured() || isR2Configured())) {
     const candidateKeys = [];
-    const rawUrl = String(rec.audioUrl || '').trim();
     const r2PathMatch = rawUrl.match(/\/(audio\/[a-zA-Z0-9._-]{4,160})(?:\?|$)/);
     if (r2PathMatch?.[1]) {
       candidateKeys.push(r2PathMatch[1]);
@@ -14591,27 +14675,30 @@ async function loadAudioBufferForGrading(store, rec = {}) {
       try {
         const dl = await downloadBufferFromR2(key);
         if (dl?.ok && Buffer.isBuffer(dl.buffer) && dl.buffer.length > 256) {
-          audioBuffer = dl.buffer;
-          resolvedMime = cleanAudioMimeType(dl.contentType || resolvedMime);
-          break;
+          if (acceptCandidateBuffer(dl.buffer, dl.contentType || resolvedMime)) {
+            break;
+          }
         }
       } catch (_r2Err) {}
     }
   }
 
-  // Fallback 2: Fetch direct HTTPS public audio URL (e.g. R2 public domain) with strict 12s timeout
-  if (!audioBuffer && typeof rec.audioUrl === 'string' && /^https:\/\//i.test(rec.audioUrl.trim())) {
+  // Fallback 2: Fetch direct HTTPS audio URL (e.g. R2 public/presigned URL) with strict MIME & magic-byte validation
+  if (!audioBuffer && /^https:\/\//i.test(rawUrl)) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12_000);
     timer.unref?.();
     try {
-      const resp = await fetch(rec.audioUrl.trim(), { signal: controller.signal });
+      const resp = await fetch(rawUrl, { signal: controller.signal, redirect: 'follow' });
       if (resp.ok) {
-        const ab = await resp.arrayBuffer();
-        if (ab.byteLength > 256 && ab.byteLength <= SERVER_MAX_AI_AUDIO_TOTAL_BYTES) {
-          audioBuffer = Buffer.from(ab);
-          const ct = resp.headers.get('content-type');
-          if (ct) resolvedMime = cleanAudioMimeType(ct);
+        const ct = String(resp.headers.get('content-type') || '').toLowerCase();
+        const isObviouslyTextOrJson =
+          ct.startsWith('text/') || ct.includes('application/json') || ct.includes('application/xml');
+        if (!isObviouslyTextOrJson) {
+          const ab = await resp.arrayBuffer();
+          if (ab.byteLength > 256 && ab.byteLength <= SERVER_MAX_AI_AUDIO_SINGLE_CLIP_BYTES) {
+            acceptCandidateBuffer(Buffer.from(ab), ct || resolvedMime);
+          }
         }
       }
     } catch (_fetchErr) {
@@ -14623,37 +14710,48 @@ async function loadAudioBufferForGrading(store, rec = {}) {
   // Fallback 3: Inline base64 payload sent by client
   if (!audioBuffer && rec.inlineAudioBase64) {
     const rawB64 = String(rec.inlineAudioBase64).replace(/^data:[^;]+;base64,/, '');
-    if (rawB64) audioBuffer = Buffer.from(rawB64, 'base64');
+    if (rawB64) {
+      acceptCandidateBuffer(Buffer.from(rawB64, 'base64'), resolvedMime);
+    }
   }
 
   return { audioBuffer, resolvedMime };
 }
 
 async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMode, recordings, actorUsername = '' }) {
-  let totalAudioBytes = 0;
-  const loadedItems = [];
-
-  for (let i = 0; i < recordings.length; i += 1) {
-    const rec = recordings[i] || {};
-    const stableQid = String(rec.questionId || `q_${i + 1}`);
-    const { audioBuffer, resolvedMime } = await loadAudioBufferForGrading(store, rec);
-    let hasAudioBinary = Boolean(audioBuffer && audioBuffer.length > 256);
-    if (hasAudioBinary && totalAudioBytes + audioBuffer.length > SERVER_MAX_AI_AUDIO_TOTAL_BYTES) {
-      // Keep audio attachments within Gemini's 15MB budget instead of failing the entire evaluation
-      console.warn(`[AI Speaking] Audio cap reached at ${totalAudioBytes} bytes; omitting binary for q=${stableQid}`);
-      hasAudioBinary = false;
+  // Load local/R2 audio binaries with bounded concurrency (4) so 23-question full mock tests
+  // do not waste 10-15s downloading R2 objects sequentially before AI grading even starts!
+  const loadedItems = new Array(recordings.length);
+  const AUDIO_LOAD_CONCURRENCY = 4;
+  let audioLoadCursor = 0;
+  const runAudioLoader = async () => {
+    while (audioLoadCursor < recordings.length) {
+      const i = audioLoadCursor;
+      audioLoadCursor += 1;
+      const rec = recordings[i] || {};
+      const stableQid = String(rec.questionId || `q_${i + 1}`);
+      const { audioBuffer, resolvedMime } = await loadAudioBufferForGrading(store, rec);
+      // Enforce per-clip limit (12 MB) here; per-batch 15 MB budget is enforced inside gradeBatch()
+      // so full 23-question tests never strip audio from Part 3 questions!
+      let hasAudioBinary = Boolean(
+        audioBuffer && audioBuffer.length > 256 && audioBuffer.length <= SERVER_MAX_AI_AUDIO_SINGLE_CLIP_BYTES
+      );
+      if (audioBuffer && audioBuffer.length > SERVER_MAX_AI_AUDIO_SINGLE_CLIP_BYTES) {
+        console.warn(`[AI Speaking] Single clip too large (${audioBuffer.length} bytes); omitting binary for q=${stableQid}`);
+        hasAudioBinary = false;
+      }
+      loadedItems[i] = {
+        index: i,
+        qid: stableQid,
+        rec: { ...rec, questionId: stableQid, hasAudioBinary, mimeType: resolvedMime },
+        audioBuffer: hasAudioBinary ? audioBuffer : null,
+        resolvedMime
+      };
     }
-    if (hasAudioBinary) {
-      totalAudioBytes += audioBuffer.length;
-    }
-    loadedItems.push({
-      index: i,
-      qid: stableQid,
-      rec: { ...rec, questionId: stableQid, hasAudioBinary, mimeType: resolvedMime },
-      audioBuffer: hasAudioBinary ? audioBuffer : null,
-      resolvedMime
-    });
-  }
+  };
+  await Promise.all(
+    Array.from({ length: Math.min(AUDIO_LOAD_CONCURRENCY, Math.max(1, recordings.length)) }, () => runAudioLoader())
+  );
 
   // Option 1 Hybrid Acoustic Layer: run Azure Speech Pronunciation Assessment in parallel when configured
   const acousticByQid = new Map();
@@ -14725,15 +14823,21 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
 
   // Helper: grade a small batch (1-2 questions) so output JSON never truncates and EVERY question gets full annotations + 4 improved versions
   const gradeBatch = async (batchItems) => {
-    const batchRecs = batchItems.map(it => it.rec);
-    const batchAudioParts = batchItems
-      .filter(it => it.audioBuffer && it.rec.hasAudioBinary)
-      .map(it => ({
-        inlineData: {
-          mimeType: it.resolvedMime,
-          data: it.audioBuffer.toString('base64')
-        }
-      }));
+    let batchAudioBytes = 0;
+    const batchAudioParts = [];
+    const batchRecs = batchItems.map(it => {
+      if (it.audioBuffer && it.rec.hasAudioBinary && batchAudioBytes + it.audioBuffer.length <= SERVER_MAX_AI_AUDIO_TOTAL_BYTES) {
+        batchAudioBytes += it.audioBuffer.length;
+        batchAudioParts.push({
+          inlineData: {
+            mimeType: it.resolvedMime,
+            data: it.audioBuffer.toString('base64')
+          }
+        });
+        return it.rec;
+      }
+      return { ...it.rec, hasAudioBinary: false };
+    });
     const batchHasAudio = batchAudioParts.length > 0;
     const batchHasTranscript = batchRecs.some(r => String(r.clientTranscript || '').trim().length >= 3);
     const batchAcousticSummary = batchItems
@@ -14805,9 +14909,14 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
 
   const batchResults = new Array(batches.length);
   const batchErrors = [];
-  const CONCURRENCY = 2;
+  // Bounded parallel batch execution (default 3 workers -> 23 questions / 12 batches complete in 4 waves,
+  // avoiding Railway proxy timeouts while staying safe under Gemini/OpenRouter RPM limits).
+  const envConc = Number(process.env.SPEAKING_GRADE_CONCURRENCY);
+  const CONCURRENCY = Number.isFinite(envConc) && envConc >= 1 ? Math.min(4, Math.floor(envConc)) : 3;
   let nextBatchCursor = 0;
-  const runWorker = async () => {
+  const runWorker = async workerIdx => {
+    // Small initial stagger (120ms/worker) avoids simultaneous millisecond burst against AI RPM limiters
+    if (workerIdx > 0) await sleepMsServer(workerIdx * 120);
     while (nextBatchCursor < batches.length) {
       const idx = nextBatchCursor;
       nextBatchCursor += 1;
@@ -14819,7 +14928,9 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
       }
     }
   };
-  await Promise.allSettled(Array.from({ length: Math.min(CONCURRENCY, batches.length) }, () => runWorker()));
+  await Promise.allSettled(
+    Array.from({ length: Math.min(CONCURRENCY, batches.length) }, (_, workerIdx) => runWorker(workerIdx))
+  );
   if (batchResults.every(r => !r?.parsed) && batchErrors.length > 0) {
     throw batchErrors[0];
   }
@@ -14857,27 +14968,48 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
     });
   });
 
-  // Completeness safety net: if the LLM skipped any spoken question inside a 2-question batch, grade each missing question individually
+  // Completeness safety net: if the LLM skipped any spoken question inside a 2-question batch, retry in parallel (bounded concurrency 2)
   const missingSpokenItems = spokenItems.filter(it => !evalByQid.has(it.qid));
   if (missingSpokenItems.length > 0) {
     console.warn(
       `[AI Speaking Completeness Retry] actor=${actorUsername || 'unknown'} missing=${missingSpokenItems.map(i => i.qid).join(',')}`
     );
-    for (const item of missingSpokenItems) {
-      try {
-        const singleRes = await gradeBatch([item]);
-        if (singleRes?.usedModel) usedModel = singleRes.usedModel;
-        if (singleRes?.fellBackToTranscriptOnly) transcriptOnlyQids.add(item.qid);
-        const qList = Array.isArray(singleRes?.parsed?.questionEvaluations) ? singleRes.parsed.questionEvaluations : [];
-        const hit = qList.find(ev => String(ev?.questionId || '') === item.qid) || qList[0];
-        if (isSubstantiveQEval(hit)) {
-          evalByQid.set(item.qid, { ...hit, questionId: item.qid });
-          parsedBatchObjects.push(singleRes.parsed);
+    let retryCursor = 0;
+    const runRetryWorker = async () => {
+      while (retryCursor < missingSpokenItems.length) {
+        const item = missingSpokenItems[retryCursor];
+        retryCursor += 1;
+        try {
+          const singleRes = await gradeBatch([item]);
+          if (singleRes?.usedModel) usedModel = singleRes.usedModel;
+          if (singleRes?.fellBackToTranscriptOnly) transcriptOnlyQids.add(item.qid);
+          const qList = Array.isArray(singleRes?.parsed?.questionEvaluations) ? singleRes.parsed.questionEvaluations : [];
+          const hit = qList.find(ev => String(ev?.questionId || '') === item.qid) || qList[0];
+          if (isSubstantiveQEval(hit)) {
+            evalByQid.set(item.qid, { ...hit, questionId: item.qid });
+            parsedBatchObjects.push(singleRes.parsed);
+          }
+        } catch (retryErr) {
+          console.warn(`[AI Speaking Single Retry Failed] q=${item.qid} err="${retryErr?.message || retryErr}"`);
         }
-      } catch (retryErr) {
-        console.warn(`[AI Speaking Single Retry Failed] q=${item.qid} err="${retryErr?.message || retryErr}"`);
       }
-    }
+    };
+    await Promise.allSettled(
+      Array.from({ length: Math.min(2, missingSpokenItems.length) }, () => runRetryWorker())
+    );
+  }
+
+  // If AI completely failed to evaluate the spoken questions (or failed majority), surface an explicit error
+  // instead of silently saving fake 0.0 / 2.0 scores!
+  const remainingUnscoredSpoken = spokenItems.filter(it => !evalByQid.has(it.qid));
+  if (
+    spokenItems.length > 0 &&
+    (evalByQid.size === 0 || remainingUnscoredSpoken.length >= Math.ceil(spokenItems.length * 0.5))
+  ) {
+    const detail = batchErrors[0]?.message || 'AI không trả về dữ liệu chấm hợp lệ';
+    throw new Error(
+      `Không thể chấm đầy đủ bài Speaking (${remainingUnscoredSpoken.length}/${spokenItems.length} câu lỗi kết nối/timeout: ${detail}). Vui lòng bấm "AI Chấm Lại Từ Ghi Âm".`
+    );
   }
 
   // Merge all per-question evaluations & compute global criteria/overall across EVERY graded spoken question
@@ -14886,14 +15018,15 @@ async function gradeSpeakingWithGeminiServer({ apiKey, store, testTitle, partMod
     if (found) return found;
     return {
       questionId: item.qid,
-      transcript: item.rec.clientTranscript || '(Chưa thu âm / Không có lời nói)',
+      speechStatus: item.isSpoken ? 'no_speech' : 'no_speech',
+      transcript: item.rec.clientTranscript || '(Không thu được giọng nói — kiểm tra lại micro)',
       isInvalidSpeech: !item.isSpoken,
       isOffTopic: false,
       band: 0,
       criteria: { fc: 0, lr: 0, gra: 0, pr: 0 },
       feedback: item.isSpoken
-        ? 'Không nhận được phân tích AI cho câu này. Vui lòng bấm "AI Chấm Lại".'
-        : 'Thí sinh chưa thu âm câu này (0.0).',
+        ? 'Không nhận được phân tích AI cho câu này. Vui lòng bấm "AI Chấm Lại Từ Ghi Âm".'
+        : 'Không thu được giọng nói (kiểm tra lại micro) (0.0).',
       grammarVocabularyFixes: [],
       sentenceImprovements: [],
       vocabularyUpgrades: [],
@@ -18906,66 +19039,114 @@ export function attachSyncMiddleware(
         sendJsonResponse(res, 401, { ok: false, error: 'Vui lòng đăng nhập để sử dụng đọc phát âm.' });
         return;
       }
-      const ttsIp = getClientIp(req);
-      if (!checkRateLimit(store._rateLimits, `tts:${viewer.username.toLowerCase()}:${ttsIp}`, 90, 5 * 60 * 1000)) {
+      // Classroom Wi-Fi safe: rate-limit strictly by username (never shared classroom IP)
+      if (!checkRateLimit(store._rateLimits, `tts:${viewer.username.toLowerCase()}`, 300, 5 * 60 * 1000)) {
         sendJsonResponse(res, 429, { ok: false, error: 'Bạn yêu cầu đọc phát âm quá nhanh. Vui lòng thử lại sau ít phút.' });
         return;
       }
       const fullUrl = new URL(req.url || '/tts', 'http://localhost');
-      const rawText = String(fullUrl.searchParams.get('text') || '')
-        .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 180);
-      const rawLang = String(fullUrl.searchParams.get('lang') || 'en').trim().toLowerCase();
-      const safeLang = /^[a-z]{2}(?:-[a-z]{2})?$/.test(rawLang) ? rawLang : 'en';
-      if (!rawText) {
+      const rawInputText = String(fullUrl.searchParams.get('text') || '').slice(0, 1400);
+      const cleanEnglishText = sanitizeEnglishTtsText(rawInputText).slice(0, 1200);
+      // Lock strictly to English (en-GB / en-US / en-AU / en-CA / en-NZ); never allow vi / vi-VN
+      const safeLang = normalizeEnglishTtsLang(fullUrl.searchParams.get('lang') || 'en-GB');
+      if (!cleanEnglishText) {
         res.statusCode = 400;
         res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({ ok: false, error: 'Missing text' }));
+        res.end(JSON.stringify({ ok: false, error: 'Missing English text for TTS' }));
         return;
       }
       if (!store._ttsCache) store._ttsCache = new Map();
-      const cacheKey = `${safeLang}:${rawText.toLowerCase()}`;
+      if (!store._ttsInFlight) store._ttsInFlight = new Map();
+      if (typeof store._ttsCacheBytes !== 'number') store._ttsCacheBytes = 0;
+
+      const TTS_LRU_MAX_ENTRIES = 300;
+      const TTS_LRU_MAX_BYTES = 18 * 1024 * 1024;
+      const normalizedCacheInput = `${safeLang.toLowerCase()}|${cleanEnglishText.replace(/\s+/g, ' ').trim().toLowerCase()}`;
+      const cacheKey = crypto.createHash('sha256').update(normalizedCacheInput).digest('hex').slice(0, 32);
+
       let audioBuf = store._ttsCache.get(cacheKey);
-      if (!audioBuf) {
-        try {
-          const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${encodeURIComponent(safeLang)}&client=tw-ob&q=${encodeURIComponent(rawText)}`;
-          const upstream = await fetch(ttsUrl, {
-            headers: {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-              Accept: 'audio/mpeg, audio/*;q=0.9, */*;q=0.5'
-            },
-            signal: AbortSignal.timeout(6000)
+      let cacheStatus = 'MISS';
+      if (audioBuf) {
+        // True LRU promotion: move accessed entry to most-recently-used tail
+        store._ttsCache.delete(cacheKey);
+        store._ttsCache.set(cacheKey, audioBuf);
+        cacheStatus = 'HIT';
+      } else {
+        // Coalesce concurrent identical TTS requests (e.g. 30 students starting Q1 at once -> 1 upstream call, zero 429)
+        let inflightPromise = store._ttsInFlight.get(cacheKey);
+        if (inflightPromise) {
+          cacheStatus = 'COALESCED';
+        } else {
+          const chunks = splitTextForTtsChunks(cleanEnglishText, 175).slice(0, 8);
+          const fetchChunkAudio = async (chunkText, langCode) => {
+            const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${encodeURIComponent(langCode)}&client=tw-ob&q=${encodeURIComponent(chunkText)}`;
+            const upstream = await fetch(ttsUrl, {
+              headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+                Accept: 'audio/mpeg, audio/*;q=0.9, */*;q=0.5'
+              },
+              signal: AbortSignal.timeout(7000)
+            });
+            if (!upstream.ok) return null;
+            const ct = String(upstream.headers?.get('content-type') || '').toLowerCase();
+            if (ct && !ct.includes('audio') && !ct.includes('octet-stream')) return null;
+            const arrBuf = await upstream.arrayBuffer();
+            const buf = Buffer.from(arrBuf);
+            return buf.length > 0 ? buf : null;
+          };
+
+          inflightPromise = (async () => {
+            const chunkBuffers = [];
+            for (const chunkText of chunks) {
+              let chunkBuf = await fetchChunkAudio(chunkText, safeLang);
+              if (!chunkBuf && safeLang.toLowerCase() !== 'en') {
+                chunkBuf = await fetchChunkAudio(chunkText, 'en');
+              }
+              if (!chunkBuf) {
+                throw new Error('TTS upstream unavailable');
+              }
+              chunkBuffers.push(chunkBuf);
+            }
+            const merged = chunkBuffers.length === 1 ? chunkBuffers[0] : Buffer.concat(chunkBuffers);
+            if (!merged.length) throw new Error('Empty TTS audio');
+
+            // Store in bounded SHA-256 LRU cache
+            while (
+              store._ttsCache.size >= TTS_LRU_MAX_ENTRIES ||
+              (store._ttsCache.size > 0 && store._ttsCacheBytes + merged.length > TTS_LRU_MAX_BYTES)
+            ) {
+              const oldestKey = store._ttsCache.keys().next().value;
+              if (!oldestKey) break;
+              const evicted = store._ttsCache.get(oldestKey);
+              store._ttsCache.delete(oldestKey);
+              store._ttsCacheBytes = Math.max(0, store._ttsCacheBytes - (evicted?.length || 0));
+            }
+            store._ttsCache.set(cacheKey, merged);
+            store._ttsCacheBytes += merged.length;
+            return merged;
+          })();
+          store._ttsInFlight.set(cacheKey, inflightPromise);
+          inflightPromise.finally(() => {
+            if (store._ttsInFlight.get(cacheKey) === inflightPromise) {
+              store._ttsInFlight.delete(cacheKey);
+            }
           });
-          if (!upstream.ok) {
-            res.statusCode = 502;
-            res.setHeader('Content-Type', 'application/json; charset=utf-8');
-            res.end(JSON.stringify({ ok: false, error: 'TTS upstream unavailable' }));
-            return;
-          }
-          const arrBuf = await upstream.arrayBuffer();
-          audioBuf = Buffer.from(arrBuf);
-          if (!audioBuf.length) {
-            res.statusCode = 502;
-            res.setHeader('Content-Type', 'application/json; charset=utf-8');
-            res.end(JSON.stringify({ ok: false, error: 'Empty TTS audio' }));
-            return;
-          }
-          if (store._ttsCache.size >= 300) {
-            const oldestKey = store._ttsCache.keys().next().value;
-            if (oldestKey) store._ttsCache.delete(oldestKey);
-          }
-          store._ttsCache.set(cacheKey, audioBuf);
-        } catch {
+        }
+
+        try {
+          audioBuf = await inflightPromise;
+        } catch (ttsErr) {
           res.statusCode = 502;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ ok: false, error: 'TTS fetch failed' }));
+          res.end(JSON.stringify({ ok: false, error: ttsErr?.message || 'TTS fetch failed' }));
           return;
         }
       }
       res.statusCode = 200;
       res.setHeader('Content-Type', 'audio/mpeg');
       res.setHeader('Content-Length', String(audioBuf.length));
+      res.setHeader('X-TTS-Lang', safeLang);
+      res.setHeader('X-TTS-Cache', cacheStatus);
       res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       if (req.method === 'HEAD') {
@@ -19364,6 +19545,17 @@ export function attachSyncMiddleware(
             console.error(
               `[AI Speaking Error] actor=${viewer.username} provider=${isServerOpenRouterKey(effectiveKey) ? 'openrouter' : 'gemini'} err="${warning}"`
             );
+            // Do NOT silently overwrite student recordings with fake 0.0 / 2.0 heuristic scores when AI API fails!
+            const errStatus = /429|rate|quota|giới hạn/i.test(warning)
+              ? 429
+              : /503|timeout|quá tải|abort/i.test(warning)
+              ? 503
+              : 502;
+            sendJsonResponse(res, errStatus, {
+              ok: false,
+              error: `Chấm AI Speaking tạm thất bại (${warning}). Vui lòng bấm "AI Chấm Lại Từ Ghi Âm" sau giây lát.`
+            });
+            return;
           }
         } else {
           console.warn(`[AI Speaking Warning] actor=${viewer.username} no server AI key configured`);

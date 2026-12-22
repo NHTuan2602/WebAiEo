@@ -30,6 +30,7 @@ import {
   matchAnnotationsToSegments,
   splitInlineCorrectionDiff
 } from '../utils/speakingAnnotationMatcher';
+import { speakEnglishAudio, stopEnglishTts } from '../utils/englishTts';
 
 const SAVED_VOCAB_STORAGE_KEY = 'ielts_speaking_saved_vocab_v1';
 const PINNED_TIPS_STORAGE_KEY = 'ielts_speaking_pinned_tips_v1';
@@ -131,19 +132,6 @@ function persistSavedVocabLocal(list) {
   persistJsonArrayLocal(SAVED_VOCAB_STORAGE_KEY, list, 120);
 }
 
-function pickEnglishVoice() {
-  if (typeof window === 'undefined' || !window.speechSynthesis) return null;
-  const voices = window.speechSynthesis.getVoices() || [];
-  return (
-    voices.find(v => /^en-GB/i.test(v.lang) && /natural|google|daniel|serena|samantha|libby/i.test(v.name)) ||
-    voices.find(v => /^en-US/i.test(v.lang) && /natural|google|samantha|aria|guy/i.test(v.name)) ||
-    voices.find(v => /^en-GB/i.test(v.lang)) ||
-    voices.find(v => /^en-US/i.test(v.lang)) ||
-    voices.find(v => /^en/i.test(v.lang)) ||
-    null
-  );
-}
-
 export default function SpeakingAiResultView({
   attempt = null,
   aiSpeakingDetail = null,
@@ -207,7 +195,7 @@ export default function SpeakingAiResultView({
   useEffect(() => {
     return () => {
       try {
-        window.speechSynthesis?.cancel();
+        stopEnglishTts();
       } catch {}
       try {
         recognitionRef.current?.stop();
@@ -216,31 +204,25 @@ export default function SpeakingAiResultView({
   }, []);
 
   const speakText = useCallback((text, key) => {
-    if (typeof window === 'undefined' || !window.speechSynthesis) {
-      onShowToast?.('Trình duyệt không hỗ trợ đọc giọng nói (TTS).', 'error');
-      return;
-    }
     const clean = stripMarkdownBold(text);
     if (!clean) return;
     if (ttsActiveKey === key) {
-      window.speechSynthesis.cancel();
+      stopEnglishTts();
       setTtsActiveKey('');
       return;
     }
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(clean);
-    const voice = pickEnglishVoice();
-    if (voice) {
-      utter.voice = voice;
-      utter.lang = voice.lang;
-    } else {
-      utter.lang = 'en-GB';
-    }
-    utter.rate = 0.96;
-    utter.onend = () => setTtsActiveKey('');
-    utter.onerror = () => setTtsActiveKey('');
     setTtsActiveKey(key);
-    window.speechSynthesis.speak(utter);
+    speakEnglishAudio({
+      text: clean,
+      lang: 'en-GB',
+      rate: 0.96,
+      preferServerTts: true,
+      onEnd: () => setTtsActiveKey(prev => (prev === key ? '' : prev)),
+      onFail: () => {
+        setTtsActiveKey(prev => (prev === key ? '' : prev));
+        onShowToast?.('Không thể phát giọng đọc tiếng Anh lúc này. Vui lòng kiểm tra kết nối mạng và thử lại.', 'error');
+      }
+    });
   }, [ttsActiveKey, onShowToast]);
 
   const toggleAudioPlay = () => {

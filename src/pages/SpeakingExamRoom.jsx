@@ -19,6 +19,7 @@ import { formatViDateTime, getSpeakingQuestionItems, normalizeExamConfig, normal
 import { createUniqueAttemptId } from '../utils/examHelpers';
 import { cleanAudioMimeType } from '../utils/speakingAiEngine';
 import { buildSpeakingExaminerLeadIn } from '../utils/speakingExaminerScript';
+import { speakEnglishAudio, stopEnglishTts } from '../utils/englishTts';
 import { pickSupportedAudioMimeType, uploadSpeakingRecording, verifySpeakingRoomPassword } from '../utils/speakingApi';
 import AudioLevelMeter from '../components/speaking/AudioLevelMeter';
 import SpeakingResultCelebrationModal from '../components/speaking/SpeakingResultCelebrationModal';
@@ -87,6 +88,7 @@ export default function SpeakingExamRoom({
   const [prepRemainingSec, setPrepRemainingSec] = useState(0);
   const [part2Notes, setPart2Notes] = useState('');
   const [promptPlayBlocked, setPromptPlayBlocked] = useState(false);
+  const [promptTtsFailed, setPromptTtsFailed] = useState(false);
   const [showSubmitConfirm, setShowSubmitConfirm] = useState(false);
   const [isSpeakingPrompt, setIsSpeakingPrompt] = useState(false);
   const [autoRecordCountdown, setAutoRecordCountdown] = useState(null);
@@ -178,9 +180,7 @@ export default function SpeakingExamRoom({
       } catch (_err) {}
       audioCtxRef.current = null;
     }
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
+    stopEnglishTts();
     if (promptAudioRef.current) {
       try {
         promptAudioRef.current.pause();
@@ -272,11 +272,7 @@ export default function SpeakingExamRoom({
   const stopPromptPlayback = () => {
     clearAutoRecordTimers();
     setIsSpeakingPrompt(false);
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch (_err) {}
-    }
+    stopEnglishTts();
     if (promptAudioRef.current) {
       try {
         promptAudioRef.current.pause();
@@ -284,24 +280,10 @@ export default function SpeakingExamRoom({
     }
   };
 
-  const pickBestEnglishVoice = () => {
-    try {
-      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
-      const voices = window.speechSynthesis.getVoices?.() || [];
-      return (
-        voices.find(v => /^en-GB/i.test(v.lang) && /natural|google|samantha|libby|ryan|sonia/i.test(v.name)) ||
-        voices.find(v => /^en-GB/i.test(v.lang)) ||
-        voices.find(v => /^en-US/i.test(v.lang) && /natural|google|aria|jenny|guy/i.test(v.name)) ||
-        voices.find(v => /^en/i.test(v.lang)) ||
-        null
-      );
-    } catch (_err) {
-      return null;
-    }
-  };
-
   const triggerPromptPlayback = (text, audioUrl = '', { allowAutoCountdown = false } = {}) => {
     stopPromptPlayback();
+    setPromptTtsFailed(false);
+    setPromptPlayBlocked(false);
     if (audioUrl) {
       const audioEl = promptAudioRef.current;
       const onAudioDone = () => {
@@ -352,13 +334,13 @@ export default function SpeakingExamRoom({
       return;
     }
 
-    // Always provide English AI TTS reading for Speaking questions when teacher audio isn't uploaded
+    // Always provide strictly-English AI TTS reading for Speaking questions when teacher audio isn't uploaded
     if (!text) {
       if (allowAutoCountdown) startExamRoom3sCountdownRef.current?.();
       return;
     }
     const wordCount = Math.max(1, String(text).trim().split(/\s+/).length);
-    const estMs = Math.min(48000, Math.max(2500, wordCount * 460 + 1200));
+    const estMs = Math.min(60000, Math.max(4000, wordCount * 540 + 2500));
     let completed = false;
     const finishSpeech = () => {
       if (completed) return;
@@ -373,29 +355,33 @@ export default function SpeakingExamRoom({
       }
     };
 
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      if (allowAutoCountdown) {
-        ttsFallbackTimerRef.current = setTimeout(finishSpeech, 400);
-      }
-      return;
+    setIsSpeakingPrompt(true);
+    if (allowAutoCountdown) {
+      ttsFallbackTimerRef.current = setTimeout(finishSpeech, estMs);
     }
-
-    try {
-      const utter = new SpeechSynthesisUtterance(text);
-      const voice = pickBestEnglishVoice();
-      if (voice) utter.voice = voice;
-      utter.lang = voice?.lang || 'en-GB';
-      utter.rate = 0.95;
-      utter.onend = finishSpeech;
-      utter.onerror = finishSpeech;
-      setIsSpeakingPrompt(true);
-      if (allowAutoCountdown) {
-        ttsFallbackTimerRef.current = setTimeout(finishSpeech, estMs);
+    speakEnglishAudio({
+      text,
+      lang: 'en-GB',
+      rate: 0.95,
+      preferServerTts: true,
+      onStart: () => {
+        setPromptPlayBlocked(false);
+        setPromptTtsFailed(false);
+        setIsSpeakingPrompt(true);
+      },
+      onEnd: finishSpeech,
+      onFail: () => {
+        if (completed) return;
+        completed = true;
+        if (ttsFallbackTimerRef.current) {
+          clearTimeout(ttsFallbackTimerRef.current);
+          ttsFallbackTimerRef.current = null;
+        }
+        setIsSpeakingPrompt(false);
+        setPromptPlayBlocked(true);
+        setPromptTtsFailed(true);
       }
-      window.speechSynthesis.speak(utter);
-    } catch (_err) {
-      finishSpeech();
-    }
+    });
   };
 
   const speakPromptQuestion = (text, audioUrl = '') => {
@@ -845,11 +831,13 @@ export default function SpeakingExamRoom({
   const teacherAudioCount = items.filter(it => Boolean(it.audioUrl)).length;
   const allHaveTeacherAudio = items.length > 0 && teacherAudioCount === items.length;
   const hasTeacherAudioAny = teacherAudioCount > 0;
-  // Thực Chiến: ẩn hoàn toàn chữ câu hỏi, chỉ nghe AI đọc rồi tự ghi âm sau 3s, không được ghi âm lại.
+  // Thực Chiến: ẩn chữ câu hỏi khi phát âm thanh chuẩn, nhưng TỰ ĐỘNG HIỆN chữ tiếng Anh + nút Nghe lại nếu TTS lỗi (mất mạng / thiếu voice tiếng Anh).
   // Daily & Forecast: hiển thị đầy đủ câu hỏi, không đếm ngược, cho phép thu âm lại thoải mái.
-  const hideQuestionTextNow = isExamRoomMode
-    ? !isTeacher
-    : Boolean(currentItem?.audioUrl && spMeta.hidePromptTextWhenAudio && !currentItem.prompt);
+  const hideQuestionTextNow = promptTtsFailed
+    ? false
+    : isExamRoomMode
+      ? !isTeacher
+      : Boolean(currentItem?.audioUrl && spMeta.hidePromptTextWhenAudio && !currentItem.prompt);
   const currentRec = currentItem ? recordingsByQid[currentItem.id] : null;
   const maxAllowedSec = currentItem?.speakSec || 45;
   const remainingSpeakSec = Math.max(0, maxAllowedSec - recordElapsedSec);
@@ -1129,6 +1117,8 @@ export default function SpeakingExamRoom({
                     ? 'Nghe Lại File Ghi Âm Ms. Như'
                     : isSpeakingPrompt
                     ? 'Đang Đọc Câu Hỏi...'
+                    : promptTtsFailed
+                    ? 'Nghe Lại'
                     : 'Nghe Đọc Câu Hỏi'}
                 </span>
               </button>
@@ -1214,6 +1204,15 @@ export default function SpeakingExamRoom({
                       &rdquo;
                     </p>
                   )}
+                </div>
+              )}
+
+              {promptTtsFailed && (
+                <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-500/15 border border-amber-300 dark:border-amber-500/40 text-xs font-semibold text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                  <span>
+                    Không phát được giọng tiếng Anh do mạng hoặc thiết bị chưa cài giọng tiếng Anh. Câu hỏi tiếng Anh đã được tự động hiển thị bên dưới — bạn có thể đọc trực tiếp hoặc bấm <strong>Nghe Lại</strong>.
+                  </span>
                 </div>
               )}
 

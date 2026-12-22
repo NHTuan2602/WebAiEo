@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { getSpeakingQuestionItems, normalizeSpeakingSection } from '../../constants/seedData';
 import { buildSpeakingExaminerLeadIn } from '../../utils/speakingExaminerScript';
+import { speakEnglishAudio, stopEnglishTts } from '../../utils/englishTts';
 import { uploadSpeakingRecording } from '../../utils/speakingApi';
 import AudioLevelMeter from '../speaking/AudioLevelMeter';
 
@@ -75,6 +76,7 @@ export default function IntegratedSpeakingSection({
   const [autoRecordCountdown, setAutoRecordCountdown] = useState(null);
   const [part2PrepCountdown, setPart2PrepCountdown] = useState(null);
   const [promptPlayBlocked, setPromptPlayBlocked] = useState(false);
+  const [promptTtsFailed, setPromptTtsFailed] = useState(false);
 
   const mediaRecorderRef = useRef(null);
   const mediaStreamRef = useRef(null);
@@ -407,7 +409,7 @@ export default function IntegratedSpeakingSection({
     }
     clearAutoRecordTimer();
     try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel();
+      stopEnglishTts();
       promptAudioRef.current?.pause();
     } catch {
       // ignore
@@ -491,47 +493,52 @@ export default function IntegratedSpeakingSection({
     const speakPromptText = () => {
       if (cycle !== promptCycleRef.current || currentQuestionIdRef.current !== questionId || ttsFallbackStarted) return;
       ttsFallbackStarted = true;
-      if (!spokenPayload || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      if (!spokenPayload) {
         isSpeakingPromptRef.current = false;
         setIsSpeakingPrompt(false);
         setPromptPlayBlocked(true);
+        setPromptTtsFailed(true);
         if (question.part === 2 && !recordingsMapRef.current?.[questionId] && !part2PrepTimerRef.current) {
           startPart2PrepTimer(questionId, question.prepSec || 60);
         }
         return;
       }
-      try {
-        const utterance = new SpeechSynthesisUtterance(spokenPayload);
-        const voices = window.speechSynthesis.getVoices?.() || [];
-        const voice = voices.find(item => /^en-GB/i.test(item.lang)) || voices.find(item => /^en/i.test(item.lang));
-        if (voice) utterance.voice = voice;
-        utterance.lang = voice?.lang || 'en-GB';
-        utterance.rate = 0.95;
-        utterance.onend = finishPrompt;
-        utterance.onerror = () => {
-          if (cycle !== promptCycleRef.current) return;
-          if (promptFallbackTimerRef.current) clearTimeout(promptFallbackTimerRef.current);
-          promptFallbackTimerRef.current = null;
+      const wordCount = Math.max(1, String(spokenPayload).trim().split(/\s+/).length);
+      const estimatedReadMs = Math.min(60000, Math.max(4000, wordCount * 540 + 2500));
+      setPromptPlayBlocked(false);
+      setPromptTtsFailed(false);
+      isSpeakingPromptRef.current = true;
+      setIsSpeakingPrompt(true);
+      setPlayedPromptIds(prev => (prev[questionId] ? prev : { ...prev, [questionId]: true }));
+      promptFallbackTimerRef.current = setTimeout(finishPrompt, estimatedReadMs + 1500);
+      speakEnglishAudio({
+        text: spokenPayload,
+        lang: 'en-GB',
+        rate: 0.95,
+        preferServerTts: true,
+        onStart: () => {
+          if (cycle !== promptCycleRef.current || currentQuestionIdRef.current !== questionId) return;
+          setPromptPlayBlocked(false);
+          setPromptTtsFailed(false);
+          isSpeakingPromptRef.current = true;
+          setIsSpeakingPrompt(true);
+        },
+        onEnd: finishPrompt,
+        onFail: () => {
+          if (cycle !== promptCycleRef.current || currentQuestionIdRef.current !== questionId) return;
+          if (promptFallbackTimerRef.current) {
+            clearTimeout(promptFallbackTimerRef.current);
+            promptFallbackTimerRef.current = null;
+          }
           isSpeakingPromptRef.current = false;
           setIsSpeakingPrompt(false);
           setPromptPlayBlocked(true);
+          setPromptTtsFailed(true);
           if (question.part === 2 && !recordingsMapRef.current?.[questionId] && !part2PrepTimerRef.current) {
             startPart2PrepTimer(questionId, question.prepSec || 60);
           }
-        };
-        const wordCount = Math.max(1, String(spokenPayload).trim().split(/\s+/).length);
-        const estimatedReadMs = Math.min(48000, Math.max(2500, wordCount * 460 + 1200));
-        promptFallbackTimerRef.current = setTimeout(finishPrompt, estimatedReadMs + 1200);
-        setPromptPlayBlocked(false);
-        isSpeakingPromptRef.current = true;
-        setIsSpeakingPrompt(true);
-        setPlayedPromptIds(prev => (prev[questionId] ? prev : { ...prev, [questionId]: true }));
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        isSpeakingPromptRef.current = false;
-        setIsSpeakingPrompt(false);
-        setPromptPlayBlocked(true);
-      }
+        }
+      });
     };
 
     if (question.audioUrl && typeof Audio !== 'undefined') {
@@ -728,6 +735,8 @@ export default function IntegratedSpeakingSection({
     setMicError('');
     const nextQ = questions[targetIdx] || null;
     currentQuestionIdRef.current = nextQ?.id || '';
+    setPromptTtsFailed(false);
+    setPromptPlayBlocked(false);
     setCurrentIdx(targetIdx);
     onQuestionIndexChange?.(targetIdx);
     if (autoExaminerMode && isSpeakingSectionStartedRef.current) {
@@ -968,8 +977,17 @@ export default function IntegratedSpeakingSection({
               </div>
             )}
 
+            {autoExaminerMode && promptTtsFailed && (
+              <div className="mt-2.5 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/70 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                <span>
+                  Không phát được giọng đọc tiếng Anh do mạng hoặc thiết bị chưa có giọng tiếng Anh. Hệ thống tự động hiển thị câu hỏi tiếng Anh bên dưới — bạn có thể đọc và bấm <strong>Nghe lại</strong> bất cứ lúc nào.
+                </span>
+              </div>
+            )}
+
             <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-zinc-100 leading-snug mt-2">
-              {autoExaminerMode
+              {autoExaminerMode && !promptTtsFailed
                 ? (isSpeakingPrompt
                     ? '🎧 Đang đọc câu hỏi...'
                     : autoRecordCountdown !== null
@@ -985,8 +1003,7 @@ export default function IntegratedSpeakingSection({
             currentQ.prompt &&
             (!autoExaminerMode
               ? true
-              : promptPlayBlocked &&
-                !playedPromptIds[currentQ.id] &&
+              : (promptTtsFailed || (promptPlayBlocked && !playedPromptIds[currentQ.id])) &&
                 !isSpeakingPrompt &&
                 !isRecording &&
                 !isRecordingComplete(currentRec)) && (
@@ -996,12 +1013,16 @@ export default function IntegratedSpeakingSection({
               className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition shrink-0 ${
                 isSpeakingPrompt
                   ? 'bg-[#007A7A] text-white'
+                  : promptTtsFailed
+                  ? 'bg-amber-500 hover:bg-amber-600 text-slate-950'
                   : 'bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-200'
               }`}
             >
               <Volume2 className="w-4 h-4" />
               {isSpeakingPrompt
                 ? 'Đang đọc câu hỏi...'
+                : promptTtsFailed
+                ? 'Nghe lại'
                 : autoExaminerMode
                 ? 'Bấm để nghe câu hỏi'
                 : 'Nghe câu hỏi'}
@@ -1028,8 +1049,8 @@ export default function IntegratedSpeakingSection({
           </div>
         )}
 
-        {/* Cue Card Bullets for Part 2 (hidden in strict Thực Chiến audio-only mode) */}
-        {!autoExaminerMode && Array.isArray(currentQ.bullets) && currentQ.bullets.length > 0 && (
+        {/* Cue Card Bullets for Part 2 (revealed automatically if English TTS fails so student never loses the prompt) */}
+        {(!autoExaminerMode || promptTtsFailed) && Array.isArray(currentQ.bullets) && currentQ.bullets.length > 0 && (
           <div className="p-4 rounded-lg bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 space-y-1.5">
             <p className="text-xs font-extrabold uppercase tracking-wider text-amber-800 dark:text-amber-300">
               You should say:
@@ -1157,7 +1178,7 @@ export default function IntegratedSpeakingSection({
                   isSpeakingPrompt ||
                   part2PrepCountdown !== null ||
                   autoRecordCountdown !== null ||
-                  !playedPromptIds[currentQ.id] ? (
+                  (!playedPromptIds[currentQ.id] && !promptTtsFailed && !promptPlayBlocked) ? (
                     <span className="px-4 py-2.5 rounded-lg bg-slate-200/90 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-not-allowed select-none">
                       {isSpeakingPrompt || !playedPromptIds[currentQ.id] ? (
                         <>

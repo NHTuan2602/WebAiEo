@@ -7,6 +7,10 @@
 export const SPEAKING_AUDIO_MISSING_NOTE =
   'Lưu ý: Phiên chấm này chỉ dựa trên transcript chữ (không có file âm thanh gốc), nên không thể nghe trực tiếp âm cuối/ngữ điệu — điểm Pronunciation bị giới hạn thận trọng (≤ 5.0) và không chấm cao ước đoán.';
 
+export const SPEAKING_NO_SPEECH_REASON = 'Không thu được giọng nói (kiểm tra lại micro)';
+export const SPEAKING_NON_ENGLISH_REASON =
+  'Phát hiện câu trả lời bằng tiếng Việt / chưa trả lời bằng tiếng Anh';
+
 export function roundSpeakingBand(score) {
   const num = Number(score);
   if (!Number.isFinite(num) || num <= 0) return 0;
@@ -31,7 +35,13 @@ const SPEAKING_FILLER_TOKENS = new Set([
   'alo', 'hello', 'hi', 'hey', 'one', 'two', 'three', 'abc', 'xyz', 'blah', 'bla'
 ]);
 
-const NOISE_TRANSCRIPT_PATTERN = /^(\[?\s*(silence|inaudible|noise|music|applause|laughter|no speech|empty|unintelligible|static|blank|không có giọng nói rõ ràng|chưa thu âm)\s*\]?[\s.,!?()-]*)+$/i;
+const NOISE_TRANSCRIPT_PATTERN = /^(\[?\s*\(?\s*(silence|inaudible|noise|music|applause|laughter|no speech|empty|unintelligible|static|blank|không có giọng nói rõ ràng|chưa có giọng nói rõ ràng|không thu được giọng nói(?:\s*\(kiểm tra lại micro\))?|không thu được giọng nói\s*[—\-–]\s*kiểm tra lại micro|chưa thu âm(?:\s*\/\s*không có lời nói)?|không có lời nói|chưa có lời nói|không có giọng nói)\s*\)?\s*\]?[\s.,!?()-]*)+$/i;
+
+const VIETNAMESE_SPEECH_DIACRITIC_RE =
+  /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i;
+
+const NON_ENGLISH_FEEDBACK_HINT_RE =
+  /(?:tiếng việt|vietnamese|non[-\s]?english|không phải tiếng anh|chưa trả lời bằng tiếng anh)/i;
 
 function isLikelyGibberishToken(word) {
   const w = String(word || '').toLowerCase();
@@ -44,15 +54,31 @@ function isLikelyGibberishToken(word) {
 
 function hasHighNonAsciiRatio(text) {
   const clean = String(text || '').replace(/\s+/g, '');
-  if (clean.length < 6) return false;
+  if (clean.length < 4) return false;
   const nonAscii = clean.replace(/[\x20-\x7E]/g, '').length;
-  return nonAscii / clean.length >= 0.25;
+  return nonAscii / clean.length >= 0.22;
+}
+
+function isPlaceholderSpeakingTranscript(text = '') {
+  const raw = String(text || '').trim();
+  if (!raw) return true;
+  return (
+    raw.startsWith('(Đã ghi âm') ||
+    raw.startsWith('(Đã lưu file ghi âm') ||
+    raw.startsWith('(Câu trả lời bằng tiếng Việt') ||
+    NOISE_TRANSCRIPT_PATTERN.test(raw)
+  );
 }
 
 export function extractMeaningfulSpeakingWords(text) {
   const raw = String(text || '').trim();
   if (!raw || NOISE_TRANSCRIPT_PATTERN.test(raw)) return [];
-  const tokens = raw.match(/[a-zA-Z]+(?:'[a-zA-Z]+)?/g) || [];
+  // Ignore tokens carrying Vietnamese diacritics so Vietnamese words never inflate English word count
+  const stripped = raw
+    .split(/\s+/)
+    .filter(tok => !VIETNAMESE_SPEECH_DIACRITIC_RE.test(tok))
+    .join(' ');
+  const tokens = stripped.match(/[a-zA-Z]+(?:'[a-zA-Z]+)?/g) || [];
   return tokens
     .map(t => t.toLowerCase())
     .filter(w => w.length >= 2 && !SPEAKING_FILLER_TOKENS.has(w) && !isLikelyGibberishToken(w));
@@ -69,13 +95,19 @@ export function assessSpeakingInputQuality(recordings = [], questionEvaluations 
   let totalDurationSec = 0;
   let audioBinaryCount = 0;
   let answeredQuestionCount = 0;
+  let validEnglishQuestionCount = 0;
+  let substantiveEnglishCount = 0;
+  let noSpeechCount = 0;
+  let nonEnglishCount = 0;
+  let gibberishCount = 0;
   let offTopicCount = 0;
   let invalidSpeechCount = 0;
-  let nonEnglishCount = 0;
+  let englishAttemptedCount = 0;
   let gibberishTokenTotal = 0;
   let rawAlphaTokenTotal = 0;
-  let hasAnyTranscriptText = false;
-  const allMeaningfulWords = [];
+  let hasAnyEnglishTranscriptText = false;
+  let englishDurationSec = 0;
+  const allValidEnglishWords = [];
   const perQuestionCaps = new Map();
 
   for (let i = 0; i < safeRecs.length; i += 1) {
@@ -85,110 +117,188 @@ export function assessSpeakingInputQuality(recordings = [], questionEvaluations 
     const dur = Math.max(0, Number(rec.durationSec) || 0);
     const hasAudio = Boolean(rec.hasAudioBinary);
     const rawTx = String(ev.transcript || rec.transcript || rec.clientTranscript || '').trim();
-    const isPlaceholderTx =
-      !rawTx ||
-      rawTx.startsWith('(Đã ghi âm') ||
-      rawTx.startsWith('(Đã lưu file ghi âm') ||
-      NOISE_TRANSCRIPT_PATTERN.test(rawTx);
-    if (!isPlaceholderTx) hasAnyTranscriptText = true;
+    const isNoiseOnly = Boolean(rawTx && NOISE_TRANSCRIPT_PATTERN.test(rawTx));
+    const isPlaceholderTx = isPlaceholderSpeakingTranscript(rawTx);
+    const explicitStatus = String(ev.speechStatus || '').trim().toLowerCase();
 
     totalDurationSec += dur;
     if (hasAudio) audioBinaryCount += 1;
 
     const rawAlpha = isPlaceholderTx ? [] : (rawTx.match(/[a-zA-Z]+/g) || []);
-    rawAlphaTokenTotal += rawAlpha.length;
     const gibCount = rawAlpha.filter(isLikelyGibberishToken).length;
-    gibberishTokenTotal += gibCount;
-
     const meaningful = isPlaceholderTx ? [] : extractMeaningfulSpeakingWords(rawTx);
     const uniqueQ = new Set(meaningful);
     const uniqueRatioQ = meaningful.length > 0 ? uniqueQ.size / meaningful.length : 0;
-    const isNoiseOnly = Boolean(rawTx && NOISE_TRANSCRIPT_PATTERN.test(rawTx));
-    const isNonEnglish = !isPlaceholderTx && hasHighNonAsciiRatio(rawTx);
-    const aiFlaggedOffTopic = Boolean(ev.isOffTopic);
-    const aiFlaggedInvalid = Boolean(ev.isInvalidSpeech);
 
-    if (isNonEnglish) nonEnglishCount += 1;
-    if (aiFlaggedOffTopic) offTopicCount += 1;
-    if (aiFlaggedInvalid) invalidSpeechCount += 1;
+    const viTokens = isPlaceholderTx
+      ? 0
+      : rawTx.split(/\s+/).filter(tok => VIETNAMESE_SPEECH_DIACRITIC_RE.test(tok)).length;
+    const hasVietnameseOrNonEnglishText =
+      !isPlaceholderTx &&
+      (hasHighNonAsciiRatio(rawTx) || (viTokens >= 2 && meaningful.length < 5) || (viTokens >= 1 && meaningful.length < 2));
+    const feedbackIndicatesNonEnglish =
+      Boolean(ev.isInvalidSpeech) && NON_ENGLISH_FEEDBACK_HINT_RE.test(String(ev.feedback || ''));
 
-    const hasSpoken = dur >= 1 && (hasAudio || (!isPlaceholderTx && rawTx.length >= 3)) && !isNoiseOnly;
-    if (hasSpoken) answeredQuestionCount += 1;
-    allMeaningfulWords.push(...meaningful);
+    const isNonEnglish =
+      explicitStatus === 'non_english' ||
+      explicitStatus === 'vietnamese' ||
+      hasVietnameseOrNonEnglishText ||
+      (feedbackIndicatesNonEnglish && meaningful.length < 5);
 
+    const hasSpokenMedia = dur >= 1 && (hasAudio || (!isPlaceholderTx && rawTx.length >= 3));
+    const isNoSpeech =
+      !isNonEnglish &&
+      (explicitStatus === 'no_speech' ||
+        explicitStatus === 'silence' ||
+        isNoiseOnly ||
+        !hasSpokenMedia ||
+        (dur < 1 && meaningful.length === 0) ||
+        (Boolean(ev.isInvalidSpeech) && isPlaceholderTx));
+
+    const isGibberishOrRepeat =
+      !isNonEnglish &&
+      !isNoSpeech &&
+      (explicitStatus === 'gibberish' ||
+        (rawAlpha.length >= 3 && gibCount / rawAlpha.length >= 0.45) ||
+        (meaningful.length >= 5 && uniqueRatioQ < 0.28) ||
+        (Boolean(ev.isInvalidSpeech) && meaningful.length < 8));
+
+    const aiFlaggedOffTopic = !isNonEnglish && !isNoSpeech && Boolean(ev.isOffTopic);
+
+    let speechStatus = 'valid_english';
     let qCap = 9.0;
     let qReason = '';
-    if (!hasSpoken || (dur < 1 && meaningful.length === 0)) {
+
+    if (isNonEnglish) {
+      speechStatus = 'non_english';
+      nonEnglishCount += 1;
+      invalidSpeechCount += 1;
       qCap = 0;
-      qReason = 'Không có giọng nói hợp lệ hoặc chỉ im lặng/tiếng ồn.';
-    } else if (aiFlaggedInvalid || isNoiseOnly || isNonEnglish) {
-      qCap = 2.0;
-      qReason = isNonEnglish
-        ? 'Phát hiện bài nói không phải tiếng Anh hợp lệ.'
-        : 'Bài nói vô nghĩa, toàn tiếng ồn hoặc bấm bậy.';
-    } else if (aiFlaggedOffTopic) {
-      qCap = 3.0;
-      qReason = 'Câu trả lời lạc đề hoàn toàn so với câu hỏi.';
-    } else if (rawAlpha.length >= 3 && gibCount / rawAlpha.length >= 0.45) {
-      qCap = 2.0;
-      qReason = 'Phát hiện chuỗi từ vô nghĩa / bấm bậy.';
-    } else if (meaningful.length >= 5 && uniqueRatioQ < 0.28) {
-      qCap = 2;
-      qReason = 'Lặp lại cùng một từ/cụm vô nghĩa liên tục.';
-    } else if (!isPlaceholderTx && meaningful.length < 4) {
-      qCap = 2;
-      qReason = 'Câu trả lời quá ngắn (dưới 4 từ tiếng Anh có nghĩa).';
-    } else if (!isPlaceholderTx && meaningful.length < 8) {
-      qCap = 3;
-      qReason = 'Câu trả lời quá cụt, chưa thành ý hoàn chỉnh (dưới 8 từ có nghĩa).';
-    } else if (isPlaceholderTx && dur < 4) {
-      qCap = 2;
-      qReason = 'Đoạn ghi âm quá ngắn (< 4 giây).';
+      qReason = SPEAKING_NON_ENGLISH_REASON;
+    } else if (isNoSpeech) {
+      speechStatus = 'no_speech';
+      noSpeechCount += 1;
+      invalidSpeechCount += 1;
+      qCap = 0;
+      qReason = SPEAKING_NO_SPEECH_REASON;
+    } else {
+      answeredQuestionCount += 1;
+      englishAttemptedCount += 1;
+      englishDurationSec += dur;
+      rawAlphaTokenTotal += rawAlpha.length;
+      gibberishTokenTotal += gibCount;
+      if (!isPlaceholderTx) hasAnyEnglishTranscriptText = true;
+      allValidEnglishWords.push(...meaningful);
+
+      if (isGibberishOrRepeat) {
+        speechStatus = 'gibberish';
+        gibberishCount += 1;
+        invalidSpeechCount += 1;
+        qCap = 2;
+        qReason =
+          meaningful.length >= 5 && uniqueRatioQ < 0.28
+            ? 'Lặp lại cùng một từ/cụm vô nghĩa liên tục.'
+            : 'Phát hiện chuỗi từ vô nghĩa / bấm bậy.';
+      } else if (aiFlaggedOffTopic) {
+        speechStatus = 'off_topic';
+        offTopicCount += 1;
+        qCap = 3;
+        qReason = 'Câu trả lời lạc đề hoàn toàn so với câu hỏi.';
+      } else if (!isPlaceholderTx && meaningful.length < 4) {
+        speechStatus = 'ultra_short';
+        qCap = 2;
+        qReason = 'Câu trả lời quá ngắn (dưới 4 từ tiếng Anh có nghĩa).';
+      } else if (!isPlaceholderTx && meaningful.length < 8) {
+        speechStatus = 'ultra_short';
+        qCap = 3;
+        qReason = 'Câu trả lời quá cụt, chưa thành ý hoàn chỉnh (dưới 8 từ có nghĩa).';
+      } else if (isPlaceholderTx && dur < 4) {
+        speechStatus = 'ultra_short';
+        qCap = 2;
+        qReason = 'Đoạn ghi âm quá ngắn (< 4 giây).';
+      } else {
+        speechStatus = 'valid_english';
+        validEnglishQuestionCount += 1;
+        substantiveEnglishCount += 1;
+        qCap = 9.0;
+      }
     }
 
-    perQuestionCaps.set(qid, { maxCap: qCap, reason: qReason, meaningfulWordCount: meaningful.length });
+    perQuestionCaps.set(qid, {
+      maxCap: qCap,
+      reason: qReason,
+      speechStatus,
+      meaningfulWordCount: meaningful.length
+    });
   }
 
   const hasAnyAudioBinary = audioBinaryCount > 0;
-  const totalMeaningfulWords = allMeaningfulWords.length;
-  const uniqueMeaningfulWords = new Set(allMeaningfulWords).size;
+  const totalMeaningfulWords = allValidEnglishWords.length;
+  const uniqueMeaningfulWords = new Set(allValidEnglishWords).size;
   const uniqueWordRatio = totalMeaningfulWords > 0 ? uniqueMeaningfulWords / totalMeaningfulWords : 0;
   const gibberishRatio = rawAlphaTokenTotal > 0 ? gibberishTokenTotal / rawAlphaTokenTotal : 0;
 
   let maxBandCap = 9.0;
   let reasonVi = '';
 
-  if (answeredQuestionCount === 0 || (totalDurationSec < 1 && totalMeaningfulWords === 0)) {
+  if (englishAttemptedCount === 0 || (totalDurationSec < 1 && totalMeaningfulWords === 0)) {
     maxBandCap = 0;
-    reasonVi = 'Không ghi nhận giọng nói tiếng Anh hợp lệ (bài trống, im lặng hoặc chỉ tiếng ồn) → ép điểm 0.0.';
-  } else if (
-    (invalidSpeechCount > 0 && invalidSpeechCount >= Math.ceil(answeredQuestionCount * 0.5)) ||
-    (nonEnglishCount > 0 && nonEnglishCount >= Math.ceil(answeredQuestionCount * 0.5)) ||
-    (rawAlphaTokenTotal >= 4 && gibberishRatio >= 0.45)
-  ) {
-    maxBandCap = 2.0;
-    reasonVi = 'Bài nói bấm bậy, không phải tiếng Anh hoặc chứa nội dung vô nghĩa → ép trần tối đa Band 2.0.';
-  } else if (totalMeaningfulWords >= 6 && uniqueWordRatio < 0.28) {
-    maxBandCap = 2;
-    reasonVi = 'Bài nói lặp từ vô nghĩa liên tục (tỷ lệ từ riêng biệt < 28%) → ép trần tối đa Band 2.0.';
-  } else if (offTopicCount > 0 && offTopicCount >= Math.ceil(answeredQuestionCount * 0.5)) {
-    maxBandCap = 3;
-    reasonVi = 'Bài nói lạc đề hoàn toàn so với câu hỏi → ép trần tối đa Band 3.0.';
-  } else if (hasAnyTranscriptText && totalMeaningfulWords < 8) {
-    maxBandCap = 2;
-    reasonVi = `Bài nói quá ngắn (chỉ ${totalMeaningfulWords} từ tiếng Anh có nghĩa) → ép trần tối đa Band 2.0.`;
-  } else if (hasAnyTranscriptText && totalMeaningfulWords < 15) {
-    maxBandCap = 3;
-    reasonVi = `Bài nói quá ít nội dung (chỉ ${totalMeaningfulWords} từ có nghĩa, chưa triển khai ý) → ép trần tối đa Band 3.0.`;
-  } else if (!hasAnyTranscriptText && totalDurationSec < 5) {
-    maxBandCap = 2;
-    reasonVi = `Tổng thời lượng ghi âm quá ngắn (${Math.round(totalDurationSec)}s) → ép trần tối đa Band 2.0.`;
+    if (nonEnglishCount > 0 && noSpeechCount === 0) {
+      reasonVi = `${SPEAKING_NON_ENGLISH_REASON} → điểm 0.0.`;
+    } else if (nonEnglishCount > 0 && noSpeechCount > 0) {
+      reasonVi = `${SPEAKING_NON_ENGLISH_REASON} (${nonEnglishCount} câu) và ${SPEAKING_NO_SPEECH_REASON} (${noSpeechCount} câu) → điểm 0.0.`;
+    } else {
+      reasonVi = `${SPEAKING_NO_SPEECH_REASON} → điểm 0.0.`;
+    }
+  } else if (substantiveEnglishCount === 0) {
+    // Only gibberish, repetition, off-topic, or ultra-short English attempts exist
+    if (
+      (gibberishCount > 0 && gibberishCount >= Math.ceil(englishAttemptedCount * 0.5)) ||
+      (rawAlphaTokenTotal >= 4 && gibberishRatio >= 0.45)
+    ) {
+      maxBandCap = 2;
+      reasonVi = 'Bài nói bấm bậy hoặc chứa nội dung vô nghĩa → ép trần tối đa Band 2.0.';
+    } else if (totalMeaningfulWords >= 6 && uniqueWordRatio < 0.28) {
+      maxBandCap = 2;
+      reasonVi = 'Bài nói lặp từ vô nghĩa liên tục (tỷ lệ từ riêng biệt < 28%) → ép trần tối đa Band 2.0.';
+    } else if (offTopicCount > 0 && offTopicCount >= Math.ceil(englishAttemptedCount * 0.5)) {
+      maxBandCap = 3;
+      reasonVi = 'Bài nói lạc đề hoàn toàn so với câu hỏi → ép trần tối đa Band 3.0.';
+    } else if (hasAnyEnglishTranscriptText && totalMeaningfulWords < 8) {
+      maxBandCap = 2;
+      reasonVi = `Bài nói quá ngắn (chỉ ${totalMeaningfulWords} từ tiếng Anh có nghĩa) → ép trần tối đa Band 2.0.`;
+    } else if (hasAnyEnglishTranscriptText && totalMeaningfulWords < 15) {
+      maxBandCap = 3;
+      reasonVi = `Bài nói quá ít nội dung (chỉ ${totalMeaningfulWords} từ có nghĩa, chưa triển khai ý) → ép trần tối đa Band 3.0.`;
+    } else if (!hasAnyEnglishTranscriptText && englishDurationSec < 5) {
+      maxBandCap = 2;
+      reasonVi = `Tổng thời lượng ghi âm quá ngắn (${Math.round(englishDurationSec)}s) → ép trần tối đa Band 2.0.`;
+    }
+  } else {
+    // At least 1 substantive English answer exists: NEVER crush valid English questions to 2.0
+    // just because other questions in the same mock test had silence or Vietnamese!
+    if (hasAnyEnglishTranscriptText && totalMeaningfulWords < 8) {
+      maxBandCap = 2;
+      reasonVi = `Bài nói quá ngắn (chỉ ${totalMeaningfulWords} từ tiếng Anh có nghĩa) → ép trần tối đa Band 2.0.`;
+    } else if (hasAnyEnglishTranscriptText && totalMeaningfulWords < 15) {
+      maxBandCap = 3;
+      reasonVi = `Bài nói quá ít nội dung (chỉ ${totalMeaningfulWords} từ có nghĩa, chưa triển khai ý) → ép trần tối đa Band 3.0.`;
+    } else if (offTopicCount > 0 && offTopicCount >= Math.ceil(englishAttemptedCount * 0.5)) {
+      maxBandCap = 3;
+      reasonVi = 'Phần lớn câu trả lời tiếng Anh lạc đề hoàn toàn so với câu hỏi → ép trần tối đa Band 3.0.';
+    }
   }
 
   return {
     hasAnyAudioBinary,
     audioBinaryCount,
     answeredQuestionCount,
+    englishAttemptedCount,
+    validEnglishQuestionCount,
+    substantiveEnglishCount,
+    noSpeechCount,
+    nonEnglishCount,
+    gibberishCount,
     totalDurationSec,
     totalMeaningfulWords,
     uniqueMeaningfulWords,
@@ -258,10 +368,13 @@ REALISTIC IELTS CALIBRATION DIRECTIVE (4.0 – 8.0 AUTHENTIC RANGE):
 
 ${audioModeInstruction}
 
-HARD ANTI-TROLL / EMPTY / SILENT / ULTRA-SHORT CEILING (0.0 to 3.0 ONLY):
-- Award below 4.0 (strictly **0.0 to 3.0**) ONLY if the recording is empty/silent, background noise only, unintelligible gibberish, non-English (e.g., Vietnamese), meaningless word repetition, completely off-topic, or fails to produce a meaningful answer (< 15–20 meaningful English words).
-  - Set "isInvalidSpeech": true (for silence/noise/gibberish/non-English/repetition) or "isOffTopic": true (for off-topic).
-  - NEVER award 2.0–3.5 to a student who genuinely answers the question intelligibly with >= 15–20 meaningful words!
+HARD ANTI-TROLL / EMPTY / SILENT / NON-ENGLISH CEILING (0.0 to 3.0 ONLY):
+- Strictly distinguish these cases per question using "speechStatus" ("valid_english" | "no_speech" | "non_english" | "gibberish"):
+  1) SILENT / NO VOICE / BACKGROUND NOISE ONLY -> set "speechStatus": "no_speech", "isInvalidSpeech": true, "band": 0, "criteria": { "fc": 0, "lr": 0, "gra": 0, "pr": 0 }, "transcript": "(Không thu được giọng nói — kiểm tra lại micro)", "feedback": "${SPEAKING_NO_SPEECH_REASON}."
+  2) CANDIDATE SPEAKS IN VIETNAMESE / NON-ENGLISH (NOT ANSWERING IN ENGLISH) -> set "speechStatus": "non_english", "isInvalidSpeech": true, "band": 0, "criteria": { "fc": 0, "lr": 0, "gra": 0, "pr": 0 }, write verbatim what the candidate said in Vietnamese in "transcript" (NEVER write "chưa có giọng nói rõ ràng" when you actually hear Vietnamese speech!), and write "feedback": "${SPEAKING_NON_ENGLISH_REASON}."
+  3) GIBBERISH / MEANINGLESS REPETITION / OFF-TOPIC / < 15–20 WORDS -> strictly **0.0 to 3.0**; set "speechStatus": "gibberish" (or "isOffTopic": true).
+  4) REAL ENGLISH ANSWER -> set "speechStatus": "valid_english", "isInvalidSpeech": false, and grade EVERY valid English question INDEPENDENTLY in the realistic 4.0–8.0 range (whole integers 4, 5, 6, 7, 8). NEVER drag a valid English question down to 2.0 just because another question in the same test was silent or Vietnamese!
+  - NEVER award 2.0–3.5 to a student who genuinely answers the question intelligibly in English with >= 15–20 meaningful words!
 
 4 OFFICIAL IELTS SPEAKING CRITERIA (AUTHENTIC ASSESSMENT):
 1. fc - Fluency and Coherence:
@@ -301,8 +414,8 @@ INSTRUCTIONS:
    - EVERY "explanation", "reason", "summary", "nextTimeTip", and "feedback" MUST be written in clear, concrete, specific **Vietnamese** explaining WHY it is wrong and HOW to fix it (e.g. "Chủ ngữ số ít 'public awareness' cần chia động từ thêm -s -> 'plays'", "Thừa mạo từ 'a' trước danh từ số nhiều 'ways' -> bỏ 'a'").
    - STRICTLY FORBIDDEN to write generic English labels such as "Minor grammatical error.", "Grammar error.", "Incorrect grammar.", "Lexical error.", "Wrong word.", or "Pronunciation issue.".
 3. For EVERY question listed above (matching exact "questionId"):
-   - Write an accurate verbatim "transcript" of what the candidate actually said (write "(Không có giọng nói rõ ràng)" if silent/noise).
-   - Set "isInvalidSpeech" (boolean) and "isOffTopic" (boolean).
+   - Write an accurate verbatim "transcript" of what the candidate actually said (if truly silent/no voice, write "(Không thu được giọng nói — kiểm tra lại micro)"; if the candidate spoke Vietnamese, transcribe the Vietnamese speech verbatim and set "speechStatus": "non_english" — NEVER label clear Vietnamese speech as "chưa có giọng nói rõ ràng").
+   - Set "speechStatus" ("valid_english" | "no_speech" | "non_english" | "gibberish"), "isInvalidSpeech" (boolean), and "isOffTopic" (boolean).
    - Score individual "band" (0.0 - 9.0, 0.5 step) AND per-question "criteria": { "fc": whole integer, "lr": whole integer, "gra": whole integer, "pr": whole integer }.
    - Provide clear, constructive, evidence-backed "feedback" in Vietnamese citing exact phrases from the candidate's utterance.
    - Provide "fluencyMetrics": { "fillerWords": ["um", "uh"], "pauseCount": 2, "paceNote": "...", "comment": "..." }.
@@ -339,6 +452,7 @@ Return ONLY strictly valid JSON matching this schema (no markdown fences):
   "questionEvaluations": [
     {
       "questionId": "exact_question_id",
+      "speechStatus": "valid_english",
       "transcript": "Verbatim English spoken answer...",
       "isInvalidSpeech": false,
       "isOffTopic": false,
@@ -912,59 +1026,43 @@ export function normalizeSpeakingEvaluation({
   };
 
   // Floor at Band 4 for substantive valid responses so harsh model runs never collapse a real answer to 2.5/3.0
-  const globalCriterionFloor = totalMeaningfulAudio > 0 && !quality.strictCapApplied ? 4 : 0;
+  const globalCriterionFloor = totalMeaningfulAudio > 0 && !quality.strictCapApplied && quality.substantiveEnglishCount > 0 ? 4 : 0;
 
   const rawCrit = parsed?.criteria || {};
-  let fc = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capCriterionBand(rawCrit.fc ?? parsed?.overallBand ?? 0, globalCap, globalCriterionFloor);
-  let lr = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capCriterionBand(rawCrit.lr ?? parsed?.overallBand ?? 0, globalCap, globalCriterionFloor);
-  let gra = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capCriterionBand(rawCrit.gra ?? parsed?.overallBand ?? 0, globalCap, globalCriterionFloor);
-  let pr = totalMeaningfulAudio === 0 || globalCap === 0 ? 0 : capCriterionBand(rawCrit.pr ?? parsed?.overallBand ?? 0, prCap, globalCriterionFloor);
-
-  // Hybrid calibration: blend Azure acoustic metrics when present & apply cross-criterion realism cap (PR <= 7 if any other < 6)
-  if (totalMeaningfulAudio > 0 && globalCap > 0 && quality.hasAnyAudioBinary) {
-    if (acousticAggregate?.mappedPronunBand > 0) {
-      pr = capCriterionBand(
-        pr > 0 ? acousticAggregate.mappedPronunBand * 0.65 + pr * 0.35 : acousticAggregate.mappedPronunBand,
-        globalCap,
-        globalCriterionFloor
-      );
-    }
-    if (acousticAggregate?.mappedFluencyBand > 0) {
-      fc = capCriterionBand(
-        fc > 0 ? acousticAggregate.mappedFluencyBand * 0.45 + fc * 0.55 : acousticAggregate.mappedFluencyBand,
-        globalCap,
-        globalCriterionFloor
-      );
-    }
-    if (fc < 6 || lr < 6 || gra < 6) {
-      pr = Math.min(pr, 7);
-    }
-  }
-
-  const avgCriteria = roundSpeakingBand((fc + lr + gra + pr) / 4);
-  const rawOverall = Number(parsed?.overallBand);
-  const overallBand =
-    totalMeaningfulAudio === 0 || globalCap === 0
-      ? 0
-      : capOverallBand(avgCriteria > 0 ? avgCriteria : roundSpeakingBand(rawOverall), globalCap);
+  const fallbackBaseFc = capCriterionBand(rawCrit.fc ?? parsed?.overallBand ?? 0, globalCap, globalCriterionFloor);
+  const fallbackBaseLr = capCriterionBand(rawCrit.lr ?? parsed?.overallBand ?? 0, globalCap, globalCriterionFloor);
+  const fallbackBaseGra = capCriterionBand(rawCrit.gra ?? parsed?.overallBand ?? 0, globalCap, globalCriterionFloor);
+  const fallbackBasePr = capCriterionBand(rawCrit.pr ?? parsed?.overallBand ?? 0, prCap, globalCriterionFloor);
 
   const questionEvaluations = recList.map((rec, idx) => {
     const qid = String(rec.questionId || `q_${idx + 1}`);
     const matched = parsedEvalMap.get(qid) || parsedEvalList[idx] || {};
     const acousticForQ = acousticByQid instanceof Map ? acousticByQid.get(qid) : acousticByQid?.[qid] || null;
-    const qCapInfo = quality.perQuestionCaps.get(qid) || { maxCap: globalCap, reason: '' };
-    const effectiveQCap = Math.min(globalCap, qCapInfo.maxCap);
+    const qCapInfo = quality.perQuestionCaps.get(qid) || {
+      maxCap: globalCap,
+      reason: '',
+      speechStatus: globalCap <= 0 ? 'no_speech' : 'valid_english'
+    };
+    const speechStatus = qCapInfo.speechStatus || 'valid_english';
+    // CRITICAL: Decouple per-question cap from multi-question global cap so silent/Vietnamese answers
+    // on other questions NEVER crush a valid English answer down to 2.0!
+    const effectiveQCap = recList.length === 1 ? Math.min(globalCap, qCapInfo.maxCap) : qCapInfo.maxCap;
     const effectiveQPrCap = rec.hasAudioBinary ? effectiveQCap : Math.min(effectiveQCap, 5);
-    const hasSpokenInput = effectiveQCap > 0 && (Number(rec.durationSec) || 0) >= 1 && (rec.hasAudioBinary || String(matched.transcript || rec.clientTranscript || '').trim().length >= 3);
-    const qCriterionFloor = hasSpokenInput && effectiveQCap >= 9.0 ? 4 : 0;
+    const hasSpokenInput =
+      effectiveQCap > 0 &&
+      speechStatus !== 'no_speech' &&
+      speechStatus !== 'non_english' &&
+      (Number(rec.durationSec) || 0) >= 1 &&
+      (rec.hasAudioBinary || String(matched.transcript || rec.clientTranscript || '').trim().length >= 3);
+    const qCriterionFloor = hasSpokenInput && speechStatus === 'valid_english' && effectiveQCap >= 9.0 ? 4 : 0;
 
     const rawQCrit = matched.criteria || {};
     let qCriteria = hasSpokenInput
       ? {
-          fc: capCriterionBand(rawQCrit.fc ?? matched.band ?? fc, effectiveQCap, qCriterionFloor),
-          lr: capCriterionBand(rawQCrit.lr ?? matched.band ?? lr, effectiveQCap, qCriterionFloor),
-          gra: capCriterionBand(rawQCrit.gra ?? matched.band ?? gra, effectiveQCap, qCriterionFloor),
-          pr: capCriterionBand(rawQCrit.pr ?? matched.band ?? pr, effectiveQPrCap, qCriterionFloor)
+          fc: capCriterionBand(rawQCrit.fc ?? matched.band ?? fallbackBaseFc, effectiveQCap, qCriterionFloor),
+          lr: capCriterionBand(rawQCrit.lr ?? matched.band ?? fallbackBaseLr, effectiveQCap, qCriterionFloor),
+          gra: capCriterionBand(rawQCrit.gra ?? matched.band ?? fallbackBaseGra, effectiveQCap, qCriterionFloor),
+          pr: capCriterionBand(rawQCrit.pr ?? matched.band ?? fallbackBasePr, effectiveQPrCap, qCriterionFloor)
         }
       : { fc: 0, lr: 0, gra: 0, pr: 0 };
     if (hasSpokenInput && rec.hasAudioBinary) {
@@ -987,14 +1085,18 @@ export function normalizeSpeakingEvaluation({
       }
     }
     const qAvg = roundSpeakingBand((qCriteria.fc + qCriteria.lr + qCriteria.gra + qCriteria.pr) / 4);
-    const qBand = hasSpokenInput ? capOverallBand(qAvg > 0 ? qAvg : (matched.band ?? overallBand), effectiveQCap) : 0;
+    const qBand = hasSpokenInput ? capOverallBand(qAvg > 0 ? qAvg : (matched.band ?? 0), effectiveQCap) : 0;
 
-    const transcriptText = String(
-      matched.transcript ||
-      acousticForQ?.transcript ||
-      rec.clientTranscript ||
-      (hasSpokenInput ? '(Đã ghi âm giọng nói)' : '(Chưa thu âm / Không có lời nói)')
-    ).trim();
+    const rawMatchedTx = String(matched.transcript || acousticForQ?.transcript || rec.clientTranscript || '').trim();
+    const transcriptText =
+      speechStatus === 'no_speech'
+        ? '(Không thu được giọng nói — kiểm tra lại micro)'
+        : speechStatus === 'non_english'
+        ? (!rawMatchedTx || NOISE_TRANSCRIPT_PATTERN.test(rawMatchedTx)
+            ? '(Câu trả lời bằng tiếng Việt / chưa trả lời bằng tiếng Anh)'
+            : rawMatchedTx)
+        : (rawMatchedTx || '(Đã ghi âm giọng nói)');
+
     const computedFluency = analyzeTranscriptFluency(transcriptText, rec.durationSec);
     const rawFm = matched.fluencyMetrics && typeof matched.fluencyMetrics === 'object' ? matched.fluencyMetrics : {};
     const fluencyMetrics = {
@@ -1020,16 +1122,20 @@ export function normalizeSpeakingEvaluation({
           }))
       : [];
 
-    const baseQFeedback = String(
-      matched.feedback ||
-        (hasSpokenInput
-          ? 'Câu trả lời đã được đánh giá theo chuẩn giám khảo nghiêm khắc.'
-          : 'Thí sinh chưa thu âm câu này hoặc không có nội dung nói hợp lệ (0.0).')
-    ).trim();
-    const qFeedbackWithCap =
-      qCapInfo.reason && effectiveQCap <= 3.0 && !baseQFeedback.includes(qCapInfo.reason)
-        ? `${baseQFeedback} [${qCapInfo.reason} → giới hạn tối đa Band ${effectiveQCap.toFixed(1)}]`
-        : baseQFeedback;
+    let qFeedbackWithCap = '';
+    if (speechStatus === 'non_english') {
+      qFeedbackWithCap = `${SPEAKING_NON_ENGLISH_REASON} (0.0).`;
+    } else if (speechStatus === 'no_speech') {
+      qFeedbackWithCap = `${SPEAKING_NO_SPEECH_REASON} (0.0).`;
+    } else {
+      const baseQFeedback = String(
+        matched.feedback || 'Câu trả lời đã được đánh giá theo chuẩn giám khảo IELTS thực tế.'
+      ).trim();
+      qFeedbackWithCap =
+        qCapInfo.reason && effectiveQCap <= 3.0 && !baseQFeedback.includes(qCapInfo.reason)
+          ? `${baseQFeedback} [${qCapInfo.reason} → giới hạn tối đa Band ${effectiveQCap.toFixed(1)}]`
+          : baseQFeedback;
+    }
 
     const inferFixCriterion = (fixObj) => {
       const explicit = String(fixObj?.criterion || '').trim().toLowerCase();
@@ -1093,9 +1199,10 @@ export function normalizeSpeakingEvaluation({
       questionId: rec.questionId,
       part: rec.part || 1,
       prompt: rec.prompt || '',
+      speechStatus,
       transcript: transcriptText,
-      isInvalidSpeech: Boolean(matched.isInvalidSpeech || effectiveQCap <= 2.5),
-      isOffTopic: Boolean(matched.isOffTopic),
+      isInvalidSpeech: Boolean(speechStatus === 'no_speech' || speechStatus === 'non_english' || speechStatus === 'gibberish' || effectiveQCap <= 2.5),
+      isOffTopic: Boolean(matched.isOffTopic || speechStatus === 'off_topic'),
       band: qBand,
       criteria: qCriteria,
       fluencyMetrics,
@@ -1111,6 +1218,106 @@ export function normalizeSpeakingEvaluation({
     };
   });
 
+  // Compute global 4 integer criteria cleanly from evaluated questions (avoiding 2.0 collapse when some questions were silent/Vietnamese)
+  // AND enforce a fair Speaking Overall completeness ceiling when a candidate skips most questions (prevents gaming 1-2 Qs -> Band 7.0).
+  const scoredValidQs = questionEvaluations.filter(q => q.speechStatus === 'valid_english' && q.band > 0);
+  const scoredAnyQs = questionEvaluations.filter(q => q.band > 0);
+
+  let fc = 0;
+  let lr = 0;
+  let gra = 0;
+  let pr = 0;
+  let validEnglishSummary = null;
+  let completenessCapBand = 9.0;
+  let completenessCapApplied = false;
+
+  if (totalMeaningfulAudio === 0 || globalCap === 0) {
+    fc = 0;
+    lr = 0;
+    gra = 0;
+    pr = 0;
+  } else if (recList.length > 1 && scoredValidQs.length > 0) {
+    const meanOf = key =>
+      scoredValidQs.reduce((sum, q) => sum + (Number(q?.criteria?.[key]) || 0), 0) / scoredValidQs.length;
+    const rawValidFc = capCriterionBand(meanOf('fc'), globalCap, globalCriterionFloor);
+    const rawValidLr = capCriterionBand(meanOf('lr'), globalCap, globalCriterionFloor);
+    const rawValidGra = capCriterionBand(meanOf('gra'), globalCap, globalCriterionFloor);
+    let rawValidPr = capCriterionBand(meanOf('pr'), prCap, globalCriterionFloor);
+    if (quality.hasAnyAudioBinary && (rawValidFc < 6 || rawValidLr < 6 || rawValidGra < 6)) {
+      rawValidPr = Math.min(rawValidPr, 7);
+    }
+    const validAvgBand = roundSpeakingBand((rawValidFc + rawValidLr + rawValidGra + rawValidPr) / 4);
+    const validRatio = recList.length > 0 ? scoredValidQs.length / recList.length : 1;
+
+    // Anti-gaming completeness ceiling ONLY on multi-question tests (>= 4 questions) when < 50% answered in English.
+    // Individual valid English questions keep their exact authentic scores (4-8); only Speaking Tổng is capped proportionally.
+    if (recList.length >= 4 && validRatio < 0.5) {
+      if (validRatio < 0.15) completenessCapBand = 3.0;
+      else if (validRatio < 0.3) completenessCapBand = 4.0;
+      else completenessCapBand = 5.0;
+    }
+
+    const effectiveOverallLimit = Math.min(globalCap, completenessCapBand);
+    completenessCapApplied = completenessCapBand < 9.0 && validAvgBand > completenessCapBand;
+
+    fc = completenessCapBand < 9.0 ? capCriterionBand(rawValidFc, effectiveOverallLimit, 0) : rawValidFc;
+    lr = completenessCapBand < 9.0 ? capCriterionBand(rawValidLr, effectiveOverallLimit, 0) : rawValidLr;
+    gra = completenessCapBand < 9.0 ? capCriterionBand(rawValidGra, effectiveOverallLimit, 0) : rawValidGra;
+    pr = completenessCapBand < 9.0 ? capCriterionBand(rawValidPr, Math.min(prCap, effectiveOverallLimit), 0) : rawValidPr;
+
+    validEnglishSummary = {
+      validCount: scoredValidQs.length,
+      totalCount: recList.length,
+      validRatio: Number(validRatio.toFixed(3)),
+      avgBand: validAvgBand,
+      avgCriteria: { fc: rawValidFc, lr: rawValidLr, gra: rawValidGra, pr: rawValidPr },
+      completenessCapApplied,
+      completenessCapBand: completenessCapBand < 9.0 ? completenessCapBand : null
+    };
+  } else if (recList.length > 1 && scoredAnyQs.length > 0) {
+    const meanOf = key =>
+      scoredAnyQs.reduce((sum, q) => sum + (Number(q?.criteria?.[key]) || 0), 0) / scoredAnyQs.length;
+    fc = capCriterionBand(meanOf('fc'), globalCap, 0);
+    lr = capCriterionBand(meanOf('lr'), globalCap, 0);
+    gra = capCriterionBand(meanOf('gra'), globalCap, 0);
+    pr = capCriterionBand(meanOf('pr'), prCap, 0);
+  } else {
+    fc = fallbackBaseFc;
+    lr = fallbackBaseLr;
+    gra = fallbackBaseGra;
+    pr = fallbackBasePr;
+  }
+
+  // Hybrid calibration: blend Azure acoustic metrics when present & apply cross-criterion realism cap (PR <= 7 if any other < 6)
+  const effectiveGlobalLimit = Math.min(globalCap, completenessCapBand);
+  const effectiveGlobalFloor = completenessCapBand < 9.0 ? 0 : globalCriterionFloor;
+  if (totalMeaningfulAudio > 0 && effectiveGlobalLimit > 0 && quality.hasAnyAudioBinary) {
+    if (acousticAggregate?.mappedPronunBand > 0) {
+      pr = capCriterionBand(
+        pr > 0 ? acousticAggregate.mappedPronunBand * 0.65 + pr * 0.35 : acousticAggregate.mappedPronunBand,
+        effectiveGlobalLimit,
+        effectiveGlobalFloor
+      );
+    }
+    if (acousticAggregate?.mappedFluencyBand > 0) {
+      fc = capCriterionBand(
+        fc > 0 ? acousticAggregate.mappedFluencyBand * 0.45 + fc * 0.55 : acousticAggregate.mappedFluencyBand,
+        effectiveGlobalLimit,
+        effectiveGlobalFloor
+      );
+    }
+    if (fc < 6 || lr < 6 || gra < 6) {
+      pr = Math.min(pr, 7);
+    }
+  }
+
+  const avgCriteria = roundSpeakingBand((fc + lr + gra + pr) / 4);
+  const rawOverall = Number(parsed?.overallBand);
+  const overallBand =
+    totalMeaningfulAudio === 0 || effectiveGlobalLimit === 0
+      ? 0
+      : capOverallBand(avgCriteria > 0 ? avgCriteria : roundSpeakingBand(rawOverall), effectiveGlobalLimit);
+
   const rawEvidence = parsed?.criteriaEvidence && typeof parsed.criteriaEvidence === 'object' ? parsed.criteriaEvidence : {};
   const criteriaEvidence = {
     fc: String(rawEvidence.fc || '').trim(),
@@ -1122,11 +1329,33 @@ export function normalizeSpeakingEvaluation({
   let overallFeedback = String(
     parsed?.overallFeedback ||
       (overallBand === 0
-        ? 'Chưa ghi nhận bài nói tiếng Anh hợp lệ. Hãy kiểm tra micro và trả lời đầy đủ trước khi nộp.'
+        ? quality.reasonVi || `${SPEAKING_NO_SPEECH_REASON}. Hãy kiểm tra micro và trả lời bằng tiếng Anh trước khi nộp.`
         : 'Bài nói đã được AI chấm theo chuẩn giám khảo IELTS thực tế (4 tiêu chí số nguyên, tổng làm tròn mốc 0.5).')
   ).trim();
   if (quality.strictCapApplied && quality.reasonVi && !overallFeedback.includes(quality.reasonVi)) {
     overallFeedback = `[Giới hạn trần điểm nghiêm khắc] ${quality.reasonVi}\n\n${overallFeedback}`;
+  } else if (
+    quality.substantiveEnglishCount > 0 &&
+    (quality.nonEnglishCount > 0 || quality.noSpeechCount > 0 || completenessCapApplied)
+  ) {
+    const partialParts = [];
+    if (quality.nonEnglishCount > 0) {
+      partialParts.push(`${quality.nonEnglishCount} câu phát hiện tiếng Việt / không phải tiếng Anh (0.0)`);
+    }
+    if (quality.noSpeechCount > 0) {
+      partialParts.push(`${quality.noSpeechCount} câu không thu được giọng nói (0.0)`);
+    }
+    const validAvgInfo = validEnglishSummary
+      ? ` Điểm trung bình riêng ${validEnglishSummary.validCount}/${validEnglishSummary.totalCount} câu nói tiếng Anh hợp lệ: Band ${validEnglishSummary.avgBand.toFixed(1)} (FC ${validEnglishSummary.avgCriteria.fc} · LR ${validEnglishSummary.avgCriteria.lr} · GRA ${validEnglishSummary.avgCriteria.gra} · PR ${validEnglishSummary.avgCriteria.pr}).`
+      : '';
+    const capInfo =
+      completenessCapApplied && validEnglishSummary
+        ? ` Do chỉ hoàn thành ${Math.round(validEnglishSummary.validRatio * 100)}% số câu bằng tiếng Anh (${validEnglishSummary.validCount}/${validEnglishSummary.totalCount} câu), điểm Speaking Tổng được giới hạn công bằng tối đa Band ${completenessCapBand.toFixed(1)} (giáo viên vẫn xem được điểm thực từng câu và có thể điều chỉnh thủ công nếu cần).`
+        : '';
+    const partialNote = `Lưu ý phân loại chi tiết: ${quality.substantiveEnglishCount}/${recList.length} câu trả lời tiếng Anh hợp lệ được chấm sát chuẩn giám khảo${partialParts.length > 0 ? ` (${partialParts.join('; ')})` : ''}.${validAvgInfo}${capInfo}`;
+    if (!overallFeedback.includes('Lưu ý phân loại chi tiết:')) {
+      overallFeedback = `${partialNote}\n\n${overallFeedback}`;
+    }
   }
   if (audioMissingNote && !overallFeedback.includes('transcript chữ')) {
     overallFeedback = `${overallFeedback}\n\n${audioMissingNote}`;
@@ -1212,8 +1441,13 @@ export function normalizeSpeakingEvaluation({
     improvements,
     questionEvaluations,
     aiSpeakingDetail,
-    strictCapApplied: quality.strictCapApplied,
-    strictCapReason: quality.reasonVi || '',
+    strictCapApplied: quality.strictCapApplied || completenessCapApplied,
+    strictCapReason:
+      quality.reasonVi ||
+      (completenessCapApplied && validEnglishSummary
+        ? `Hoàn thành ${validEnglishSummary.validCount}/${validEnglishSummary.totalCount} câu tiếng Anh (${Math.round(validEnglishSummary.validRatio * 100)}%) → giới hạn Speaking Tổng tối đa Band ${completenessCapBand.toFixed(1)} (TB riêng các câu tiếng Anh: Band ${validEnglishSummary.avgBand.toFixed(1)}).`
+        : ''),
+    validEnglishSummary,
     hasAudioBinary: quality.hasAnyAudioBinary,
     acousticEngine,
     audioMissingNote,

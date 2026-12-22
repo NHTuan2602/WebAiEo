@@ -48,8 +48,8 @@ export async function uploadSpeakingRecording({
 
 const IN_FLIGHT_GRADING_LOCKS = new Set();
 
-const NO_FALLBACK_HTTP_STATUSES = new Set([401, 402, 403, 413, 429, 502, 503]);
-const AI_GRADING_FETCH_TIMEOUT_MS = 150_000;
+const NO_FALLBACK_HTTP_STATUSES = new Set([401, 402, 403, 413, 429, 500, 502, 503, 504]);
+const AI_GRADING_FETCH_TIMEOUT_MS = 240_000;
 
 function createNoFallbackError(message, status) {
   const err = new Error(message);
@@ -94,12 +94,18 @@ export async function requestAiSpeakingGrading({
           ? 'Dữ liệu ghi âm quá lớn vượt giới hạn máy chủ.'
           : res.status === 429
           ? 'Hệ thống đang bận hoặc giới hạn tốc độ AI. Vui lòng đợi ít phút rồi thử lại.'
-          : `Máy chủ AI tạm gián đoạn (${res.status}). Vui lòng thử chấm lại sau giây lát.`;
+          : `Máy chủ AI tạm gián đoạn (${res.status}). Vui lòng bấm "AI Chấm Lại Từ Ghi Âm" sau giây lát.`;
       throw createNoFallbackError(errData?.error || defaultMsg, res.status);
     }
   } catch (err) {
     if (err?.noFallback) {
       throw err;
+    }
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      throw createNoFallbackError(
+        'Quá thời gian chấm AI Speaking (timeout). Vui lòng bấm "AI Chấm Lại Từ Ghi Âm" để chấm lại — hệ thống không lưu điểm giả.',
+        504
+      );
     }
     fallbackReason = err?.message || 'Không kết nối được máy chủ AI';
     // Fall through cleanly to local fallback only on genuine network/offline failure
