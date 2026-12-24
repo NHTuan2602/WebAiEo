@@ -19039,8 +19039,10 @@ export function attachSyncMiddleware(
         sendJsonResponse(res, 401, { ok: false, error: 'Vui lòng đăng nhập để sử dụng đọc phát âm.' });
         return;
       }
-      // Classroom Wi-Fi safe: rate-limit strictly by username (never shared classroom IP)
-      if (!checkRateLimit(store._rateLimits, `tts:${viewer.username.toLowerCase()}`, 300, 5 * 60 * 1000)) {
+      // Classroom Wi-Fi & MacBook/iPhone Safari safe:
+      // Safari AVFoundation sends 3-5 HTTP 206 Range probes per single MP3 clip (hitting RAM LRU cache).
+      // Allow generous total requests (1500 / 5min per user) and enforce tighter cap (250 / 5min) only on upstream cache MISSes.
+      if (!checkRateLimit(store._rateLimits, `tts:${viewer.username.toLowerCase()}`, 1500, 5 * 60 * 1000)) {
         sendJsonResponse(res, 429, { ok: false, error: 'Bạn yêu cầu đọc phát âm quá nhanh. Vui lòng thử lại sau ít phút.' });
         return;
       }
@@ -19077,6 +19079,10 @@ export function attachSyncMiddleware(
         if (inflightPromise) {
           cacheStatus = 'COALESCED';
         } else {
+          if (!checkRateLimit(store._rateLimits, `tts_miss:${viewer.username.toLowerCase()}`, 250, 5 * 60 * 1000)) {
+            sendJsonResponse(res, 429, { ok: false, error: 'Bạn yêu cầu tạo phát âm mới quá nhanh. Vui lòng thử lại sau ít phút.' });
+            return;
+          }
           const chunks = splitTextForTtsChunks(cleanEnglishText, 175).slice(0, 10);
           const fetchChunkAudioOnce = async (chunkText, langCode) => {
             const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${encodeURIComponent(langCode)}&client=tw-ob&q=${encodeURIComponent(chunkText)}`;
@@ -19173,9 +19179,10 @@ export function attachSyncMiddleware(
       const totalLen = audioBuf.length;
       res.setHeader('Content-Type', 'audio/mpeg');
       res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Vary', 'Range');
       res.setHeader('X-TTS-Lang', safeLang);
       res.setHeader('X-TTS-Cache', cacheStatus);
-      res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
+      res.setHeader('Cache-Control', 'private, max-age=86400');
       res.setHeader('X-Content-Type-Options', 'nosniff');
 
       const rangeHeader = String(req.headers?.range || '').trim();

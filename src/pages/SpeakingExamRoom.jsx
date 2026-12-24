@@ -414,7 +414,6 @@ export default function SpeakingExamRoom({
   };
 
   const speakPromptQuestion = (text, audioUrl = '') => {
-    unlockEnglishTtsAudio();
     setPromptPlayBlocked(false);
     triggerPromptPlayback(text, audioUrl, { allowAutoCountdown: false });
   };

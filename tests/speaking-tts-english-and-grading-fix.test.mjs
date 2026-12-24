@@ -464,12 +464,13 @@ test('PART 1 & 2 — Server /api/sync/tts locks English + audio loader validates
     assert.equal(ttsHitResp.headers.get('x-tts-cache'), 'HIT');
     assert.equal(capturedTtsUrls.length, 1, 'LRU cache HIT must NOT hit Google TTS again');
 
-    // Safari / iOS WKWebView byte-range probe (Range: bytes=0-1 -> 206 Partial Content)
+    // Safari / iOS WKWebView byte-range probe (Range: bytes=0-1 -> 206 Partial Content + Vary: Range)
     const ttsRangeResp = await originalFetch(
       `${baseUrl}/api/sync/tts?text=${encodeURIComponent('Are you living in an apartment or a flat?')}&lang=en-GB`,
       { headers: { Cookie: stuCookie, Range: 'bytes=0-1' } }
     );
     assert.equal(ttsRangeResp.status, 206);
+    assert.equal(ttsRangeResp.headers.get('vary'), 'Range');
     assert.match(ttsRangeResp.headers.get('content-range') || '', /^bytes 0-1\/\d+$/);
     const rangeBytes = Buffer.from(await ttsRangeResp.arrayBuffer());
     assert.equal(rangeBytes.length, 2);

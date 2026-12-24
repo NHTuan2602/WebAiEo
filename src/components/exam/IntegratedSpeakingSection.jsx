@@ -787,13 +787,11 @@ export default function IntegratedSpeakingSection({
   }, [autoExaminerMode, currentQ?.id, currentQ?.part, currentQ?.prepSec, isSpeakingSectionStarted, isSpeakingPrompt, isRecording, currentRec, part2PrepCountdown]);
 
   const handleReadCurrentPrompt = () => {
-    unlockEnglishTtsAudio();
     if (isRecordingRef.current) stopRecording();
     readPromptAndAutoRecord(currentQ, autoExaminerMode, safeIdx);
   };
 
   const beginSpeakingSection = () => {
-    unlockEnglishTtsAudio();
     if (!hasMicPermissionRef.current) {
       setMicError('Hãy kiểm tra và cho phép Micro trước khi bắt đầu.');
       return;
