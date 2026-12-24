@@ -19045,8 +19045,8 @@ export function attachSyncMiddleware(
         return;
       }
       const fullUrl = new URL(req.url || '/tts', 'http://localhost');
-      const rawInputText = String(fullUrl.searchParams.get('text') || '').slice(0, 1400);
-      const cleanEnglishText = sanitizeEnglishTtsText(rawInputText).slice(0, 1200);
+      const rawInputText = String(fullUrl.searchParams.get('text') || '').slice(0, 1800);
+      const cleanEnglishText = sanitizeEnglishTtsText(rawInputText).slice(0, 1600);
       // Lock strictly to English (en-GB / en-US / en-AU / en-CA / en-NZ); never allow vi / vi-VN
       const safeLang = normalizeEnglishTtsLang(fullUrl.searchParams.get('lang') || 'en-GB');
       if (!cleanEnglishText) {
@@ -19077,36 +19077,61 @@ export function attachSyncMiddleware(
         if (inflightPromise) {
           cacheStatus = 'COALESCED';
         } else {
-          const chunks = splitTextForTtsChunks(cleanEnglishText, 175).slice(0, 8);
-          const fetchChunkAudio = async (chunkText, langCode) => {
+          const chunks = splitTextForTtsChunks(cleanEnglishText, 175).slice(0, 10);
+          const fetchChunkAudioOnce = async (chunkText, langCode) => {
             const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${encodeURIComponent(langCode)}&client=tw-ob&q=${encodeURIComponent(chunkText)}`;
-            const upstream = await fetch(ttsUrl, {
-              headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
-                Accept: 'audio/mpeg, audio/*;q=0.9, */*;q=0.5'
-              },
-              signal: AbortSignal.timeout(7000)
-            });
-            if (!upstream.ok) return null;
-            const ct = String(upstream.headers?.get('content-type') || '').toLowerCase();
-            if (ct && !ct.includes('audio') && !ct.includes('octet-stream')) return null;
-            const arrBuf = await upstream.arrayBuffer();
-            const buf = Buffer.from(arrBuf);
-            return buf.length > 0 ? buf : null;
+            try {
+              const upstream = await fetch(ttsUrl, {
+                headers: {
+                  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+                  Accept: 'audio/mpeg, audio/*;q=0.9, */*;q=0.5'
+                },
+                signal: AbortSignal.timeout(8000)
+              });
+              if (!upstream.ok) return null;
+              const ct = String(upstream.headers?.get('content-type') || '').toLowerCase();
+              if (ct && !ct.includes('audio') && !ct.includes('octet-stream')) return null;
+              const arrBuf = await upstream.arrayBuffer();
+              const buf = Buffer.from(arrBuf);
+              return buf.length > 0 ? buf : null;
+            } catch {
+              return null;
+            }
+          };
+
+          const fetchChunkAudioWithRetry = async (chunkText, langCode) => {
+            let chunkBuf = await fetchChunkAudioOnce(chunkText, langCode);
+            if (!chunkBuf && langCode.toLowerCase() !== 'en') {
+              chunkBuf = await fetchChunkAudioOnce(chunkText, 'en');
+            }
+            if (!chunkBuf) {
+              await sleepMsServer(250);
+              chunkBuf = await fetchChunkAudioOnce(chunkText, langCode);
+              if (!chunkBuf && langCode.toLowerCase() !== 'en') {
+                chunkBuf = await fetchChunkAudioOnce(chunkText, 'en');
+              }
+            }
+            return chunkBuf;
           };
 
           inflightPromise = (async () => {
-            const chunkBuffers = [];
-            for (const chunkText of chunks) {
-              let chunkBuf = await fetchChunkAudio(chunkText, safeLang);
-              if (!chunkBuf && safeLang.toLowerCase() !== 'en') {
-                chunkBuf = await fetchChunkAudio(chunkText, 'en');
+            // Fetch chunks in bounded parallel (up to 3 at a time) preserving exact spoken order
+            const chunkBuffers = new Array(chunks.length);
+            let cursor = 0;
+            const runChunkWorker = async () => {
+              while (cursor < chunks.length) {
+                const idx = cursor;
+                cursor += 1;
+                const buf = await fetchChunkAudioWithRetry(chunks[idx], safeLang);
+                if (!buf) {
+                  throw new Error(`TTS upstream unavailable on chunk ${idx + 1}/${chunks.length}`);
+                }
+                chunkBuffers[idx] = buf;
               }
-              if (!chunkBuf) {
-                throw new Error('TTS upstream unavailable');
-              }
-              chunkBuffers.push(chunkBuf);
-            }
+            };
+            await Promise.all(
+              Array.from({ length: Math.min(3, chunks.length) }, () => runChunkWorker())
+            );
             const merged = chunkBuffers.length === 1 ? chunkBuffers[0] : Buffer.concat(chunkBuffers);
             if (!merged.length) throw new Error('Empty TTS audio');
 
@@ -19136,23 +19161,45 @@ export function attachSyncMiddleware(
         try {
           audioBuf = await inflightPromise;
         } catch (ttsErr) {
+          console.warn(`[TTS Error] user=${viewer.username} lang=${safeLang} len=${cleanEnglishText.length} err="${ttsErr?.message || ttsErr}"`);
           res.statusCode = 502;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify({ ok: false, error: ttsErr?.message || 'TTS fetch failed' }));
           return;
         }
       }
-      res.statusCode = 200;
+
+      // Full HTTP Byte-Range (206 Partial Content) support required by iOS/macOS Safari & WKWebView <audio>
+      const totalLen = audioBuf.length;
       res.setHeader('Content-Type', 'audio/mpeg');
-      res.setHeader('Content-Length', String(audioBuf.length));
+      res.setHeader('Accept-Ranges', 'bytes');
       res.setHeader('X-TTS-Lang', safeLang);
       res.setHeader('X-TTS-Cache', cacheStatus);
       res.setHeader('Cache-Control', 'public, max-age=604800, immutable');
       res.setHeader('X-Content-Type-Options', 'nosniff');
-      if (req.method === 'HEAD') {
-        res.end();
+
+      const rangeHeader = String(req.headers?.range || '').trim();
+      if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader)) {
+        const [startStr, endStr] = rangeHeader.replace(/^bytes=/i, '').split('-');
+        const start = startStr ? Math.min(totalLen - 1, Math.max(0, parseInt(startStr, 10))) : 0;
+        const end = endStr ? Math.min(totalLen - 1, Math.max(start, parseInt(endStr, 10))) : totalLen - 1;
+        const slice = audioBuf.subarray(start, end + 1);
+        res.statusCode = 206;
+        res.setHeader('Content-Range', `bytes ${start}-${end}/${totalLen}`);
+        res.setHeader('Content-Length', String(slice.length));
+        if (req.method === 'HEAD') {
+          res.end();
+        } else {
+          res.end(slice);
+        }
       } else {
-        res.end(audioBuf);
+        res.statusCode = 200;
+        res.setHeader('Content-Length', String(totalLen));
+        if (req.method === 'HEAD') {
+          res.end();
+        } else {
+          res.end(audioBuf);
+        }
       }
       return;
     }

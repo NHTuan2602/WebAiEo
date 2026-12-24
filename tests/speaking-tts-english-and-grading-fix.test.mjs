@@ -47,6 +47,25 @@ test('PART 1 — Strict English TTS sanitization, lang locking, chunking & exami
   assert.equal(cleaned, 'Are you living in an apartment or a flat?');
   assert.ok(!/Câu|Nghe|Gợi ý/i.test(cleaned));
 
+  // Regression: English questions with Vietnamese proper nouns / food / accented loanwords or inline VN translation
+  // MUST NOT be wiped out to empty string!
+  assert.equal(
+    sanitizeEnglishTtsText('Do you like visiting Hà Nội or Đà Nẵng during Tết holiday?'),
+    'Do you like visiting Ha Noi or Da Nang during Tet holiday?'
+  );
+  assert.equal(
+    sanitizeEnglishTtsText('Have you ever been to a café with your fiancé?'),
+    'Have you ever been to a cafe with your fiance?'
+  );
+  assert.equal(
+    sanitizeEnglishTtsText('What do you like most about this place? - Bạn thích điều gì nhất ở nơi này?'),
+    'What do you like most about this place?'
+  );
+  assert.equal(
+    sanitizeEnglishTtsText('Phần 2: Describe a traditional dish like phở or bánh mì in Việt Nam.'),
+    'Describe a traditional dish like pho or banh mi in Viet Nam.'
+  );
+
   const longSample =
     'Currently, I live in a cosy two-bedroom apartment located on the outskirts of the city. Although it is quite far from the downtown area, I genuinely appreciate the tranquil atmosphere and the abundance of green spaces nearby, which really helps me unwind after an exhausting day at work.';
   const chunks = splitTextForTtsChunks(longSample, 140);
@@ -136,9 +155,56 @@ test('PART 1 — Strict browser voice filter & speakEnglishAudio NEVER invokes s
   });
   assert.equal(speakCalls, 0, 'MUST NEVER call speechSynthesis.speak() when only vi-VN voice exists');
   assert.equal(failResultA.reason, 'no_english_voice');
-  assert.equal(fakeFailingAudioUrls.length, 1);
+  // Initial request + 1 automatic transient retry
+  assert.equal(fakeFailingAudioUrls.length, 2);
   assert.match(fakeFailingAudioUrls[0], /\/api\/sync\/tts\?.*lang=en-GB/);
+  assert.match(fakeFailingAudioUrls[1], /&r=1$/);
   assert.ok(!/C%C3%A2u|lang=vi/i.test(fakeFailingAudioUrls[0]));
+
+  // Case A2: Long 350-char Part 1 Intro + Q1 plays in ONE single /api/sync/tts request (no chunk-2 Safari block)
+  // AND recovers cleanly if attempt 0 fails transiently while attempt 1 succeeds!
+  const flakyUrls = [];
+  class FlakyOnceAudio {
+    constructor(url) {
+      this.url = url;
+      this.duration = 14.5;
+      flakyUrls.push(url);
+    }
+    play() {
+      if (flakyUrls.length === 1) {
+        return Promise.reject(new Error('Transient Wi-Fi reset'));
+      }
+      setTimeout(() => {
+        this.onloadedmetadata?.();
+        this.onplaying?.();
+        setTimeout(() => this.onended?.(), 15);
+      }, 5);
+      return Promise.resolve();
+    }
+    pause() {}
+  }
+  let capturedDur = 0;
+  const longPart1Prompt =
+    "Good morning. My name is IELTS Examiner. Can you tell me your full name, please? Thank you. Now, in this first part, I'd like to ask you some questions about yourself. Let's talk about your hometown. Are you living in an apartment or a flat?";
+  const retrySuccess = await new Promise((resolve, reject) => {
+    speakEnglishAudio({
+      text: longPart1Prompt,
+      lang: 'en-GB',
+      preferServerTts: true,
+      AudioCtor: FlakyOnceAudio,
+      synthObj: viOnlySynth,
+      UtteranceCtor: FakeUtterance,
+      onDuration: d => {
+        capturedDur = d;
+      },
+      onEnd: info => resolve(info),
+      onFail: err => reject(new Error(`Expected retry recovery, got failure: ${JSON.stringify(err)}`))
+    });
+  });
+  assert.equal(retrySuccess.source, 'server_tts');
+  assert.equal(capturedDur, 14.5);
+  assert.equal(flakyUrls.length, 2, 'Should fail once, retry once, and play entire 240-char prompt in 1 single MP3');
+  assert.ok(decodeURIComponent(flakyUrls[0]).includes('Are you living in an apartment or a flat?'));
 
   // Case B: Server TTS fails AND getVoices() is initially empty [] -> waits for voiceschanged -> picks en-GB voice!
   let voicesReady = false;
@@ -388,14 +454,25 @@ test('PART 1 & 2 — Server /api/sync/tts locks English + audio loader validates
     assert.ok(!/tl=vi/i.test(capturedTtsUrls[0]), 'Server TTS must NEVER request tl=vi');
     assert.ok(!/C%C3%A2u/i.test(capturedTtsUrls[0]), 'Server TTS must strip Vietnamese prefixes');
 
-    // 2b. Repeat request hits SHA-256 LRU cache (ZERO extra upstream fetches)
+    // 2b. Repeat request hits SHA-256 LRU cache (ZERO extra upstream fetches) + supports Safari 206 byte-range probe
     const ttsHitResp = await originalFetch(
       `${baseUrl}/api/sync/tts?text=${encodeURIComponent('Are you living in an apartment or a flat?')}&lang=en-GB`,
       { headers: { Cookie: stuCookie } }
     );
     assert.equal(ttsHitResp.status, 200);
+    assert.equal(ttsHitResp.headers.get('accept-ranges'), 'bytes');
     assert.equal(ttsHitResp.headers.get('x-tts-cache'), 'HIT');
     assert.equal(capturedTtsUrls.length, 1, 'LRU cache HIT must NOT hit Google TTS again');
+
+    // Safari / iOS WKWebView byte-range probe (Range: bytes=0-1 -> 206 Partial Content)
+    const ttsRangeResp = await originalFetch(
+      `${baseUrl}/api/sync/tts?text=${encodeURIComponent('Are you living in an apartment or a flat?')}&lang=en-GB`,
+      { headers: { Cookie: stuCookie, Range: 'bytes=0-1' } }
+    );
+    assert.equal(ttsRangeResp.status, 206);
+    assert.match(ttsRangeResp.headers.get('content-range') || '', /^bytes 0-1\/\d+$/);
+    const rangeBytes = Buffer.from(await ttsRangeResp.arrayBuffer());
+    assert.equal(rangeBytes.length, 2);
 
     // 2c. 10 concurrent requests for a brand-new question coalesce into EXACTLY 1 upstream call (anti-429 for 30-student classroom)
     const burstText = 'What kind of accommodation would you like to live in in the future?';

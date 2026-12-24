@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { getSpeakingQuestionItems, normalizeSpeakingSection } from '../../constants/seedData';
 import { buildSpeakingExaminerLeadIn } from '../../utils/speakingExaminerScript';
-import { speakEnglishAudio, stopEnglishTts } from '../../utils/englishTts';
+import { speakEnglishAudio, stopEnglishTts, unlockEnglishTtsAudio } from '../../utils/englishTts';
 import { uploadSpeakingRecording } from '../../utils/speakingApi';
 import AudioLevelMeter from '../speaking/AudioLevelMeter';
 
@@ -225,12 +225,10 @@ export default function IntegratedSpeakingSection({
       if (autoRecordTimerRef.current) clearInterval(autoRecordTimerRef.current);
       if (part2PrepTimerRef.current) clearInterval(part2PrepTimerRef.current);
       if (promptFallbackTimerRef.current) clearTimeout(promptFallbackTimerRef.current);
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        try {
-          window.speechSynthesis.cancel();
-        } catch {
-          // ignore
-        }
+      try {
+        stopEnglishTts();
+      } catch {
+        // ignore
       }
       try {
         promptAudioRef.current?.pause();
@@ -249,6 +247,9 @@ export default function IntegratedSpeakingSection({
   }, [stopHardwareAndTimers]);
 
   const stopRecording = () => {
+    // Re-unlock persistent Safari/iOS TTS Audio element inside the user's "Dừng Ghi Âm" click gesture
+    // so auto-advancing to the next question 550ms later plays without NotAllowedError!
+    unlockEnglishTtsAudio();
     if (recordTimerRef.current) {
       clearInterval(recordTimerRef.current);
       recordTimerRef.current = null;
@@ -309,6 +310,7 @@ export default function IntegratedSpeakingSection({
   };
 
   const ensureMicPermission = async () => {
+    unlockEnglishTtsAudio();
     setMicError('');
     setIsCheckingMic(true);
     const existingStream = mediaStreamRef.current;
@@ -504,24 +506,39 @@ export default function IntegratedSpeakingSection({
         return;
       }
       const wordCount = Math.max(1, String(spokenPayload).trim().split(/\s+/).length);
-      const estimatedReadMs = Math.min(60000, Math.max(4000, wordCount * 540 + 2500));
+      const estimatedReadMs = Math.min(95000, Math.max(8000, wordCount * 620 + 4000));
+      const armSafetyFinishTimer = (durationSec = 0) => {
+        if (cycle !== promptCycleRef.current || currentQuestionIdRef.current !== questionId) return;
+        if (promptFallbackTimerRef.current) {
+          clearTimeout(promptFallbackTimerRef.current);
+          promptFallbackTimerRef.current = null;
+        }
+        // Only arm after playback genuinely started; give real audio duration + 12s buffer so examiner is NEVER cut off mid-sentence
+        const safetyMs =
+          Number.isFinite(durationSec) && durationSec > 0
+            ? Math.min(120000, Math.max(12000, Math.ceil(durationSec * 1000) + 12000))
+            : Math.min(120000, estimatedReadMs + 10000);
+        promptFallbackTimerRef.current = setTimeout(finishPrompt, safetyMs);
+      };
+
       setPromptPlayBlocked(false);
       setPromptTtsFailed(false);
       isSpeakingPromptRef.current = true;
       setIsSpeakingPrompt(true);
       setPlayedPromptIds(prev => (prev[questionId] ? prev : { ...prev, [questionId]: true }));
-      promptFallbackTimerRef.current = setTimeout(finishPrompt, estimatedReadMs + 1500);
       speakEnglishAudio({
         text: spokenPayload,
         lang: 'en-GB',
         rate: 0.95,
         preferServerTts: true,
-        onStart: () => {
+        onDuration: durSec => armSafetyFinishTimer(durSec),
+        onStart: ({ durationSec } = {}) => {
           if (cycle !== promptCycleRef.current || currentQuestionIdRef.current !== questionId) return;
           setPromptPlayBlocked(false);
           setPromptTtsFailed(false);
           isSpeakingPromptRef.current = true;
           setIsSpeakingPrompt(true);
+          armSafetyFinishTimer(durationSec || 0);
         },
         onEnd: finishPrompt,
         onFail: () => {
@@ -770,11 +787,13 @@ export default function IntegratedSpeakingSection({
   }, [autoExaminerMode, currentQ?.id, currentQ?.part, currentQ?.prepSec, isSpeakingSectionStarted, isSpeakingPrompt, isRecording, currentRec, part2PrepCountdown]);
 
   const handleReadCurrentPrompt = () => {
+    unlockEnglishTtsAudio();
     if (isRecordingRef.current) stopRecording();
     readPromptAndAutoRecord(currentQ, autoExaminerMode, safeIdx);
   };
 
   const beginSpeakingSection = () => {
+    unlockEnglishTtsAudio();
     if (!hasMicPermissionRef.current) {
       setMicError('Hãy kiểm tra và cho phép Micro trước khi bắt đầu.');
       return;

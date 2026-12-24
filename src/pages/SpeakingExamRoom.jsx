@@ -19,7 +19,7 @@ import { formatViDateTime, getSpeakingQuestionItems, normalizeExamConfig, normal
 import { createUniqueAttemptId } from '../utils/examHelpers';
 import { cleanAudioMimeType } from '../utils/speakingAiEngine';
 import { buildSpeakingExaminerLeadIn } from '../utils/speakingExaminerScript';
-import { speakEnglishAudio, stopEnglishTts } from '../utils/englishTts';
+import { speakEnglishAudio, stopEnglishTts, unlockEnglishTtsAudio } from '../utils/englishTts';
 import { pickSupportedAudioMimeType, uploadSpeakingRecording, verifySpeakingRoomPassword } from '../utils/speakingApi';
 import AudioLevelMeter from '../components/speaking/AudioLevelMeter';
 import SpeakingResultCelebrationModal from '../components/speaking/SpeakingResultCelebrationModal';
@@ -213,6 +213,10 @@ export default function SpeakingExamRoom({
     testTitle: activeTest?.title || ''
   });
   const currentSpokenText = currentExaminerLead.fullSpokenText || currentPromptText;
+  const currentSpokenTextRef = useRef(currentSpokenText);
+  currentSpokenTextRef.current = currentSpokenText;
+  const currentPromptAudioUrlRef = useRef(currentPromptAudioUrl);
+  currentPromptAudioUrlRef.current = currentPromptAudioUrl;
   const currentItemIdRef = useRef(currentItem?.id || '');
   currentItemIdRef.current = currentItem?.id || '';
   const prevPrepSecRef = useRef(prepRemainingSec);
@@ -284,93 +288,18 @@ export default function SpeakingExamRoom({
     stopPromptPlayback();
     setPromptTtsFailed(false);
     setPromptPlayBlocked(false);
-    if (audioUrl) {
-      const audioEl = promptAudioRef.current;
-      const onAudioDone = () => {
+
+    const startEnglishTtsFallback = () => {
+      if (!text) {
         setIsSpeakingPrompt(false);
-        if (allowAutoCountdown) startExamRoom3sCountdownRef.current?.();
-      };
-      if (audioEl && typeof audioEl.play === 'function') {
-        try {
-          audioEl.currentTime = 0;
-          audioEl.onended = onAudioDone;
-          setIsSpeakingPrompt(true);
-          const playPromise = audioEl.play();
-          if (playPromise && typeof playPromise.catch === 'function') {
-            playPromise.catch(err => {
-              setIsSpeakingPrompt(false);
-              if (err?.name !== 'AbortError') {
-                setPromptPlayBlocked(true);
-                if (allowAutoCountdown) startExamRoom3sCountdownRef.current?.();
-              }
-            });
-          }
-        } catch (_err) {
-          setIsSpeakingPrompt(false);
-          Promise.resolve().then(() => setPromptPlayBlocked(true));
-          if (allowAutoCountdown) startExamRoom3sCountdownRef.current?.();
-        }
+        setPromptPlayBlocked(true);
+        setPromptTtsFailed(true);
         return;
       }
-      if (typeof Audio !== 'undefined') {
-        try {
-          const fallbackEl = new Audio(audioUrl);
-          fallbackEl.onended = onAudioDone;
-          promptAudioRef.current = fallbackEl;
-          setIsSpeakingPrompt(true);
-          fallbackEl.play().catch(err => {
-            setIsSpeakingPrompt(false);
-            if (err?.name !== 'AbortError') {
-              setPromptPlayBlocked(true);
-              if (allowAutoCountdown) startExamRoom3sCountdownRef.current?.();
-            }
-          });
-        } catch (_err) {
-          setIsSpeakingPrompt(false);
-          Promise.resolve().then(() => setPromptPlayBlocked(true));
-          if (allowAutoCountdown) startExamRoom3sCountdownRef.current?.();
-        }
-      }
-      return;
-    }
-
-    // Always provide strictly-English AI TTS reading for Speaking questions when teacher audio isn't uploaded
-    if (!text) {
-      if (allowAutoCountdown) startExamRoom3sCountdownRef.current?.();
-      return;
-    }
-    const wordCount = Math.max(1, String(text).trim().split(/\s+/).length);
-    const estMs = Math.min(60000, Math.max(4000, wordCount * 540 + 2500));
-    let completed = false;
-    const finishSpeech = () => {
-      if (completed) return;
-      completed = true;
-      if (ttsFallbackTimerRef.current) {
-        clearTimeout(ttsFallbackTimerRef.current);
-        ttsFallbackTimerRef.current = null;
-      }
-      setIsSpeakingPrompt(false);
-      if (allowAutoCountdown) {
-        startExamRoom3sCountdownRef.current?.();
-      }
-    };
-
-    setIsSpeakingPrompt(true);
-    if (allowAutoCountdown) {
-      ttsFallbackTimerRef.current = setTimeout(finishSpeech, estMs);
-    }
-    speakEnglishAudio({
-      text,
-      lang: 'en-GB',
-      rate: 0.95,
-      preferServerTts: true,
-      onStart: () => {
-        setPromptPlayBlocked(false);
-        setPromptTtsFailed(false);
-        setIsSpeakingPrompt(true);
-      },
-      onEnd: finishSpeech,
-      onFail: () => {
+      const wordCount = Math.max(1, String(text).trim().split(/\s+/).length);
+      const estMs = Math.min(95000, Math.max(8000, wordCount * 620 + 4000));
+      let completed = false;
+      const finishSpeech = () => {
         if (completed) return;
         completed = true;
         if (ttsFallbackTimerRef.current) {
@@ -378,13 +307,114 @@ export default function SpeakingExamRoom({
           ttsFallbackTimerRef.current = null;
         }
         setIsSpeakingPrompt(false);
-        setPromptPlayBlocked(true);
-        setPromptTtsFailed(true);
+        if (allowAutoCountdown) {
+          startExamRoom3sCountdownRef.current?.();
+        }
+      };
+
+      const armSafetyTimer = (durationSec = 0) => {
+        if (completed || !allowAutoCountdown) return;
+        if (ttsFallbackTimerRef.current) {
+          clearTimeout(ttsFallbackTimerRef.current);
+          ttsFallbackTimerRef.current = null;
+        }
+        const safetyMs =
+          Number.isFinite(durationSec) && durationSec > 0
+            ? Math.min(120000, Math.max(12000, Math.ceil(durationSec * 1000) + 12000))
+            : Math.min(120000, estMs + 10000);
+        ttsFallbackTimerRef.current = setTimeout(finishSpeech, safetyMs);
+      };
+
+      setIsSpeakingPrompt(true);
+      speakEnglishAudio({
+        text,
+        lang: 'en-GB',
+        rate: 0.95,
+        preferServerTts: true,
+        onDuration: durSec => armSafetyTimer(durSec),
+        onStart: ({ durationSec } = {}) => {
+          setPromptPlayBlocked(false);
+          setPromptTtsFailed(false);
+          setIsSpeakingPrompt(true);
+          armSafetyTimer(durationSec || 0);
+        },
+        onEnd: finishSpeech,
+        onFail: () => {
+          if (completed) return;
+          completed = true;
+          if (ttsFallbackTimerRef.current) {
+            clearTimeout(ttsFallbackTimerRef.current);
+            ttsFallbackTimerRef.current = null;
+          }
+          setIsSpeakingPrompt(false);
+          setPromptPlayBlocked(true);
+          setPromptTtsFailed(true);
+        }
+      });
+    };
+
+    if (audioUrl) {
+      const audioEl = promptAudioRef.current;
+      let audioFallbackTriggered = false;
+      const onAudioDone = () => {
+        setIsSpeakingPrompt(false);
+        if (allowAutoCountdown) startExamRoom3sCountdownRef.current?.();
+      };
+      const onTeacherAudioFail = err => {
+        if (audioFallbackTriggered) return;
+        audioFallbackTriggered = true;
+        if (err?.name === 'AbortError') return;
+        if (err?.name === 'NotAllowedError') {
+          setIsSpeakingPrompt(false);
+          setPromptPlayBlocked(true);
+          setPromptTtsFailed(true);
+          return;
+        }
+        // Teacher audio URL failed to load/decode -> seamlessly fall back to strict English AI TTS!
+        if (text) {
+          startEnglishTtsFallback();
+        } else {
+          setIsSpeakingPrompt(false);
+          setPromptPlayBlocked(true);
+          setPromptTtsFailed(true);
+        }
+      };
+
+      if (audioEl && typeof audioEl.play === 'function') {
+        try {
+          audioEl.currentTime = 0;
+          audioEl.onended = onAudioDone;
+          audioEl.onerror = () => onTeacherAudioFail(new Error('audio_load_error'));
+          setIsSpeakingPrompt(true);
+          const playPromise = audioEl.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(onTeacherAudioFail);
+          }
+        } catch (err) {
+          onTeacherAudioFail(err);
+        }
+        return;
       }
-    });
+      if (typeof Audio !== 'undefined') {
+        try {
+          const fallbackEl = new Audio(audioUrl);
+          fallbackEl.onended = onAudioDone;
+          fallbackEl.onerror = () => onTeacherAudioFail(new Error('audio_load_error'));
+          promptAudioRef.current = fallbackEl;
+          setIsSpeakingPrompt(true);
+          fallbackEl.play().catch(onTeacherAudioFail);
+        } catch (err) {
+          onTeacherAudioFail(err);
+        }
+        return;
+      }
+    }
+
+    startEnglishTtsFallback();
   };
 
   const speakPromptQuestion = (text, audioUrl = '') => {
+    unlockEnglishTtsAudio();
     setPromptPlayBlocked(false);
     triggerPromptPlayback(text, audioUrl, { allowAutoCountdown: false });
   };
@@ -393,18 +423,20 @@ export default function SpeakingExamRoom({
   triggerPromptPlaybackRef.current = triggerPromptPlayback;
 
   // Auto-play teacher recording or AI English TTS (including official IELTS Examiner lead-in) when entering a question.
-  // In Exam Room mode, after reading finishes across Part 1, 2 & 3 -> starts 3s countdown -> auto-records!
+  // Keyed strictly on question identity/phase (not recreated string refs) so background SSE sync updates never interrupt active reading!
   useEffect(() => {
-    if (phase === 'ACTIVE' && (isExamRoomMode || autoSpeakPrompt) && (currentPromptAudioUrl || currentSpokenText)) {
+    const spoken = currentSpokenTextRef.current;
+    const audioUrl = currentPromptAudioUrlRef.current;
+    if (phase === 'ACTIVE' && (isExamRoomMode || autoSpeakPrompt) && (audioUrl || spoken)) {
       const targetQid = currentItem?.id || '';
       const alreadyRecorded = Boolean(recordingsByQidRef.current?.[targetQid]);
       const isPart2WithPrep = currentItem?.part === 2 && (currentItem?.prepSec || 0) > 0 && !alreadyRecorded;
-      triggerPromptPlaybackRef.current(currentSpokenText, currentPromptAudioUrl, {
+      triggerPromptPlaybackRef.current(spoken, audioUrl, {
         allowAutoCountdown: isExamRoomMode && !alreadyRecorded && !isPart2WithPrep
       });
     }
     return () => stopPromptPlayback();
-  }, [phase, currentIdx, isExamRoomMode, autoSpeakPrompt, currentSpokenText, currentPromptAudioUrl, currentItem?.id, currentItem?.part, currentItem?.prepSec]);
+  }, [phase, currentIdx, isExamRoomMode, autoSpeakPrompt, currentItem?.id, currentItem?.part, currentItem?.prepSec]);
 
   const startMeterFromStream = (stream) => {
     try {
@@ -498,6 +530,7 @@ export default function SpeakingExamRoom({
   };
 
   const handleStartExamSession = async () => {
+    unlockEnglishTtsAudio();
     const stream = await ensureMicPermission();
     if (!stream && isRealExamLocked) return;
     setCurrentIdx(0);
@@ -537,6 +570,7 @@ export default function SpeakingExamRoom({
   };
 
   const stopCurrentRecording = () => {
+    unlockEnglishTtsAudio();
     return new Promise((resolve) => {
       if (recordTimerRef.current) {
         clearInterval(recordTimerRef.current);
@@ -651,6 +685,7 @@ export default function SpeakingExamRoom({
   handleBeginRecordingRef.current = handleBeginRecording;
 
   const handleGoQuestion = async (nextIdx) => {
+    unlockEnglishTtsAudio();
     if (isRecording) {
       await stopCurrentRecording();
     }
