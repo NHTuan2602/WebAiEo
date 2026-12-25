@@ -758,8 +758,10 @@ export default function StudentHome({
                 const skillShort = { listening: 'L', reading: 'R', writing: 'W', speaking: 'S' };
                 const totalMins = cfg.order.reduce((sum, s) => sum + (cfg.durations[s] || 0), 0);
                 const hasDraft = Boolean(draftByTestId[test.id]);
-                const trackCount = getListeningTracks(test.listening).length;
-                const passageCount = getReadingPassages(test.reading).length;
+                const trackCount = Number(test.listening?.trackCount) || getListeningTracks(test.listening).length;
+                const passageCount = Number(test.reading?.passageCount) || getReadingPassages(test.reading).length;
+                const listeningQCount = Number(test.listening?.questionCount) || test.listening?.questions?.length || 0;
+                const readingQCount = Number(test.reading?.questionCount) || test.reading?.questions?.length || 0;
                 const assignedClassNames = getAssignedClassNames(cfg.assignedClassIds, classesDb);
                 const attemptSummaryText = isPerAttemptMock
                   ? `Đã thi ${myUsedCount} lượt · Tính theo từng lượt mới`
@@ -887,7 +889,7 @@ export default function StudentHome({
                         </p>
                         <div className="text-xs text-[#475569] dark:text-[#A1A1AA] flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <span>
-                            {test.listening?.questions?.length || 0} nghe{trackCount > 1 ? ` (${trackCount} bài)` : ''} · {test.reading?.questions?.length || 0} đọc{passageCount > 1 ? ` (${passageCount} bài)` : ''} · 2 Tasks viết{cfg.order.includes('speaking') ? ' · Speaking P1–3' : ''}
+                            {listeningQCount} nghe{trackCount > 1 ? ` (${trackCount} bài)` : ''} · {readingQCount} đọc{passageCount > 1 ? ` (${passageCount} bài)` : ''} · 2 Tasks viết{cfg.order.includes('speaking') ? ' · Speaking P1–3' : ''}
                           </span>
                           <span>· {cfg.order.map(s => skillShort[s] || s).join(' → ')}</span>
                           {cfg.sequentialMode && (

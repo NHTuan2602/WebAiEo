@@ -2565,6 +2565,212 @@ function stripAnswerKeysFromTest(test) {
   return clone;
 }
 
+const EXAM_PASSWORD_UNLOCK_TTL_MS = 24 * 60 * 60 * 1000;
+
+function hasViewerUnlockedExamPassword(store, username, testId, nowMs = Date.now()) {
+  if (!username || !testId) return false;
+  const unlockKey = `${username}::${testId}`;
+  if (store._unlockedExamRooms?.has(unlockKey)) return true;
+  const persistedTs = Number(store.unlockedExamRooms?.[unlockKey] || 0);
+  return persistedTs > 0 && nowMs - persistedTs <= EXAM_PASSWORD_UNLOCK_TTL_MS;
+}
+
+function hasViewerUnlockedSpeakingPassword(store, username, testId, nowMs = Date.now()) {
+  if (!username || !testId) return false;
+  const unlockKey = `${username}::${testId}`;
+  if (store._unlockedSpeakingRooms?.has(unlockKey)) return true;
+  const persistedTs = Number(store.unlockedSpeakingRooms?.[unlockKey] || 0);
+  return persistedTs > 0 && nowMs - persistedTs <= EXAM_PASSWORD_UNLOCK_TTL_MS;
+}
+
+function isTestLockedForViewer(store, viewer, test, submittedTestIds = null, nowMs = Date.now()) {
+  if (!test || typeof test !== 'object') return true;
+  if (!viewer) return true;
+  if (viewer.role === 'teacher' || viewer.isSuperAdmin) return false;
+  // Students who already submitted an attempt can always view ResultView for that test
+  if (submittedTestIds && test.id && submittedTestIds.has(test.id)) return false;
+
+  const viewerRecord = store.users?.[viewer.username] || viewer;
+  if (getTestPurchasePriceVnd(test, store.paymentConfig) > 0 && !hasTestPurchaseAccess(viewerRecord, test)) {
+    return true;
+  }
+
+  const examPass = test.focusSkill !== 'speaking' ? String(test.examPassword || '').trim() : '';
+  if (examPass && !hasViewerUnlockedExamPassword(store, viewer.username, test.id, nowMs)) {
+    return true;
+  }
+
+  const spRoomPass = String(test.speaking?.roomPassword || test.examPassword || '').trim();
+  const isSpExamRoom =
+    test.testMode === 'single_skill' &&
+    test.focusSkill === 'speaking' &&
+    (test.speaking?.speakingTrack === 'exam_room' || Boolean(spRoomPass));
+  if (isSpExamRoom && spRoomPass && !hasViewerUnlockedSpeakingPassword(store, viewer.username, test.id, nowMs)) {
+    return true;
+  }
+
+  return false;
+}
+
+function redactLockedTestContent(test) {
+  if (!test || typeof test !== 'object') return test;
+  const rawExamPass = String(test.examPassword || '').trim();
+  const hasExamPassword = Boolean(test.hasExamPassword || rawExamPass.length > 0);
+  const listeningQCount = Array.isArray(test.listening?.questions) ? test.listening.questions.length : 0;
+  const listeningTrackCount = Array.isArray(test.listening?.tracks) && test.listening.tracks.length > 0
+    ? test.listening.tracks.length
+    : (test.listening ? 1 : 0);
+  const readingQCount = Array.isArray(test.reading?.questions) ? test.reading.questions.length : 0;
+  const readingPassageCount = Array.isArray(test.reading?.passages) && test.reading.passages.length > 0
+    ? test.reading.passages.length
+    : (test.reading ? 1 : 0);
+
+  const clone = { ...test };
+  clone.contentLocked = true;
+  clone.examPassword = '';
+  clone.hasExamPassword = hasExamPassword;
+
+  if (clone.listening && typeof clone.listening === 'object') {
+    clone.listening = {
+      tracks: [],
+      questions: [],
+      questionCount: listeningQCount,
+      trackCount: listeningTrackCount,
+      audioUrl: '',
+      audioFileName: '',
+      imageUrl: '',
+      imageFileName: '',
+      contextText: '',
+      clozeText: '',
+      transcript: ''
+    };
+  }
+  if (clone.reading && typeof clone.reading === 'object') {
+    clone.reading = {
+      passages: [],
+      questions: [],
+      questionCount: readingQCount,
+      passageCount: readingPassageCount,
+      passageTitle: '',
+      passageText: '',
+      clozeText: '',
+      imageUrl: '',
+      imageFileName: ''
+    };
+  }
+  if (clone.writing && typeof clone.writing === 'object') {
+    clone.writing = {
+      task1: { prompt: '', imageUrl: '', imageFileName: '', modelAnswer: '' },
+      task2: { prompt: '', modelAnswer: '' }
+    };
+  }
+  if (clone.speaking && typeof clone.speaking === 'object') {
+    const sp = clone.speaking;
+    const rawSpPass = String(sp.roomPassword || '').trim();
+    clone.speaking = {
+      speakingTrack: sp.speakingTrack || 'general',
+      dailyDate: sp.dailyDate || '',
+      dailyMandatory: sp.dailyMandatory !== false,
+      roomPassword: '',
+      hasRoomPassword: Boolean(sp.hasRoomPassword || rawSpPass.length > 0),
+      hashtags: Array.isArray(sp.hashtags) ? sp.hashtags : [],
+      disableAiTts: Boolean(sp.disableAiTts),
+      hidePromptTextWhenAudio: Boolean(sp.hidePromptTextWhenAudio),
+      isForecast: Boolean(sp.isForecast),
+      autoAiGrade: sp.autoAiGrade !== false,
+      part1SpeakSec: sp.part1SpeakSec || 45,
+      part2PrepSec: sp.part2PrepSec || 60,
+      part2SpeakSec: sp.part2SpeakSec || 120,
+      part3SpeakSec: sp.part3SpeakSec || 60,
+      examinerScripts: {
+        enabled: sp.examinerScripts?.enabled !== false,
+        part1Intro: '',
+        part1TopicBridge: '',
+        part2Intro: '',
+        part2StartSpeaking: '',
+        part3Intro: ''
+      },
+      part1: { enabled: sp.part1?.enabled !== false, topic: '', questions: [] },
+      part2: { enabled: sp.part2?.enabled !== false, title: '', cueCardPrompt: '', bullets: [], followUpQuestion: '' },
+      part3: { enabled: sp.part3?.enabled !== false, topic: '', questions: [] }
+    };
+  }
+  return clone;
+}
+
+function sanitizeTestForStudentOrGuestViewer(
+  store,
+  viewer,
+  test,
+  submittedTestIds = null,
+  attachStatsFn = t => t,
+  nowMs = Date.now()
+) {
+  if (!test || typeof test !== 'object') return test;
+  if (isTestLockedForViewer(store, viewer, test, submittedTestIds, nowMs)) {
+    return attachStatsFn(redactLockedTestContent(test));
+  }
+  const canSeeKeys = Boolean(test.allowViewAnswers) && Boolean(submittedTestIds?.has(test.id));
+  const safeTest = canSeeKeys ? { ...test } : stripAnswerKeysFromTest(test);
+  const rawExamPass = String(safeTest.examPassword || '').trim();
+  const sanitizedExamTest = attachStatsFn({
+    ...safeTest,
+    contentLocked: false,
+    examPassword: '',
+    hasExamPassword: Boolean(safeTest.hasExamPassword || rawExamPass.length > 0)
+  });
+  if (sanitizedExamTest?.speaking && typeof sanitizedExamTest.speaking === 'object') {
+    const rawPass = String(sanitizedExamTest.speaking.roomPassword || '').trim();
+    return {
+      ...sanitizedExamTest,
+      speaking: {
+        ...sanitizedExamTest.speaking,
+        roomPassword: '',
+        hasRoomPassword: Boolean(sanitizedExamTest.speaking.hasRoomPassword || rawPass.length > 0)
+      }
+    };
+  }
+  return sanitizedExamTest;
+}
+
+function findTestsReferencingMediaPath(store, mediaPathNeedle = '') {
+  if (!mediaPathNeedle || !Array.isArray(store.tests)) return [];
+  return store.tests.filter(t => {
+    if (!t || typeof t !== 'object') return false;
+    if (String(t.listening?.imageUrl || '').includes(mediaPathNeedle)) return true;
+    if (
+      Array.isArray(t.listening?.tracks) &&
+      t.listening.tracks.some(tr => String(tr?.imageUrl || '').includes(mediaPathNeedle))
+    ) {
+      return true;
+    }
+    if (
+      Array.isArray(t.listening?.questions) &&
+      t.listening.questions.some(q => String(q?.imageUrl || '').includes(mediaPathNeedle))
+    ) {
+      return true;
+    }
+    if (String(t.reading?.imageUrl || '').includes(mediaPathNeedle)) return true;
+    if (
+      Array.isArray(t.reading?.passages) &&
+      t.reading.passages.some(p => String(p?.imageUrl || '').includes(mediaPathNeedle))
+    ) {
+      return true;
+    }
+    if (
+      Array.isArray(t.reading?.questions) &&
+      t.reading.questions.some(q => String(q?.imageUrl || '').includes(mediaPathNeedle))
+    ) {
+      return true;
+    }
+    if (String(t.writing?.task1?.imageUrl || '').includes(mediaPathNeedle)) return true;
+    if (String(t.writing?.task2?.imageUrl || '').includes(mediaPathNeedle)) return true;
+    if (String(t.speaking?.imageUrl || '').includes(mediaPathNeedle)) return true;
+    if (String(t.speaking?.part2?.imageUrl || '').includes(mediaPathNeedle)) return true;
+    return false;
+  });
+}
+
 function isAttemptApprovedForStudentViewer(att) {
   if (!att || typeof att !== 'object') return false;
   if (att.teacherGraded) return true;
@@ -3460,6 +3666,26 @@ function classifyActionBroadcast(type, payload, viewer, store) {
       includeStaff: true,
       targetUsernames: []
     };
+  }
+
+  if (type === 'CONFIRM_PAYMENT_TRANSACTION') {
+    const txId = String(payload?.transactionId || '').trim();
+    const tx = txId && Array.isArray(store.paymentTransactions)
+      ? store.paymentTransactions.find(t => t && t.id === txId)
+      : null;
+    const unlocksTestCatalog = Boolean(tx && (tx.itemType === 'test' || tx.itemType === 'aieo_vip'));
+    if (unlocksTestCatalog) {
+      const buyerKey = tx?.username ? findUserKeyInStore(store, tx.username) || tx.username : '';
+      return {
+        catalogChanged: true,
+        gameChanged: false,
+        responseScope: 'live',
+        scopes: ['live', 'catalog'],
+        broadcastAll: false,
+        includeStaff: true,
+        targetUsernames: Array.from(new Set([buyerKey, viewer?.username].filter(Boolean)))
+      };
+    }
   }
 
   if (type === 'TEACHER_OVERRIDE_ATTEMPT_SCORE') {
@@ -7721,28 +7947,9 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
             if (assigned.length > 0) return false;
             return true;
           })
-          .map(t => {
-            const canSeeKeys = Boolean(t?.allowViewAnswers) && guestSubmittedIds.has(t.id);
-            const safeTest = canSeeKeys ? { ...t } : stripAnswerKeysFromTest(t);
-            const rawExamPass = String(safeTest?.examPassword || '').trim();
-            const sanitizedExamTest = attachPublicTestStats({
-              ...safeTest,
-              examPassword: '',
-              hasExamPassword: Boolean(safeTest?.hasExamPassword || rawExamPass.length > 0)
-            });
-            if (sanitizedExamTest?.speaking && typeof sanitizedExamTest.speaking === 'object') {
-              const rawPass = String(sanitizedExamTest.speaking.roomPassword || '').trim();
-              return {
-                ...sanitizedExamTest,
-                speaking: {
-                  ...sanitizedExamTest.speaking,
-                  roomPassword: '',
-                  hasRoomPassword: Boolean(sanitizedExamTest.speaking.hasRoomPassword || rawPass.length > 0)
-                }
-              };
-            }
-            return sanitizedExamTest;
-          })
+          .map(t =>
+            sanitizeTestForStudentOrGuestViewer(store, viewer, t, guestSubmittedIds, attachPublicTestStats, nowMs)
+          )
       : [];
     const selfClean = sanitizedUsers[viewer.username] ? { [viewer.username]: sanitizedUsers[viewer.username] } : {};
     return {
@@ -7815,28 +8022,9 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
         if (assigned.length > 0 && !assigned.some(cid => viewerClassSet.has(cid))) return false;
         return true;
       })
-      .map(t => {
-        const canSeeKeys = Boolean(t?.allowViewAnswers) && submittedTestIds.has(t.id);
-        const safeTest = canSeeKeys ? { ...t } : stripAnswerKeysFromTest(t);
-        const rawExamPass = String(safeTest?.examPassword || '').trim();
-        const sanitizedExamTest = attachPublicTestStats({
-          ...safeTest,
-          examPassword: '',
-          hasExamPassword: Boolean(safeTest?.hasExamPassword || rawExamPass.length > 0)
-        });
-        if (sanitizedExamTest?.speaking && typeof sanitizedExamTest.speaking === 'object') {
-          const rawPass = String(sanitizedExamTest.speaking.roomPassword || '').trim();
-          return {
-            ...sanitizedExamTest,
-            speaking: {
-              ...sanitizedExamTest.speaking,
-              roomPassword: '',
-              hasRoomPassword: Boolean(sanitizedExamTest.speaking.hasRoomPassword || rawPass.length > 0)
-            }
-          };
-        }
-        return sanitizedExamTest;
-      });
+      .map(t =>
+        sanitizeTestForStudentOrGuestViewer(store, viewer, t, submittedTestIds, attachPublicTestStats, nowMs)
+      );
   }
 
   const studentAttempts = includeLive
@@ -15268,20 +15456,50 @@ export function attachSyncMiddleware(
 
     let versionSig = `${store.version}:${catVer}:${liveVer}`;
     let extraSig = `${aiFlag}|${mailFlag}`;
-    if (cleanScope === 'catalog') {
-      versionSig = `c${catVer}`;
-      // For students/guests, include submitted allowViewAnswers test IDs so their own catalog ETag refreshes when unlocking keys
-      if (viewerUser && viewerUser.role !== 'teacher') {
-        const unlockedIds = (store.attempts || [])
-          .filter(a => a && (a.studentId === viewerUser.username || a.studentUsername === viewerUser.username))
-          .map(a => a.testId)
-          .filter(Boolean)
-          .sort()
-          .join(',');
-        extraSig = unlockedIds ? crypto.createHash('sha1').update(unlockedIds).digest('hex').slice(0, 10) : '0';
+    if ((cleanScope === 'catalog' || cleanScope === 'full') && viewerUser && viewerUser.role !== 'teacher') {
+      const nowEtagMs = Date.now();
+      const submittedIds = (store.attempts || [])
+        .filter(a => a && (a.studentId === viewerUser.username || a.studentUsername === viewerUser.username))
+        .map(a => a.testId)
+        .filter(Boolean)
+        .sort()
+        .join(',');
+      const viewerRec = store.users?.[viewerUser.username] || viewerUser;
+      const purchasedIds = Array.isArray(viewerRec?.purchasedTestIds)
+        ? viewerRec.purchasedTestIds.map(String).filter(Boolean).sort().join(',')
+        : '';
+      const prefix = `${viewerUser.username}::`;
+      const unlockedSet = new Set();
+      const collectUnlocks = (obj, memMap) => {
+        if (obj && typeof obj === 'object') {
+          Object.entries(obj).forEach(([k, ts]) => {
+            if (k.startsWith(prefix) && Number(ts) > 0 && nowEtagMs - Number(ts) <= EXAM_PASSWORD_UNLOCK_TTL_MS) {
+              unlockedSet.add(k.slice(prefix.length));
+            }
+          });
+        }
+        if (memMap instanceof Map) {
+          for (const k of memMap.keys()) {
+            if (typeof k === 'string' && k.startsWith(prefix)) {
+              unlockedSet.add(k.slice(prefix.length));
+            }
+          }
+        }
+      };
+      collectUnlocks(store.unlockedExamRooms, store._unlockedExamRooms);
+      collectUnlocks(store.unlockedSpeakingRooms, store._unlockedSpeakingRooms);
+      const vipFlag = Number(viewerRec?.aieoVipExpiresAt) > nowEtagMs ? 'vip' : '';
+      const sigRaw = `${submittedIds}|p:${purchasedIds}|u:${Array.from(unlockedSet).sort().join(',')}|${vipFlag}`;
+      const viewerAccessHash = crypto.createHash('sha1').update(sigRaw).digest('hex').slice(0, 12);
+      if (cleanScope === 'catalog') {
+        versionSig = `c${catVer}`;
+        extraSig = viewerAccessHash;
       } else {
-        extraSig = 'staff';
+        extraSig = `${aiFlag}|${mailFlag}|${viewerAccessHash}`;
       }
+    } else if (cleanScope === 'catalog') {
+      versionSig = `c${catVer}`;
+      extraSig = 'staff';
     } else if (cleanScope === 'game') {
       versionSig = `g${gameVer}`;
       extraSig = cleanPin ? `pin:${cleanPin}` : 'game';
@@ -15736,12 +15954,13 @@ export function attachSyncMiddleware(
     });
 
     const targetKey = findUserKeyInStore(store, existing.username) || existing.username;
-    bumpStoreScopeVersions({ live: true });
+    const unlocksTestCatalog = existing.itemType === 'test' || existing.itemType === 'aieo_vip';
+    bumpStoreScopeVersions({ live: true, ...(unlocksTestCatalog ? { catalog: true } : {}) });
     store._localMutated = true;
     if (onFlush) onFlush(store);
     else onChanged?.(store);
     scheduleBroadcast(10, {
-      scopes: ['live'],
+      scopes: unlocksTestCatalog ? ['live', 'catalog'] : ['live'],
       broadcastAll: false,
       includeStaff: true,
       targetUsernames: targetKey ? [targetKey] : []
@@ -17570,12 +17789,13 @@ export function attachSyncMiddleware(
         });
       }
 
-      bumpStoreScopeVersions({ live: true });
+      const unlocksTestCatalog = matchedOrder.itemType === 'test' || matchedOrder.itemType === 'aieo_vip';
+      bumpStoreScopeVersions({ live: true, ...(unlocksTestCatalog ? { catalog: true } : {}) });
       store._localMutated = true;
       if (onFlush) onFlush(store);
       else onChanged?.(store);
       scheduleBroadcast(10, {
-        scopes: ['live'],
+        scopes: unlocksTestCatalog ? ['live', 'catalog'] : ['live'],
         broadcastAll: false,
         includeStaff: true,
         targetUsernames: targetKey ? [targetKey] : (matchedOrder.username ? [matchedOrder.username] : [])
@@ -17899,7 +18119,16 @@ export function attachSyncMiddleware(
           },
           store._authSecret
         );
-        sendJsonResponse(res, 200, { ok: true, unlockToken, examUnlockToken: unlockToken });
+        const spSubmittedIds = new Set(
+          (store.attempts || [])
+            .filter(a => a && (a.studentId === viewer.username || a.studentUsername === viewer.username))
+            .map(a => a.testId)
+            .filter(Boolean)
+        );
+        const unlockedSpTest = isTeacherViewer
+          ? targetTest
+          : sanitizeTestForStudentOrGuestViewer(store, viewer, targetTest, spSubmittedIds, t => t, unlockNow);
+        sendJsonResponse(res, 200, { ok: true, unlockToken, examUnlockToken: unlockToken, test: unlockedSpTest });
       } catch (err) {
         sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Xác nhận mật khẩu phòng thi thất bại.' });
       }
@@ -17967,7 +18196,16 @@ export function attachSyncMiddleware(
           },
           store._authSecret
         );
-        sendJsonResponse(res, 200, { ok: true, unlockToken, examUnlockToken: unlockToken });
+        const exSubmittedIds = new Set(
+          (store.attempts || [])
+            .filter(a => a && (a.studentId === viewer.username || a.studentUsername === viewer.username))
+            .map(a => a.testId)
+            .filter(Boolean)
+        );
+        const unlockedExTest = isTeacherViewer
+          ? targetTest
+          : sanitizeTestForStudentOrGuestViewer(store, viewer, targetTest, exSubmittedIds, t => t, unlockNow);
+        sendJsonResponse(res, 200, { ok: true, unlockToken, examUnlockToken: unlockToken, test: unlockedExTest });
       } catch (err) {
         sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Xác nhận mật khẩu đề thi thất bại.' });
       }
@@ -19517,6 +19755,43 @@ export function attachSyncMiddleware(
         return;
       }
 
+      // Level 3: Protect exam media referenced inside any test while keeping avatars/covers/UI assets public
+      const mediaPathNeedle = `/api/sync/media/${safeId}`;
+      const referencingTests = findTestsReferencingMediaPath(store, mediaPathNeedle);
+      const isProtectedExamMedia = referencingTests.length > 0;
+      if (isProtectedExamMedia) {
+        if (!viewer) {
+          res.statusCode = 401;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          res.end(JSON.stringify({ ok: false, error: 'Vui lòng đăng nhập để xem hình ảnh đề thi.' }));
+          return;
+        }
+        const isViewerStaff = viewer.role === 'teacher' || Boolean(viewer.isSuperAdmin);
+        if (!isViewerStaff) {
+          const viewerLower = String(viewer.username || '').trim().toLowerCase();
+          const hasAccessToAnyRefTest = referencingTests.some(t => {
+            const hasSubmittedAttempt = (store.attempts || []).some(
+              a =>
+                a &&
+                a.testId === t.id &&
+                String(a.studentId || a.studentUsername || '').trim().toLowerCase() === viewerLower
+            );
+            if (hasSubmittedAttempt) return true;
+            return checkStudentTestAccessForSession(store, viewer, t, {}, Date.now(), {
+              checkMaxAttempts: false
+            }).allowed;
+          });
+          if (!hasAccessToAnyRefTest) {
+            res.statusCode = 403;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-store');
+            res.end(JSON.stringify({ ok: false, error: 'Bạn không có quyền xem hình ảnh của đề thi này.' }));
+            return;
+          }
+        }
+      }
+
       let forceProxy = false;
       try {
         const parsedMediaQs = new URL(req.url || reqUrl, 'http://localhost').searchParams;
@@ -19568,7 +19843,10 @@ export function attachSyncMiddleware(
       const etag = `"${safeId}"`;
       const mime = record.meta?.mimeType || 'application/octet-stream';
       res.setHeader('ETag', etag);
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader(
+        'Cache-Control',
+        isProtectedExamMedia ? 'private, max-age=300' : 'public, max-age=31536000, immutable'
+      );
       res.setHeader('X-Content-Type-Options', 'nosniff');
 
       const rangeHeader = req.headers?.range;
@@ -21042,6 +21320,28 @@ Return ONLY strictly valid JSON (no markdown):
                   }
                 : {})
             };
+            actionSnapshot.patchedTests = [patched];
+          }
+        }
+        // If a student just redeemed a credit on a paid test, attach that unlocked test immediately (if not still password-locked)
+        if (changed && body.type === 'REDEEM_REAL_EXAM_CREDIT' && activeViewer && activeViewer.role !== 'teacher') {
+          const redeemedTestId = String(body.payload?.testId || '').trim();
+          const redeemedTest = redeemedTestId ? (store.tests || []).find(t => t?.id === redeemedTestId) : null;
+          if (redeemedTest) {
+            const viewerSubmittedIds = new Set(
+              (store.attempts || [])
+                .filter(a => a && (a.studentId === activeViewer.username || a.studentUsername === activeViewer.username))
+                .map(a => a.testId)
+                .filter(Boolean)
+            );
+            const patched = sanitizeTestForStudentOrGuestViewer(
+              store,
+              activeViewer,
+              redeemedTest,
+              viewerSubmittedIds,
+              t => t,
+              Date.now()
+            );
             actionSnapshot.patchedTests = [patched];
           }
         }

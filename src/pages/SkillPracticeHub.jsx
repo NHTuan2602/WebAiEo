@@ -393,12 +393,13 @@ export default function SkillPracticeHub({
         password: roomPassInput
       });
       const tok = res?.unlockToken || 'unlocked';
-      onSpeakingRoomUnlocked?.(passwordPromptTarget.test.id, tok);
+      const unlockedTest = res?.test && res.test.id === passwordPromptTarget.test.id ? res.test : null;
+      onSpeakingRoomUnlocked?.(passwordPromptTarget.test.id, tok, unlockedTest);
       const { test, partMode } = passwordPromptTarget;
       setPasswordPromptTarget(null);
       setRoomPassInput('');
       showToast?.('Đã mở khóa Phòng Thi Thực Chiến!', 'success');
-      onStartSpeakingExam?.(test.id, partMode);
+      onStartSpeakingExam?.(test.id, partMode, unlockedTest);
     } catch (err) {
       setRoomPassError(err?.message || 'Mật khẩu Phòng Thi Thực Chiến chưa chính xác!');
     } finally {

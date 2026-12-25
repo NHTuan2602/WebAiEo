@@ -443,6 +443,18 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
       return;
     }
 
+    if ((req.method === 'GET' || req.method === 'HEAD') && pathname === '/robots.txt') {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      if (req.method === 'HEAD') {
+        res.end();
+      } else {
+        res.end('User-agent: *\nDisallow: /api/\nDisallow: /assets/\n');
+      }
+      return;
+    }
+
     if (pathname === '/api/version') {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');

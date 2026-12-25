@@ -518,8 +518,9 @@ export default function SpeakingExamRoom({
         password: roomPassInput
       });
       const tok = res?.unlockToken || 'unlocked';
+      const unlockedTest = res?.test && res.test.id === activeTest.id ? res.test : null;
       setLocalUnlockToken(tok);
-      onSpeakingRoomUnlocked?.(activeTest.id, tok);
+      onSpeakingRoomUnlocked?.(activeTest.id, tok, unlockedTest);
       showToast?.('Đã xác nhận mật khẩu Phòng Thi Thực Chiến!', 'success');
     } catch (err) {
       setRoomPassError(err?.message || 'Mật khẩu Phòng Thi Thực Chiến chưa chính xác!');

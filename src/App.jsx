@@ -812,9 +812,13 @@ export default function App() {
     return true;
   };
 
-  const handleSpeakingRoomUnlocked = (testId, unlockToken) => {
+  const handleSpeakingRoomUnlocked = (testId, unlockToken, unlockedTest = null) => {
     if (!testId || !unlockToken) return;
     setSpeakingUnlockTokens(prev => ({ ...prev, [testId]: unlockToken }));
+    if (unlockedTest && typeof unlockedTest === 'object' && unlockedTest.id === testId) {
+      skipNextTestsBroadcastRef.current = true;
+      setTests(prev => prev.map(t => (t?.id === unlockedTest.id ? unlockedTest : t)));
+    }
   };
 
   // Teacher Action: Duplicate Test (defaults copy to private so students can't accidentally open it)
@@ -5589,8 +5593,8 @@ export default function App() {
     setAudioProgress({ currentTime: 0, duration: 0 });
   };
 
-  const startExam = async (testId, partModeOverride = 'full', unlockTokenOverride = '') => {
-    const test = tests.find(t => t.id === testId);
+  const startExam = async (testId, partModeOverride = 'full', unlockTokenOverride = '', overrideTest = null) => {
+    const test = (overrideTest && overrideTest.id === testId ? overrideTest : null) || tests.find(t => t.id === testId);
     if (!test) return;
 
     const cfg = normalizeExamConfig(test);
@@ -5803,6 +5807,11 @@ export default function App() {
       if (!token) {
         throw new Error('Không nhận được mã mở khóa phòng thi từ máy chủ.');
       }
+      const unlockedTest = result?.test && result.test.id === testId ? result.test : null;
+      if (unlockedTest) {
+        skipNextTestsBroadcastRef.current = true;
+        setTests(prev => prev.map(t => (t?.id === unlockedTest.id ? unlockedTest : t)));
+      }
       setExamUnlockTokens(prev => ({ ...prev, [testId]: token }));
       setExamPasswordModal(null);
       if (pendingAttempt) {
@@ -5833,7 +5842,7 @@ export default function App() {
         return;
       }
       showToast('Mật khẩu chính xác! Bắt đầu phòng thi thực chiến...');
-      startExam(testId, partMode || 'full', token);
+      startExam(testId, partMode || 'full', token, unlockedTest);
     } catch (err) {
       setExamPasswordModal(prev =>
         prev ? { ...prev, verifying: false, error: err?.message || 'Mật khẩu phòng thi không chính xác.' } : null
@@ -10612,9 +10621,9 @@ export default function App() {
           onSaveSpeakingForecast={handleSaveSpeakingForecast}
           onSpeakingRoomUnlocked={handleSpeakingRoomUnlocked}
           onStartSingleSkillExam={testId => startExam(testId)}
-          onStartSpeakingExam={(testId, partMode = 'full') => {
+          onStartSpeakingExam={(testId, partMode = 'full', unlockedTest = null) => {
             setTransientSpeakingTest(null);
-            startExam(testId, partMode);
+            startExam(testId, partMode, '', unlockedTest);
           }}
           onStartSpeakingPracticeTest={handleStartSpeakingPracticeTest}
           paymentConfig={paymentConfig}
