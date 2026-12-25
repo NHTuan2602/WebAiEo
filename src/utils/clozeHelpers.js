@@ -162,10 +162,90 @@ function trySplitTwoColumnFormLine(line = '') {
   return parts;
 }
 
+/**
+ * Reassembles multi-line Markdown pipe-table rows where AI inserted literal newlines
+ * inside a cell (e.g. "| Artwork | • Bullet 1\n• Bullet 2 {{31}}\n• Bullet 3 |").
+ * Joins continuation lines using "<br>" only when a closing "|" or next "|" row follows.
+ */
+export function reassembleMultilinePipeTableRows(lines = []) {
+  const input = Array.isArray(lines) ? lines : String(lines || '').replace(/\r\n/g, '\n').split('\n');
+  const out = [];
+  const BOUNDARY_RE = /^(?:Questions?\s+\d+|SECTION\s+\d+|PART\s+\d+)/i;
+
+  let i = 0;
+  while (i < input.length) {
+    const rawLine = String(input[i] ?? '');
+    const trimmed = rawLine.trim();
+    const pipeCount = (trimmed.match(/\|/g) || []).length;
+    const isOpenPipeRow =
+      trimmed.startsWith('|') &&
+      !trimmed.endsWith('|') &&
+      pipeCount >= 2 &&
+      !isMarkdownTableSeparatorLine(trimmed);
+
+    if (!isOpenPipeRow) {
+      out.push(rawLine);
+      i += 1;
+      continue;
+    }
+
+    const contLines = [];
+    let closedAtIdx = -1;
+    let stopBeforeNextRowIdx = -1;
+    const maxLookahead = Math.min(input.length, i + 26);
+
+    for (let j = i + 1; j < maxLookahead; j += 1) {
+      const nextRaw = String(input[j] ?? '');
+      const nextTrim = nextRaw.trim();
+      if (!nextTrim) continue;
+      if (BOUNDARY_RE.test(nextTrim)) break;
+
+      if (nextTrim.startsWith('|')) {
+        if (nextTrim === '|') {
+          closedAtIdx = j;
+        } else {
+          // Next pipe row started — previous row omitted its closing "|"
+          stopBeforeNextRowIdx = j;
+        }
+        break;
+      }
+
+      if (nextTrim.endsWith('|')) {
+        const withoutClose = nextTrim.slice(0, -1).trim();
+        if (withoutClose) contLines.push(withoutClose);
+        closedAtIdx = j;
+        break;
+      }
+
+      contLines.push(nextTrim);
+    }
+
+    if (closedAtIdx >= 0) {
+      const joined = contLines.length > 0 ? `${trimmed}<br>${contLines.join('<br>')} |` : `${trimmed} |`;
+      out.push(joined);
+      i = closedAtIdx + 1;
+      continue;
+    }
+
+    if (stopBeforeNextRowIdx >= 0 && contLines.length > 0) {
+      out.push(`${trimmed}<br>${contLines.join('<br>')} |`);
+      i = stopBeforeNextRowIdx;
+      continue;
+    }
+
+    out.push(rawLine);
+    i += 1;
+  }
+
+  return out;
+}
+
 export function parseClozeLines(clozeText = '', options = {}) {
   if (!clozeText) return [];
   const { preserveLineBreaks = false } = options || {};
-  const rawInputLines = String(clozeText).replace(/\r\n/g, '\n').split('\n');
+  const rawInputLines = reassembleMultilinePipeTableRows(
+    String(clozeText).replace(/\r\n/g, '\n').split('\n')
+  );
   const rawLines = [];
   for (const rl of rawInputLines) {
     const t = rl.trim();
@@ -436,8 +516,26 @@ export const INLINE_CLOZE_QUESTION_TYPES = new Set([
   'table_completion'
 ]);
 
+export const STANDALONE_NON_CLOZE_TYPES = new Set([
+  'mcq',
+  'matching',
+  'matching_information',
+  'matching_info',
+  'matching_headings',
+  'matching_features',
+  'map_diagram',
+  'tfng',
+  'ynng'
+]);
+
+function isStandaloneNonClozeQuestion(question = {}) {
+  const type = String(question?.type || '').toLowerCase().trim();
+  return STANDALONE_NON_CLOZE_TYPES.has(type);
+}
+
 export function isInlineClozeQuestion(question = {}) {
   const type = String(question?.type || '').toLowerCase().trim();
+  if (STANDALONE_NON_CLOZE_TYPES.has(type)) return false;
   return INLINE_CLOZE_QUESTION_TYPES.has(type) || typeof question?.blankNum === 'number';
 }
 
@@ -460,8 +558,10 @@ export function resolveQuestionForBlank(questions = [], blankNum, scopeField, sc
   const scoped = filterQuestionsByScope(questions, scopeField, scopeIdx);
   const targetNum = Number(blankNum);
 
-  // 1. Explicit blankNum match inside scope (or unscoped legacy questions)
-  const byBlankScoped = scoped.find(q => Number(q?.blankNum) === targetNum);
+  // 1. Explicit blankNum match inside scope (excluding standalone matching/mcq/map questions)
+  const byBlankScoped = scoped.find(
+    q => Number(q?.blankNum) === targetNum && !isStandaloneNonClozeQuestion(q)
+  );
   if (byBlankScoped) return byBlankScoped;
 
   // 2. Explicit printed questionNumber match for any inline-capable question (incl. summary_box)
@@ -475,9 +575,10 @@ export function resolveQuestionForBlank(questions = [], blankNum, scopeField, sc
   const byTitleInline = scoped.find(q => isInlineClozeQuestion(q) && numRegex.test(String(q.question || '').trim()));
   if (byTitleInline) return byTitleInline;
 
-  // 4. Safeguard: if a non-range question already owns this exact printed questionNumber in this scope,
+  // 4. Safeguard: if a non-range non-standalone question already owns this exact printed questionNumber in this scope,
   //    reuse it rather than appending a duplicate question (prevents 40 -> 41 jumps)
   const byExactNumber = scoped.find(q => {
+    if (isStandaloneNonClozeQuestion(q)) return false;
     const qNum = Number(q?.questionNumber);
     const qEnd = Number(q?.questionEndNumber);
     return qNum === targetNum && !(Number.isFinite(qEnd) && qEnd > qNum);
@@ -548,6 +649,7 @@ export function syncClozeBlanksWithQuestions({
   blankNums.forEach(num => {
     const existing = resolveQuestionForBlank(nextQuestions, num, scopeField, scopeIdx);
     if (existing) {
+      if (isStandaloneNonClozeQuestion(existing)) return;
       const idx = nextQuestions.findIndex(q => q.id === existing.id);
       if (idx >= 0) {
         const current = nextQuestions[idx];

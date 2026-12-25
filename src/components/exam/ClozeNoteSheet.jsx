@@ -174,9 +174,20 @@ export default function ClozeNoteSheet({
       return null;
     }
 
-    const choiceBlanks = sectionBlankLinks.filter(
-      item => Array.isArray(item.linkedQ?.options) && item.linkedQ.options.length > 0
-    );
+    const sectionPlainJoined = sectionLines.map(getLinePlainText).join(' ');
+    const hasStrictWordLimit =
+      /\b(?:write\s+)?(?:one\s+word|no\s+more\s+than\s+(?:one|two|three)\s+words?)\b/i.test(sectionPlainJoined) &&
+      !/\b(?:from\s+the\s+box|list\s+of\s+words|choose\s+.*\bA\s*[-–—]\s*[F-L])\b/i.test(sectionPlainJoined);
+
+    const choiceBlanks = hasStrictWordLimit
+      ? []
+      : sectionBlankLinks.filter(
+          item =>
+            item.linkedQ &&
+            isInlineClozeQuestion(item.linkedQ) &&
+            Array.isArray(item.linkedQ.options) &&
+            item.linkedQ.options.length > 0
+        );
     const sharedWordBoxOptions = [];
     const seenOpts = new Set();
     choiceBlanks.forEach(({ linkedQ }) => {
@@ -191,7 +202,7 @@ export default function ClozeNoteSheet({
 
     // Runtime safety net: recover inline A-H word-bank lines if options were missing on legacy tests
     let recoveredOptionLineIndexSet = new Set();
-    if (sharedWordBoxOptions.length === 0) {
+    if (!hasStrictWordLimit && sharedWordBoxOptions.length === 0) {
       const recovered = recoverInlineWordBoxFromSectionLines(sectionLines);
       if (recovered.recoveredOptions.length >= 3) {
         recovered.recoveredOptions.forEach(opt => {
@@ -321,7 +332,7 @@ export default function ClozeNoteSheet({
           ? linkedQ.options.map(opt => String(opt || '').trim()).filter(Boolean)
           : [];
         const optionList = ownOptions.length > 0 ? ownOptions : sharedWordBoxOptions;
-        const isChoiceBlank = optionList.length > 0;
+        const isChoiceBlank = !hasStrictWordLimit && optionList.length > 0;
         const rawValue = readOnlyPreview ? (linkedQ?.correctAnswer || '') : (qId ? (answers?.[qId] || '') : '');
         const resolvedChoiceVal = isChoiceBlank
           ? (matchChoiceOption(rawValue, optionList) || String(rawValue || '').trim())
@@ -516,7 +527,7 @@ export default function ClozeNoteSheet({
                     {line.headerRow.cells.map((cellLines, cIdx) => (
                       <th
                         key={cIdx}
-                        className="py-3.5 px-4 text-[14px] font-extrabold text-[#111827] dark:text-white align-middle text-left"
+                        className="py-3.5 px-4 text-[14px] font-extrabold text-[#111827] dark:text-white align-middle text-left border-r border-slate-300 dark:border-slate-600 last:border-r-0"
                       >
                         {cellLines.map((cl, lIdx) => (
                           <div key={lIdx}>{renderSegments(cl.segments, `th:${line.id}:c${cIdx}:l${lIdx}`)}</div>
@@ -532,10 +543,16 @@ export default function ClozeNoteSheet({
                     key={row.id ?? rIdx}
                     className="border-b-[1.5px] last:border-b-0 border-slate-800 dark:border-slate-400 align-top"
                   >
-                    {row.cells.map((cellLines, cIdx) => (
+                    {row.cells.map((cellLines, cIdx) => {
+                      const isRowLabelCol =
+                        cIdx === 0 &&
+                        line.hasHeader &&
+                        cellLines.length > 0 &&
+                        cellLines.every(cl => !cl.isBullet && cl.segments.every(s => s.type !== 'blank'));
+                      return (
                       <td
                         key={cIdx}
-                        className={`py-4 px-4 ${fontSizeClass} text-[#111827] dark:text-[#EDEDED] leading-[1.85]`}
+                        className={`py-4 px-4 ${fontSizeClass} text-[#111827] dark:text-[#EDEDED] leading-[1.85] border-r border-slate-300 dark:border-slate-600 last:border-r-0 ${isRowLabelCol ? 'font-bold w-[22%] min-w-[140px]' : ''}`}
                       >
                         {cellLines.length === 0 ? (
                           <span>&nbsp;</span>
@@ -554,7 +571,8 @@ export default function ClozeNoteSheet({
                           </div>
                         )}
                       </td>
-                    ))}
+                      );
+                    })}
                   </tr>
                 ))}
               </tbody>

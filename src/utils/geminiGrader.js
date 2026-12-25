@@ -13,7 +13,12 @@ import {
   sanitizeExamQuestionRanges,
   sortClozeTextSectionsByBlankNumber
 } from './examUiHelpers.js';
-import { extractBlankNumbers, isInlineClozeQuestion, parseAnswerKeyText } from './clozeHelpers.js';
+import {
+  extractBlankNumbers,
+  isInlineClozeQuestion,
+  parseAnswerKeyText,
+  reassembleMultilinePipeTableRows
+} from './clozeHelpers.js';
 import {
   buildAnswerKeyMap,
   normalizeReadingAnswerValuesForQuestion,
@@ -736,10 +741,98 @@ function safeParseAiJsonObject(rawText = '') {
  * 3. Cleans redundant printed prefixes like "(class) 26 {{26}}" -> "(class) {{26}}" and trailing scratch lines "26________".
  * 4. Propagates shared word-box options across all blanks in the same section so ClozeNoteSheet renders dropdowns + A-H box.
  */
+/**
+ * Repairs double-gap single-number shifts created when AI turns "23. ____ and ____"
+ * into "{{23}} and {{24}}" and shifts subsequent blanks (e.g. 24->25, 25->26, 26->27),
+ * colliding with a standalone Matching/MCQ question at Q27.
+ */
+export function repairClozeDoubleGapNumberShift(clozeText = '', questions = []) {
+  let nextCloze = String(clozeText || '').replace(/\r\n/g, '\n').trim();
+  let nextQuestions = Array.isArray(questions) ? questions.map(q => ({ ...q })) : [];
+  if (!nextCloze) return { clozeText: nextCloze, questions: nextQuestions };
+
+  // Also normalize multiline Markdown pipe-table rows right at extraction time
+  nextCloze = reassembleMultilinePipeTableRows(nextCloze.split('\n')).join('\n');
+
+  const isStandalone = (q) => {
+    const t = String(q?.type || '').toLowerCase().trim();
+    return (
+      t === 'mcq' ||
+      t === 'matching' ||
+      t === 'matching_information' ||
+      t === 'matching_info' ||
+      t === 'matching_headings' ||
+      t === 'matching_features' ||
+      t === 'map_diagram' ||
+      t === 'tfng' ||
+      t === 'ynng'
+    );
+  };
+
+  for (let pass = 0; pass < 2; pass += 1) {
+    const blanks = extractBlankNumbers(nextCloze);
+    if (blanks.length < 2) break;
+    const maxBlank = Math.max(...blanks);
+
+    const doubleGapMatch = /\{\{\s*(\d+)\s*\}\}(\s*(?:and|,|\/|&)\s*)\{\{\s*(\d+)\s*\}\}/i.exec(nextCloze);
+    if (!doubleGapMatch) break;
+    const firstNum = Number(doubleGapMatch[1]);
+    const secondNum = Number(doubleGapMatch[3]);
+    if (!Number.isFinite(firstNum) || secondNum !== firstNum + 1) break;
+
+    const headerRangeMatch = /Questions?\s+(\d{1,2})\s*[-–—]\s*(\d{1,2})/i.exec(nextCloze);
+    const headerEnd = headerRangeMatch ? Number(headerRangeMatch[2]) : null;
+    const collidesWithStandalone = nextQuestions.some(
+      q => isStandalone(q) && Number(q?.questionNumber) === maxBlank
+    );
+    const exceedsHeader = headerEnd !== null && maxBlank === headerEnd + 1;
+    if (!collidesWithStandalone && !exceedsHeader) break;
+
+    // Collapse "{{N}} and {{N+1}}" -> "{{N}}"
+    nextCloze = nextCloze.replace(
+      /\{\{\s*(\d+)\s*\}\}\s*(?:and|,|\/|&)\s*\{\{\s*(\d+)\s*\}\}/i,
+      (_m, n1, n2) => (Number(n2) === Number(n1) + 1 ? `{{${n1}}}` : _m)
+    );
+    // Decrement every blank > secondNum by 1
+    nextCloze = nextCloze.replace(/\{\{\s*(\d+)\s*\}\}/g, (m, rawNum) => {
+      const n = Number(rawNum);
+      return Number.isFinite(n) && n > secondNum ? `{{${n - 1}}}` : m;
+    });
+
+    // Drop the synthetic extra inline question created for secondNum, then shift inline questions in (secondNum, maxBlank] down by 1
+    let removedExtra = false;
+    nextQuestions = nextQuestions
+      .filter(q => {
+        if (removedExtra || isStandalone(q)) return true;
+        const qNum = Number(q?.blankNum ?? q?.questionNumber);
+        if (qNum === secondNum) {
+          removedExtra = true;
+          return false;
+        }
+        return true;
+      })
+      .map(q => {
+        if (isStandalone(q)) return q;
+        const qNum = Number(q?.questionNumber ?? q?.blankNum);
+        if (Number.isFinite(qNum) && qNum > secondNum && qNum <= maxBlank) {
+          return {
+            ...q,
+            questionNumber: qNum - 1,
+            ...(typeof q.blankNum === 'number' ? { blankNum: q.blankNum - 1 } : {})
+          };
+        }
+        return q;
+      });
+  }
+
+  return { clozeText: nextCloze, questions: nextQuestions };
+}
+
 export function repairInlineWordBoxAndFlowchart(clozeText = '', questions = []) {
   let nextCloze = String(clozeText || '').replace(/\r\n/g, '\n').trim();
   const nextQuestions = Array.isArray(questions) ? questions.map(q => ({ ...q })) : [];
   if (!nextCloze) return { clozeText: nextCloze, questions: nextQuestions };
+  nextCloze = reassembleMultilinePipeTableRows(nextCloze.split('\n')).join('\n');
 
   const recoveredOptions = [];
   const pushOptUnique = (rawOpt) => {
@@ -867,8 +960,14 @@ export function repairInlineWordBoxAndFlowchart(clozeText = '', questions = []) 
     const secBlanks = extractBlankNumbers(secText);
     if (secBlanks.length === 0) return;
     const isFlow = /↓|⬇|flow[\s-]?chart/i.test(secText);
+    const hasWordLimit = /\b(?:write\s+)?(?:one\s+word|no\s+more\s+than\s+(?:one|two|three)\s+words?)\b/i.test(secText);
+    const hasWordBoxCue = /\b(?:from\s+the\s+box|list\s+of\s+words|A\s*[-–—]\s*[F-L])\b/i.test(secText);
+    // NEVER turn free-text Note/Table/Form Completion into choice dropdowns or borrow options from a neighboring Matching group
+    if (hasWordLimit && !hasWordBoxCue) return;
+
     const secBlankSet = new Set(secBlanks);
     const matchedQs = nextQuestions.filter(q => {
+      if (!isInlineClozeQuestion(q)) return false;
       const qNum = Number(q?.blankNum) || Number(q?.questionNumber);
       return Number.isFinite(qNum) && secBlankSet.has(qNum);
     });
@@ -3455,7 +3554,8 @@ export function normalizeRawExtractedListeningParts(
 
       questions.sort((a, b) => (a.questionNumber || 999) - (b.questionNumber || 999));
       const sanitizedListeningQuestions = sanitizeExamQuestionRanges(questions);
-      const repairedFlow = repairInlineWordBoxAndFlowchart(partClozeText, sanitizedListeningQuestions);
+      const repairedShift = repairClozeDoubleGapNumberShift(partClozeText, sanitizedListeningQuestions);
+      const repairedFlow = repairInlineWordBoxAndFlowchart(repairedShift.clozeText, repairedShift.questions);
       const repaired = unifyMapDiagramQuestionsAndCloze(repairedFlow.clozeText, repairedFlow.questions);
       const cleanedContextResult = cleanListeningTrackContextAndEnrichQuestions({
         contextText: String(part?.contextText || '').trim(),
@@ -3521,7 +3621,8 @@ DOCUMENT HANDLING:
 - Put each question's printed start number in questionNumber. Set questionEndNumber ONLY for combined multi-select MCQ cards (e.g. "11-12 Choose TWO letters" -> questionNumber: 11, questionEndNumber: 12); for ALL single questions (fill, table, note, matching, map, single MCQ), set questionEndNumber to null — NEVER copy a section header's ending number (like 10, 26, or 40) into questionEndNumber!
 - Supported Listening question types: ${questionTypes.map(t => `"${t.id}"`).join(', ')}.
   - Form / Note / Sentence Completion: use "type": "fill" (and include the full formatted note/form sheet with {{N}} gaps in clozeText, keeping each field/bullet line separated with "\\n"; for 2-column forms use clean newline-separated Markdown pipe tables in clozeText).
-  - Table Completion: use "type": "fill" or "table_completion" and output a real newline-separated Markdown pipe table in clozeText ("| Col 1 | Col 2 |\\n| --- | --- |\\n| Row | text {{5}} text |"). Use "<br>• " for multi-bullet cells. NEVER flatten table rows onto a single line!
+  - Table Completion: use "type": "fill" or "table_completion" and output a real Markdown pipe table in clozeText where EVERY row is a SINGLE line ("| Col 1 | Col 2 |\\n| --- | --- |\\n| Row | • Bullet 1<br>• Bullet 2 {{5}} |"). ALWAYS use "<br>• " for multi-bullet cells — NEVER insert raw literal newlines inside a table row! NEVER flatten multiple table rows onto a single line!
+  - Double-gap single-number rule: if ONE printed question number has TWO blanks (e.g. "23. _____ and _____") followed by "24. _____", output ONLY ONE placeholder "{{23}}" (do NOT split into "{{23}} and {{24}}"), so subsequent numbers NEVER shift into Q27!
   - Flow-chart Completion (BOTH WITHOUT BOX AND WITH A–H WORD BOX):
     * Put the bold flowchart title (e.g. "**Plan for last lesson**") first, then separate sequential flowchart boxes with "\\n↓\\n" in clozeText using {{N}} placeholders (NEVER duplicate the printed number like "(class) 26 {{26}}", write "(class) {{26}}").
     * If the flow-chart has an A–H / A–I option box (even when printed side-by-side in a 2-column frame with A–H on the left and the flowchart on the right):
@@ -3733,7 +3834,7 @@ STRICT RULES:
 - Keep original printed question numbers (1–40) intact. Do NOT restart numbering at 1 in Part 2/3/4.
 - Set questionEndNumber ONLY for combined multi-select MCQ cards (e.g. "11-12 Choose TWO letters" -> questionNumber: 11, questionEndNumber: 12); for ALL single questions (fill, form, note, table, flowchart, matching, map_diagram, single MCQ), set questionEndNumber to null!
 - Supported Listening question types: ${questionTypes.map(t => `"${t.id}"`).join(', ')}.
-  - Form / Note / Table / Sentence Completion: use "type": "fill", put the complete formatted notes/form/table with {{N}} gaps into "clozeText" (tables as real newline-separated Markdown pipe tables; notes with "\\n").
+  - Form / Note / Table / Sentence Completion: use "type": "fill", put the complete formatted notes/form/table with {{N}} gaps into "clozeText" (tables as real Markdown pipe tables with ONE line per row, using "<br>• " inside multi-bullet cells — NEVER raw newlines inside a table row; notes with "\\n"). If ONE printed question number has TWO blanks (e.g. "23. _____ and _____") followed by "24. _____", output ONLY ONE placeholder "{{23}}" (NEVER "{{23}} and {{24}}") so subsequent numbers never shift!
   - Flow-chart Completion: put bold title + sequential steps separated by "\\n↓\\n" in "clozeText" with {{N}} gaps. If an A–H/A–I option box exists, set "type": "flowchart_completion" and populate full "options" on EVERY blank question.
   - Multiple Choice ("mcq"): copy ONLY the clean question stem into "question" (NEVER repeat the A/B/C option texts inside "question"!) and put FULL letter+text options (["A. ...", "B. ...", "C. ..."]) in "options". NEVER put MCQs inside clozeText!
   - Matching ("matching"): copy each numbered item verbatim into "question", put the full prompt/rubric in "instruction", and populate full "options" (["A ...", "B ...", ...]) on EVERY item. NEVER put Matching items or A–I option boxes in clozeText or contextText!
