@@ -7,7 +7,8 @@ import {
   formatVndCurrency,
   getRealExamComboMeta,
   getTitlePriceVnd,
-  normalizePaymentConfig
+  normalizePaymentConfig,
+  resolvePaymentGatewayMode
 } from '../../constants/profileCustomization';
 
 export default function CoverUnlockQrCard({
@@ -29,7 +30,11 @@ export default function CoverUnlockQrCard({
   const [qrLoadError, setQrLoadError] = useState(false);
 
   const cfg = normalizePaymentConfig(paymentConfig || {});
-  const autoVerifyEnabled = Boolean(paymentConfig?.autoVerifyEnabled);
+  const gatewayMode = resolvePaymentGatewayMode(cfg, paymentConfig || {});
+  const autoVerifyEnabled =
+    typeof paymentConfig?.autoVerifyEnabled === 'boolean'
+      ? paymentConfig.autoVerifyEnabled
+      : gatewayMode.autoVerifyEnabled;
   const comboMeta = getRealExamComboMeta(itemType, cfg);
   const resolvedAmount =
     itemPrice !== null && itemPrice !== undefined
@@ -51,8 +56,9 @@ export default function CoverUnlockQrCard({
       : cfg.coverUnlockPrice;
   const priceLabel = formatVndCurrency(resolvedAmount);
   const transferNote = buildCoverUnlockTransferNote(username, orderCode);
-  const payosQrDataUrl = !isPreview ? String(order?.payosQrDataUrl || '') : '';
-  const payosCheckoutUrl = !isPreview ? String(order?.payosCheckoutUrl || '') : '';
+  const allowPayosDisplay = Boolean(!isPreview && !gatewayMode.useDirectPersonal);
+  const payosQrDataUrl = allowPayosDisplay ? String(order?.payosQrDataUrl || '') : '';
+  const payosCheckoutUrl = allowPayosDisplay ? String(order?.payosCheckoutUrl || '') : '';
   const displayAccountNumber = (!cfg.customQrUrl && payosQrDataUrl && order?.payosAccountNumber)
     ? String(order.payosAccountNumber)
     : cfg.accountNumber;
@@ -69,7 +75,14 @@ export default function CoverUnlockQrCard({
     amount: resolvedAmount,
     addInfo: displayTransferNote
   });
-  const activeQrUrl = cfg.customQrUrl || payosQrDataUrl || vietQrUrl;
+  const activeQrUrl = cfg.customQrUrl || (gatewayMode.useDirectPersonal ? vietQrUrl : (payosQrDataUrl || vietQrUrl));
+  const qrCaptionLabel = payosQrDataUrl
+    ? 'VietQR PayOS • Tự động 24/7'
+    : gatewayMode.activeGateway === 'direct_bridge'
+    ? 'VietQR Trực Tiếp • Tự động 0đ'
+    : gatewayMode.activeGateway === 'direct_sepay'
+    ? 'VietQR Trực Tiếp • Tự động 24/7'
+    : 'VietQR • Quét bằng app Ngân hàng';
   const hasBankDetails = Boolean(displayAccountNumber && (cfg.bankCode || cfg.bankName || payosQrDataUrl));
   const headingText = itemType === 'title' && itemTitle
     ? `Donate Ủng Hộ Mở Vĩnh Viễn: ${itemTitle}`
@@ -148,7 +161,7 @@ export default function CoverUnlockQrCard({
               className={`${isPreview ? 'w-44 h-44' : 'w-60 h-60 sm:w-64 sm:h-64'} object-contain rounded-xl`}
             />
             <span className="text-xs font-bold text-slate-600 flex items-center gap-1 whitespace-nowrap">
-              <QrCode className="w-3.5 h-3.5 text-[#007A7A]" /> {payosQrDataUrl ? 'VietQR PayOS • Tự động 24/7' : 'VietQR • Quét bằng app Ngân hàng'}
+              <QrCode className="w-3.5 h-3.5 text-[#007A7A]" /> {qrCaptionLabel}
             </span>
             {payosCheckoutUrl && (
               <a

@@ -132,6 +132,7 @@ import {
   resolveEffectiveAvatarFrameId,
   resolveEffectiveProfileCoverUrl,
   resolveEffectiveUserAvatarUrl,
+  resolvePaymentGatewayMode,
   resolveVisibleTitleBadge,
   MAX_AUDIO_UPLOAD_BYTES,
   STATIC_IMAGE_MAX_DATA_URL_LENGTH,
@@ -1463,6 +1464,12 @@ function getPublicPaymentConfigSummary(store) {
   const hasPayosApiKey = Boolean(secrets.payosApiKey);
   const hasPayosChecksumKey = Boolean(secrets.payosChecksumKey);
   const hasPayosFull = Boolean(hasPayosClientId && hasPayosApiKey && hasPayosChecksumKey);
+  const gateway = resolvePaymentGatewayMode(cfg, {
+    hasBankBridgeSecret,
+    hasSepayApiKey,
+    hasPayosFull,
+    hasPayosChecksumKey
+  });
   return {
     ...cfg,
     qrReady: Boolean(cfg.customQrUrl || (cfg.bankCode && cfg.accountNumber) || hasPayosFull),
@@ -1472,8 +1479,25 @@ function getPublicPaymentConfigSummary(store) {
     hasPayosApiKey,
     hasPayosChecksumKey,
     hasPayosFull,
-    autoVerifyEnabled: Boolean(hasBankBridgeSecret || hasSepayApiKey || hasPayosFull || hasPayosChecksumKey)
+    activeGateway: gateway.activeGateway,
+    useDirectPersonalGateway: gateway.useDirectPersonal,
+    usePayosGateway: gateway.usePayos,
+    autoVerifyEnabled: gateway.autoVerifyEnabled
   };
+}
+
+function sanitizeOrderForDirectGateway(order) {
+  if (!order || typeof order !== 'object') return order;
+  const copy = { ...order };
+  delete copy.payosPaymentLinkId;
+  delete copy.payosCheckoutUrl;
+  delete copy.payosQrCode;
+  delete copy.payosQrDataUrl;
+  delete copy.payosBin;
+  delete copy.payosAccountNumber;
+  delete copy.payosAccountName;
+  delete copy.payosDescription;
+  return copy;
 }
 
 function getAdminPaymentConfigSummary(store) {
@@ -16991,11 +17015,9 @@ export function attachSyncMiddleware(
 
         let payosWarning = '';
         const secrets = getEffectivePaymentSecrets(store);
+        const gateway = resolvePaymentGatewayMode(cfg, secrets);
         const shouldCreatePayosLink = Boolean(
-          !cfg.customQrUrl &&
-          secrets.payosClientId &&
-          secrets.payosApiKey &&
-          secrets.payosChecksumKey &&
+          gateway.usePayos &&
           amount >= 1000 &&
           !activeOrder.payosQrDataUrl
         );
@@ -17023,10 +17045,14 @@ export function attachSyncMiddleware(
           }
         }
 
+        const responseOrder = gateway.useDirectPersonal
+          ? sanitizeOrderForDirectGateway(activeOrder)
+          : activeOrder;
+
         sendJsonResponse(res, 200, {
           ok: true,
           alreadyUnlocked: false,
-          order: activeOrder,
+          order: responseOrder,
           paymentConfig: cfg,
           ...(payosWarning ? { payosWarning } : {})
         });
@@ -17075,10 +17101,15 @@ export function attachSyncMiddleware(
           Boolean(getRealExamComboMeta(matched?.itemType, store.paymentConfig))
         ? Boolean(matched?.status === 'paid')
         : hasCustomCoverPermission(viewerUser);
+      const orderPubCfg = getPublicPaymentConfigSummary(store);
+      const responseMatchedOrder =
+        matched && orderPubCfg.useDirectPersonalGateway && matched.status === 'pending'
+          ? sanitizeOrderForDirectGateway(matched)
+          : matched || null;
       sendJsonResponse(res, 200, {
         ok: true,
         unlocked: itemUnlocked,
-        order: matched || null
+        order: responseMatchedOrder
       });
       return;
     }

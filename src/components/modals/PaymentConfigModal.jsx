@@ -36,7 +36,8 @@ import {
   REAL_EXAM_COMBO_10_PRICE_VND,
   VIETQR_BANK_OPTIONS,
   formatVndCurrency,
-  normalizePaymentConfig
+  normalizePaymentConfig,
+  resolvePaymentGatewayMode
 } from '../../constants/profileCustomization';
 import { loadImageElement, readImageFileAsDataUrl } from '../../utils/examHelpers';
 import CoverUnlockQrCard from '../common/CoverUnlockQrCard';
@@ -524,10 +525,13 @@ export default function PaymentConfigModal({
     }
   };
 
+  const effectivePayosChecksum = Boolean(
+    secretsForm.payosChecksumKey.trim() || (flags.hasPayosChecksumKey && !clearSecrets.payosChecksumKey)
+  );
   const effectivePayosFull = Boolean(
     payosClientId.trim() &&
     (secretsForm.payosApiKey.trim() || (flags.hasPayosApiKey && !clearSecrets.payosApiKey)) &&
-    (secretsForm.payosChecksumKey.trim() || (flags.hasPayosChecksumKey && !clearSecrets.payosChecksumKey))
+    effectivePayosChecksum
   );
   const payosPartiallyFilled = Boolean(
     (payosClientId.trim() || secretsForm.payosApiKey.trim() || secretsForm.payosChecksumKey.trim() || flags.hasPayosChecksumKey || flags.hasPayosApiKey) &&
@@ -537,13 +541,27 @@ export default function PaymentConfigModal({
     secretsForm.bankBridgeSecret.trim() ||
     (flags.hasBankBridgeSecret && !clearSecrets.bankBridgeSecret)
   );
-  const effectiveAutoVerify = Boolean(
-    effectiveBankBridgeActive ||
-    effectivePayosFull ||
+  const effectiveSepayActive = Boolean(
     secretsForm.sepayApiKey.trim() ||
-    (flags.hasSepayApiKey && !clearSecrets.sepayApiKey) ||
-    (flags.hasPayosChecksumKey && !clearSecrets.payosChecksumKey)
+    (flags.hasSepayApiKey && !clearSecrets.sepayApiKey)
   );
+  const effectiveGateway = resolvePaymentGatewayMode(draft, {
+    hasBankBridgeSecret: effectiveBankBridgeActive,
+    hasSepayApiKey: effectiveSepayActive,
+    hasPayosFull: effectivePayosFull,
+    hasPayosChecksumKey: effectivePayosChecksum
+  });
+  const effectiveAutoVerify = effectiveGateway.autoVerifyEnabled;
+  const activeGatewaySummaryText =
+    effectiveGateway.activeGateway === 'direct_bridge'
+      ? 'Cổng cá nhân trực tiếp (VietQR + Bank Bridge 0đ • không qua trung gian)'
+      : effectiveGateway.activeGateway === 'direct_sepay'
+      ? 'Cổng cá nhân trực tiếp (VietQR + SePay)'
+      : effectiveGateway.activeGateway === 'direct_manual'
+      ? 'VietQR tài khoản cá nhân trực tiếp (duyệt tay / chưa bật Bank Bridge)'
+      : effectiveGateway.activeGateway === 'payos'
+      ? 'Cổng trung gian PayOS'
+      : 'Chưa cấu hình tài khoản nhận tiền';
   const activeBridgeSecretPreview = secretsForm.bankBridgeSecret.trim() || '<DAN_KHOA_BANK_BRIDGE_CUA_BAN>';
   const macrodroidJsonSnippet = JSON.stringify(
     {
@@ -895,7 +913,7 @@ export default function PaymentConfigModal({
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-extrabold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
                     <Webhook className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                    Tự Động Duyệt Quét QR (Trực Tiếp 0đ / PayOS / SePay)
+                    Tự Động Duyệt Quét QR (Ưu Tiên Cổng Cá Nhân 0đ)
                   </span>
                   <span className={`px-2 py-0.5 rounded-full text-xs font-black ${
                     effectiveAutoVerify
@@ -904,6 +922,54 @@ export default function PaymentConfigModal({
                   }`}>
                     {effectiveAutoVerify ? 'Đang bật Tự Động' : 'Duyệt Tay'}
                   </span>
+                </div>
+
+                {/* Gateway Priority Selector */}
+                <div className="p-2.5 rounded-xl bg-white/90 dark:bg-slate-900/80 border border-emerald-200/90 dark:border-slate-700 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-xs font-extrabold text-slate-800 dark:text-white">
+                      Thứ tự ưu tiên cổng thanh toán cho học sinh
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-teal-100 dark:bg-teal-500/20 text-teal-800 dark:text-teal-200 text-[11px] font-extrabold">
+                      Đang chạy: {activeGatewaySummaryText}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDraft(prev => ({ ...prev, preferredGateway: 'direct' }))}
+                      className={`px-2.5 py-2 rounded-lg border text-left transition ${
+                        draft.preferredGateway !== 'payos'
+                          ? 'bg-teal-50 dark:bg-teal-950/50 border-teal-500 text-teal-900 dark:text-teal-100 ring-1 ring-teal-500/40'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="text-xs font-extrabold flex items-center justify-between gap-1">
+                        <span>1. Cổng cá nhân trực tiếp</span>
+                        {draft.preferredGateway !== 'payos' && <CheckCircle2 className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />}
+                      </div>
+                      <p className="text-[11px] opacity-80 mt-0.5">
+                        Mặc định • VietQR STK cá nhân + Bank Bridge 0đ (không qua PayOS).
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDraft(prev => ({ ...prev, preferredGateway: 'payos' }))}
+                      className={`px-2.5 py-2 rounded-lg border text-left transition ${
+                        draft.preferredGateway === 'payos'
+                          ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-500 text-amber-900 dark:text-amber-100 ring-1 ring-amber-500/40'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="text-xs font-extrabold flex items-center justify-between gap-1">
+                        <span>2. Ưu tiên PayOS</span>
+                        {draft.preferredGateway === 'payos' && <CheckCircle2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0" />}
+                      </div>
+                      <p className="text-[11px] opacity-80 mt-0.5">
+                        Chỉ dùng khi muốn tạo QR động qua cổng trung gian PayOS.
+                      </p>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Self-Hosted Bank Bridge Card (No SePay / No PayOS needed!) */}
@@ -1290,13 +1356,19 @@ export default function PaymentConfigModal({
 
                 {/* PayOS Card (requires all 3: Client ID + API Key + Checksum Key) */}
                 <div className="p-3 rounded-xl bg-white/85 dark:bg-slate-900/70 border border-emerald-200/80 dark:border-slate-700 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-extrabold text-slate-800 dark:text-white">
-                      2. Hoặc Cổng PayOS (dán đủ 3 mã từ Thông tin tích hợp)
+                      2. Cổng PayOS dự phòng (dán đủ 3 mã từ Thông tin tích hợp)
                     </span>
                     {effectivePayosFull && (
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-black">
-                        ✓ Đủ 3 mã PayOS
+                      <span className={`px-1.5 py-0.5 rounded text-xs font-black ${
+                        effectiveGateway.usePayos
+                          ? 'bg-emerald-100 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}>
+                        {effectiveGateway.usePayos
+                          ? '✓ Đang dùng PayOS'
+                          : '✓ Đủ 3 mã (Dự phòng — Cổng cá nhân đang ưu tiên)'}
                       </span>
                     )}
                   </div>
@@ -1431,6 +1503,11 @@ export default function PaymentConfigModal({
                 paymentConfig={{
                   ...draft,
                   hasBankBridgeSecret: effectiveBankBridgeActive,
+                  hasSepayApiKey: effectiveSepayActive,
+                  hasPayosFull: effectivePayosFull,
+                  activeGateway: effectiveGateway.activeGateway,
+                  useDirectPersonalGateway: effectiveGateway.useDirectPersonal,
+                  usePayosGateway: effectiveGateway.usePayos,
                   autoVerifyEnabled: effectiveAutoVerify
                 }}
                 isPreview={true}

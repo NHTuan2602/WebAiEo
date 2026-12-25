@@ -4034,6 +4034,8 @@ export function normalizePaymentConfig(raw = {}) {
       ? rawDonateQr
       : '';
   const donateMessage = String(obj.donateMessage || '').trim().slice(0, 240);
+  const rawPreferredGateway = String(obj.preferredGateway || '').trim().toLowerCase();
+  const preferredGateway = rawPreferredGateway === 'payos' ? 'payos' : 'direct';
 
   const rawPaidPrices = obj.paidTitlePrices && typeof obj.paidTitlePrices === 'object' ? obj.paidTitlePrices : {};
   const paidTitlePrices = {};
@@ -4067,7 +4069,57 @@ export function normalizePaymentConfig(raw = {}) {
     donateQrUrl,
     donateMessage,
     paymentNoteHint,
+    preferredGateway,
     paidTitlePrices
+  };
+}
+
+export function resolvePaymentGatewayMode(paymentConfig = {}, secretFlags = null) {
+  const cfg = normalizePaymentConfig(paymentConfig || {});
+  const flags =
+    secretFlags && typeof secretFlags === 'object'
+      ? secretFlags
+      : paymentConfig && typeof paymentConfig === 'object'
+      ? paymentConfig
+      : {};
+  const hasCustomQr = Boolean(cfg.customQrUrl);
+  const hasPersonalBank = Boolean(hasCustomQr || (cfg.bankCode && cfg.accountNumber));
+  const hasBankBridge = Boolean(flags.hasBankBridgeSecret || flags.bankBridgeSecret);
+  const hasSepay = Boolean(flags.hasSepayApiKey || flags.sepayApiKey);
+  const hasPayosFull = Boolean(
+    flags.hasPayosFull ||
+    (flags.payosClientId && flags.payosApiKey && flags.payosChecksumKey)
+  );
+  const hasPayosWebhook = Boolean(hasPayosFull || flags.hasPayosChecksumKey || flags.payosChecksumKey);
+
+  // Default ('direct'): always prioritize the Admin's direct personal bank gateway (no intermediary).
+  // PayOS is only used when Admin explicitly selects preferredGateway='payos' OR when no personal bank is configured.
+  const usePayos = Boolean(
+    !hasCustomQr &&
+    hasPayosFull &&
+    (cfg.preferredGateway === 'payos' || !hasPersonalBank)
+  );
+  const useDirectPersonal = Boolean(!usePayos && hasPersonalBank);
+  const activeGateway = usePayos
+    ? 'payos'
+    : useDirectPersonal
+    ? (hasBankBridge ? 'direct_bridge' : hasSepay ? 'direct_sepay' : 'direct_manual')
+    : 'unconfigured';
+  const autoVerifyEnabled = usePayos
+    ? hasPayosWebhook
+    : Boolean(hasBankBridge || hasSepay);
+
+  return {
+    preferredGateway: cfg.preferredGateway,
+    hasCustomQr,
+    hasPersonalBank,
+    hasBankBridge,
+    hasSepay,
+    hasPayosFull,
+    useDirectPersonal,
+    usePayos,
+    activeGateway,
+    autoVerifyEnabled
   };
 }
 
