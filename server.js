@@ -8,6 +8,7 @@ import { attachSyncMiddleware, createPersistentSyncStore, migrateStoreMediaToR2 
 import { isR2Configured } from './r2Storage.js';
 import { getBackupConfigStatus, scheduleDailyBackup } from './backupService.js';
 import { telegramNotifier } from './telegramNotifier.js';
+import { TELEGRAM_BOT_COMMANDS } from './telegramBotHandler.js';
 import { createSystemTelemetry } from './systemTelemetry.js';
 import { isDriveSyncConfigured, scheduleDailyFinanceDriveSync } from './financeService.js';
 
@@ -567,15 +568,31 @@ export function createProductionServer({ port = Number(process.env.PORT) || 4173
     telemetry.startSchedulers({ notifier });
 
     if (process.env.DISABLE_BOOT_TELEGRAM !== '1') {
+      const hostLabel = process.env.RAILWAY_PUBLIC_DOMAIN || 'luyenthiieltsnhatrang.up.railway.app';
       notifier
         ?.notifyServerBoot?.({
           r2Configured: isR2Configured(),
           backupConfigured: backupStatus.configured,
           nextBackupVn: nextBackup.nextRunVn,
           version: store.version,
-          hostLabel: process.env.RAILWAY_PUBLIC_DOMAIN || 'luyenthiieltsnhatrang.up.railway.app'
+          hostLabel
         })
         ?.catch?.(() => {});
+      if (notifier?.isConfigured?.() && hostLabel && !/^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(hostLabel)) {
+        const webhookUrl = `https://${hostLabel.replace(/^https?:\/\//i, '').replace(/\/+$/, '')}/api/sync/telegram/webhook`;
+        notifier
+          ?.setWebhook?.({
+            webhookUrl,
+            secretToken: notifier.getWebhookSecret?.()
+          })
+          ?.then(r => {
+            if (r?.ok) console.log(`[Telegram] Webhook registered at ${webhookUrl}`);
+          })
+          ?.catch?.(() => {});
+        notifier
+          ?.setMyCommands?.(TELEGRAM_BOT_COMMANDS)
+          ?.catch?.(() => {});
+      }
     }
 
     const autoMigrateFlag = String(process.env.R2_AUTO_MIGRATE_ON_BOOT || '').trim().toLowerCase();

@@ -22,6 +22,7 @@ import {
   runEncryptedBackupToR2
 } from './backupService.js';
 import { telegramNotifier } from './telegramNotifier.js';
+import { createTelegramBotHandler } from './telegramBotHandler.js';
 import {
   assessPronunciationWithAzure,
   isAzureSpeechConfigured
@@ -5939,6 +5940,7 @@ function recordPaymentTransactionAndNotifyAdmin(
           gatewayLabel,
           orderCode: cleanOrderCode,
           txId: cleanTxId || record.id,
+          txRecordId: record.id,
           note: cleanNote
         })
       ).catch(() => {});
@@ -12550,7 +12552,8 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
               category,
               isPrivate: item.isPrivate,
               content,
-              isReply: false
+              isReply: false,
+              feedbackId: fbId
             })
           ).catch(() => {});
         }
@@ -12649,7 +12652,8 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
               isPrivate: Boolean(prevFb.isPrivate),
               content: text,
               isReply: true,
-              topicPreview: String(prevFb.content || '').slice(0, 140)
+              topicPreview: String(prevFb.content || '').slice(0, 140),
+              feedbackId: fbId
             })
           ).catch(() => {});
         }
@@ -15684,6 +15688,231 @@ export function attachSyncMiddleware(
   if (store && typeof store === 'object') {
     store._stopChatSweep = stopSyncTimers;
   }
+
+  const approveTransactionById = (txId, actorLabel = 'Admin (Telegram)') => {
+    const cleanId = String(txId || '').trim();
+    if (!cleanId || !Array.isArray(store.paymentTransactions)) {
+      return { ok: false, notFound: true };
+    }
+    const idx = store.paymentTransactions.findIndex(t => t && t.id === cleanId);
+    if (idx < 0) return { ok: false, notFound: true };
+    const existing = store.paymentTransactions[idx];
+    if (existing.status === 'paid') {
+      return { ok: true, alreadyPaid: true, record: existing };
+    }
+
+    const nowMs = Date.now();
+    const amt = Math.max(0, Math.round(Number(existing.amount) || 0));
+    const fulfillRes = fulfillPaidEntitlementForUser(store, {
+      userKey: existing.username,
+      itemType: existing.itemType || 'cover',
+      itemId: existing.itemId || '',
+      itemLabel: existing.itemLabel || '',
+      amount: amt,
+      orderCode: existing.orderCode || '',
+      gateway: 'telegram_approve',
+      txId: existing.txId || `tg:${cleanId}`,
+      confirmedBy: actorLabel,
+      nowMs
+    });
+
+    const updatedRecord = {
+      ...existing,
+      ...(fulfillRes.effectiveItemId ? { itemId: fulfillRes.effectiveItemId } : {}),
+      ...(fulfillRes.balanceBefore ? { balanceBefore: fulfillRes.balanceBefore } : {}),
+      ...(fulfillRes.balanceAfter ? { balanceAfter: fulfillRes.balanceAfter } : {}),
+      confirmedBy: String(actorLabel).slice(0, 48),
+      status: 'paid',
+      paidAt: nowMs
+    };
+    store.paymentTransactions[idx] = updatedRecord;
+
+    appendAdminAuditLog(store, { username: SUPER_ADMIN_USERNAME, name: actorLabel }, {
+      action: 'TELEGRAM_APPROVE_PAYMENT',
+      category: 'payment',
+      targetId: cleanId,
+      targetLabel: `${existing.itemLabel || existing.itemType} ← @${existing.username}`,
+      summary: `Duyệt nhanh ${formatVndCurrency(amt)} cho @${existing.username} qua Telegram`
+    });
+
+    const targetKey = findUserKeyInStore(store, existing.username) || existing.username;
+    bumpStoreScopeVersions({ live: true });
+    store._localMutated = true;
+    if (onFlush) onFlush(store);
+    else onChanged?.(store);
+    scheduleBroadcast(10, {
+      scopes: ['live'],
+      broadcastAll: false,
+      includeStaff: true,
+      targetUsernames: targetKey ? [targetKey] : []
+    });
+
+    return {
+      ok: true,
+      alreadyPaid: false,
+      record: updatedRecord,
+      balanceAfter: fulfillRes.balanceAfter || null
+    };
+  };
+
+  const rejectTransactionById = (txId, actorLabel = 'Admin (Telegram)') => {
+    const cleanId = String(txId || '').trim();
+    if (!cleanId || !Array.isArray(store.paymentTransactions)) {
+      return { ok: false, notFound: true };
+    }
+    const idx = store.paymentTransactions.findIndex(t => t && t.id === cleanId);
+    if (idx < 0) return { ok: false, notFound: true };
+    const existing = store.paymentTransactions[idx];
+    if (existing.status === 'paid') {
+      return { ok: false, alreadyPaid: true, record: existing };
+    }
+
+    store.paymentTransactions = store.paymentTransactions.filter(t => t && t.id !== cleanId);
+
+    const targetKey = findUserKeyInStore(store, existing.username) || existing.username;
+    const targetUser = targetKey ? store.users?.[targetKey] : null;
+    if (targetUser) {
+      const nextUser = { ...targetUser };
+      const itemType = String(existing.itemType || 'cover').trim();
+      if (itemType === 'cover') {
+        nextUser.coverUnlockRequestedAt = 0;
+      } else if (itemType === 'title' && nextUser.paidTitleRequested?.titleId === existing.itemId) {
+        nextUser.paidTitleRequested = null;
+      } else if (nextUser.subscriptionRequested?.itemType === itemType) {
+        if (!existing.itemId || String(nextUser.subscriptionRequested?.itemId || '') === String(existing.itemId)) {
+          nextUser.subscriptionRequested = null;
+        }
+      }
+      store.users[targetKey] = nextUser;
+
+      appendStoreNotification(
+        store,
+        {
+          title: '⚠️ Chưa xác nhận được giao dịch chuyển khoản',
+          message: `Yêu cầu thanh toán "${existing.itemLabel || existing.itemType}" (${formatVndCurrency(existing.amount || 0)}) chưa tìm thấy giao dịch khớp trên ngân hàng. Vui lòng kiểm tra lại hoặc nhắn Zalo Admin Tuấn để được hỗ trợ ngay!`,
+          type: 'payment',
+          targetUsernames: [targetKey],
+          createdBy: SUPER_ADMIN_USERNAME,
+          createdByName: actorLabel
+        },
+        null
+      );
+    }
+
+    appendAdminAuditLog(store, { username: SUPER_ADMIN_USERNAME, name: actorLabel }, {
+      action: 'TELEGRAM_REJECT_PAYMENT',
+      category: 'payment',
+      targetId: cleanId,
+      targetLabel: `${existing.itemLabel || existing.itemType} ← @${existing.username}`,
+      summary: `Từ chối/hủy yêu cầu báo CK ${formatVndCurrency(existing.amount || 0)} của @${existing.username} qua Telegram`
+    });
+
+    bumpStoreScopeVersions({ live: true });
+    store._localMutated = true;
+    if (onFlush) onFlush(store);
+    else onChanged?.(store);
+    scheduleBroadcast(10, {
+      scopes: ['live'],
+      broadcastAll: false,
+      includeStaff: true,
+      targetUsernames: targetKey ? [targetKey] : []
+    });
+
+    return { ok: true, rejected: true, record: existing };
+  };
+
+  const replyToFeedbackById = (feedbackId, replyText, actorLabel = 'Quản Trị Hệ Thống') => {
+    const cleanFbId = String(feedbackId || '').trim();
+    const cleanText = String(replyText || '').trim().slice(0, 2000);
+    if (!cleanFbId || !cleanText || !Array.isArray(store.adminFeedbacks)) {
+      return { ok: false, notFound: true };
+    }
+    const idx = store.adminFeedbacks.findIndex(f => f?.id === cleanFbId);
+    if (idx < 0) return { ok: false, notFound: true };
+    const prevFb = normalizeFeedbackItem(store.adminFeedbacks[idx]);
+    if (!prevFb) return { ok: false, notFound: true };
+
+    const nowMs = Date.now();
+    const nowLabel = new Date(nowMs).toLocaleString('vi-VN');
+    const newMsg = {
+      id: `fbm_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
+      senderUsername: SUPER_ADMIN_USERNAME,
+      senderName: actorLabel || 'Quản Trị Hệ Thống',
+      senderRole: 'superadmin',
+      isAdmin: true,
+      text: cleanText,
+      createdAt: nowLabel,
+      timestamp: nowMs
+    };
+    const updatedFb = {
+      ...prevFb,
+      messages: [...(prevFb.messages || []), newMsg].slice(-100),
+      adminReply: cleanText,
+      repliedAt: nowLabel,
+      unreadByAdmin: false,
+      unreadByAuthor: Boolean(prevFb.authorUsername && prevFb.authorUsername !== SUPER_ADMIN_USERNAME),
+      lastMessageAt: nowMs,
+      lastMessagePreview: cleanText.slice(0, 140)
+    };
+    store.adminFeedbacks = [
+      ...store.adminFeedbacks.slice(0, idx),
+      updatedFb,
+      ...store.adminFeedbacks.slice(idx + 1)
+    ];
+
+    if (prevFb.authorUsername && prevFb.authorUsername !== SUPER_ADMIN_USERNAME) {
+      appendStoreNotification(
+        store,
+        {
+          title: '💬 Phản hồi góp ý từ Quản Trị Hệ Thống',
+          message: cleanText.slice(0, 220),
+          type: 'feedback',
+          feedbackId: cleanFbId,
+          targetUsernames: [prevFb.authorUsername],
+          createdBy: SUPER_ADMIN_USERNAME,
+          createdByName: actorLabel || 'Quản Trị Hệ Thống'
+        },
+        null
+      );
+    }
+
+    bumpStoreScopeVersions({ live: true });
+    store._localMutated = true;
+    if (onFlush) onFlush(store);
+    else onChanged?.(store);
+    scheduleBroadcast(10, {
+      scopes: ['live'],
+      broadcastAll: false,
+      includeStaff: true,
+      targetUsernames: prevFb.authorUsername ? [prevFb.authorUsername] : []
+    });
+
+    return {
+      ok: true,
+      authorUsername: prevFb.authorUsername,
+      authorName: prevFb.authorName
+    };
+  };
+
+  const telegramBotHandler = createTelegramBotHandler({
+    store,
+    notifier,
+    helpers: {
+      approveTransactionById,
+      rejectTransactionById,
+      replyToFeedbackById,
+      formatVnd: formatVndCurrency,
+      findUserKey: (uname) => findUserKeyInStore(store, uname),
+      getTelemetrySnapshot: () => activeTelemetry.getSnapshot({ telegram: notifier.getStatus() }),
+      getFinanceSummary: (monthKey) => buildFinanceSummary(store, { monthKey }),
+      runBackupNow: () =>
+        runEncryptedBackupToR2({
+          persistFile: store._persistFile,
+          flushPersist: onFlush ? () => onFlush(store) : null,
+          reason: 'telegram_admin'
+        })
+    }
+  });
 
   const sendJsonResponse = (res, statusCode, dataObj, req = null, extraHeaders = null) => {
     res.statusCode = statusCode;
@@ -18801,6 +19030,33 @@ export function attachSyncMiddleware(
         );
       } catch (err) {
         sendJsonResponse(res, 500, { ok: false, error: err?.message || 'Failed to list backups' }, req);
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && reqUrl === '/telegram/webhook') {
+      const ip = getClientIp(req);
+      if (!checkRateLimit(store._rateLimits, `tg_webhook:${ip}`, 60, 60 * 1000)) {
+        sendJsonResponse(res, 429, { ok: false, error: 'Too many requests' }, req);
+        return;
+      }
+      const expectedSecret = typeof notifier?.getWebhookSecret === 'function' ? notifier.getWebhookSecret() : '';
+      if (!expectedSecret) {
+        sendJsonResponse(res, 503, { ok: false, error: 'Telegram bot is not configured' }, req);
+        return;
+      }
+      const providedSecret = String(req.headers?.['x-telegram-bot-api-secret-token'] || '').trim();
+      if (!providedSecret || !timingSafeStringMatch(providedSecret, expectedSecret)) {
+        sendJsonResponse(res, 401, { ok: false, error: 'Invalid webhook secret' }, req);
+        return;
+      }
+      try {
+        const update = await readJsonBody(req, 256 * 1024);
+        const result = await telegramBotHandler.handleUpdate(update);
+        sendJsonResponse(res, 200, { ok: true, ...result }, req);
+      } catch (err) {
+        console.warn('[Telegram Webhook] Handler error:', err?.message || err);
+        sendJsonResponse(res, 200, { ok: false, handled: false }, req);
       }
       return;
     }

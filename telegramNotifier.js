@@ -3,9 +3,36 @@
  * Reads process.env.TELEGRAM_BOT_TOKEN and process.env.TELEGRAM_CHAT_ID.
  * Gracefully degrades (warns once, never crashes) when env vars are omitted.
  */
+import crypto from 'node:crypto';
 import { formatVietnamReadableTime } from './backupService.js';
 
 export const DEFAULT_DEDUP_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
+
+export function computeTelegramWebhookSecret(botToken = '', explicitSecret = '') {
+  const cleanExplicit = String(explicitSecret || '')
+    .trim()
+    .replace(/[^A-Za-z0-9_-]/g, '')
+    .slice(0, 256);
+  if (cleanExplicit) return cleanExplicit;
+  const cleanToken = String(botToken || '').trim();
+  if (!cleanToken) return '';
+  return crypto
+    .createHmac('sha256', cleanToken)
+    .update('webaieo_tg_webhook_v1')
+    .digest('hex')
+    .slice(0, 48);
+}
+
+export function truncateTelegramCallbackData(value, maxBytes = 64) {
+  const str = String(value || '');
+  if (Buffer.byteLength(str, 'utf8') <= maxBytes) return str;
+  let out = '';
+  for (const ch of str) {
+    if (Buffer.byteLength(out + ch, 'utf8') > maxBytes) break;
+    out += ch;
+  }
+  return out;
+}
 
 export function escapeTelegramHtml(input) {
   return String(input ?? '')
@@ -45,10 +72,21 @@ export function createTelegramNotifier({
     return Boolean(cfg.botToken && cfg.chatId);
   };
 
+  const getConfiguredChatId = () => {
+    const cfg = getConfig();
+    return String(cfg.chatId || '').trim();
+  };
+
+  const getWebhookSecret = () => {
+    const cfg = getConfig();
+    return computeTelegramWebhookSecret(cfg.botToken, process.env.TELEGRAM_WEBHOOK_SECRET || '');
+  };
+
   const getStatus = () => {
     const cfg = getConfig();
     return {
       configured: Boolean(cfg.botToken && cfg.chatId),
+      webhookConfigured: Boolean(cfg.botToken && cfg.chatId && getWebhookSecret()),
       chatIdMasked: cfg.chatId
         ? cfg.chatId.length > 4
           ? `${cfg.chatId.slice(0, 2)}***${cfg.chatId.slice(-2)}`
@@ -58,6 +96,65 @@ export function createTelegramNotifier({
       lastSentAt,
       lastError
     };
+  };
+
+  const callTelegramApi = async (method, payload = {}, { timeoutMs = 10_000, trackSent = false } = {}) => {
+    const cfg = getConfig();
+    if (!cfg.botToken) {
+      if (!warnedMissingConfig) {
+        warnedMissingConfig = true;
+        console.warn('[Telegram] Skipped: missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID.');
+      }
+      return {
+        ok: false,
+        skipped: true,
+        reason: 'Chưa cấu hình TELEGRAM_BOT_TOKEN hoặc TELEGRAM_CHAT_ID trên máy chủ.'
+      };
+    }
+
+    const now = nowFn();
+    const url = `https://api.telegram.org/bot${cfg.botToken}/${method}`;
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), timeoutMs);
+      timeout.unref?.();
+      let resp;
+      try {
+        resp = await fetchImpl(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
+
+      const rawBody = await resp.text().catch(() => '');
+      let parsedBody = null;
+      try {
+        parsedBody = rawBody ? JSON.parse(rawBody) : null;
+      } catch {}
+
+      if (!resp.ok || parsedBody?.ok === false) {
+        const errDesc = parsedBody?.description || `HTTP ${resp.status}`;
+        lastError = `${errDesc} (${formatVietnamReadableTime(now)})`;
+        console.warn(`[Telegram] ${method} failed: ${errDesc}`);
+        return { ok: false, error: errDesc, status: resp.status };
+      }
+
+      if (trackSent) {
+        lastSentAt = new Date(now).toISOString();
+        lastError = null;
+        totalSent += 1;
+      }
+      return { ok: true, result: parsedBody?.result ?? null, messageId: parsedBody?.result?.message_id || null };
+    } catch (err) {
+      const errMsg = err?.name === 'AbortError' ? `Telegram API timeout (${Math.round(timeoutMs / 1000)}s)` : (err?.message || String(err));
+      lastError = `${errMsg} (${formatVietnamReadableTime(now)})`;
+      console.warn(`[Telegram] Network error on ${method}: ${errMsg}`);
+      return { ok: false, error: errMsg };
+    }
   };
 
   const pruneStaleDedup = (now) => {
@@ -74,10 +171,14 @@ export function createTelegramNotifier({
     dedupKey = '',
     cooldownMs = defaultCooldownMs,
     force = false,
-    parseMode = 'HTML'
+    parseMode = 'HTML',
+    replyMarkup = null,
+    replyToMessageId = null,
+    chatIdOverride = ''
   } = {}) => {
     const cfg = getConfig();
-    if (!cfg.botToken || !cfg.chatId) {
+    const targetChatId = String(chatIdOverride || cfg.chatId || '').trim();
+    if (!cfg.botToken || !targetChatId) {
       if (!warnedMissingConfig) {
         warnedMissingConfig = true;
         console.warn('[Telegram] Skipped: missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID.');
@@ -125,57 +226,89 @@ export function createTelegramNotifier({
       finalText = `${finalText.slice(0, 3930)}...\n<i>(cắt bớt)</i>`;
     }
 
-    const url = `https://api.telegram.org/bot${cfg.botToken}/sendMessage`;
     const payload = {
-      chat_id: cfg.chatId,
+      chat_id: targetChatId,
       text: finalText,
       parse_mode: parseMode,
       disable_web_page_preview: true
     };
-    if (cfg.threadId) {
+    if (!chatIdOverride && cfg.threadId) {
       const parsedThread = Number(cfg.threadId);
       if (Number.isFinite(parsedThread)) payload.message_thread_id = parsedThread;
     }
-
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 10_000);
-      timeout.unref?.();
-      let resp;
-      try {
-        resp = await fetchImpl(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: controller.signal
-        });
-      } finally {
-        clearTimeout(timeout);
-      }
-
-      const rawBody = await resp.text().catch(() => '');
-      let parsedBody = null;
-      try {
-        parsedBody = rawBody ? JSON.parse(rawBody) : null;
-      } catch {}
-
-      if (!resp.ok || parsedBody?.ok === false) {
-        const errDesc = parsedBody?.description || `HTTP ${resp.status}`;
-        lastError = `${errDesc} (${formatVietnamReadableTime(now)})`;
-        console.warn(`[Telegram] sendMessage failed: ${errDesc}`);
-        return { ok: false, error: errDesc, status: resp.status };
-      }
-
-      lastSentAt = new Date(now).toISOString();
-      lastError = null;
-      totalSent += 1;
-      return { ok: true, messageId: parsedBody?.result?.message_id || null };
-    } catch (err) {
-      const errMsg = err?.name === 'AbortError' ? 'Telegram API timeout (10s)' : (err?.message || String(err));
-      lastError = `${errMsg} (${formatVietnamReadableTime(now)})`;
-      console.warn(`[Telegram] Network error: ${errMsg}`);
-      return { ok: false, error: errMsg };
+    if (replyMarkup && typeof replyMarkup === 'object') {
+      payload.reply_markup = replyMarkup;
     }
+    const parsedReplyId = Number(replyToMessageId);
+    if (Number.isInteger(parsedReplyId) && parsedReplyId > 0) {
+      payload.reply_to_message_id = parsedReplyId;
+    }
+
+    return callTelegramApi('sendMessage', payload, { trackSent: true });
+  };
+
+  const answerCallbackQuery = async ({ callbackQueryId, text = '', showAlert = false } = {}) => {
+    const cleanId = String(callbackQueryId || '').trim();
+    if (!cleanId) return { ok: false, skipped: true };
+    const payload = { callback_query_id: cleanId };
+    if (text) payload.text = String(text).slice(0, 200);
+    if (showAlert) payload.show_alert = true;
+    return callTelegramApi('answerCallbackQuery', payload);
+  };
+
+  const editMessageText = async ({ chatId = '', messageId, text, parseMode = 'HTML', replyMarkup = null } = {}) => {
+    const targetChatId = String(chatId || getConfig().chatId || '').trim();
+    const targetMsgId = Number(messageId);
+    if (!targetChatId || !Number.isInteger(targetMsgId) || targetMsgId <= 0) {
+      return { ok: false, skipped: true };
+    }
+    let finalText = String(text || '').trim();
+    if (finalText.length > 3950) {
+      finalText = `${finalText.slice(0, 3930)}...\n<i>(cắt bớt)</i>`;
+    }
+    const payload = {
+      chat_id: targetChatId,
+      message_id: targetMsgId,
+      text: finalText,
+      parse_mode: parseMode,
+      disable_web_page_preview: true
+    };
+    if (replyMarkup && typeof replyMarkup === 'object') {
+      payload.reply_markup = replyMarkup;
+    }
+    return callTelegramApi('editMessageText', payload);
+  };
+
+  const editMessageReplyMarkup = async ({ chatId = '', messageId, replyMarkup = null } = {}) => {
+    const targetChatId = String(chatId || getConfig().chatId || '').trim();
+    const targetMsgId = Number(messageId);
+    if (!targetChatId || !Number.isInteger(targetMsgId) || targetMsgId <= 0) {
+      return { ok: false, skipped: true };
+    }
+    const payload = {
+      chat_id: targetChatId,
+      message_id: targetMsgId,
+      reply_markup: replyMarkup && typeof replyMarkup === 'object' ? replyMarkup : { inline_keyboard: [] }
+    };
+    return callTelegramApi('editMessageReplyMarkup', payload);
+  };
+
+  const setWebhook = async ({ webhookUrl, secretToken = '', allowedUpdates = ['message', 'callback_query'] } = {}) => {
+    const cleanUrl = String(webhookUrl || '').trim();
+    if (!cleanUrl) return { ok: false, skipped: true, reason: 'Missing webhookUrl' };
+    const payload = {
+      url: cleanUrl,
+      allowed_updates: allowedUpdates,
+      drop_pending_updates: false
+    };
+    const effectiveSecret = String(secretToken || getWebhookSecret() || '').trim();
+    if (effectiveSecret) payload.secret_token = effectiveSecret;
+    return callTelegramApi('setWebhook', payload);
+  };
+
+  const setMyCommands = async (commands = []) => {
+    if (!Array.isArray(commands) || commands.length === 0) return { ok: false, skipped: true };
+    return callTelegramApi('setMyCommands', { commands });
   };
 
   const notifyServerBoot = async ({ r2Configured, backupConfigured, nextBackupVn, version, hostLabel = 'luyenthiieltsnhatrang.up.railway.app' } = {}) => {
@@ -262,6 +395,7 @@ export function createTelegramNotifier({
     gatewayLabel = '',
     orderCode = '',
     txId = '',
+    txRecordId = '',
     note = ''
   } = {}) => {
     const now = nowFn();
@@ -298,12 +432,40 @@ export function createTelegramNotifier({
     }
     lines.push(`• Thời gian: <code>${escapeTelegramHtml(formatVietnamReadableTime(now))}</code>`);
 
+    const cleanRecordId = String(txRecordId || '').trim();
+    const cleanUsernameRaw = String(username || '').trim();
+    let replyMarkup = null;
+    if (status !== 'paid' && cleanRecordId) {
+      const inlineKeyboard = [
+        [
+          {
+            text: '✅ Duyệt & Mở khóa ngay',
+            callback_data: truncateTelegramCallbackData(`pay_ok:${cleanRecordId}`)
+          },
+          {
+            text: '❌ Hủy / Từ chối',
+            callback_data: truncateTelegramCallbackData(`pay_no:${cleanRecordId}`)
+          }
+        ]
+      ];
+      if (cleanUsernameRaw) {
+        inlineKeyboard.push([
+          {
+            text: '👤 Xem tài khoản',
+            callback_data: truncateTelegramCallbackData(`usr:${cleanUsernameRaw.slice(0, 48)}`)
+          }
+        ]);
+      }
+      replyMarkup = { inline_keyboard: inlineKeyboard };
+    }
+
     const dedupKey = txId ? `purchase:${String(txId).slice(0, 80)}` : '';
     return sendMessage({
       text: lines.join('\n'),
       dedupKey,
       cooldownMs: 60_000,
-      force: !dedupKey
+      force: !dedupKey,
+      replyMarkup
     });
   };
 
@@ -314,7 +476,8 @@ export function createTelegramNotifier({
     isPrivate = false,
     content = '',
     isReply = false,
-    topicPreview = ''
+    topicPreview = '',
+    feedbackId = ''
   } = {}) => {
     const now = nowFn();
     const safeName = escapeTelegramHtml(displayName || username || 'Học viên');
@@ -342,18 +505,48 @@ export function createTelegramNotifier({
     if (cleanBody) {
       lines.push(`• Nội dung:\n<blockquote>${escapeTelegramHtml(cleanBody)}</blockquote>`);
     }
+    const cleanFbId = String(feedbackId || '').trim();
+    if (cleanFbId) {
+      lines.push(`• Mã góp ý: <code>${escapeTelegramHtml(cleanFbId)}</code>`);
+    }
     lines.push(`• Thời gian: <code>${escapeTelegramHtml(formatVietnamReadableTime(now))}</code>`);
+
+    const cleanUsernameRaw = String(username || '').trim();
+    let replyMarkup = null;
+    if (cleanFbId) {
+      const row = [
+        {
+          text: '💬 Cách trả lời nhanh',
+          callback_data: truncateTelegramCallbackData(`fb_hint:${cleanFbId}`)
+        }
+      ];
+      if (cleanUsernameRaw) {
+        row.push({
+          text: '👤 Xem học viên',
+          callback_data: truncateTelegramCallbackData(`usr:${cleanUsernameRaw.slice(0, 48)}`)
+        });
+      }
+      replyMarkup = { inline_keyboard: [row] };
+    }
 
     return sendMessage({
       text: lines.join('\n'),
-      force: true
+      force: true,
+      replyMarkup
     });
   };
 
   return {
     isConfigured,
+    getConfiguredChatId,
+    getWebhookSecret,
     getStatus,
     sendMessage,
+    answerCallbackQuery,
+    editMessageText,
+    editMessageReplyMarkup,
+    setWebhook,
+    setMyCommands,
     notifyServerBoot,
     notifyCriticalError,
     notifyRamWarning,
