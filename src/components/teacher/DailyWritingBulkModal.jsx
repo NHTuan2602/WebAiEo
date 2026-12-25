@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { safeLocalGetJson, safeLocalRemove, safeLocalSetJson } from '../../utils/safeStorage';
 import {
   AlertTriangle,
+  BookOpen,
   Check,
   CheckCircle2,
   ClipboardCopy,
@@ -47,6 +48,7 @@ import {
   applyUploadedAnswerKeyFilesToListeningDrafts,
   buildBulkDestinationFolderOptions,
   buildDailyListeningTestObjects,
+  buildDailyReadingTestObjects,
   buildDailyTask1TestObjects,
   buildDailyTask2TestObjects,
   clearBulkWritingImportHistory,
@@ -54,6 +56,7 @@ import {
   detectTestImportIssue,
   loadBulkWritingImportHistory,
   runBulkListeningAiPipeline,
+  runBulkReadingAiPipeline,
   runBulkTask1AiPipeline,
   runBulkTask2AiPipeline
 } from '../../utils/dailyWritingBulkAi';
@@ -67,6 +70,7 @@ function formatBytes(bytes = 0) {
 }
 
 const BULK_LISTENING_DRAFTS_CACHE_KEY = 'ielts_bulk_listening_drafts_v1';
+const BULK_READING_DRAFTS_CACHE_KEY = 'ielts_bulk_reading_drafts_v1';
 
 function loadCachedListeningDrafts() {
   const parsed = safeLocalGetJson(BULK_LISTENING_DRAFTS_CACHE_KEY, []);
@@ -89,7 +93,32 @@ function saveCachedListeningDrafts(drafts) {
   safeLocalSetJson(BULK_LISTENING_DRAFTS_CACHE_KEY, compact, { maxBytes: 512 * 1024 });
 }
 
+function loadCachedReadingDrafts() {
+  const parsed = safeLocalGetJson(BULK_READING_DRAFTS_CACHE_KEY, []);
+  return Array.isArray(parsed) ? parsed.filter(d => d && Array.isArray(d.passages) && d.passages.length > 0) : [];
+}
+
+function saveCachedReadingDrafts(drafts) {
+  if (!Array.isArray(drafts) || drafts.length === 0) {
+    safeLocalRemove(BULK_READING_DRAFTS_CACHE_KEY);
+    return;
+  }
+  const compact = drafts.map(d => ({
+    ...d,
+    passages: (Array.isArray(d.passages) ? d.passages : []).map(p => ({
+      ...p,
+      imageUrl: String(p?.imageUrl || '').startsWith('data:') ? '' : p?.imageUrl || '',
+      questions: (Array.isArray(p?.questions) ? p.questions : []).map(q => ({
+        ...q,
+        imageUrl: String(q?.imageUrl || '').startsWith('data:') ? '' : q?.imageUrl || ''
+      }))
+    }))
+  }));
+  safeLocalSetJson(BULK_READING_DRAFTS_CACHE_KEY, compact, { maxBytes: 512 * 1024 });
+}
+
 function normalizeBulkMode(raw) {
+  if (raw === 'reading') return 'reading';
   if (raw === 'listening') return 'listening';
   if (raw === 'task1') return 'task1';
   return 'task2';
@@ -100,6 +129,7 @@ function pickInitialDestFolderValue({
   dailyCustomFolders,
   dailyFolderLabels,
   customFolderId,
+  readingSubCategory,
   listeningSubCategory,
   task1SubCategory
 }) {
@@ -107,6 +137,10 @@ function pickInitialDestFolderValue({
   if (customFolderId) {
     const customVal = `custom::${customFolderId}`;
     if (opts.some(o => o.value === customVal)) return customVal;
+  }
+  if (mode === 'reading' && readingSubCategory) {
+    const subVal = `builtin::${readingSubCategory}`;
+    if (opts.some(o => o.value === subVal)) return subVal;
   }
   if (mode === 'listening' && listeningSubCategory) {
     const subVal = `builtin::${listeningSubCategory}`;
@@ -121,8 +155,9 @@ function pickInitialDestFolderValue({
 
 export default function DailyWritingBulkModal({
   isOpen = false,
-  initialMode = 'task2', // 'listening' | 'task1' | 'task2'
+  initialMode = 'task2', // 'reading' | 'listening' | 'task1' | 'task2'
   initialTask1SubCategory = 'w1_dynamic',
+  initialReadingSubCategory = 'shw_1',
   initialListeningSubCategory = 'listening_shw',
   initialCustomFolderId = '',
   dailyCustomFolders = [],
@@ -146,6 +181,7 @@ export default function DailyWritingBulkModal({
       dailyCustomFolders,
       dailyFolderLabels,
       customFolderId: initialCustomFolderId,
+      readingSubCategory: initialReadingSubCategory,
       listeningSubCategory: initialListeningSubCategory,
       task1SubCategory: initialTask1SubCategory
     })
@@ -153,6 +189,16 @@ export default function DailyWritingBulkModal({
   const [showHistoryPanel, setShowHistoryPanel] = useState(Boolean(initialShowHistory));
   const [importHistory, setImportHistory] = useState(() => loadBulkWritingImportHistory());
   const [t1OnlyWarnings, setT1OnlyWarnings] = useState(false);
+
+  // Reading inputs & drafts (auto-restored from localStorage so reload never loses AI progress)
+  const [rFiles, setRFiles] = useState([]);
+  const [rDrafts, setRDrafts] = useState(() => loadCachedReadingDrafts());
+  const [rDraftsRestoredFromCache, setRDraftsRestoredFromCache] = useState(() => loadCachedReadingDrafts().length > 0);
+  const [rPage, setRPage] = useState(1);
+
+  useEffect(() => {
+    saveCachedReadingDrafts(rDrafts);
+  }, [rDrafts]);
 
   // Listening inputs & drafts (auto-restored from localStorage so reload never loses AI progress)
   const [lPdfFiles, setLPdfFiles] = useState([]);
@@ -217,6 +263,7 @@ export default function DailyWritingBulkModal({
         dailyCustomFolders,
         dailyFolderLabels,
         customFolderId: initialCustomFolderId,
+        readingSubCategory: initialReadingSubCategory,
         listeningSubCategory: initialListeningSubCategory,
         task1SubCategory: initialTask1SubCategory
       })
@@ -229,6 +276,7 @@ export default function DailyWritingBulkModal({
     isOpen,
     initialMode,
     initialTask1SubCategory,
+    initialReadingSubCategory,
     initialListeningSubCategory,
     initialCustomFolderId,
     dailyCustomFolders,
@@ -262,7 +310,14 @@ export default function DailyWritingBulkModal({
       kind: 'root',
       label: 'Thư mục gốc',
       pathLabel: 'Thư mục gốc',
-      subCategory: mode === 'listening' ? 'listening_shw' : mode === 'task2' ? 'w2_essay' : '',
+      subCategory:
+        mode === 'reading'
+          ? 'shw_1'
+          : mode === 'listening'
+          ? 'listening_shw'
+          : mode === 'task2'
+          ? 'w2_essay'
+          : '',
       customFolderId: '',
       depth: 0
     };
@@ -276,6 +331,7 @@ export default function DailyWritingBulkModal({
         dailyCustomFolders,
         dailyFolderLabels,
         customFolderId: initialCustomFolderId,
+        readingSubCategory: initialReadingSubCategory,
         listeningSubCategory: initialListeningSubCategory,
         task1SubCategory: t1SubCategory
       })
@@ -290,6 +346,134 @@ export default function DailyWritingBulkModal({
       if (t1Drafts.length > 0) {
         setT1Drafts(prev => prev.map(d => ({ ...d, dailySubCategory: matched.subCategory })));
       }
+    }
+  };
+
+  // ==========================================
+  // READING FILE HANDLERS (WORD .DOCX & PDF MULTI-PASSAGE)
+  // ==========================================
+  const handleSelectReadingFiles = (e) => {
+    const raw = Array.from(e.target.files || []);
+    e.target.value = '';
+    const legacyDoc = raw.filter(f => /\.doc$/i.test(f.name || '') && !/\.docx$/i.test(f.name || ''));
+    if (legacyDoc.length > 0) {
+      setWarnings(prev => [
+        ...prev,
+        ...legacyDoc.map(f => `File "${f.name}" là .doc đời cũ — hãy mở bằng Word/Google Docs và lưu lại thành .docx.`)
+      ]);
+    }
+    const valid = raw.filter(
+      f =>
+        f.type === 'application/pdf' ||
+        f.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+        /\.(?:pdf|docx)$/i.test(f.name || '')
+    );
+    if (valid.length === 0) return;
+    setErrorMsg('');
+    setRFiles(prev => [...prev, ...valid]);
+    showToast?.(`Đã chọn ${valid.length} file đề Reading (.docx / .pdf).`, 'info');
+  };
+
+  const handleRunReadingAi = async () => {
+    if (running || t1Unpacking) return;
+    setErrorMsg('');
+    setWarnings([]);
+    if (rFiles.length === 0) {
+      setErrorMsg('Hãy tải lên ít nhất 1 file Word (.docx) hoặc PDF đề Reading để AI tách & trích xuất.');
+      return;
+    }
+
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setRunning(true);
+    setProgress({
+      phase: 'reading_split',
+      done: 0,
+      total: rFiles.length,
+      message: `Đang quét & tách từng bài đọc từ ${rFiles.length} file Reading (.docx/.pdf)...`
+    });
+
+    try {
+      const res = await runBulkReadingAiPipeline({
+        examFiles: rFiles,
+        apiKey: aiApiKey,
+        signal: controller.signal,
+        onProgress: p => setProgress(p),
+        onDraftReady: (draftItem, _allSoFar, modelName) => {
+          setRDraftsRestoredFromCache(false);
+          setRDrafts(prev => {
+            const next = [...prev, draftItem];
+            saveCachedReadingDrafts(next);
+            return next;
+          });
+          if (modelName) setUsedModelLabel(modelName);
+        }
+      });
+      setRPage(1);
+      setWarnings(res.warnings || []);
+      if (res.model) setUsedModelLabel(res.model);
+      showToast?.(
+        `AI đã tách & trích xuất xong ${res.drafts.length} bài đọc Reading! Kiểm tra lại rồi bấm Đăng Công Khai.`
+      );
+    } catch (err) {
+      setErrorMsg(err?.message || 'Không thể xử lý hàng loạt bài đọc Reading.');
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const handleConfirmSaveReading = async () => {
+    if (saving || running) return;
+    const selectedItems = rDrafts.filter(d => d.selected !== false && Array.isArray(d.passages) && d.passages.length > 0);
+    if (selectedItems.length === 0) {
+      setErrorMsg('Chưa có bài đọc Reading nào được chọn để đăng.');
+      return;
+    }
+    setSaving(true);
+    setErrorMsg('');
+    try {
+      const targetSub = activeDestFolder?.subCategory || 'shw_1';
+      const targetCustomId = activeDestFolder?.customFolderId || '';
+      const builtTests = buildDailyReadingTestObjects(selectedItems, {
+        hashtags: hashtagsInput,
+        subCategory: targetSub,
+        customFolderId: targetCustomId
+      });
+      const folderLabel = activeDestFolder?.pathLabel || 'Daily Reading';
+      await onBulkSaveTests?.(builtTests, {
+        summaryLabel: folderLabel,
+        notify: true
+      });
+      const warningItems = builtTests
+        .filter(t => Boolean(t.importWarning))
+        .map(t => ({
+          testId: t.id,
+          title: t.title,
+          sourceLabel: t.importSourceFile || t.title,
+          reason: t.importWarning,
+          subCategory: t.dailySubCategory
+        }));
+      const nextHistory = appendBulkWritingImportHistory({
+        mode: 'reading',
+        summaryLabel: folderLabel,
+        totalSaved: builtTests.length,
+        warningItems,
+        generalWarnings: warnings
+      });
+      setImportHistory(nextHistory);
+      showToast?.(
+        `Đã đăng công khai ${builtTests.length} đề Reading vào "${folderLabel}" (bạn có thể vào từng đề để điền Answer Key sau)!`
+      );
+      setRDrafts([]);
+      setRDraftsRestoredFromCache(false);
+      saveCachedReadingDrafts([]);
+      setRFiles([]);
+      setWarnings([]);
+      onClose?.();
+    } catch (err) {
+      setErrorMsg(err?.message || 'Lỗi khi lưu hàng loạt đề Reading.');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -1045,9 +1229,11 @@ export default function DailyWritingBulkModal({
 
   const t1WarningCount = t1Drafts.filter(d => Boolean(d.importWarning)).length;
   const visibleT1Drafts = t1OnlyWarnings ? t1Drafts.filter(d => Boolean(d.importWarning)) : t1Drafts;
+  const paginatedR = paginateItems(rDrafts, rPage, 10);
   const paginatedL = paginateItems(lDrafts, lPage, 10);
   const paginatedT1 = paginateItems(visibleT1Drafts, t1Page, 8);
   const paginatedT2 = paginateItems(filteredT2Drafts, t2Page, 20);
+  const selectedRCount = rDrafts.filter(d => d.selected !== false).length;
   const selectedLCount = lDrafts.filter(d => d.selected !== false).length;
   const selectedT1Count = t1Drafts.filter(d => d.selected !== false).length;
   const selectedT2Count = t2Drafts.filter(d => d.selected !== false).length;
@@ -1078,7 +1264,9 @@ export default function DailyWritingBulkModal({
         <div className="px-4 sm:px-6 py-4 border-b border-[#E2E8F0] dark:border-[#27272A] flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-[#18181B]">
           <div className="space-y-0.5">
             <h2 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA]">
-              {mode === 'listening'
+              {mode === 'reading'
+                ? 'Tạo Đề Reading Hàng Loạt (Word / PDF)'
+                : mode === 'listening'
                 ? 'Tạo Đề Listening Hàng Loạt (PDF/AI)'
                 : mode === 'task1'
                 ? 'Tạo Đề Writing Task 1 Hàng Loạt'
@@ -1086,7 +1274,9 @@ export default function DailyWritingBulkModal({
             </h2>
             <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
               Công khai · Làm lại nhiều lần ·{' '}
-              {mode === 'listening'
+              {mode === 'reading'
+                ? 'Reading: 20 phút/bài · Tự tách nhiều bài đọc từ 1 file'
+                : mode === 'listening'
                 ? 'Listening: 30 phút · Không bắt buộc Audio lúc tạo'
                 : mode === 'task1'
                 ? 'Task 1: 20 phút'
@@ -1137,10 +1327,25 @@ export default function DailyWritingBulkModal({
           </div>
         </div>
 
-        {/* 3-Mode Switcher Tabs + Destination Folder Picker */}
+        {/* 4-Mode Switcher Tabs + Destination Folder Picker */}
         <div className="px-4 sm:px-6 py-2.5 border-b border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full lg:w-auto">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 w-full lg:w-auto">
+              <button
+                type="button"
+                data-testid="bulk-switch-reading-tab"
+                disabled={running || saving}
+                onClick={() => handleSwitchMode('reading')}
+                className={`px-3.5 py-2 rounded-md text-xs font-semibold flex items-center gap-2 border transition-colors ${
+                  mode === 'reading'
+                    ? 'bg-[#0369A1] dark:bg-[#0284C7] text-white border-[#0369A1] dark:border-[#0284C7]'
+                    : 'bg-white dark:bg-[#18181B] text-[#334155] dark:text-[#D4D4D8] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1] dark:hover:border-[#38BDF8]'
+                }`}
+              >
+                <BookOpen className="w-4 h-4 shrink-0" />
+                <span>Reading — Word / PDF (Tự tách nhiều bài)</span>
+              </button>
+
               <button
                 type="button"
                 data-testid="bulk-switch-listening-tab"
@@ -1435,6 +1640,261 @@ export default function DailyWritingBulkModal({
                       </div>
                     );
                   })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ========================================================== */}
+          {/* MODE R: DAILY READING (MULTI-PASSAGE DOCX / PDF -> AI)     */}
+          {/* ========================================================== */}
+          {mode === 'reading' && (
+            <div className="space-y-4">
+              <div className="rounded-lg border border-sky-200 dark:border-sky-800/60 bg-sky-50/70 dark:bg-sky-950/25 p-3.5 flex items-start gap-2.5 text-xs text-[#0F172A] dark:text-[#E4E4E7]">
+                <BookOpen className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8] shrink-0 mt-0.5" />
+                <div className="space-y-0.5">
+                  <p className="font-semibold">
+                    Tự tách nhiều bài đọc (R1–R16…) từ 1 file Word (.docx) hoặc PDF
+                  </p>
+                  <p className="text-[#475569] dark:text-[#A1A1AA]">
+                    Hỗ trợ tách tự động các bài đọc gộp chung, giữ nguyên bảng (Table Completion), Flow-chart, List of Headings và ảnh Diagram Labelling. File đáp án có thể bỏ qua — sau khi đăng bạn có thể vào từng đề điền Answer Key sau. Lưu vào{' '}
+                    <span className="font-semibold text-[#0369A1] dark:text-[#38BDF8]">
+                      {activeDestFolder?.pathLabel || 'Daily Reading'}
+                    </span>
+                    .
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-dashed border-[#CBD5E1] dark:border-[#3F3F46] bg-[#F8FAFC] dark:bg-[#09090B] p-5 text-center space-y-2.5">
+                <div className="w-10 h-10 rounded-lg bg-sky-100 dark:bg-sky-950/60 text-[#0369A1] dark:text-[#38BDF8] flex items-center justify-center mx-auto">
+                  <BookOpen className="w-5 h-5" />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-xs sm:text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                    Chọn file đề Reading (.docx hoặc .pdf)
+                  </p>
+                  <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
+                    Có thể chọn 1 file gộp 16+ bài (vd: <code>SUPERHOMEWORK_11.docx</code> hoặc PDF 66 trang) hoặc nhiều file lẻ cùng lúc.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <label className="px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Chọn Đề Reading (.docx / .pdf)</span>
+                    <input
+                      type="file"
+                      data-testid="bulk-reading-file-input"
+                      accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                      multiple
+                      disabled={running || saving}
+                      onChange={handleSelectReadingFiles}
+                      className="hidden"
+                    />
+                  </label>
+                  {rFiles.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={running || saving}
+                      onClick={() => setRFiles([])}
+                      className="px-3 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors"
+                    >
+                      Xóa ({rFiles.length})
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {rFiles.length > 0 && (
+                <div className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                      Danh sách file chờ AI tách &amp; trích xuất ({rFiles.length} file)
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="run-bulk-reading-ai-btn"
+                      disabled={running || saving}
+                      onClick={handleRunReadingAi}
+                      className="px-4 py-2 rounded-md bg-[#0F172A] hover:bg-slate-800 dark:bg-[#FAFAFA] dark:hover:bg-zinc-200 disabled:opacity-45 text-white dark:text-[#09090B] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      {running ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
+                      <span>AI Tách &amp; Trích Xuất ({rFiles.length} file)</span>
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto">
+                    {rFiles.map((file, idx) => (
+                      <div
+                        key={`${file.name}_${idx}`}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs"
+                      >
+                        <span className="truncate font-medium text-[#0F172A] dark:text-[#FAFAFA]">
+                          {idx + 1}. {file.name}
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="text-[11px] text-[#64748B] dark:text-[#A1A1AA] tabular-nums">
+                            {formatBytes(file.size)}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={running || saving}
+                            onClick={() => setRFiles(prev => prev.filter((_, i) => i !== idx))}
+                            className="text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400"
+                            title="Gỡ file này"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {rDrafts.length > 0 && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                      <span>
+                        Kết quả AI trích xuất: {rDrafts.length} đề Reading (đang chọn {selectedRCount})
+                      </span>
+                      {usedModelLabel && (
+                        <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60 text-[11px] font-medium">
+                          {usedModelLabel}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRDrafts(prev =>
+                            prev.map(d => ({ ...d, selected: selectedRCount < rDrafts.length }))
+                          )
+                        }
+                        className="px-2.5 py-1 rounded-md border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] text-[11px] font-semibold text-[#334155] dark:text-[#D4D4D8]"
+                      >
+                        {selectedRCount < rDrafts.length ? 'Chọn tất cả' : 'Bỏ chọn tất cả'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={running || saving}
+                        onClick={() => {
+                          setRDrafts([]);
+                          setRDraftsRestoredFromCache(false);
+                          saveCachedReadingDrafts([]);
+                        }}
+                        className="px-2.5 py-1 rounded-md border border-rose-200 dark:border-rose-800/60 bg-white dark:bg-[#18181B] text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                      >
+                        Xóa bản nháp
+                      </button>
+                    </div>
+                  </div>
+
+                  {rDraftsRestoredFromCache && rFiles.length === 0 && (
+                    <div className="rounded-lg border border-amber-300 dark:border-amber-700/60 bg-amber-50/80 dark:bg-amber-950/30 px-3 py-2 flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <span>
+                        Đang hiển thị <strong>bản nháp lưu tạm từ lần trước</strong>. Hãy bấm <strong>“Xóa bản nháp”</strong> nếu muốn tải file mới và tách lại từ đầu!
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="space-y-2.5">
+                    {paginatedR.pageItems.map(draft => (
+                      <div
+                        key={draft.id}
+                        className={`rounded-lg border p-3.5 space-y-2 transition-colors ${
+                          draft.selected !== false
+                            ? 'bg-white dark:bg-[#18181B] border-[#CBD5E1] dark:border-[#3F3F46]'
+                            : 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] opacity-60'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={draft.selected !== false}
+                            onChange={e =>
+                              setRDrafts(prev =>
+                                prev.map(x => (x.id === draft.id ? { ...x, selected: e.target.checked } : x))
+                              )
+                            }
+                            className="w-4 h-4 rounded accent-[#0369A1] shrink-0"
+                          />
+                          <input
+                            type="text"
+                            value={draft.title}
+                            onChange={e =>
+                              setRDrafts(prev =>
+                                prev.map(x => (x.id === draft.id ? { ...x, title: e.target.value } : x))
+                              )
+                            }
+                            className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
+                          />
+                          <div className="flex items-center gap-1.5 text-xs shrink-0">
+                            <span className="text-[11px] text-[#64748B] dark:text-[#A1A1AA]">Thời lượng:</span>
+                            <input
+                              type="number"
+                              min={5}
+                              max={90}
+                              value={draft.durationMinutes || 20}
+                              onChange={e =>
+                                setRDrafts(prev =>
+                                  prev.map(x =>
+                                    x.id === draft.id
+                                      ? { ...x, durationMinutes: Math.max(5, Number(e.target.value) || 20) }
+                                      : x
+                                  )
+                                )
+                              }
+                              className="w-16 px-2 py-1 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-center tabular-nums"
+                            />
+                            <span className="text-[11px] text-[#64748B] dark:text-[#A1A1AA]">phút</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setRDrafts(prev => prev.filter(x => x.id !== draft.id))}
+                            className="p-1.5 rounded-md text-[#64748B] hover:text-rose-600 dark:hover:text-rose-400 shrink-0"
+                            title="Xóa bản nháp này"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border border-sky-200 dark:border-sky-800/60 font-semibold tabular-nums">
+                            {draft.passageCount || draft.passages?.length || 1} Passage
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-[#27272A] text-[#334155] dark:text-[#E4E4E7] border border-[#CBD5E1] dark:border-[#3F3F46] font-semibold tabular-nums">
+                            {draft.questionCount || 0} câu hỏi
+                          </span>
+                          {draft.filledAnswers > 0 && (
+                            <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 font-semibold tabular-nums">
+                              Đáp án sẵn: {draft.filledAnswers}/{draft.questionCount || 0}
+                            </span>
+                          )}
+                          {draft.diagramCount > 0 && (
+                            <span className="px-2 py-0.5 rounded bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-800/50 font-medium">
+                              Có hình sơ đồ ({draft.diagramCount})
+                            </span>
+                          )}
+                          <span className="text-[#64748B] dark:text-[#A1A1AA] truncate">
+                            Nguồn: {draft.sourceLabel}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {rDrafts.length > 10 && (
+                    <ListPaginationBar
+                      currentPage={paginatedR.safePage}
+                      totalItems={rDrafts.length}
+                      pageSize={10}
+                      onPageChange={setRPage}
+                      itemLabel="bài đọc Reading"
+                    />
+                  )}
                 </div>
               )}
             </div>
@@ -2930,7 +3390,14 @@ export default function DailyWritingBulkModal({
             />
             <span className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
               · Công khai ·{' '}
-              {mode === 'listening' ? 'Listening (gắn Audio ngay hoặc thêm sau)' : mode === 'task1' ? '20 phút' : '40 phút'} · Làm lại nhiều lần
+              {mode === 'reading'
+                ? 'Reading (20 phút/bài • điền đáp án sau nếu cần)'
+                : mode === 'listening'
+                ? 'Listening (gắn Audio ngay hoặc thêm sau)'
+                : mode === 'task1'
+                ? '20 phút'
+                : '40 phút'}{' '}
+              · Làm lại nhiều lần
             </span>
           </div>
 
@@ -2944,7 +3411,22 @@ export default function DailyWritingBulkModal({
               Đóng
             </button>
 
-            {mode === 'listening' ? (
+            {mode === 'reading' ? (
+              <button
+                type="button"
+                data-testid="confirm-save-bulk-reading-btn"
+                disabled={running || saving || selectedRCount === 0}
+                onClick={handleConfirmSaveReading}
+                className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+              >
+                {saving ? <RefreshCw className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                <span>
+                  {saving
+                    ? 'Đang đăng lên Daily Reading...'
+                    : `Đăng Công Khai ${selectedRCount} Đề Reading`}
+                </span>
+              </button>
+            ) : mode === 'listening' ? (
               <button
                 type="button"
                 data-testid="confirm-save-bulk-listening-btn"

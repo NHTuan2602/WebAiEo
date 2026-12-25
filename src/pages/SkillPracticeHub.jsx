@@ -160,6 +160,7 @@ export default function SkillPracticeHub({
     open: false,
     mode: 'task2',
     task1SubCategory: 'w1_dynamic',
+    readingSubCategory: 'shw_1',
     listeningSubCategory: 'listening_shw',
     customFolderId: '',
     showHistory: false
@@ -1355,6 +1356,33 @@ export default function SkillPracticeHub({
                   title="Giao toàn bộ các bài đang hiển thị trong thư mục này cho lớp"
                 >
                   <Share2 className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" /> Giao Cả Thư Mục ({displayedList.length} bài)
+                </button>
+              )}
+              {tabKey === 'reading' && onBulkCreateTests && (
+                <button
+                  type="button"
+                  data-testid="open-bulk-reading-ai-btn"
+                  onClick={() => {
+                    const inheritedSub = currentCustomFolder
+                      ? findAncestorBuiltInSubCat(currentCustomFolder.id)
+                      : activeSubCatFilter !== 'all'
+                      ? activeSubCatFilter
+                      : '';
+                    setBulkWritingModalState({
+                      open: true,
+                      mode: 'reading',
+                      task1SubCategory: 'w1_dynamic',
+                      readingSubCategory: inheritedSub || 'shw_1',
+                      listeningSubCategory: 'listening_shw',
+                      customFolderId: currentCustomFolder ? currentCustomFolder.id : '',
+                      showHistory: false
+                    });
+                  }}
+                  className="px-3 py-2 rounded-md bg-[#0F172A] hover:bg-slate-800 dark:bg-[#FAFAFA] dark:hover:bg-zinc-200 text-white dark:text-[#09090B] text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  title="Tải file Word (.docx) hoặc PDF chứa nhiều bài đọc Reading để AI tự tách & tạo hàng loạt"
+                >
+                  <Wand2 className="w-3.5 h-3.5" />
+                  <span>Tạo Hàng Loạt Reading (PDF/AI)</span>
                 </button>
               )}
               {tabKey === 'listening' && onBulkCreateTests && (
@@ -2960,7 +2988,9 @@ export default function SkillPracticeHub({
                         setBulkWritingModalState({
                           open: true,
                           mode:
-                            activeTab === 'listening'
+                            activeTab === 'reading'
+                              ? 'reading'
+                              : activeTab === 'listening'
                               ? 'listening'
                               : activeTab === 'writing_task1'
                               ? 'task1'
@@ -2969,6 +2999,10 @@ export default function SkillPracticeHub({
                             activeTab === 'writing_task1' && activeSubCatFilter !== 'all'
                               ? activeSubCatFilter
                               : 'w1_dynamic',
+                          readingSubCategory:
+                            activeTab === 'reading' && activeSubCatFilter !== 'all'
+                              ? activeSubCatFilter
+                              : 'shw_1',
                           listeningSubCategory:
                             activeTab === 'listening' && activeSubCatFilter !== 'all'
                               ? activeSubCatFilter
@@ -3631,11 +3665,12 @@ export default function SkillPracticeHub({
       </div>
     </div>
 
-      {/* Bulk AI Listening & Writing Task 1 / Task 2 Creator Modal (outside view transition wrapper) */}
+      {/* Bulk AI Reading / Listening & Writing Task 1 / Task 2 Creator Modal (outside view transition wrapper) */}
       <DailyWritingBulkModal
         isOpen={bulkWritingModalState.open}
         initialMode={bulkWritingModalState.mode}
         initialTask1SubCategory={bulkWritingModalState.task1SubCategory}
+        initialReadingSubCategory={bulkWritingModalState.readingSubCategory || 'shw_1'}
         initialListeningSubCategory={bulkWritingModalState.listeningSubCategory || 'listening_shw'}
         initialCustomFolderId={bulkWritingModalState.customFolderId || ''}
         dailyCustomFolders={dailyCustomFolders}

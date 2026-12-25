@@ -1,5 +1,6 @@
 import {
   DAILY_LISTENING_SUBCATEGORIES,
+  DAILY_READING_SUBCATEGORIES,
   DAILY_WRITING_T1_SUBCATEGORIES,
   createEmptySingleSkillTestForm,
   normalizeTestHashtags
@@ -8,6 +9,7 @@ import { reconcileScopedClozeAndQuestions, sanitizeExamQuestionRanges } from './
 import { syncClozeBlanksWithQuestions } from './clozeHelpers.js';
 
 const VALID_LISTENING_SUBCAT_IDS = new Set(DAILY_LISTENING_SUBCATEGORIES.map(s => s.id));
+const VALID_READING_SUBCAT_IDS = new Set(DAILY_READING_SUBCATEGORIES.map(s => s.id));
 
 /**
  * Build hierarchical destination folder options for the Bulk Creator Folder Picker.
@@ -19,23 +21,37 @@ export function buildBulkDestinationFolderOptions({
   dailyFolderLabels = {}
 } = {}) {
   const tabKey =
-    mode === 'listening'
+    mode === 'reading'
+      ? 'reading'
+      : mode === 'listening'
       ? 'listening'
       : mode === 'task1'
       ? 'writing_task1'
       : 'writing_task2';
   const rootLabel =
-    mode === 'listening'
+    mode === 'reading'
+      ? 'Daily Reading (Thư mục gốc)'
+      : mode === 'listening'
       ? 'Daily Listening (Thư mục gốc)'
       : mode === 'task1'
       ? 'Daily Writing Task 1 (Theo phân loại AI)'
       : 'Daily Writing Task 2 (Thư mục gốc)';
   const builtInSubs =
-    mode === 'listening'
+    mode === 'reading'
+      ? DAILY_READING_SUBCATEGORIES
+      : mode === 'listening'
       ? DAILY_LISTENING_SUBCATEGORIES
       : mode === 'task1'
       ? DAILY_WRITING_T1_SUBCATEGORIES
       : [];
+  const defaultSubCategory =
+    mode === 'reading'
+      ? 'shw_1'
+      : mode === 'listening'
+      ? 'listening_shw'
+      : mode === 'task2'
+      ? 'w2_essay'
+      : '';
 
   const resolveLabel = (subId, fallback) => {
     const custom = String(dailyFolderLabels?.[subId] || '').trim();
@@ -66,7 +82,7 @@ export function buildBulkDestinationFolderOptions({
       kind: 'root',
       label: rootLabel,
       pathLabel: rootLabel,
-      subCategory: mode === 'listening' ? 'listening_shw' : mode === 'task2' ? 'w2_essay' : '',
+      subCategory: defaultSubCategory,
       customFolderId: '',
       depth: 0
     }
@@ -82,7 +98,7 @@ export function buildBulkDestinationFolderOptions({
         kind: 'custom',
         label: ch.name,
         pathLabel: nextPath,
-        subCategory: rootSub || (mode === 'listening' ? 'listening_shw' : mode === 'task2' ? 'w2_essay' : ''),
+        subCategory: rootSub || defaultSubCategory,
         customFolderId: ch.id,
         depth
       });
@@ -252,6 +268,150 @@ export function buildDailyListeningTestObjects(
           transcript: firstTrack.transcript || '',
           clozeText: firstTrack.clozeText || '',
           questions: listeningQuestions
+        }
+      };
+    });
+}
+
+/**
+ * Converts reviewed Reading bulk drafts into complete Daily Zone single-skill Reading test objects.
+ */
+export function buildDailyReadingTestObjects(
+  draftItems = [],
+  {
+    hashtags = ['#DailyZone'],
+    subCategory = 'shw_1',
+    customFolderId = '',
+    assignedClassIds = []
+  } = {}
+) {
+  const nowStamp = Date.now();
+  const todayIso = new Date().toISOString().split('T')[0];
+  const normalizedTags = normalizeTestHashtags(hashtags);
+  const resolvedSubCat = VALID_READING_SUBCAT_IDS.has(subCategory) ? subCategory : 'shw_1';
+  const cleanFolderId = String(customFolderId || '').trim();
+
+  return (Array.isArray(draftItems) ? draftItems : [])
+    .filter(it => it && it.selected !== false && Array.isArray(it.passages) && it.passages.length > 0)
+    .map((it, idx) => {
+      const stamp = nowStamp + idx;
+      const rawPassages = it.passages.map((p, pIdx) => ({
+        id: `rpass_bulk_${stamp}_${pIdx}`,
+        title: String(p?.title || `Passage ${pIdx + 1}`).trim(),
+        imageUrl: String(p?.imageUrl || '').trim(),
+        imageFileName: p?.imageUrl ? String(p?.imageFileName || 'ai-diagram-crop.png').trim() : '',
+        passageText: String(p?.passageText || '').trim(),
+        clozeText: String(p?.clozeText || '').trim()
+      }));
+
+      let readingQuestions = it.passages.flatMap((passage, pIdx) =>
+        (Array.isArray(passage?.questions) ? passage.questions : []).map((question, qIdx) => ({
+          id: `rq_bulk_${stamp}_${pIdx}_${qIdx}`,
+          type: question.type || 'fill',
+          source: 'ai',
+          ...(typeof question.blankNum === 'number' ? { blankNum: question.blankNum } : {}),
+          ...(typeof question.questionNumber === 'number' ? { questionNumber: question.questionNumber } : {}),
+          ...(question.type === 'mcq' &&
+          typeof question.questionEndNumber === 'number' &&
+          typeof question.questionNumber === 'number' &&
+          question.questionEndNumber > question.questionNumber &&
+          question.questionEndNumber - question.questionNumber <= 4
+            ? { questionEndNumber: question.questionEndNumber }
+            : {}),
+          ...(question.instruction ? { instruction: question.instruction } : {}),
+          ...(question.hasNB ? { hasNB: true } : {}),
+          passageIdx: pIdx,
+          question: question.question || `${question.blankNum || qIdx + 1}. Câu hỏi`,
+          ...(question.imageUrl ? { imageUrl: question.imageUrl } : {}),
+          options: Array.isArray(question.options) ? question.options : [],
+          wordLimit: String(question.wordLimit || '').trim(),
+          correctAnswer: question.correctAnswer || question.correctAnswers?.[0] || '',
+          ...(question.type === 'mcq'
+            ? { requiredSelections: Math.max(1, Number(question.requiredSelections) || question.correctAnswers?.length || 1) }
+            : {}),
+          ...(Array.isArray(question.correctAnswers) ? { correctAnswers: question.correctAnswers } : {})
+        }))
+      );
+
+      const preReconciled = reconcileScopedClozeAndQuestions({
+        items: rawPassages,
+        allQuestions: readingQuestions,
+        scopeField: 'passageIdx'
+      });
+      const routedPassages = preReconciled.items;
+      readingQuestions = preReconciled.questions;
+      routedPassages.forEach((p, pIdx) => {
+        if (String(p?.clozeText || '').trim()) {
+          readingQuestions = syncClozeBlanksWithQuestions({
+            clozeText: p.clozeText,
+            existingQuestions: readingQuestions,
+            scopeField: 'passageIdx',
+            scopeIdx: pIdx,
+            skill: 'reading',
+            defaultSource: 'ai'
+          });
+        }
+      });
+      const postReconciled = reconcileScopedClozeAndQuestions({
+        items: routedPassages,
+        allQuestions: readingQuestions,
+        scopeField: 'passageIdx'
+      });
+      const finalPassages = postReconciled.items;
+      readingQuestions = sanitizeExamQuestionRanges(
+        [...postReconciled.questions].sort((a, b) => {
+          const sa = Number(a?.passageIdx) || 0;
+          const sb = Number(b?.passageIdx) || 0;
+          if (sa !== sb) return sa - sb;
+          const na = Number(a?.questionNumber ?? a?.blankNum) || 9999;
+          const nb = Number(b?.questionNumber ?? b?.blankNum) || 9999;
+          return na - nb;
+        }),
+        'passageIdx'
+      );
+
+      const firstPassage = finalPassages[0] || {};
+      const durationMin = Math.max(5, Math.min(90, Number(it.durationMinutes) || 20));
+      const base = createEmptySingleSkillTestForm('reading', {
+        dailySubCategory: resolvedSubCat
+      });
+
+      return {
+        ...base,
+        id: `test-r-bulk-${nowStamp}-${idx + 1}-${Math.random().toString(36).slice(2, 6)}`,
+        title: String(it.title || `Daily Reading #${idx + 1}`).trim().slice(0, 140),
+        description: '',
+        createdAt: todayIso,
+        visibility: 'public',
+        testMode: 'single_skill',
+        focusSkill: 'reading',
+        examCategory: 'daily_zone',
+        dailySubCategory: resolvedSubCat,
+        ...(cleanFolderId ? { dailyCustomFolderId: cleanFolderId } : {}),
+        examPurpose: 'free_practice',
+        priceVnd: 0,
+        maxAttempts: 0,
+        scheduleMode: 'flexible',
+        openAt: null,
+        dueAt: null,
+        assignedClassIds: Array.isArray(assignedClassIds) ? assignedClassIds : [],
+        hashtags: normalizedTags,
+        importWarning: String(it.importWarning || '').trim(),
+        importSourceFile: String(it.importSourceFile || it.sourceLabel || '').trim(),
+        needsImportReview: Boolean(String(it.importWarning || '').trim()),
+        antiCheatEnabled: false,
+        allowInternalCopyPaste: true,
+        allowViewAnswers: true,
+        sectionOrder: ['reading'],
+        sectionDurations: { listening: 30, reading: durationMin, writing: 20 },
+        reading: {
+          passageTitle: firstPassage.title || '',
+          passageText: firstPassage.passageText || '',
+          clozeText: firstPassage.clozeText || '',
+          imageUrl: firstPassage.imageUrl || '',
+          imageFileName: firstPassage.imageFileName || '',
+          passages: finalPassages,
+          questions: readingQuestions
         }
       };
     });

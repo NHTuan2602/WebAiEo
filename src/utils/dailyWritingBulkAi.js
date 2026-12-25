@@ -11,7 +11,9 @@ import {
   extractAnswerKeyFromMedia,
   extractListeningExamFromPdf,
   extractListeningExamFromStructuredContent,
-  extractMultiTestAnswerKeysFromMedia
+  extractMultiTestAnswerKeysFromMedia,
+  extractReadingExamFromPdf,
+  extractReadingPassageFromStructuredContent
 } from './geminiGrader.js';
 import {
   attachAutoCroppedListeningMaps,
@@ -30,9 +32,14 @@ import {
   splitMultiTestListeningDocxBlocks,
   splitMultiTestListeningPdfPages
 } from './bulkListeningMultiParser.js';
+import {
+  splitMultiPassageReadingDocxBlocks,
+  splitMultiPassageReadingPdfPages
+} from './bulkReadingMultiParser.js';
 export {
   buildBulkDestinationFolderOptions,
-  buildDailyListeningTestObjects
+  buildDailyListeningTestObjects,
+  buildDailyReadingTestObjects
 } from './dailyBulkListeningHelpers.js';
 
 let pdfJsModulePromise = null;
@@ -244,6 +251,63 @@ export async function renderPdfPagesToImages(
       onProgress?.({ donePages: p, totalPages });
     }
     return renderedPages;
+  } finally {
+    try {
+      await pdfDoc.destroy();
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/**
+ * Memory-efficient lazy PDF renderer: opens the PDF once, renders ONLY the requested
+ * 1-based page numbers (capped to maxPages), then immediately destroys the document handle.
+ */
+export async function renderSelectedPdfPagesToImages(
+  pdfFile,
+  pageNumbers = [],
+  { scale = 1.65, maxWidth = 1350, quality = 0.85, maxPages = 10, signal = null } = {}
+) {
+  const uniquePages = [...new Set((Array.isArray(pageNumbers) ? pageNumbers : []).map(n => Number(n)).filter(n => Number.isInteger(n) && n >= 1))]
+    .sort((a, b) => a - b)
+    .slice(0, maxPages);
+  if (uniquePages.length === 0) return [];
+
+  const pdfjs = await loadPdfJs();
+  const buf = await pdfFile.arrayBuffer();
+  const loadingTask = pdfjs.getDocument({ data: new Uint8Array(buf) });
+  const pdfDoc = await loadingTask.promise;
+  try {
+    const totalPages = Math.max(1, Number(pdfDoc.numPages) || 1);
+    const rendered = [];
+
+    for (const p of uniquePages) {
+      if (signal?.aborted) throw new Error('Đã hủy tác vụ theo yêu cầu.');
+      if (p > totalPages) continue;
+      const page = await pdfDoc.getPage(p);
+      const viewport = page.getViewport({ scale });
+      const effectiveScale = viewport.width > maxWidth ? scale * (maxWidth / viewport.width) : scale;
+      const finalViewport = effectiveScale !== scale ? page.getViewport({ scale: effectiveScale }) : viewport;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(finalViewport.width));
+      canvas.height = Math.max(1, Math.round(finalViewport.height));
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport: finalViewport }).promise;
+        rendered.push({
+          pageNumber: p,
+          totalPages,
+          dataUrl: canvas.toDataURL('image/jpeg', quality),
+          width: canvas.width,
+          height: canvas.height
+        });
+      }
+    }
+    return rendered;
   } finally {
     try {
       await pdfDoc.destroy();
@@ -2027,6 +2091,417 @@ export async function runBulkListeningAiPipeline({
 }
 
 // ==========================================
+// BULK READING WORD (.DOCX) & PDF -> AI PIPELINE
+// ==========================================
+const RATE_LIMIT_BACKOFF_SECONDS = [16, 24, 32, 40];
+
+function isRateLimitError(err) {
+  const msg = String(err?.message || '');
+  return /429|giới hạn|quá nhanh|rate.?limit|quota.*phút|too many requests/i.test(msg);
+}
+
+async function waitSecondsAbortable(totalSec, { signal, onTick } = {}) {
+  for (let rem = totalSec; rem > 0; rem -= 1) {
+    if (signal?.aborted) throw new Error('Đã hủy tiến trình trích xuất AI.');
+    onTick?.(rem);
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(resolve, 1000);
+      if (signal) {
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(new Error('Đã hủy tiến trình trích xuất AI.'));
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+    });
+  }
+}
+
+async function invokeWithRateLimitRetry(fn, { signal, onWait, maxRetries = 4 } = {}) {
+  let attempt = 0;
+  while (true) {
+    if (signal?.aborted) throw new Error('Đã hủy tiến trình trích xuất AI.');
+    try {
+      return await fn();
+    } catch (err) {
+      if (!isRateLimitError(err) || attempt >= maxRetries) {
+        throw err;
+      }
+      const waitSec = RATE_LIMIT_BACKOFF_SECONDS[Math.min(attempt, RATE_LIMIT_BACKOFF_SECONDS.length - 1)];
+      attempt += 1;
+      await waitSecondsAbortable(waitSec, {
+        signal,
+        onTick: remaining => onWait?.(remaining, attempt, maxRetries)
+      });
+    }
+  }
+}
+
+function attachDiagramImageToReadingPassage(passage, imageUrl) {
+  if (!passage || !imageUrl) return passage;
+  const questions = Array.isArray(passage.questions) ? passage.questions : [];
+  const hasDiagramQ = questions.some(q => q?.type === 'diagram_label' || q?.type === 'map_diagram');
+  if (hasDiagramQ) {
+    return {
+      ...passage,
+      questions: questions.map(q =>
+        q?.type === 'diagram_label' || q?.type === 'map_diagram'
+          ? { ...q, imageUrl: q.imageUrl || imageUrl }
+          : q
+      )
+    };
+  }
+  return {
+    ...passage,
+    imageUrl: passage.imageUrl || imageUrl,
+    imageFileName: passage.imageFileName || 'ai-diagram-crop.png'
+  };
+}
+
+function pickBestReadingPageNumbers(pageNumbers = [], pageTextByNum = new Map(), maxPages = 10) {
+  const unique = [...new Set(pageNumbers)].sort((a, b) => a - b);
+  if (unique.length <= maxPages) return unique;
+  const cuePages = unique.filter(pn =>
+    /\b(diagram|label|figure|illustration|chart|flow-?chart|map|table|summary|headings)\b/i.test(
+      String(pageTextByNum.get(pn) || '')
+    )
+  );
+  const picked = new Set(cuePages.slice(0, maxPages));
+  for (const pn of unique) {
+    if (picked.size >= maxPages) break;
+    picked.add(pn);
+  }
+  return [...picked].sort((a, b) => a - b);
+}
+
+/**
+ * Bulk Reading Word (.docx) & PDF -> AI extraction pipeline.
+ * - Auto-splits multi-passage bundled files (e.g. R1..R16 in a single DOCX or 66-page PDF)
+ * - Lazily renders PDF pages per passage (tiny RAM footprint even for 66+ page PDFs)
+ * - Preserves embedded DOCX diagrams and auto-crops PDF Diagram Labelling graphics
+ * - Auto-retries HTTP 429 rate-limit responses with countdown progress for 16+ passage batches
+ */
+export async function runBulkReadingAiPipeline({
+  examFiles = [],
+  apiKey = '',
+  onProgress,
+  onDraftReady,
+  signal
+} = {}) {
+  const files = Array.from(examFiles || []).filter(Boolean);
+  if (files.length === 0) {
+    throw new Error('Vui lòng chọn ít nhất 1 file Word (.docx) hoặc PDF đề Reading.');
+  }
+
+  const drafts = [];
+  const warnings = [];
+  let usedModel = '';
+
+  // 1. Unpack & auto-split all uploaded .docx / .pdf files into standalone Reading passage jobs
+  const jobs = [];
+  for (let i = 0; i < files.length; i += 1) {
+    if (signal?.aborted) throw new Error('Đã hủy tiến trình trích xuất AI.');
+    const file = files[i];
+    const fileLabel = file.name || `reading-${i + 1}`;
+    const lower = fileLabel.toLowerCase();
+
+    onProgress?.({
+      phase: 'reading_split',
+      done: i,
+      total: files.length,
+      message: `Đang quét cấu trúc & tách từng bài đọc trong "${fileLabel}"...`
+    });
+
+    try {
+      if (lower.endsWith('.doc') && !lower.endsWith('.docx')) {
+        warnings.push(`${fileLabel}: File .doc đời cũ chưa được hỗ trợ — hãy mở bằng Word/Google Docs và lưu thành .docx.`);
+        continue;
+      }
+
+      if (lower.endsWith('.docx') || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+        const ordered = await extractOrderedDocxBlocks(file, fileLabel);
+        const segments = splitMultiPassageReadingDocxBlocks(ordered.blocks, fileLabel);
+        if (segments.length === 0) {
+          warnings.push(`${fileLabel}: Không tìm thấy nội dung bài đọc Reading trong file Word.`);
+          continue;
+        }
+        segments.forEach((seg, segIdx) => {
+          jobs.push({
+            kind: 'docx_segment',
+            file,
+            fileLabel,
+            sourceLabel: segments.length > 1 ? `${fileLabel} • Bài ${segIdx + 1}/${segments.length}` : fileLabel,
+            titleHint: seg.title,
+            rawText: seg.rawText,
+            images: seg.images || []
+          });
+        });
+      } else if (lower.endsWith('.pdf') || file.type === 'application/pdf') {
+        let pdfSegments = [];
+        let pageTextByNum = new Map();
+        try {
+          const textInfo = await extractPdfTextAndPageCount(file);
+          const rawPageTexts = Array.isArray(textInfo.pageTexts) ? textInfo.pageTexts : [];
+          rawPageTexts.forEach((pt, idx) => {
+            pageTextByNum.set(idx + 1, String(pt?.text || pt || ''));
+          });
+          pdfSegments = splitMultiPassageReadingPdfPages(
+            rawPageTexts.map(pt => (typeof pt === 'string' ? pt : String(pt?.text || ''))),
+            fileLabel
+          );
+        } catch (pdfSplitErr) {
+          pdfSegments = [];
+          warnings.push(
+            `${fileLabel}: Không thể quét text để tách nhiều bài tự động (${pdfSplitErr?.message || 'lỗi đọc PDF'}) — đang xử lý như 1 đề đơn.`
+          );
+        }
+
+        if (pdfSegments.length >= 2) {
+          pdfSegments.forEach((seg, segIdx) => {
+            jobs.push({
+              kind: 'pdf_segment',
+              file,
+              fileLabel,
+              sourceLabel: `${fileLabel} (Trang ${seg.startPage}–${seg.endPage} • Bài ${segIdx + 1}/${pdfSegments.length})`,
+              titleHint: seg.title,
+              rawText: seg.rawText,
+              pageNumbers: seg.pageNumbers || [],
+              pageTextByNum
+            });
+          });
+        } else {
+          jobs.push({
+            kind: 'pdf_single',
+            file,
+            fileLabel,
+            sourceLabel: fileLabel,
+            titleHint: pdfSegments[0]?.title || ''
+          });
+        }
+      } else {
+        warnings.push(`${fileLabel}: Chỉ hỗ trợ file Word (.docx) hoặc PDF (.pdf) cho đề Reading.`);
+      }
+    } catch (err) {
+      warnings.push(`${fileLabel}: ${err?.message || 'Không thể đọc cấu trúc file.'}`);
+    }
+  }
+
+  if (jobs.length === 0) {
+    throw new Error(warnings[0] || 'Không tìm thấy bài đọc Reading hợp lệ nào trong file đã chọn.');
+  }
+
+  // 2. Process each passage sequentially (lazy PDF page rendering + automatic 429 retry)
+  for (let j = 0; j < jobs.length; j += 1) {
+    if (signal?.aborted) throw new Error('Đã hủy tiến trình trích xuất AI.');
+    const job = jobs[j];
+    onProgress?.({
+      phase: 'reading_extract',
+      done: j,
+      total: jobs.length,
+      message: `AI đang trích xuất bài ${j + 1}/${jobs.length}: ${job.titleHint || job.sourceLabel}...`
+    });
+
+    try {
+      let extracted = null;
+
+      if (job.kind === 'pdf_single') {
+        const pdfDataUrl = await readFileAsDataUrl(job.file);
+        extracted = await invokeWithRateLimitRetry(
+          () =>
+            extractReadingExamFromPdf({
+              apiKey,
+              pdfDataUrl,
+              fileName: job.fileLabel
+            }),
+          {
+            signal,
+            onWait: remaining =>
+              onProgress?.({
+                phase: 'reading_wait',
+                done: j,
+                total: jobs.length,
+                message: `Đang chờ giới hạn AI (${remaining}s) trước khi tiếp tục bài ${j + 1}/${jobs.length}...`
+              })
+          }
+        );
+        if (extracted?.usedModel && !usedModel) usedModel = extracted.usedModel;
+      } else if (job.kind === 'docx_segment') {
+        const compressedImgs = [];
+        for (const im of job.images || []) {
+          const compact = await compressVisualDataUrl(im.dataUrl, { maxWidth: 1400, quality: 0.9 });
+          compressedImgs.push({ ...im, dataUrl: compact });
+        }
+        const rawExtracted = await invokeWithRateLimitRetry(
+          () =>
+            extractReadingPassageFromStructuredContent({
+              apiKey,
+              textContent: job.rawText,
+              images: compressedImgs.map(im => im.dataUrl),
+              imageMetaList: compressedImgs,
+              fileName: job.fileLabel,
+              passageTitleHint: job.titleHint
+            }),
+          {
+            signal,
+            onWait: remaining =>
+              onProgress?.({
+                phase: 'reading_wait',
+                done: j,
+                total: jobs.length,
+                message: `Đang chờ giới hạn AI (${remaining}s) trước khi tiếp tục bài ${j + 1}/${jobs.length}...`
+              })
+          }
+        );
+        if (rawExtracted?.usedModel && !usedModel) usedModel = rawExtracted.usedModel;
+
+        const nextPassages = (rawExtracted.passages || []).map(p => {
+          if (compressedImgs.length === 0) return p;
+          const wantsDiagram =
+            Boolean(p?.hasDiagramImage) ||
+            (Array.isArray(p?.questions) && p.questions.some(q => q?.type === 'diagram_label' || q?.type === 'map_diagram'));
+          if (!wantsDiagram && compressedImgs.length === 0) return p;
+          const imgIdx = Number(p?.diagramImageIndex);
+          const picked =
+            Number.isInteger(imgIdx) && imgIdx >= 1 && imgIdx <= compressedImgs.length
+              ? compressedImgs[imgIdx - 1]
+              : compressedImgs[0];
+          return picked?.dataUrl ? attachDiagramImageToReadingPassage(p, picked.dataUrl) : p;
+        });
+        extracted = { ...rawExtracted, passages: nextPassages };
+      } else if (job.kind === 'pdf_segment') {
+        const selectedPages = pickBestReadingPageNumbers(job.pageNumbers || [], job.pageTextByNum, 10);
+        const pageImgs = await renderSelectedPdfPagesToImages(job.file, selectedPages, {
+          scale: 1.65,
+          maxWidth: 1350,
+          quality: 0.85,
+          maxPages: 10,
+          signal
+        });
+
+        const rawExtracted = await invokeWithRateLimitRetry(
+          () =>
+            extractReadingPassageFromStructuredContent({
+              apiKey,
+              textContent: job.rawText,
+              images: pageImgs.map(p => p.dataUrl),
+              imageMetaList: pageImgs.map(p => ({ label: `PDF Page ${p.pageNumber}` })),
+              fileName: job.fileLabel,
+              passageTitleHint: job.titleHint,
+              extraInstructions:
+                'Inspect ALL attached PDF page images carefully because tables, word boxes, or Diagram Labelling illustrations/questions may be embedded as images and missing from the raw text. If a passage includes a Diagram Labelling image, set hasDiagramImage: true, diagramImageIndex to the 1-based index of the attached PDF Page image showing that diagram, and diagramBox to [ymin, xmin, ymax, xmax] (0..1000) tightly around the diagram graphic.'
+            }),
+          {
+            signal,
+            onWait: remaining =>
+              onProgress?.({
+                phase: 'reading_wait',
+                done: j,
+                total: jobs.length,
+                message: `Đang chờ giới hạn AI (${remaining}s) trước khi tiếp tục bài ${j + 1}/${jobs.length}...`
+              })
+          }
+        );
+        if (rawExtracted?.usedModel && !usedModel) usedModel = rawExtracted.usedModel;
+
+        const nextPassages = [];
+        for (const p of rawExtracted.passages || []) {
+          let updated = { ...p };
+          const wantsDiagram =
+            Boolean(p?.hasDiagramImage) ||
+            (Array.isArray(p?.questions) && p.questions.some(q => q?.type === 'diagram_label' || q?.type === 'map_diagram'));
+          if (wantsDiagram && !updated.imageUrl && pageImgs.length > 0) {
+            const imgIdx = Number(p?.diagramImageIndex);
+            const sourcePage =
+              (Number.isInteger(imgIdx) && imgIdx >= 1 && imgIdx <= pageImgs.length
+                ? pageImgs[imgIdx - 1]
+                : null) || pageImgs[pageImgs.length - 1];
+            if (sourcePage?.dataUrl) {
+              const box = normalizeVisionChartBox(p?.diagramBox);
+              let resolvedUrl = sourcePage.dataUrl;
+              if (box) {
+                try {
+                  const cropped = await cropNormalizedBoxFromImage(sourcePage.dataUrl, box);
+                  if (cropped) resolvedUrl = cropped;
+                } catch {
+                  resolvedUrl = sourcePage.dataUrl;
+                }
+              }
+              updated = attachDiagramImageToReadingPassage(updated, resolvedUrl);
+            }
+          }
+          nextPassages.push(updated);
+        }
+        extracted = { ...rawExtracted, passages: nextPassages };
+      }
+
+      const passages = Array.isArray(extracted?.passages) ? extracted.passages : [];
+      if (passages.length === 0) {
+        warnings.push(`${job.sourceLabel}: AI không tìm thấy bài đọc/câu hỏi Reading hợp lệ.`);
+        continue;
+      }
+
+      const questionCount = passages.reduce(
+        (sum, p) => sum + countExamQuestionSlots(Array.isArray(p?.questions) ? p.questions : []),
+        0
+      );
+      const filledAnswers = passages.reduce(
+        (sum, p) =>
+          sum +
+          (Array.isArray(p?.questions)
+            ? p.questions.filter(q => String(q?.correctAnswer || '').trim() || (Array.isArray(q?.correctAnswers) && q.correctAnswers.length > 0)).length
+            : 0),
+        0
+      );
+      const diagramCount = passages.filter(
+        p =>
+          Boolean(p?.imageUrl) ||
+          (Array.isArray(p?.questions) && p.questions.some(q => Boolean(q?.imageUrl)))
+      ).length;
+
+      const fallbackTitle =
+        job.titleHint ||
+        cleanEnglishTitleFromDocxFilename(job.fileLabel) ||
+        job.fileLabel.replace(/\.(?:pdf|docx)$/i, '').trim() ||
+        `Reading Passage ${j + 1}`;
+      const title = String(extracted?.title || fallbackTitle).trim().slice(0, 140);
+
+      const draftItem = {
+        id: `bulk_r_${Date.now()}_${j}_${Math.random().toString(36).slice(2, 6)}`,
+        selected: true,
+        title,
+        sourceLabel: job.sourceLabel,
+        importSourceFile: job.fileLabel,
+        passages,
+        passageCount: passages.length,
+        questionCount,
+        filledAnswers,
+        diagramCount,
+        durationMinutes: passages.length >= 3 ? 60 : Math.max(15, passages.length * 20),
+        importWarning: questionCount === 0 ? 'Chưa nhận diện được câu hỏi tự động — cần kiểm tra lại đề.' : ''
+      };
+
+      drafts.push(draftItem);
+      onDraftReady?.(draftItem, [...drafts], usedModel);
+    } catch (err) {
+      warnings.push(`${job.sourceLabel}: ${err?.message || 'Không thể phân tích bài đọc Reading.'}`);
+    }
+  }
+
+  onProgress?.({
+    phase: 'reading_extract',
+    done: jobs.length,
+    total: jobs.length,
+    message: `Hoàn tất trích xuất ${drafts.length}/${jobs.length} bài đọc Reading!`
+  });
+
+  return {
+    drafts,
+    warnings,
+    model: usedModel
+  };
+}
+
+// ==========================================
 // PERSISTENT BULK IMPORT ERROR / AUDIT HISTORY (localStorage)
 // ==========================================
 export const BULK_IMPORT_HISTORY_STORAGE_KEY = 'ielts_bulk_writing_import_history_v1';
@@ -2041,7 +2516,14 @@ export function appendBulkWritingImportHistory(entry = {}) {
   const record = {
     id: entry.id || `imp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     createdAt: entry.createdAt || new Date().toISOString(),
-    mode: entry.mode === 'listening' ? 'listening' : entry.mode === 'task1' ? 'task1' : 'task2',
+    mode:
+      entry.mode === 'reading'
+        ? 'reading'
+        : entry.mode === 'listening'
+        ? 'listening'
+        : entry.mode === 'task1'
+        ? 'task1'
+        : 'task2',
     summaryLabel: String(entry.summaryLabel || '').trim(),
     totalSaved: Number(entry.totalSaved || 0),
     warningItems: Array.isArray(entry.warningItems) ? entry.warningItems : [],

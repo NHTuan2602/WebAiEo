@@ -3418,6 +3418,157 @@ Return only valid JSON matching this schema:
   };
 }
 
+/**
+ * Extracts a single standalone IELTS Reading passage (typically 10–14 questions) from
+ * structured text (e.g. a split .docx passage or a page-sliced multi-passage PDF) plus
+ * optional embedded diagram images or rendered PDF page images.
+ */
+export async function extractReadingPassageFromStructuredContent({
+  apiKey,
+  textContent = '',
+  images = [],
+  imageMetaList = [],
+  fileName = '',
+  passageTitleHint = '',
+  extraInstructions = ''
+}) {
+  const cleanText = String(textContent || '').trim();
+  const cleanImages = Array.isArray(images) ? images.filter(Boolean) : [];
+  if (!cleanText && cleanImages.length === 0) {
+    throw new Error('Không có nội dung bài đọc Reading để AI trích xuất.');
+  }
+
+  const questionTypes = getQuestionTypesForSkill('reading');
+  const imageContextNote =
+    Array.isArray(imageMetaList) && imageMetaList.length > 0
+      ? `\nEMBEDDED / PAGE IMAGES PROVIDED (${imageMetaList.length}):\n${imageMetaList
+          .map(
+            (im, idx) =>
+              `- Image #${idx + 1}: ${im.label || im.name || `image-${idx + 1}`}${im.nearText ? ` (near: "${im.nearText}")` : ''}`
+          )
+          .join('\n')}`
+      : '';
+
+  const extractionPrompt = `You are a precision IELTS Reading exam digitization engine.
+Extract the SINGLE standalone IELTS Reading passage provided below${passageTitleHint ? ` (TARGET PASSAGE: "${passageTitleHint}")` : ''}${fileName ? ` from "${fileName}"` : ''} into structured JSON.
+
+STRICT RULES:
+- Extract ONLY this single Reading passage (${passageTitleHint || 'the provided content'}). If any stray trailing/leading lines from a neighboring passage appear on a shared boundary page, IGNORE them!
+- Preserve the complete passage text into "passageText" with clean paragraph breaks. Fix glued paragraph labels (e.g. "AVideo games..." -> "A\\nVideo games...", "BCentral..." -> "B\\nCentral...") so every paragraph letter A, B, C, D... sits clearly separated.
+- Keep original printed question numbers exactly as printed in the passage (e.g. 1–13, 14–26, 27–40). Do NOT renumber them.
+- Put each question's printed start number in "questionNumber". Set "questionEndNumber" ONLY on combined multi-select MCQ cards (e.g. "Questions 7-8 Choose TWO letters" -> questionNumber: 7, questionEndNumber: 8); for ALL single-slot questions set "questionEndNumber": null!
+- Set "blankNum" to the printed number for every question whose blank appears as {{N}} in "clozeText".
+- Supported question types: ${questionTypes.map(t => `"${t.id}"`).join(', ')}.
+  - "tfng": check the printed rubric carefully!
+    - Information given -> "options": ["TRUE", "FALSE", "NOT GIVEN"]
+    - Views or claims of the writer -> "options": ["YES", "NO", "NOT GIVEN"]
+  - "mcq": copy full option text (["A. ...", "B. ...", "C. ...", "D. ..."]). For Choose TWO/THREE letters set "questionEndNumber" and "requiredSelections".
+  - "matching_information": populate "options" with the passage paragraph letters (e.g. ["A", "B", "C", "D", "E", "F"]).
+  - "matching_features": populate "options" with the full list of people/features on EVERY question in the group.
+  - "matching_headings": set "question" to the exact paragraph/section label (e.g. "Paragraph A" / "Section A"), and populate "options" with COMPLETE Roman numeral + full heading text (e.g. ["i. Being able to experiment without consequences", ...]). NEVER output bare Roman numerals without text!
+  - "correct_ending": populate "options" with the full lettered sentence endings.
+  - "summary_box": keep the full summary paragraph with {{N}} gaps in "clozeText" (do NOT repeat the A-J box inside clozeText), and put each blank in "questions" with "type": "summary_box", "blankNum": N, full "options" list, and "question": "N. <sentence with ____>".
+  - "fill" / "summary_nobox" / "short_answer": keep complete notes/table/summary with {{N}} gaps in "clozeText".
+    - **Table Completion**: MUST output a real newline-separated Markdown pipe table ("| Header 1 | Header 2 |\\n| --- | --- |\\n| Row 1 | Text {{20}} text |"), using "<br>• " for multi-bullet cells. NEVER flatten rows onto one line!
+    - **Flow-chart Completion**: bold title + steps separated by "\\n↓\\n". If there is a word box A–H, set "type": "flowchart_completion" and populate full "options" on every blank question.
+  - "diagram_label": if a visual diagram/illustration appears in the attached images for Diagram Labelling questions (even if the question text is ONLY inside the image and missing from raw text!), transcribe ALL diagram questions into "questions" with "type": "diagram_label", AND on the passage object set:
+    - "hasDiagramImage": true
+    - "diagramImageIndex": <1-based index into attached images showing this diagram, or null>
+    - "diagramBox": [ymin, xmin, ymax, xmax] (0..1000 normalized box if cropping from a full PDF page; null if the attached image is already a clean standalone Word diagram graphic!).
+- If an Answer Key is printed inside this passage text, transcribe it into "answerKey" and copy into each question's "correctAnswer". If NO Answer Key is provided, leave "correctAnswer": "" cleanly (do NOT invent random guesses!).${imageContextNote}
+${extraInstructions ? `\nADDITIONAL INSTRUCTIONS:\n${extraInstructions}` : ''}
+
+SOURCE TEXT OF THIS READING PASSAGE:
+"""
+${cleanText.slice(0, 36000)}
+"""
+
+Return ONLY valid JSON matching this schema:
+{
+  "title": "Clean Reading passage title",
+  "answerKeyFound": false,
+  "answerKey": [],
+  "passages": [
+    {
+      "title": "Passage title",
+      "passageText": "Full passage text",
+      "clozeText": "Questions 11-14\\n...",
+      "hasDiagramImage": false,
+      "diagramImageIndex": null,
+      "diagramBox": null,
+      "questions": [
+        {
+          "questionNumber": 1,
+          "questionEndNumber": null,
+          "blankNum": null,
+          "type": "mcq",
+          "instruction": "",
+          "hasNB": false,
+          "question": "1. ...",
+          "options": [],
+          "wordLimit": "",
+          "correctAnswer": "",
+          "correctAnswers": [],
+          "requiredSelections": 1
+        }
+      ]
+    }
+  ]
+}`;
+
+  const { parsed, usedModel } = await callGeminiGenerateJson({
+    apiKey,
+    promptText: extractionPrompt,
+    images: cleanImages,
+    temperature: 0,
+    maxOutputTokens: AI_TASK_MAX_TOKENS.parse_exam,
+    taskType: 'parse_exam'
+  });
+
+  const rawPassages = Array.isArray(parsed?.passages)
+    ? parsed.passages
+    : (parsed?.passageText || Array.isArray(parsed?.questions))
+    ? [parsed]
+    : [];
+
+  const normalizedPassages = normalizeRawExtractedPassages(rawPassages, questionTypes);
+  const rawQuestionCount = normalizedPassages.reduce((sum, p) => sum + p.questions.length, 0);
+  if (normalizedPassages.length === 0 || rawQuestionCount === 0) {
+    throw new Error('AI chưa trích xuất được nội dung và câu hỏi cho bài đọc Reading này.');
+  }
+
+  const answerKey = buildAnswerKeyMap(parsed?.answerKey);
+  const { passages: finalizedPassages, questionCount, warnings } = await finalizeExtractedReadingPassages({
+    passages: normalizedPassages,
+    answerKey,
+    apiKey,
+    solveMissingWithAi: false
+  });
+
+  // Re-attach diagram image metadata stripped by normalizeRawExtractedPassages
+  const passagesWithDiagramMeta = finalizedPassages.map((p, idx) => {
+    const raw = rawPassages[idx] || {};
+    const rawImgIdx = Number(raw?.diagramImageIndex);
+    const hasDiagramImage = Boolean(raw?.hasDiagramImage);
+    const diagramBox = raw?.diagramBox ?? null;
+    return {
+      ...p,
+      ...(hasDiagramImage ? { hasDiagramImage: true } : {}),
+      ...(Number.isInteger(rawImgIdx) && rawImgIdx >= 1 ? { diagramImageIndex: rawImgIdx } : {}),
+      ...(Array.isArray(diagramBox) && diagramBox.length === 4 ? { diagramBox } : {})
+    };
+  });
+
+  return {
+    title: String(parsed?.title || passagesWithDiagramMeta[0]?.title || passageTitleHint || '').trim(),
+    answerKeyFound: Boolean(parsed?.answerKeyFound) || answerKey.size > 0,
+    passages: passagesWithDiagramMeta,
+    questionCount,
+    warnings,
+    usedModel
+  };
+}
+
 export function normalizeRawExtractedListeningParts(
   rawParts,
   questionTypes = getQuestionTypesForSkill('listening'),
