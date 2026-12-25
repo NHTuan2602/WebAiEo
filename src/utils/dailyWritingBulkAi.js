@@ -1782,8 +1782,11 @@ export async function runBulkListeningAiPipeline({
         try {
           const textInfo = await extractPdfTextAndPageCount(file);
           pdfSegments = splitMultiTestListeningPdfPages(textInfo.pageTexts, fileLabel);
-        } catch {
+        } catch (pdfSplitErr) {
           pdfSegments = [];
+          warnings.push(
+            `${fileLabel}: Không thể quét text để tách nhiều đề tự động (${pdfSplitErr?.message || 'lỗi đọc PDF'}) — đang xử lý như 1 đề đơn.`
+          );
         }
 
         if (pdfSegments.length >= 2) {

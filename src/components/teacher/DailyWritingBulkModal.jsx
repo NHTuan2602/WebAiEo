@@ -38,6 +38,7 @@ import { readFileAsDataUrl } from '../../utils/pdfImageCropper';
 import { uploadSpeakingRecording } from '../../utils/speakingApi';
 import { unpackUploadedWritingFiles } from '../../utils/wordImportHelpers';
 import {
+  classifyListeningUploadFiles,
   getListeningDraftAnswerStats,
   matchAudioItemsToListeningDrafts
 } from '../../utils/bulkListeningMultiParser';
@@ -159,6 +160,7 @@ export default function DailyWritingBulkModal({
   const [lAudioFiles, setLAudioFiles] = useState([]);
   const [uploadingAudioDraftId, setUploadingAudioDraftId] = useState('');
   const [lDrafts, setLDrafts] = useState(() => loadCachedListeningDrafts());
+  const [lDraftsRestoredFromCache, setLDraftsRestoredFromCache] = useState(() => loadCachedListeningDrafts().length > 0);
   const [lPage, setLPage] = useState(1);
 
   useEffect(() => {
@@ -296,27 +298,43 @@ export default function DailyWritingBulkModal({
   // ==========================================
   const handleSelectListeningPdfs = (e) => {
     const raw = Array.from(e.target.files || []);
-    const files = raw.filter(
-      f =>
-        f.type === 'application/pdf' ||
-        f.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
-        /\.(?:pdf|docx)$/i.test(f.name || '')
-    );
-    const rejectedDoc = raw.filter(f => /\.doc$/i.test(f.name || '') && !/\.docx$/i.test(f.name || ''));
     e.target.value = '';
-    if (rejectedDoc.length > 0) {
+    const {
+      examFiles,
+      answerKeyFiles,
+      audioFiles,
+      misplacedAnswerKeyFiles,
+      rejectedLegacyDocFiles
+    } = classifyListeningUploadFiles(raw);
+
+    if (rejectedLegacyDocFiles.length > 0) {
       setWarnings(prev => [
         ...prev,
-        ...rejectedDoc.map(f => `File "${f.name}" là .doc đời cũ — hãy lưu lại thành .docx rồi tải lên.`)
+        ...rejectedLegacyDocFiles.map(f => `File "${f.name}" là .doc đời cũ — hãy lưu lại thành .docx rồi tải lên.`)
       ]);
     }
-    if (files.length === 0) return;
+    if (examFiles.length === 0 && answerKeyFiles.length === 0 && audioFiles.length === 0) return;
+
     setErrorMsg('');
-    setLPdfFiles(prev => [...prev, ...files]);
-    showToast?.(
-      `Đã chọn ${files.length} file đề Listening (.docx/.pdf) — hỗ trợ tự tách nhiều đề trong 1 file!`,
-      'info'
-    );
+    if (examFiles.length > 0) {
+      setLPdfFiles(prev => [...prev, ...examFiles]);
+    }
+    if (answerKeyFiles.length > 0) {
+      setLAnswerKeyFiles(prev => [...prev, ...answerKeyFiles]);
+    }
+    if (audioFiles.length > 0) {
+      setLAudioFiles(prev => [...prev, ...audioFiles]);
+    }
+
+    const parts = [];
+    if (examFiles.length > 0) parts.push(`${examFiles.length} file Đề vào Ô 1`);
+    if (misplacedAnswerKeyFiles.length > 0) {
+      parts.push(`tự chuyển ${misplacedAnswerKeyFiles.length} file Đáp Án (${misplacedAnswerKeyFiles.map(f => f.name).join(', ')}) sang Ô 2`);
+    }
+    if (audioFiles.length > 0) {
+      parts.push(`tự chuyển ${audioFiles.length} file Audio sang Ô 3`);
+    }
+    showToast?.(`Đã nhận: ${parts.join(' · ')}.`, misplacedAnswerKeyFiles.length > 0 && examFiles.length === 0 ? 'info' : 'info');
   };
 
   const handleSelectListeningAnswerKeyFiles = (e) => {
@@ -559,6 +577,7 @@ export default function DailyWritingBulkModal({
         onProgress: p => setProgress(p),
         onDraftReady: (draftItem, _allSoFar, modelName) => {
           batchIds.add(draftItem.id);
+          setLDraftsRestoredFromCache(false);
           setLDrafts(prev => {
             const next = [...prev, draftItem];
             saveCachedListeningDrafts(next);
@@ -657,6 +676,7 @@ export default function DailyWritingBulkModal({
           : `Đã đăng ${builtTests.length} đề Listening vào "${folderLabel}" (đã gắn Audio ${audioAttachedCount}/${builtTests.length} đề — bài còn lại có thể gắn sau)!`
       );
       setLDrafts([]);
+      setLDraftsRestoredFromCache(false);
       saveCachedListeningDrafts([]);
       setLPdfFiles([]);
       setLAnswerKeyFiles([]);
@@ -1463,7 +1483,7 @@ export default function DailyWritingBulkModal({
                       <input
                         type="file"
                         data-testid="bulk-listening-pdf-input"
-                        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        accept=".pdf,.docx,.xlsx,.csv,.mp3,.wav,.m4a,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,audio/*"
                         multiple
                         disabled={running || saving}
                         onChange={handleSelectListeningPdfs}
@@ -1790,6 +1810,7 @@ export default function DailyWritingBulkModal({
                         disabled={running || saving}
                         onClick={() => {
                           setLDrafts([]);
+                          setLDraftsRestoredFromCache(false);
                           saveCachedListeningDrafts([]);
                         }}
                         className="px-2.5 py-1 rounded-md border border-rose-200 dark:border-rose-800/60 bg-white dark:bg-[#18181B] text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30"
@@ -1798,6 +1819,15 @@ export default function DailyWritingBulkModal({
                       </button>
                     </div>
                   </div>
+
+                  {lDraftsRestoredFromCache && lPdfFiles.length === 0 && (
+                    <div className="rounded-lg border border-amber-300 dark:border-amber-700/60 bg-amber-50/80 dark:bg-amber-950/30 px-3 py-2 flex items-start gap-2 text-xs text-amber-900 dark:text-amber-200">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                      <span>
+                        Đang hiển thị <strong>bản nháp lưu tạm từ lần trước</strong> (chưa phải kết quả quét mới). Hãy bấm <strong>“Xóa bản nháp”</strong> rồi chọn lại file đề PDF (vd: <code>L4.pdf</code>) vào <strong>Ô 1</strong> để AI tách lại từ đầu!
+                      </span>
+                    </div>
+                  )}
 
                   <div className="space-y-2.5">
                     {paginatedL.pageItems.map(draft => {

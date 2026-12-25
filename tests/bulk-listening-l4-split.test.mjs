@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  classifyListeningUploadFiles,
+  isLikelyAnswerKeyFilename,
   matchAudioItemsToListeningDrafts,
   matchAnswerKeyBundlesToListeningDrafts,
   matchListeningTestBoundaryHeader,
@@ -154,4 +156,33 @@ test('Audio and Answer Key matchers strip repeated Vietnamese copy prefixes and 
   assert.equal(keyMatched.drafts[2].parts[0].questions[0].correctAnswer, 'bag_ans');
   assert.equal(keyMatched.drafts[3].parts[0].questions[0].correctAnswer, 'vivaldi_ans');
   assert.equal(keyMatched.drafts[4].parts[0].questions[0].correctAnswer, 'pub_ans');
+});
+
+test('classifyListeningUploadFiles auto-sorts DAILY LIS (SH4) folder into exam PDF, answer key DOCX, and 5 MP3s', () => {
+  assert.equal(isLikelyAnswerKeyFilename('Bản sao của Bản sao của ans lis L4.docx'), true);
+  assert.equal(isLikelyAnswerKeyFilename('ĐÁP ÁN L7.docx'), true);
+  assert.equal(isLikelyAnswerKeyFilename('answer_key_L6.pdf'), true);
+  assert.equal(isLikelyAnswerKeyFilename('Bản sao của L4.pdf'), false);
+  assert.equal(isLikelyAnswerKeyFilename('Listening 4.pdf'), false);
+  assert.equal(isLikelyAnswerKeyFilename('TEST 6.docx'), false);
+  assert.equal(isLikelyAnswerKeyFilename('Kinney Hotel.pdf'), false);
+
+  const files = [
+    { name: 'Bản sao của L4.pdf', type: 'application/pdf' },
+    { name: 'Bản sao của Bản sao của ans lis L4.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+    { name: 'Bản sao của  ADDITIONAL BAGGAGE ALLOWANCE.mp3', type: 'audio/mpeg' },
+    { name: 'Bản sao của  PROPERTY LOSS.mp3', type: 'audio/mpeg' },
+    { name: 'Bản sao của  Rosemary and Thyme Pub.mp3', type: 'audio/mpeg' },
+    { name: 'Bản sao của  STUDENT INFORMATION.mp3', type: 'audio/mpeg' },
+    { name: 'Bản sao của Vivaldi Department Store Lost Property Report.mp3', type: 'audio/mpeg' }
+  ];
+
+  const sorted = classifyListeningUploadFiles(files);
+  assert.equal(sorted.examFiles.length, 1);
+  assert.equal(sorted.examFiles[0].name, 'Bản sao của L4.pdf');
+  assert.equal(sorted.answerKeyFiles.length, 1);
+  assert.equal(sorted.answerKeyFiles[0].name, 'Bản sao của Bản sao của ans lis L4.docx');
+  assert.equal(sorted.misplacedAnswerKeyFiles.length, 1);
+  assert.equal(sorted.audioFiles.length, 5);
+  assert.equal(sorted.rejectedLegacyDocFiles.length, 0);
 });

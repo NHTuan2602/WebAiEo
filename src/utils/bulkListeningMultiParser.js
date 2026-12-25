@@ -1847,3 +1847,83 @@ export function matchAudioItemsToListeningDrafts(drafts = [], audioItems = []) {
     unmatchedAudioNames
   };
 }
+
+const LIKELY_ANSWER_KEY_NAME_RE =
+  /(?:^|[\s_\-.,()[\]])(?:ans(?:wer)?s?|answer[\s_-]*key|đáp[\s_-]*án|dap[\s_-]*an|key)(?:[\s_\-.,()[\]]|$)/i;
+
+/**
+ * Returns true if a filename clearly represents an Answer Key file
+ * (e.g. "Bản sao của Bản sao của ans lis L4.docx", "ĐÁP ÁN L7.docx", "answer_key.pdf").
+ */
+export function isLikelyAnswerKeyFilename(fileName = '') {
+  const stem = String(fileName || '')
+    .trim()
+    .replace(/\.[a-z0-9]{1,6}$/i, '');
+  if (!stem) return false;
+  return LIKELY_ANSWER_KEY_NAME_RE.test(stem);
+}
+
+/**
+ * Smartly separates dropped/selected Listening files into Exam, Answer Key, and Audio buckets
+ * so teachers who accidentally pick an Answer Key .docx or select the whole folder in Box 1
+ * still get every file routed into the right slot automatically.
+ */
+export function classifyListeningUploadFiles(rawFiles = []) {
+  const examFiles = [];
+  const answerKeyFiles = [];
+  const audioFiles = [];
+  const misplacedAnswerKeyFiles = [];
+  const rejectedLegacyDocFiles = [];
+
+  for (const f of Array.from(rawFiles || [])) {
+    if (!f) continue;
+    const name = String(f.name || '');
+    const lower = name.toLowerCase();
+    const type = String(f.type || '').toLowerCase();
+
+    if (lower.endsWith('.doc') && !lower.endsWith('.docx')) {
+      rejectedLegacyDocFiles.push(f);
+      continue;
+    }
+
+    const isAudio =
+      type.startsWith('audio/') ||
+      /\.(?:mp3|wav|m4a|ogg|aac|flac|webm)$/i.test(lower);
+    if (isAudio) {
+      audioFiles.push(f);
+      continue;
+    }
+
+    const isSpreadsheetOrText =
+      type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+      type === 'text/csv' ||
+      type === 'text/plain' ||
+      /\.(?:xlsx|csv|txt)$/i.test(lower);
+    if (isSpreadsheetOrText) {
+      answerKeyFiles.push(f);
+      misplacedAnswerKeyFiles.push(f);
+      continue;
+    }
+
+    const isDocxOrPdf =
+      type === 'application/pdf' ||
+      type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+      /\.(?:pdf|docx)$/i.test(lower);
+    if (isDocxOrPdf) {
+      if (isLikelyAnswerKeyFilename(name)) {
+        answerKeyFiles.push(f);
+        misplacedAnswerKeyFiles.push(f);
+      } else {
+        examFiles.push(f);
+      }
+    }
+  }
+
+  return {
+    examFiles,
+    answerKeyFiles,
+    audioFiles,
+    misplacedAnswerKeyFiles,
+    rejectedLegacyDocFiles
+  };
+}
