@@ -1903,7 +1903,7 @@ export async function runBulkListeningAiPipeline({
           fileName: job.fileLabel,
           testTitleHint: job.titleHint,
           extraInstructions:
-            'If a part contains a visual Map/Plan/Diagram, set mapImageIndex to the 1-based index of the attached PDF Page image that shows the map AND set mapBox to [ymin, xmin, ymax, xmax] (0..1000) tightly around the map graphic.'
+            'Inspect ALL attached PDF page images carefully because some sections, forms, or tables (e.g. Section 1 Questions 1-10) may be embedded as images and MISSING from the raw extracted text. Extract EVERY part (Parts 1-4, Questions 1-40) visible in BOTH the text and the page images, and prefer the Section 1 form/topic heading as the exam title. If a part contains a visual Map/Plan/Diagram, set mapImageIndex to the 1-based index of the attached PDF Page image that shows the map AND set mapBox to [ymin, xmin, ymax, xmax] (0..1000) tightly around the map graphic.'
         });
         if (rawExtracted?.usedModel && !usedModel) usedModel = rawExtracted.usedModel;
 

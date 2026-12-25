@@ -469,10 +469,28 @@ export async function extractOrderedDocxBlocks(fileOrBuffer, fileName = 'documen
   };
 }
 
+const BARE_NUMBERED_TEST_HEADER_RE =
+  /^(?:(?:IELTS|CAMBRIDGE|PRACTICE|MOCK|DAILY|SUPERHOMEWORK|SHW)\s+){0,2}(?:TEST|LISTENING|EXAM|SET|ĐỀ(?:\s+NGHE)?|DE(?:\s+NGHE)?)\s*#?\d{1,3}$/i;
+
+const NON_TEST_HEADER_PROSE_START_RE =
+  /^(?:minutes?|mins?|hours?|hrs?|seconds?|secs?|times?|days?|weeks?|months?|years?|is|are|was|were|be|to|for|of|in|on|at|and|or|has|have|had|will|would|can|could|may|might|should|shall|x|%|phút|giờ|lần|ngày|tuần|tháng|năm|là|có|được|cho|của|trong|và|hoặc|nên|sẽ|phải)\b/i;
+
+const HIGH_LISTENING_PART_RE =
+  /\b(?:PART|SECTION)\s*[34]\b|\bQuestions?\s*(?:2[1-9]|3\d|40)\s*[-–—]\s*(?:30|40)\b/i;
+
+const FRESH_FIRST_LISTENING_PART_RE =
+  /^(?:PART|SECTION)\s*1\b(?:\s*[:\-–—.]?\s*(?:Questions?\s*1\b.*)?)?$/i;
+
+function isBareNumberedTestHeader(str = '') {
+  return BARE_NUMBERED_TEST_HEADER_RE.test(String(str || '').trim());
+}
+
 /**
  * Detects whether a line is a Test boundary header (e.g. "TEST 6 Millennium Office Supplies...",
- * "TEST 7", "TEST Advertisement for Old Laptop", "PRACTICE TEST 2", "LISTENING TEST 3").
+ * "TEST 7", "LISTENING 1", "DAILY LISTENING 3: Topic", "EXAM 4", "ĐỀ NGHE 2",
+ * "TEST Advertisement for Old Laptop", "PRACTICE TEST 2", "LISTENING TEST 3").
  * Strictly avoids matching mid-sentence uses like "17. ... used to test what visitor has learnt."
+ * or prose lines like "Listening 10 minutes daily".
  */
 export function matchListeningTestBoundaryHeader(rawLine = '') {
   const line = String(rawLine || '')
@@ -486,7 +504,7 @@ export function matchListeningTestBoundaryHeader(rawLine = '') {
   if (/[?!]$/.test(line) && !/^TEST\b/i.test(line)) return null;
 
   // Pattern 1: Explicit numbered Test ("TEST 6 ...", "TEST 7", "Practice Test 4: ...", "Listening Test 1")
-  const numMatch = /^(?:(?:IELTS|CAMBRIDGE|PRACTICE|MOCK|LISTENING|SUPERHOMEWORK|SHW)\s+){0,2}TEST\s+(\d{1,3})(?:\s*[:\-–—.]?\s*(.*))?$/i.exec(
+  const numMatch = /^(?:(?:IELTS|CAMBRIDGE|PRACTICE|MOCK|DAILY|LISTENING|SUPERHOMEWORK|SHW)\s+){0,2}TEST\s+(\d{1,3})(?:\s*[:\-–—.]?\s*(.*))?$/i.exec(
     line
   );
   if (numMatch) {
@@ -494,10 +512,37 @@ export function matchListeningTestBoundaryHeader(rawLine = '') {
     const subtitle = String(numMatch[2] || '').trim();
     // Avoid matching stray sentences like "Test 1 is easier than test 2..."
     if (subtitle.length > 105) return null;
+    if (subtitle && NON_TEST_HEADER_PROSE_START_RE.test(subtitle) && !/^[:\-–—]/.test(subtitle)) return null;
     return {
       testNumber: testNum,
       title: subtitle ? `TEST ${testNum} ${subtitle}` : `TEST ${testNum}`,
       shortTitle: subtitle || `TEST ${testNum}`
+    };
+  }
+
+  // Pattern 1b: Explicit numbered non-"TEST" headers ("LISTENING 1", "DAILY LISTENING 3: Topic", "EXAM 4", "SET 1", "ĐỀ NGHE 2")
+  const altNumMatch = /^(?:(?:IELTS|CAMBRIDGE|PRACTICE|MOCK|DAILY|SUPERHOMEWORK|SHW)\s+){0,2}(LISTENING|EXAM|SET|ĐỀ(?:\s+NGHE)?|DE(?:\s+NGHE)?)\s*#?(\d{1,3})(?:\s*([:\-–—.])\s*(.*)|\s+(.*))?$/i.exec(
+    line
+  );
+  if (altNumMatch) {
+    const rawPrefix = altNumMatch[1].replace(/\s+/g, ' ').trim().toUpperCase();
+    const testNum = Number(altNumMatch[2]);
+    const sep = altNumMatch[3] || '';
+    const subtitle = String(altNumMatch[4] ?? altNumMatch[5] ?? '').trim();
+    if (subtitle.length > 105) return null;
+    if (subtitle) {
+      // Reject prose/time/unit continuations such as "Listening 10 minutes daily" or "Listening 2 is harder."
+      if (!sep && (NON_TEST_HEADER_PROSE_START_RE.test(subtitle) || /^[a-zà-ỹ]/.test(subtitle))) {
+        return null;
+      }
+      if (/\.$/.test(subtitle) && /[a-zà-ỹ]{3,}\s+[a-zà-ỹ]{3,}\.$/.test(subtitle)) {
+        return null;
+      }
+    }
+    return {
+      testNumber: testNum,
+      title: subtitle ? `${rawPrefix} ${testNum} ${subtitle}` : `${rawPrefix} ${testNum}`,
+      shortTitle: subtitle || `${rawPrefix} ${testNum}`
     };
   }
 
@@ -541,7 +586,7 @@ function inferTitleFromListeningContent(rawText = '', fallbackTitle = 'Listening
     .filter(Boolean);
   for (const line of lines.slice(0, 12)) {
     const hdr = matchListeningTestBoundaryHeader(line);
-    if (hdr && hdr.shortTitle && !/^TEST\s+\d+$/i.test(hdr.shortTitle)) {
+    if (hdr && hdr.shortTitle && !isBareNumberedTestHeader(hdr.shortTitle)) {
       return hdr.title;
     }
   }
@@ -553,7 +598,11 @@ function inferTitleFromListeningContent(rawText = '', fallbackTitle = 'Listening
       !/^Questions?\s+\d+/i.test(line) &&
       !/^Write\s+(?:NO\s+MORE|ONE\s+WORD)/i.test(line) &&
       !/^Complete\s+the\b/i.test(line) &&
-      !/^TEST\s+\d+$/i.test(line) &&
+      !/^Choose\s+(?:the|TWO|THREE|FOUR|FIVE|SIX)\b/i.test(line) &&
+      !/^Label\s+the\b/i.test(line) &&
+      !/^Match\s+/i.test(line) &&
+      !/^Example\b/i.test(line) &&
+      !isBareNumberedTestHeader(line) &&
       !/^\d+\s*[.)]/.test(line)
     ) {
       return line;
@@ -565,6 +614,7 @@ function inferTitleFromListeningContent(rawText = '', fallbackTitle = 'Listening
 /**
  * Splits an ordered .docx Listening block list into 1 or more separate Listening Test segments.
  * Preserves embedded Map/Diagram images anchored to the exact Test & Part they appear in.
+ * Also supports headerless multi-test docs via Part/Section 3-4 -> Part/Section 1 cycle resets.
  */
 export function splitMultiTestListeningDocxBlocks(blocks = [], fallbackFileName = 'Listening.docx') {
   const cleanBaseName = String(fallbackFileName || 'Listening')
@@ -585,7 +635,8 @@ export function splitMultiTestListeningDocxBlocks(blocks = [], fallbackFileName 
         headerTitle: headerInfo?.title || '',
         shortTitle: headerInfo?.shortTitle || '',
         textChunks: [],
-        images: []
+        images: [],
+        seenHighPart: false
       };
       currentPartHint = 0;
       recentTextLines = [];
@@ -618,7 +669,21 @@ export function splitMultiTestListeningDocxBlocks(blocks = [], fallbackFileName 
           continue;
         }
 
+        // Cycle-reset fallback for headerless multi-test docs (Section 3/4 -> fresh Section 1)
+        if (
+          current &&
+          current.seenHighPart &&
+          FRESH_FIRST_LISTENING_PART_RE.test(trimmed) &&
+          current.textChunks.join('\n').length >= 200
+        ) {
+          segments.push(current);
+          current = null;
+        }
+
         ensureCurrent(null);
+        if (HIGH_LISTENING_PART_RE.test(trimmed)) {
+          current.seenHighPart = true;
+        }
         const pHint = detectListeningPartIndexHint(trimmed);
         if (pHint !== null) currentPartHint = pHint;
         current.textChunks.push(trimmed);
@@ -649,10 +714,10 @@ export function splitMultiTestListeningDocxBlocks(blocks = [], fallbackFileName 
         ? `${cleanBaseName} - Test ${idx + 1}`
         : cleanBaseName || `Listening Practice ${idx + 1}`;
     let finalTitle = seg.headerTitle || '';
-    if (!finalTitle || /^TEST\s+\d+$/i.test(finalTitle)) {
+    if (!finalTitle || isBareNumberedTestHeader(finalTitle)) {
       const inferred = inferTitleFromListeningContent(rawText, '');
-      if (inferred && !/^TEST\s+\d+$/i.test(inferred)) {
-        finalTitle = seg.testNumber ? `TEST ${seg.testNumber} - ${inferred}` : inferred;
+      if (inferred && !isBareNumberedTestHeader(inferred)) {
+        finalTitle = finalTitle ? `${finalTitle} - ${inferred}` : inferred;
       } else {
         finalTitle = finalTitle || fallbackTitle;
       }
@@ -669,7 +734,8 @@ export function splitMultiTestListeningDocxBlocks(blocks = [], fallbackFileName 
 
 /**
  * Splits extracted PDF pageTexts (`[{ pageNumber, text }]`) into 1 or more Listening Test slices,
- * accurately handling mid-page test starts (e.g. TEST 9 starting halfway down page 13 right under TEST 8 Q40).
+ * accurately handling mid-page test starts (e.g. TEST 9 starting halfway down page 13 right under TEST 8 Q40)
+ * as well as non-"TEST" headers ("LISTENING 1..5") and headerless Section 3/4 -> Section 1 cycle resets.
  */
 export function splitMultiTestListeningPdfPages(pageTexts = [], fallbackFileName = 'Listening.pdf') {
   const pages = Array.isArray(pageTexts) ? pageTexts : [];
@@ -691,7 +757,8 @@ export function splitMultiTestListeningPdfPages(pageTexts = [], fallbackFileName
         startPage: pageNum,
         endPage: pageNum,
         pageNumbersSet: new Set([pageNum]),
-        lines: []
+        lines: [],
+        seenHighPart: false
       };
     }
   };
@@ -722,7 +789,21 @@ export function splitMultiTestListeningPdfPages(pageTexts = [], fallbackFileName
         continue;
       }
 
+      // Cycle-reset fallback for headerless multi-test PDFs (Section 3/4 -> fresh Section 1)
+      if (
+        current &&
+        current.seenHighPart &&
+        FRESH_FIRST_LISTENING_PART_RE.test(line) &&
+        current.lines.join('\n').length >= 200
+      ) {
+        segments.push(current);
+        current = null;
+      }
+
       ensureCurrent(pageNum, null);
+      if (HIGH_LISTENING_PART_RE.test(line)) {
+        current.seenHighPart = true;
+      }
       current.pageNumbersSet.add(pageNum);
       current.endPage = Math.max(current.endPage, pageNum);
       current.lines.push(line);
@@ -741,10 +822,10 @@ export function splitMultiTestListeningPdfPages(pageTexts = [], fallbackFileName
         ? `${cleanBaseName} - Test ${idx + 1}`
         : cleanBaseName || `Listening Practice ${idx + 1}`;
     let finalTitle = seg.headerTitle || '';
-    if (!finalTitle || /^TEST\s+\d+$/i.test(finalTitle)) {
+    if (!finalTitle || isBareNumberedTestHeader(finalTitle)) {
       const inferred = inferTitleFromListeningContent(rawText.replace(/^\[Page \d+\]\s*/gm, ''), '');
-      if (inferred && !/^TEST\s+\d+$/i.test(inferred)) {
-        finalTitle = seg.testNumber ? `TEST ${seg.testNumber} - ${inferred}` : inferred;
+      if (inferred && !isBareNumberedTestHeader(inferred)) {
+        finalTitle = finalTitle ? `${finalTitle} - ${inferred}` : inferred;
       } else {
         finalTitle = finalTitle || fallbackTitle;
       }
@@ -1432,9 +1513,9 @@ export function normalizeTestTitleForMatching(title = '') {
   const cleaned = String(title || '')
     .toLowerCase()
     .replace(/\.(?:pdf|docx?|xlsx?|csv)$/i, '')
-    .replace(/\b(?:ielts|listening|practice|mock)\b/g, ' ')
-    .replace(/\btest\s*\d+\b/g, ' ')
-    .replace(/\btest\b/g, ' ')
+    .replace(/\b(?:ielts|listening|practice|mock|daily|superhomework|shw)\b/g, ' ')
+    .replace(/\b(?:test|listening|exam|set|đề(?:\s+nghe)?)\s*#?\d+\b/gi, ' ')
+    .replace(/\b(?:test|exam|set)\b/g, ' ')
     .replace(/[^a-z0-9\u00c0-\u024f\u1e00-\u1eff]+/gi, ' ')
     .trim();
   const tokens = cleaned
@@ -1444,8 +1525,19 @@ export function normalizeTestTitleForMatching(title = '') {
 }
 
 function extractTestNumberTag(title = '') {
-  const m = /\btest\s*(\d{1,3})\b/i.exec(String(title || ''));
+  const m = /\b(?:test|listening|exam|set|đề(?:\s+nghe)?)\s*#?(\d{1,3})\b/i.exec(String(title || ''));
   return m ? Number(m[1]) : null;
+}
+
+function getDraftPart0Snippet(draft) {
+  const firstPart = Array.isArray(draft?.parts) ? draft.parts[0] : null;
+  if (!firstPart) return '';
+  const bits = [
+    String(firstPart.title || '').trim(),
+    String(firstPart.contextText || '').trim().slice(0, 200),
+    String(firstPart.clozeText || '').trim().slice(0, 260)
+  ].filter(Boolean);
+  return bits.join(' ').trim();
 }
 
 function computeTitleSimilarity(draftTitle = '', keyTitle = '') {
@@ -1515,10 +1607,12 @@ export function matchAnswerKeyBundlesToListeningDrafts(drafts = [], keyBundles =
   list.forEach((draft, dIdx) => {
     const pureTitle = String(draft?.title || '').trim();
     const combinedTitle = `${pureTitle} ${draft?.sourceLabel || ''}`.trim();
+    const part0Snippet = getDraftPart0Snippet(draft);
     validKeys.forEach((kb, kIdx) => {
       const simDirect = pureTitle ? computeTitleSimilarity(pureTitle, kb.title) : 0;
       const simCombined = computeTitleSimilarity(combinedTitle, kb.title) * 0.9;
-      const sim = Math.max(simDirect, simCombined);
+      const simPart0 = part0Snippet ? computeTitleSimilarity(part0Snippet, kb.title) * 0.88 : 0;
+      const sim = Math.max(simDirect, simCombined, simPart0);
       if (sim >= 0.45) {
         candidates.push({ dIdx, kIdx, sim });
       }
@@ -1657,8 +1751,9 @@ export function getListeningDraftAnswerStats(draft) {
 function cleanAudioFileTitleForMatching(fileName = '') {
   return String(fileName || '')
     .replace(/\.(?:mp3|wav|m4a|ogg|aac|flac|webm)$/i, '')
-    .replace(/^(?:bản\s+sao\s+của|copy\s+of|audio\s*[-_:]?\s*)/i, '')
+    .replace(/^(?:(?:bản\s+sao\s+của|copy\s+of|audio)\s*[-_:]?\s*)+/gi, '')
     .replace(/[_]+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
 }
 
@@ -1683,11 +1778,13 @@ export function matchAudioItemsToListeningDrafts(drafts = [], audioItems = []) {
   list.forEach((draft, dIdx) => {
     const pureTitle = String(draft?.title || '').trim();
     const combinedTitle = `${pureTitle} ${draft?.sourceLabel || ''}`.trim();
+    const part0Snippet = getDraftPart0Snippet(draft);
     validAudios.forEach((aud, aIdx) => {
       const cleanName = cleanAudioFileTitleForMatching(aud.audioFileName || aud.name || '');
       const simDirect = pureTitle && cleanName ? computeTitleSimilarity(pureTitle, cleanName) : 0;
       const simCombined = cleanName ? computeTitleSimilarity(combinedTitle, cleanName) * 0.9 : 0;
-      const sim = Math.max(simDirect, simCombined);
+      const simPart0 = part0Snippet && cleanName ? computeTitleSimilarity(part0Snippet, cleanName) * 0.88 : 0;
+      const sim = Math.max(simDirect, simCombined, simPart0);
       if (sim >= 0.4) {
         candidates.push({ dIdx, aIdx, sim });
       }
