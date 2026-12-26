@@ -210,6 +210,8 @@ export default function SkillPracticeHub({
   const [savingFolderAction, setSavingFolderAction] = useState(false);
   const [moveTestTarget, setMoveTestTarget] = useState(null);
   const [movingTestBusy, setMovingTestBusy] = useState(false);
+  const [movingFolderTarget, setMovingFolderTarget] = useState(null);
+  const [movingFolderBusy, setMovingFolderBusy] = useState(false);
   const [skillListPageState, setSkillListPageState] = useState({ scopeKey: '', page: 1 });
   const resolveSubCatLabel = (subId, fallback = '') => {
     const custom = String(dailyFolderLabels?.[subId] || '').trim();
@@ -1158,6 +1160,7 @@ export default function SkillPracticeHub({
             .map(f => ({
               kind: 'custom',
               id: f.id,
+              parentId: f.parentId || '',
               defaultLabel: f.name,
               label: f.name,
               childFolderCount: tabCustomFolders.filter(ch => ch.parentId === f.id).length,
@@ -1169,6 +1172,7 @@ export default function SkillPracticeHub({
           .map(f => ({
             kind: 'custom',
             id: f.id,
+            parentId: f.parentId || '',
             defaultLabel: f.name,
             label: f.name,
             childFolderCount: tabCustomFolders.filter(ch => ch.parentId === f.id).length,
@@ -2215,6 +2219,26 @@ export default function SkillPracticeHub({
                               title={`Giao toàn bộ ${subCount} bài trong "${folderRow.label}" cho lớp`}
                             >
                               <Share2 className="w-3 h-3" /> Giao bài
+                            </button>
+                          )}
+                          {isTeacher && folderRow.kind === 'custom' && onUpsertDailyFolder && (
+                            <button
+                              type="button"
+                              data-testid={`move-folder-btn-${folderRow.id}`}
+                              onClick={() =>
+                                setMovingFolderTarget({
+                                  id: folderRow.id,
+                                  tabKey,
+                                  name: folderRow.label,
+                                  parentId: String(folderRow.parentId || '').trim(),
+                                  subCategories: meta.subCategories,
+                                  tabName: meta.name
+                                })
+                              }
+                              className="p-1.5 rounded-md text-[#64748B] dark:text-zinc-400 hover:text-[#0369A1] dark:hover:text-[#38BDF8] hover:bg-slate-200/70 dark:hover:bg-[#27272A] transition-colors"
+                              title={`Di chuyển thư mục "${folderRow.label}"`}
+                            >
+                              <FolderInput className="w-3.5 h-3.5" />
                             </button>
                           )}
                           {isTeacher && (folderRow.kind === 'custom' ? onUpsertDailyFolder : onRenameDailyFolder) && (
@@ -3728,6 +3752,125 @@ export default function SkillPracticeHub({
           });
         }}
       />
+
+      {/* Move Custom Folder Modal (prevents cycles; lets teacher place displaced folders back into any parent) */}
+      {movingFolderTarget && onUpsertDailyFolder && (() => {
+        const {
+          id: targetFolderId,
+          tabKey: targetTab,
+          name: targetFolderName,
+          parentId: currentParent,
+          subCategories: targetSubCats = [],
+          tabName: targetTabName = 'Thư mục gốc'
+        } = movingFolderTarget;
+        const tabFolders = (Array.isArray(dailyCustomFolders) ? dailyCustomFolders : []).filter(
+          f => f && f.id && f.tabKey === targetTab
+        );
+        const forbiddenIds = new Set([targetFolderId]);
+        let added = true;
+        while (added) {
+          added = false;
+          for (const f of tabFolders) {
+            if (!forbiddenIds.has(f.id) && forbiddenIds.has(String(f.parentId || '').trim())) {
+              forbiddenIds.add(f.id);
+              added = true;
+            }
+          }
+        }
+        const buildTreeRows = (parentId, depth) => {
+          const children = tabFolders.filter(
+            f => !forbiddenIds.has(f.id) && String(f.parentId || '') === String(parentId || '')
+          );
+          const rows = [];
+          children.forEach(ch => {
+            rows.push({ kind: 'custom', id: ch.id, label: ch.name, depth });
+            rows.push(...buildTreeRows(ch.id, depth + 1));
+          });
+          return rows;
+        };
+        const destinationRows = [
+          { kind: 'root', id: '', label: `${targetTabName} (Thư mục gốc)`, depth: 0 },
+          ...targetSubCats.flatMap(sub => [
+            { kind: 'builtin', id: sub.id, label: resolveSubCatLabel(sub.id, sub.label), depth: 1 },
+            ...buildTreeRows(sub.id, 2)
+          ]),
+          ...buildTreeRows('', 1)
+        ];
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={() => !movingFolderBusy && setMovingFolderTarget(null)}
+          >
+            <div
+              onClick={e => e.stopPropagation()}
+              className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl max-w-md w-full overflow-hidden shadow-xl"
+            >
+              <div className="px-5 py-4 border-b border-[#E2E8F0] dark:border-[#27272A] flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#0369A1] dark:text-[#38BDF8] inline-flex items-center gap-1">
+                    <FolderInput className="w-3.5 h-3.5" /> Di chuyển thư mục
+                  </span>
+                  <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate mt-0.5" title={targetFolderName}>
+                    {targetFolderName}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMovingFolderTarget(null)}
+                  className="p-1 rounded-md text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#FAFAFA]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="max-h-80 overflow-y-auto divide-y divide-[#E2E8F0] dark:divide-[#27272A]">
+                {destinationRows.map(dest => {
+                  const isCurrent = String(currentParent || '') === String(dest.id || '');
+                  return (
+                    <button
+                      key={`${dest.kind}-${dest.id || 'root'}`}
+                      type="button"
+                      disabled={movingFolderBusy || isCurrent}
+                      onClick={async () => {
+                        if (movingFolderBusy || isCurrent) return;
+                        setMovingFolderBusy(true);
+                        try {
+                          await onUpsertDailyFolder({
+                            id: targetFolderId,
+                            tabKey: targetTab,
+                            name: targetFolderName,
+                            parentId: dest.id || '',
+                            moveParent: true
+                          });
+                          setMovingFolderTarget(null);
+                        } finally {
+                          setMovingFolderBusy(false);
+                        }
+                      }}
+                      style={{ paddingLeft: `${16 + dest.depth * 18}px` }}
+                      className={`w-full pr-4 py-2.5 text-left flex items-center justify-between gap-2 text-xs font-semibold transition-colors disabled:opacity-55 ${
+                        isCurrent
+                          ? 'bg-sky-50 dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8]'
+                          : 'text-[#0F172A] dark:text-[#FAFAFA] hover:bg-slate-50 dark:hover:bg-[#232329]'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2 min-w-0">
+                        {dest.kind === 'root' ? (
+                          <HardDrive className="w-4 h-4 shrink-0 text-[#0369A1] dark:text-[#38BDF8]" />
+                        ) : (
+                          <Folder className="w-4 h-4 shrink-0 text-amber-500 fill-amber-500/20" />
+                        )}
+                        <span className="truncate">{dest.label}</span>
+                      </span>
+                      {isCurrent && <span className="text-[11px] font-bold shrink-0">Đang ở đây</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Move Exercise to Folder / Nested Subfolder Modal */}
       {moveTestTarget && onMoveTestsToDailyFolder && (() => {

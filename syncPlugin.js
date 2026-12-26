@@ -12507,18 +12507,77 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
       const name = String(payload?.name || '').trim().slice(0, 100);
       if (!tabKey || !name) break;
       const incomingId = String(payload?.id || '').trim().slice(0, 80);
-      const parentId = String(payload?.parentId || '').trim().slice(0, 80);
+      const rawParentId = typeof payload?.parentId === 'string' ? payload.parentId.trim().slice(0, 80) : '';
+      const wantsMoveParent = payload?.moveParent === true;
       if (!Array.isArray(store.dailyCustomFolders)) store.dailyCustomFolders = [];
       const existingIdx = incomingId ? store.dailyCustomFolders.findIndex(f => f?.id === incomingId) : -1;
       if (existingIdx >= 0) {
         const prev = store.dailyCustomFolders[existingIdx];
         const prevFolderName = String(prev?.name || '').trim();
-        const safeParent = parentId && parentId !== incomingId ? parentId : prev.parentId || '';
+        let nextParentId = String(prev?.parentId || '').trim();
+        const shouldUpdateParent = wantsMoveParent || (typeof payload?.parentId === 'string' && rawParentId !== '');
+        if (shouldUpdateParent) {
+          // Cycle guard: never allow moving a folder into itself or any of its own descendants
+          let createsCycle = rawParentId === incomingId;
+          if (!createsCycle && rawParentId) {
+            const byId = new Map(store.dailyCustomFolders.filter(f => f?.id).map(f => [f.id, f]));
+            let cursor = rawParentId;
+            const visited = new Set([incomingId]);
+            while (cursor) {
+              if (visited.has(cursor)) {
+                createsCycle = true;
+                break;
+              }
+              visited.add(cursor);
+              const node = byId.get(cursor);
+              cursor = node ? String(node.parentId || '').trim() : '';
+            }
+          }
+          if (!createsCycle) {
+            nextParentId = rawParentId;
+          }
+        }
         store.dailyCustomFolders[existingIdx] = {
           ...prev,
           name,
-          parentId: payload?.parentId !== undefined ? (parentId === incomingId ? prev.parentId || '' : parentId) : safeParent
+          parentId: nextParentId
         };
+        // If moved into a new parent that resolves to a built-in subcategory root, align dailySubCategory on descendant tests
+        if (wantsMoveParent && nextParentId !== String(prev?.parentId || '').trim() && nextParentId) {
+          const tabFolders = store.dailyCustomFolders.filter(f => f && f.id && f.tabKey === prev.tabKey);
+          const customById = new Map(tabFolders.map(f => [f.id, f]));
+          let rootCandidate = nextParentId;
+          const seenAnc = new Set();
+          while (rootCandidate && !seenAnc.has(rootCandidate)) {
+            seenAnc.add(rootCandidate);
+            const node = customById.get(rootCandidate);
+            if (!node) break;
+            rootCandidate = String(node.parentId || '').trim();
+          }
+          if (rootCandidate && !customById.has(rootCandidate)) {
+            const subFolderIds = new Set([incomingId]);
+            let added = true;
+            while (added) {
+              added = false;
+              for (const f of tabFolders) {
+                if (!subFolderIds.has(f.id) && subFolderIds.has(String(f.parentId || '').trim())) {
+                  subFolderIds.add(f.id);
+                  added = true;
+                }
+              }
+            }
+            store.tests = (store.tests || []).map(t => {
+              if (!t) return t;
+              const cfId = String(t.dailyCustomFolderId || t.examConfig?.dailyCustomFolderId || '').trim();
+              if (!subFolderIds.has(cfId)) return t;
+              return {
+                ...t,
+                dailySubCategory: rootCandidate,
+                ...(t.examConfig ? { examConfig: { ...t.examConfig, dailySubCategory: rootCandidate } } : {})
+              };
+            });
+          }
+        }
         if (prevFolderName && prevFolderName !== name && Array.isArray(store.notifications)) {
           store.notifications = store.notifications.map(n => {
             if (!n || (!String(n.title || '').includes(prevFolderName) && !String(n.message || '').includes(prevFolderName))) {
@@ -12536,7 +12595,7 @@ function applySyncAction(store, type, payload = {}, viewer = null) {
         store.dailyCustomFolders.push({
           id: newId,
           tabKey,
-          parentId: parentId === newId ? '' : parentId,
+          parentId: rawParentId === newId ? '' : rawParentId,
           name,
           createdAt: Date.now()
         });

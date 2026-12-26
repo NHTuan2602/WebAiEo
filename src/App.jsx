@@ -5402,27 +5402,44 @@ export default function App() {
     return true;
   };
 
-  const handleUpsertDailyFolder = async ({ id = '', tabKey = '', parentId = '', name = '' } = {}) => {
+  const handleUpsertDailyFolder = async ({ id = '', tabKey = '', parentId, name = '', moveParent = false } = {}) => {
     const cleanName = String(name || '').trim().slice(0, 100);
     const cleanTab = String(tabKey || '').trim();
     if (!cleanName || !cleanTab) return null;
+    const isExisting = Boolean(String(id || '').trim());
     const folderId = String(id || '').trim() || `df_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    const hasParentUpdate = Boolean(moveParent) || (!isExisting && parentId !== undefined);
     const cleanParent = String(parentId || '').trim();
     setDailyCustomFolders(prev => {
       const list = Array.isArray(prev) ? prev : [];
       const idx = list.findIndex(f => f?.id === folderId);
       if (idx >= 0) {
-        return list.map(f => (f?.id === folderId ? { ...f, name: cleanName } : f));
+        return list.map(f =>
+          f?.id === folderId
+            ? {
+                ...f,
+                name: cleanName,
+                ...(moveParent ? { parentId: cleanParent } : {})
+              }
+            : f
+        );
       }
       return [...list, { id: folderId, tabKey: cleanTab, parentId: cleanParent, name: cleanName, createdAt: Date.now() }];
     });
-    await dispatchSyncAction('UPSERT_DAILY_FOLDER', {
+    const payload = {
       id: folderId,
       tabKey: cleanTab,
-      parentId: cleanParent,
-      name: cleanName
-    });
-    showToast(id ? `Đã đổi tên thư mục thành "${cleanName}"!` : `Đã tạo thư mục "${cleanName}"!`);
+      name: cleanName,
+      ...(hasParentUpdate ? { parentId: cleanParent, ...(moveParent ? { moveParent: true } : {}) } : {})
+    };
+    await dispatchSyncAction('UPSERT_DAILY_FOLDER', payload);
+    showToast(
+      moveParent
+        ? `Đã di chuyển thư mục "${cleanName}"!`
+        : isExisting
+        ? `Đã đổi tên thư mục thành "${cleanName}"!`
+        : `Đã tạo thư mục "${cleanName}"!`
+    );
     return folderId;
   };
 
