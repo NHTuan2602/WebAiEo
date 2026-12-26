@@ -2225,6 +2225,12 @@ export async function runBulkReadingAiPipeline({
           warnings.push(`${fileLabel}: Không tìm thấy nội dung bài đọc Reading trong file Word.`);
           continue;
         }
+        onProgress?.({
+          phase: 'reading_split',
+          done: i + 1,
+          total: files.length,
+          message: `Đã tách được ${segments.length} bài đọc trong "${fileLabel}"...`
+        });
         segments.forEach((seg, segIdx) => {
           jobs.push({
             kind: 'docx_segment',
@@ -2257,6 +2263,12 @@ export async function runBulkReadingAiPipeline({
         }
 
         if (pdfSegments.length >= 2) {
+          onProgress?.({
+            phase: 'reading_split',
+            done: i + 1,
+            total: files.length,
+            message: `Đã tách được ${pdfSegments.length} bài đọc trong "${fileLabel}"...`
+          });
           pdfSegments.forEach((seg, segIdx) => {
             jobs.push({
               kind: 'pdf_segment',

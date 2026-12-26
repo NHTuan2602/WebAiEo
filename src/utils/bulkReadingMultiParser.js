@@ -1,21 +1,88 @@
 /**
  * Pure multi-passage Reading splitter for bundled IELTS Reading Word (.docx) & PDF files
- * (e.g. "Bản_sao_của__SUPERHOMEWORK_11.docx" / 66-page PDF containing R1..R16).
+ * (e.g. SUPERHOMEWORK_11.docx R1..R16, "Reading Passage 1..14: Title", typo-ridden preambles,
+ * repeated/post-body preambles, and title-only / no-preamble bundles).
  */
+
+function normSpace(raw = '') {
+  return String(raw || '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function hasFillBlank(raw = '') {
+  const s = normSpace(raw);
+  return (
+    /_{3,}/.test(s) ||
+    /\.{4,}/.test(s) ||
+    /…{2,}/.test(s) ||
+    /\b\d{1,2}\s*[_.…]{2,}/.test(s) ||
+    /[_.…]{2,}\s*\d{1,2}\b/.test(s) ||
+    /\(\s*\d{1,2}\s*\)\s*[_.…]{2,}/.test(s)
+  );
+}
+
+function isQuestionOrRubricLine(raw = '') {
+  const s = normSpace(raw);
+  if (!s || s.startsWith('|')) return false;
+  return (
+    /^Questions?\s+\d{1,2}\b/i.test(s) ||
+    /^Q\s*\d{1,2}\s*[-–—]\s*\d{1,2}\b/i.test(s) ||
+    /^(?:Do\s+the\s+following\s+statements|Complete\s+the\s+(?:summary|notes|table|flow-?chart|sentences?|diagram)|Choose\s+(?:the\s+correct|NO\s+MORE\s+THAN|ONE\s+WORD|TWO\s+WORDS|THREE\s+WORDS|TWO\s+letters)|Write\s+(?:the\s+correct|your\s+answers|NO\s+MORE\s+THAN|ONE\s+WORD|TRUE|YES)|Look\s+at\s+the\s+following|Match\s+each|Classify\s+the\s+following|Label\s+the\s+diagram|Which\s+(?:paragraph|section)\s+contains|Answer\s+the\s+questions|In\s+boxes\s+\d|NB\s+You\s+may\s+use)/i.test(s) ||
+    /^(?:TRUE|FALSE|NOT\s+GIVEN|YES|NO)\b(?:\s*[-–—:if]|\s+$|$)/i.test(s) ||
+    /^List\s+of\s+(?:Headings|People|Researchers|Experts|Findings|Dates|Events|Statements|Countries|Theories|Ideas|Options|Words|Factors|Features|Locations|Names|Periods)/i.test(s) ||
+    /^(?:The\s+)?Reading\s+Passage(?:\s+\d+)?\s+has\s+(?:[a-z]+|\d+)\s+(?:sections?|paragraphs?)/i.test(s)
+  );
+}
+
+function isOptionOrNumberedQuestionLine(raw = '', { allowLeadingArticleA = false } = {}) {
+  const s = normSpace(raw);
+  if (!s) return false;
+  if (/^\d{1,2}\s*[.)]\s*\S/.test(s) && s.length < 260) return true;
+  if (/^\d{1,2}\s+[A-Za-zÀ-ỹ][^\n]{3,240}$/.test(s)) return true;
+  if (/^[A-J]\s*[.)]\s+\S/.test(s) && s.length < 220) return true;
+  if (/^[B-J]\s+\S/.test(s) && s.length < 135) return true;
+  if (!allowLeadingArticleA && /^A\s+\S/.test(s) && s.length < 135) return true;
+  if (/^(?:i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii)\s*[.)]\s+\S/i.test(s) && s.length < 220) return true;
+  if (/^(?:i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii)\s+[A-Z][^\n]{4,180}$/.test(s)) return true;
+  if (/^[•\-–—*]\s+/.test(s)) return true;
+  return false;
+}
+
+function isParagraphMarkerLine(raw = '') {
+  const s = normSpace(raw);
+  return /^[A-L]$/.test(s) || /^(?:Section|Paragraph)\s+[A-L]\b(?:\s*[:.\-–—].*)?$/i.test(s);
+}
+
+function isCleanNarrativeParagraph(raw = '') {
+  const s = normSpace(raw);
+  if (s.length < 165 || s.startsWith('|')) return false;
+  if (hasFillBlank(s) || isQuestionOrRubricLine(s)) return false;
+  if (/^\d{1,2}\s*[.)]\s*/.test(s) && s.length < 260) return false;
+  if (/^(?:i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii)\s*[.)]\s*/i.test(s) && s.length < 220) return false;
+  return true;
+}
+
+function isSummaryDirectiveLine(raw = '') {
+  const s = normSpace(raw);
+  return (
+    /^(?:Complete\s+the\s+(?:summary|notes|table|flow-?chart|diagram)|Choose\s+(?:NO\s+MORE\s+THAN|ONE\s+WORD|TWO\s+WORDS|THREE\s+WORDS)|Write\s+(?:NO\s+MORE\s+THAN|ONE\s+WORD|your\s+answers))/i.test(s) ||
+    /^Questions?\s+\d{1,2}\s*[-–—]\s*\d{1,2}\s+Complete\s+the\s+summary/i.test(s)
+  );
+}
 
 /**
  * Matches explicit Reading passage title headers at the start of a line:
  *  - "R1: What makes a musical expert?"
  *  - "R11 Mungo Lady and Mungo Man" (without colon)
- *  - "R12 The attraction of video games"
+ *  - "Reading Passage 1: The kākāpō" .. "Reading Passage 14: How Do We Find Our Way?"
+ *  - "Reading Passage Charles Darwin"
  *  - "READING TEST 1: ...", "TEST 1: ...", "ĐỀ ĐỌC 1: ...", "BÀI ĐỌC 1: ...", "PASSAGE 1: ..."
  * Rejects mid-sentence references like "Reading Passage 1 below." or "Reading Passage 2 has six sections".
  */
 export function matchReadingPassageHeader(rawLine = '') {
-  const line = String(rawLine || '')
-    .replace(/\u00a0/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const line = normSpace(rawLine);
   if (!line || line.length > 180) return null;
 
   // Reject table pipe lines and inline references / sentences about a passage
@@ -25,12 +92,10 @@ export function matchReadingPassageHeader(rawLine = '') {
   }
 
   // Case 1: "R1: Title", "R11 Title", "R12 – Title", "R16 Hunting Perfume in Madagascar"
-  // Require 1 <= num <= 99 and either an explicit separator or whitespace followed by a title word (letter)
   const rCodeMatch = line.match(/^R(\d{1,2})(?:\s*([:.\-–—])\s*|\s+)([A-Za-zÀ-ỹ][^\n]{2,160})$/);
   if (rCodeMatch) {
     const num = Number(rCodeMatch[1]);
     const rest = rCodeMatch[3].trim();
-    // Guard against stray tokens like "R10" followed only by short rubric words
     if (
       num >= 1 &&
       num <= 99 &&
@@ -46,6 +111,43 @@ export function matchReadingPassageHeader(rawLine = '') {
     }
   }
 
+  // Case 1b: "Reading Passage 1: The kākāpō" .. "Reading Passage 14: How Do We Find Our Way?"
+  const rpTitledMatch = line.match(
+    /^READING\s+PASSAGE\s+(\d{1,2})\s*[:.\-–—]\s*([A-Za-zÀ-ỹ"“'‘][^\n]{1,150})$/i
+  );
+  if (rpTitledMatch) {
+    const num = Number(rpTitledMatch[1]);
+    const tail = rpTitledMatch[2].trim();
+    if (
+      num >= 1 &&
+      num <= 99 &&
+      !/^(?:below|above|on\s+pages?\b|has\s+(?:[a-z]+|\d+)\s+(?:sections?|paragraphs?)|you\s+should\s+spend\b)/i.test(tail)
+    ) {
+      return {
+        num,
+        title: tail,
+        rawLine: line,
+        kind: 'rp_titled'
+      };
+    }
+  }
+
+  // Case 1c: "Reading Passage Charles Darwin" (no number, followed directly by proper title)
+  const rpNamedMatch = line.match(/^READING\s+PASSAGE\s+([A-ZÀ-Ỹ][A-Za-zÀ-ỹ0-9'’\-:,? ]{2,120})$/i);
+  if (rpNamedMatch && !/^READING\s+PASSAGE\s+\d/i.test(line)) {
+    const tail = rpNamedMatch[1].trim();
+    if (
+      !/^(?:below|above|on\s+pages?\b|has\s+|contains\b|you\s+should\s+spend\b|questions?\b|in\s+boxes\b)/i.test(tail)
+    ) {
+      return {
+        num: null,
+        title: tail,
+        rawLine: line,
+        kind: 'rp_named'
+      };
+    }
+  }
+
   // Case 2: "READING TEST 1", "TEST 2: ...", "ĐỀ ĐỌC 1", "BÀI ĐỌC 3", "PASSAGE 1: Title"
   const testMatch = line.match(
     /^(?:(READING\s+TEST|TEST|ĐỀ\s*ĐỌC|BÀI\s*ĐỌC)\s+(\d{1,2})|(PASSAGE)\s+(\d{1,2}))(?:\s*[:.\-–—]\s*(.*)|\s*$)/i
@@ -54,7 +156,6 @@ export function matchReadingPassageHeader(rawLine = '') {
     const num = Number(testMatch[2] || testMatch[4]);
     const tail = String(testMatch[5] || '').trim();
     if (num >= 1 && num <= 99) {
-      // Reject prose sentences referencing a passage ("Passage 1 below", "Passage 2 has six sections")
       if (tail && /\b(?:below|above|has\s+(?:six|seven|eight|nine|ten|\d+)\s+(?:sections?|paragraphs?))\b/i.test(tail)) {
         return null;
       }
@@ -72,39 +173,146 @@ export function matchReadingPassageHeader(rawLine = '') {
 
 /**
  * Matches IELTS Reading passage preamble lines that appear immediately BEFORE a passage
- * or BEFORE pre-passage questions (such as "Questions 14–19 List of Headings" in R12).
+ * or BEFORE pre-passage questions (tolerates OCR typos such as "about minutes" or "20 mines").
  */
 export function matchReadingPreambleLine(rawLine = '') {
-  const line = String(rawLine || '')
-    .replace(/\u00a0/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-  if (!line || line.length > 220) return false;
+  const line = normSpace(rawLine);
+  if (!line || line.length > 260) return false;
   if (line.startsWith('|')) return false;
 
-  // Standalone "READING PASSAGE" / "READING PASSAGE 1..4" optionally followed by "You should spend..."
   if (/^READING\s+PASSAGE(?:\s+[1-4])?(?:\s+You\s+should\s+spend\b.*)?$/i.test(line)) {
     return true;
   }
 
-  // "You should spend about 20 minutes on Questions 15-27..."
-  if (/^You\s+should\s+spend\s+about\s+\d+\s+minutes\s+on\s+Questions?\s+\d+/i.test(line)) {
+  if (/^You\s+should\s+spend\s+about\s+(?:\d+\s+)?(?:minutes?|mins?|mines?)\s+on\s+Questions?\s+\d+/i.test(line)) {
     return true;
   }
 
   return false;
 }
 
-function isSubstantiveLine(line = '') {
-  return String(line || '').replace(/\s+/g, '').length > 0;
+function isCandidateTitleLine(raw = '') {
+  const s = normSpace(raw);
+  if (!s || s.length < 3 || s.length > 130) return false;
+  if (s.startsWith('|') || hasFillBlank(s) || isQuestionOrRubricLine(s) || isParagraphMarkerLine(s)) {
+    return false;
+  }
+  if (isOptionOrNumberedQuestionLine(s, { allowLeadingArticleA: true })) return false;
+  if (/^(?:section|part|paragraph|page|box|figure|diagram|table)\s+\w+$/i.test(s)) return false;
+  if (/^List\s+of\b/i.test(s)) return false;
+  if (/\.$/.test(s) && s.split(/\s+/).length >= 9) return false;
+  if (!/[A-Za-zÀ-ỹ]/.test(s)) return false;
+  return true;
 }
 
-function hasSecondQuestionsBlockAfterPassageBody(seg) {
-  // Used to guard Case A: if a preamble segment already accumulated a long passage body
-  // (>= 800 chars) AND a Questions heading, then a later R<N> line belongs to a NEW passage.
-  if (!seg) return false;
-  const joinedLen = seg.nonPreambleChars || 0;
-  return joinedLen >= 800 && seg.questionHeadingCount >= 2;
+function isStructuralNewPassageStart(flat, idx) {
+  const item = flat[idx];
+  if (!item || item.kind !== 'line') return false;
+  const line = normSpace(item.text);
+  if (!isCandidateTitleLine(line)) return false;
+
+  // Reject single-word lowercase fragment ending with period (e.g. "survived.")
+  if (/^[a-z][a-z\-]+\.$/.test(line)) return false;
+
+  // If candidate starts with "A ", reject if immediately followed by MCQ option "B ..."
+  if (/^A\s+/.test(line)) {
+    for (let k = idx + 1; k < Math.min(flat.length, idx + 3); k += 1) {
+      const nt = flat[k]?.kind === 'line' ? normSpace(flat[k].text) : '';
+      if (!nt) continue;
+      if (/^B(?:\s*[.)]|\s+\S)/.test(nt) && nt.length < 135) return false;
+      break;
+    }
+  }
+
+  // Reject if immediately preceded by a summary directive (e.g. "Complete the summary below" -> "The iron bridge")
+  for (let back = idx - 1; back >= Math.max(0, idx - 2); back -= 1) {
+    const prev = flat[back];
+    if (!prev || prev.kind !== 'line') break;
+    const pt = normSpace(prev.text);
+    if (!pt) continue;
+    if (isSummaryDirectiveLine(pt)) return false;
+    break;
+  }
+
+  let cleanProseCount = 0;
+  let cleanProseChars = 0;
+  let shortSkipCount = 0;
+
+  for (let k = idx + 1; k < Math.min(flat.length, idx + 12); k += 1) {
+    const nxt = flat[k];
+    if (!nxt) continue;
+    if (nxt.kind === 'image') continue;
+    if (nxt.kind === 'table') {
+      if (cleanProseCount === 0) return false;
+      break;
+    }
+    const t = normSpace(nxt.text);
+    if (!t) continue;
+
+    if (matchReadingPassageHeader(t) || matchReadingPreambleLine(t)) break;
+    if (hasFillBlank(t)) {
+      if (cleanProseCount < 2) return false;
+      break;
+    }
+    if (isQuestionOrRubricLine(t)) {
+      if (cleanProseCount === 0) return false;
+      break;
+    }
+    if (isCleanNarrativeParagraph(t)) {
+      cleanProseCount += 1;
+      cleanProseChars += t.length;
+      if (cleanProseCount >= 2 && cleanProseChars >= 550) return true;
+      if (cleanProseCount >= 1 && cleanProseChars >= 900) return true;
+      continue;
+    }
+    if (isParagraphMarkerLine(t)) continue;
+    if (t.length <= 220 && !isOptionOrNumberedQuestionLine(t, { allowLeadingArticleA: true })) {
+      shortSkipCount += 1;
+      if (shortSkipCount > 2 && cleanProseCount === 0) return false;
+      continue;
+    }
+    break;
+  }
+
+  return cleanProseCount >= 2 && cleanProseChars >= 500;
+}
+
+function inferPassageTitleFromLines(lines = []) {
+  for (let i = 0; i < Math.min(lines.length, 60); i += 1) {
+    const s = normSpace(lines[i]);
+    if (!s || matchReadingPreambleLine(s) || !isCandidateTitleLine(s)) continue;
+    let subs = 0;
+    for (let j = i + 1; j < Math.min(lines.length, i + 6); j += 1) {
+      const nt = normSpace(lines[j]);
+      if (!nt || isParagraphMarkerLine(nt)) continue;
+      if (isCleanNarrativeParagraph(nt)) return s;
+      if (
+        nt.length <= 220 &&
+        !isQuestionOrRubricLine(nt) &&
+        !hasFillBlank(nt) &&
+        !isOptionOrNumberedQuestionLine(nt, { allowLeadingArticleA: true }) &&
+        subs < 2
+      ) {
+        subs += 1;
+        continue;
+      }
+      break;
+    }
+  }
+  return '';
+}
+
+function hasExplicitHeaderSoon(flat, fromIdx) {
+  const limit = Math.min(flat.length, fromIdx + 18);
+  for (let k = fromIdx + 1; k < limit; k += 1) {
+    const nxt = flat[k];
+    if (!nxt || nxt.kind !== 'line') continue;
+    const t = normSpace(nxt.text);
+    if (!t) continue;
+    if (matchReadingPassageHeader(t)) return true;
+    if (matchReadingPreambleLine(t)) continue;
+  }
+  return false;
 }
 
 function createEmptySegment(fileName = '', index = 0) {
@@ -114,11 +322,10 @@ function createEmptySegment(fileName = '', index = 0) {
     lines: [],
     images: [],
     pageSet: new Set(),
-    hasSeenRHeader: false,
     startedByPreamble: false,
-    preambleLineCount: 0,
-    nonPreambleChars: 0,
-    questionHeadingCount: 0,
+    hasExplicitHeader: false,
+    passageBodyChars: 0,
+    seenQuestionsAfterBody: false,
     index,
     fileName
   };
@@ -136,116 +343,133 @@ function flushSegmentInto(segments, seg) {
   if (!seg) return;
   const rawText = finalizeSegmentText(seg.lines);
   if (rawText.length < 80 && seg.images.length === 0) return;
+  if (!seg.title) {
+    seg.title = inferPassageTitleFromLines(seg.lines);
+  }
   segments.push(seg);
 }
 
-function processLineIntoState(state, rawLine, pageNumber = null) {
-  const line = String(rawLine ?? '').replace(/\r/g, '').trim();
-  if (!line) {
-    if (state.currentSeg && state.currentSeg.lines.length > 0) {
-      state.currentSeg.lines.push('');
+function splitFlatReadingItems(flat = [], fileName = '') {
+  const cleanName = String(fileName || '').trim();
+  const segments = [];
+  let cur = null;
+  let lastNonEmptyLine = '';
+
+  for (let i = 0; i < flat.length; i += 1) {
+    const item = flat[i];
+    if (!item) continue;
+
+    if (item.kind === 'image') {
+      const b = item.block;
+      if (!b?.dataUrl) continue;
+      if (!cur) cur = createEmptySegment(cleanName, segments.length);
+      cur.images.push({
+        name: b.name || `image-${cur.images.length + 1}.png`,
+        dataUrl: b.dataUrl,
+        label: b.name || 'Embedded Diagram',
+        nearText: b.nearText || lastNonEmptyLine || ''
+      });
+      if (item.pageNumber !== null) cur.pageSet.add(item.pageNumber);
+      continue;
     }
-    return;
-  }
 
-  const isPreamble = matchReadingPreambleLine(line);
-  const header = isPreamble ? null : matchReadingPassageHeader(line);
-
-  if (isPreamble) {
-    const seg = state.currentSeg;
-    const justStartedByPreamble =
-      Boolean(seg) &&
-      seg.startedByPreamble &&
-      !seg.hasSeenRHeader &&
-      seg.preambleLineCount <= 3 &&
-      seg.nonPreambleChars < 120;
-
-    if (!seg) {
-      const next = createEmptySegment(state.fileName, state.segments.length);
-      next.startedByPreamble = true;
-      next.preambleLineCount = 1;
-      next.lines.push(line);
-      if (pageNumber !== null) next.pageSet.add(pageNumber);
-      state.currentSeg = next;
-    } else if (justStartedByPreamble) {
-      seg.preambleLineCount += 1;
-      seg.lines.push(line);
-      if (pageNumber !== null) seg.pageSet.add(pageNumber);
-    } else if (seg.lines.length >= 6 || seg.nonPreambleChars >= 200 || seg.hasSeenRHeader) {
-      flushSegmentInto(state.segments, seg);
-      const next = createEmptySegment(state.fileName, state.segments.length);
-      next.startedByPreamble = true;
-      next.preambleLineCount = 1;
-      next.lines.push(line);
-      if (pageNumber !== null) next.pageSet.add(pageNumber);
-      state.currentSeg = next;
-    } else {
-      seg.startedByPreamble = true;
-      seg.preambleLineCount += 1;
-      seg.lines.push(line);
-      if (pageNumber !== null) seg.pageSet.add(pageNumber);
+    if (item.kind === 'table') {
+      const tableText = String(item.text || '').trim();
+      if (!tableText) continue;
+      if (!cur) cur = createEmptySegment(cleanName, segments.length);
+      cur.lines.push(tableText);
+      if (cur.passageBodyChars >= 650) cur.seenQuestionsAfterBody = true;
+      if (item.pageNumber !== null) cur.pageSet.add(item.pageNumber);
+      lastNonEmptyLine = tableText.slice(0, 120);
+      continue;
     }
-    state.lastNonEmptyLine = line;
-    return;
-  }
 
-  if (header) {
-    const seg = state.currentSeg;
-    // Case A: Attach R<N> title to an active preamble-started segment (e.g. R4, R5, R6, R7, R10, R12, R13)
-    const canAttachToPreamble =
-      Boolean(seg) &&
-      seg.startedByPreamble &&
-      !seg.hasSeenRHeader &&
-      !hasSecondQuestionsBlockAfterPassageBody(seg);
-
-    if (!seg) {
-      const next = createEmptySegment(state.fileName, state.segments.length);
-      next.title = header.title;
-      next.headerNum = header.num;
-      next.hasSeenRHeader = true;
-      next.lines.push(line);
-      if (pageNumber !== null) next.pageSet.add(pageNumber);
-      state.currentSeg = next;
-    } else if (canAttachToPreamble) {
-      seg.title = header.title;
-      seg.headerNum = header.num;
-      seg.hasSeenRHeader = true;
-      seg.lines.push(line);
-      if (pageNumber !== null) seg.pageSet.add(pageNumber);
-    } else if (seg.lines.length > 0 || seg.images.length > 0) {
-      // Case B: Direct new passage without preamble (e.g. R1, R2, R3, R8, R9, R11, R14, R15, R16)
-      flushSegmentInto(state.segments, seg);
-      const next = createEmptySegment(state.fileName, state.segments.length);
-      next.title = header.title;
-      next.headerNum = header.num;
-      next.hasSeenRHeader = true;
-      next.lines.push(line);
-      if (pageNumber !== null) next.pageSet.add(pageNumber);
-      state.currentSeg = next;
-    } else {
-      seg.title = header.title;
-      seg.headerNum = header.num;
-      seg.hasSeenRHeader = true;
-      seg.lines.push(line);
-      if (pageNumber !== null) seg.pageSet.add(pageNumber);
+    const line = String(item.text ?? '').replace(/\r/g, '').trim();
+    if (!line) {
+      if (cur && cur.lines.length > 0) cur.lines.push('');
+      continue;
     }
-    state.lastNonEmptyLine = line;
-    return;
+
+    const isPreamble = matchReadingPreambleLine(line);
+    const header = isPreamble ? null : matchReadingPassageHeader(line);
+
+    if (header) {
+      const canAttachToPreamble =
+        Boolean(cur) &&
+        cur.startedByPreamble &&
+        !cur.hasExplicitHeader &&
+        cur.passageBodyChars < 500;
+
+      if (!cur) {
+        cur = createEmptySegment(cleanName, segments.length);
+      } else if (!canAttachToPreamble && (cur.lines.length > 0 || cur.images.length > 0)) {
+        flushSegmentInto(segments, cur);
+        cur = createEmptySegment(cleanName, segments.length);
+      }
+      cur.title = header.title;
+      cur.headerNum = header.num;
+      cur.hasExplicitHeader = true;
+      cur.lines.push(line);
+      if (item.pageNumber !== null) cur.pageSet.add(item.pageNumber);
+      lastNonEmptyLine = line;
+      continue;
+    }
+
+    if (isPreamble) {
+      if (!cur) {
+        cur = createEmptySegment(cleanName, segments.length);
+        cur.startedByPreamble = true;
+        cur.lines.push(line);
+      } else if (cur.seenQuestionsAfterBody) {
+        flushSegmentInto(segments, cur);
+        cur = createEmptySegment(cleanName, segments.length);
+        cur.startedByPreamble = true;
+        cur.lines.push(line);
+      } else if (cur.passageBodyChars < 200) {
+        // Keep repeated preambles together before the passage body (e.g. "Father of Modern Management")
+        cur.startedByPreamble = true;
+        cur.lines.push(line);
+      } else if (hasExplicitHeaderSoon(flat, i)) {
+        // Handle explicit-header bundles where passages omit questions (e.g. R3 -> preamble -> R4)
+        flushSegmentInto(segments, cur);
+        cur = createEmptySegment(cleanName, segments.length);
+        cur.startedByPreamble = true;
+        cur.lines.push(line);
+      } else {
+        // Keep post-body preamble attached to its own passage & questions (e.g. "Saving the Bittern")
+        cur.lines.push(line);
+      }
+      if (item.pageNumber !== null) cur.pageSet.add(item.pageNumber);
+      lastNonEmptyLine = line;
+      continue;
+    }
+
+    if (cur && cur.seenQuestionsAfterBody && isStructuralNewPassageStart(flat, i)) {
+      flushSegmentInto(segments, cur);
+      cur = createEmptySegment(cleanName, segments.length);
+      cur.title = normSpace(line);
+      cur.lines.push(line);
+      if (item.pageNumber !== null) cur.pageSet.add(item.pageNumber);
+      lastNonEmptyLine = line;
+      continue;
+    }
+
+    if (!cur) cur = createEmptySegment(cleanName, segments.length);
+    cur.lines.push(line);
+    if (isCleanNarrativeParagraph(line)) {
+      cur.passageBodyChars += line.length;
+    }
+    if (cur.passageBodyChars >= 650) {
+      if (isQuestionOrRubricLine(line) || hasFillBlank(line) || isOptionOrNumberedQuestionLine(line)) {
+        cur.seenQuestionsAfterBody = true;
+      }
+    }
+    if (item.pageNumber !== null) cur.pageSet.add(item.pageNumber);
+    lastNonEmptyLine = line;
   }
 
-  // Regular content line
-  if (!state.currentSeg) {
-    state.currentSeg = createEmptySegment(state.fileName, state.segments.length);
-  }
-  state.currentSeg.lines.push(line);
-  if (isSubstantiveLine(line)) {
-    state.currentSeg.nonPreambleChars += line.length;
-    if (/^Questions?\s+\d{1,2}(?:\s*[-–—]\s*\d{1,2})?/i.test(line)) {
-      state.currentSeg.questionHeadingCount += 1;
-    }
-  }
-  if (pageNumber !== null) state.currentSeg.pageSet.add(pageNumber);
-  state.lastNonEmptyLine = line;
+  flushSegmentInto(segments, cur);
+  return segments;
 }
 
 /**
@@ -254,52 +478,34 @@ function processLineIntoState(state, rawLine, pageNumber = null) {
  */
 export function splitMultiPassageReadingDocxBlocks(blocks = [], fileName = '') {
   const safeBlocks = Array.isArray(blocks) ? blocks : [];
-  const state = {
-    segments: [],
-    currentSeg: null,
-    lastNonEmptyLine: '',
-    fileName: String(fileName || '').trim()
-  };
+  const cleanName = String(fileName || '').trim();
+  const flat = [];
 
   for (const block of safeBlocks) {
     if (!block) continue;
     if (block.type === 'image') {
       if (!block.dataUrl) continue;
-      if (!state.currentSeg) {
-        state.currentSeg = createEmptySegment(state.fileName, state.segments.length);
-      }
-      state.currentSeg.images.push({
-        name: block.name || `image-${state.currentSeg.images.length + 1}.png`,
-        dataUrl: block.dataUrl,
-        label: block.name || 'Embedded Diagram',
-        nearText: block.nearText || state.lastNonEmptyLine || ''
-      });
+      flat.push({ kind: 'image', pageNumber: null, block });
       continue;
     }
 
     const blockText = String(block.text || '');
     if (!blockText.trim()) continue;
 
-    // Keep table blocks intact as a single line/unit so table rows never accidentally split passages
     if (block.type === 'table') {
-      if (!state.currentSeg) {
-        state.currentSeg = createEmptySegment(state.fileName, state.segments.length);
-      }
-      state.currentSeg.lines.push(blockText.trim());
-      state.currentSeg.nonPreambleChars += blockText.trim().length;
-      state.lastNonEmptyLine = blockText.trim().slice(0, 120);
+      flat.push({ kind: 'table', text: blockText.trim(), pageNumber: null });
       continue;
     }
 
     const subLines = blockText.split(/\r?\n/);
     for (const sub of subLines) {
-      processLineIntoState(state, sub, null);
+      flat.push({ kind: 'line', text: sub, pageNumber: null });
     }
   }
 
-  flushSegmentInto(state.segments, state.currentSeg);
+  const segments = splitFlatReadingItems(flat, cleanName);
 
-  if (state.segments.length === 0) {
+  if (segments.length === 0) {
     const fallbackLines = safeBlocks
       .filter(b => b && b.type !== 'image' && String(b.text || '').trim())
       .map(b => String(b.text || '').trim());
@@ -313,7 +519,7 @@ export function splitMultiPassageReadingDocxBlocks(blocks = [], fileName = '') {
       }));
     const rawText = finalizeSegmentText(fallbackLines);
     if (!rawText && fallbackImages.length === 0) return [];
-    const fallbackTitle = state.fileName.replace(/\.docx$/i, '').trim() || 'Reading Passage 1';
+    const fallbackTitle = cleanName.replace(/\.docx$/i, '').trim() || 'Reading Passage 1';
     return [
       {
         index: 0,
@@ -325,11 +531,11 @@ export function splitMultiPassageReadingDocxBlocks(blocks = [], fileName = '') {
     ];
   }
 
-  return state.segments.map((seg, idx) => ({
+  return segments.map((seg, idx) => ({
     index: idx,
     title:
       seg.title ||
-      (state.fileName ? `${state.fileName.replace(/\.docx$/i, '').trim()} - Passage ${idx + 1}` : `Reading Passage ${idx + 1}`),
+      (cleanName ? `${cleanName.replace(/\.docx$/i, '').trim()} - Passage ${idx + 1}` : `Reading Passage ${idx + 1}`),
     headerNum: seg.headerNum,
     rawText: finalizeSegmentText(seg.lines),
     images: seg.images
@@ -338,18 +544,13 @@ export function splitMultiPassageReadingDocxBlocks(blocks = [], fileName = '') {
 
 /**
  * Splits extracted PDF page texts (1 string per page, 1-indexed) line-by-line into standalone Reading passages.
- * Handles mid-page passage starts (e.g. R11 starting halfway down page 41 below R10's Q40),
- * pre-passage headings staying inside the upcoming passage (e.g. R12 on page 46),
- * and ignores blank trailing pages (e.g. page 66).
+ * Handles explicit headers, typo preambles, pre-passage headings, post-body preambles, mid-page title-only starts,
+ * and ignores blank trailing pages.
  */
 export function splitMultiPassageReadingPdfPages(pageTexts = [], fileName = '') {
   const pages = Array.isArray(pageTexts) ? pageTexts : [];
-  const state = {
-    segments: [],
-    currentSeg: null,
-    lastNonEmptyLine: '',
-    fileName: String(fileName || '').trim()
-  };
+  const cleanName = String(fileName || '').trim();
+  const flat = [];
 
   for (let pIdx = 0; pIdx < pages.length; pIdx += 1) {
     const pageNumber = pIdx + 1;
@@ -357,13 +558,13 @@ export function splitMultiPassageReadingPdfPages(pageTexts = [], fileName = '') 
     if (!rawPage.trim()) continue;
     const lines = rawPage.split(/\r?\n/);
     for (const line of lines) {
-      processLineIntoState(state, line, pageNumber);
+      flat.push({ kind: 'line', text: line, pageNumber });
     }
   }
 
-  flushSegmentInto(state.segments, state.currentSeg);
+  const segments = splitFlatReadingItems(flat, cleanName);
 
-  if (state.segments.length === 0) {
+  if (segments.length === 0) {
     const nonEmptyPageNums = [];
     const allLines = [];
     pages.forEach((txt, idx) => {
@@ -373,7 +574,7 @@ export function splitMultiPassageReadingPdfPages(pageTexts = [], fileName = '') 
       allLines.push(clean);
     });
     if (allLines.length === 0) return [];
-    const fallbackTitle = state.fileName.replace(/\.pdf$/i, '').trim() || 'Reading Passage 1';
+    const fallbackTitle = cleanName.replace(/\.pdf$/i, '').trim() || 'Reading Passage 1';
     return [
       {
         index: 0,
@@ -387,13 +588,13 @@ export function splitMultiPassageReadingPdfPages(pageTexts = [], fileName = '') 
     ];
   }
 
-  return state.segments.map((seg, idx) => {
+  return segments.map((seg, idx) => {
     const pageNumbers = [...seg.pageSet].sort((a, b) => a - b);
     return {
       index: idx,
       title:
         seg.title ||
-        (state.fileName ? `${state.fileName.replace(/\.pdf$/i, '').trim()} - Passage ${idx + 1}` : `Reading Passage ${idx + 1}`),
+        (cleanName ? `${cleanName.replace(/\.pdf$/i, '').trim()} - Passage ${idx + 1}` : `Reading Passage ${idx + 1}`),
       headerNum: seg.headerNum,
       startPage: pageNumbers[0] || 1,
       endPage: pageNumbers[pageNumbers.length - 1] || pageNumbers[0] || 1,

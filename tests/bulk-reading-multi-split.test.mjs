@@ -250,3 +250,235 @@ test('buildDailyReadingTestObjects produces valid Daily Zone single-skill Readin
   assert.equal(t.reading.questions.length, 3);
   assert.equal(t.reading.questions[1].imageUrl, 'data:image/png;base64,ABC123');
 });
+
+function longPara(seed, repeat = 10) {
+  return `${seed} explores detailed historical evidence, modern scientific observations, and long-term cultural consequences across multiple regions. `.repeat(repeat).trim();
+}
+
+test('matchReadingPassageHeader recognizes Reading Passage N: Title and Reading Passage <Name>', () => {
+  const kakapo = matchReadingPassageHeader('Reading Passage 1: The kākāpō');
+  assert.equal(kakapo?.num, 1);
+  assert.equal(kakapo?.title, 'The kākāpō');
+  assert.equal(kakapo?.kind, 'rp_titled');
+
+  const p14 = matchReadingPassageHeader('Reading Passage 14: How Do We Find Our Way?');
+  assert.equal(p14?.num, 14);
+  assert.equal(p14?.title, 'How Do We Find Our Way?');
+  assert.equal(p14?.kind, 'rp_titled');
+
+  const darwin = matchReadingPassageHeader('Reading Passage Charles Darwin');
+  assert.equal(darwin?.num, null);
+  assert.equal(darwin?.title, 'Charles Darwin');
+  assert.equal(darwin?.kind, 'rp_named');
+
+  assert.equal(matchReadingPassageHeader('Reading Passage 1 below.'), null);
+  assert.equal(matchReadingPassageHeader('Reading Passage 2 has six sections, A–F.'), null);
+  assert.equal(matchReadingPassageHeader('Reading Passage 3 on pages 10 and 11.'), null);
+});
+
+test('matchReadingPreambleLine tolerates OCR typos about minutes and 20 mines', () => {
+  assert.equal(
+    matchReadingPreambleLine('You should spend about minutes on Questions 14-26, which are based on Read Passage 2 on pages 7 and 8.'),
+    true
+  );
+  assert.equal(
+    matchReadingPreambleLine('You should spend about 20 mines on Questions 27-40, which are based on Reading Passage 3 on pages 11 and 12'),
+    true
+  );
+});
+
+test('splitMultiPassageReadingDocxBlocks splits 6.docx-style Reading Passage 1..14: Title into 14 passages', () => {
+  const titles = [
+    'The kākāpō',
+    'Bringing Elms Back to Britain',
+    'How Stress Affects Our Judgement',
+    'Manatees',
+    'Procrastination',
+    'Invasion of the Robot Umpires',
+    'Frozen Food',
+    "Can the planet's coral reefs be saved?",
+    'Robots and Us',
+    "Georgia O'Keeffe",
+    'Adapting to the effects of climate change',
+    'A new role for livestock guard dogs',
+    'Art in Iron and Steel',
+    'How Do We Find Our Way?'
+  ];
+
+  const blocks = [];
+  titles.forEach((title, idx) => {
+    blocks.push({ type: 'text', text: `Reading Passage ${idx + 1}: ${title}` });
+    blocks.push({ type: 'text', text: longPara(`Passage ${idx + 1} ${title}`, 8) });
+    blocks.push({ type: 'text', text: `Questions ${idx + 1}-${idx + 3} Do the following statements agree with the information given in Reading Passage ${idx + 1}?` });
+    blocks.push({ type: 'text', text: `${idx + 1}. Statement about ${title}.` });
+  });
+
+  const segments = splitMultiPassageReadingDocxBlocks(blocks, '6.docx');
+  assert.equal(segments.length, 14);
+  assert.deepEqual(
+    segments.map(s => s.title),
+    titles
+  );
+});
+
+test('splitMultiPassageReadingDocxBlocks handles 7.docx typos, subheadings, summary titles, title-only starts, and diagram image', () => {
+  const blocks = [
+    // 1. Preamble + title
+    { type: 'text', text: 'You should spend about 20 minutes on Questions 1-13, which are based on Passage 1 on pages 2 and 3.' },
+    { type: 'text', text: 'The history of the Pencil' },
+    { type: 'text', text: longPara('Graphite mining in Cumberland') },
+    { type: 'text', text: 'Questions 1-6 Do the following statements agree with the information given in Reading Passage 1?' },
+    { type: 'text', text: '1. Graphite pencils became widespread.' },
+    // 2. Typo preamble ("about minutes") + pre-title List of Headings + "Born to trade"
+    { type: 'text', text: 'You should spend about minutes on Questions 14-26, which are based on Read Passage 2 on pages 7 and 8.' },
+    { type: 'text', text: 'Questions 14-18 Reading Passage 2 has five paragraphs, A-E.' },
+    { type: 'text', text: 'List of Headings' },
+    { type: 'text', text: 'i. A natural human talent' },
+    { type: 'text', text: 'Born to trade' },
+    { type: 'text', text: 'Long before our ancestors had any trappings of civilisation, they had a taste for material goods.' },
+    { type: 'text', text: longPara('A Humans are born to trade', 6) },
+    { type: 'text', text: longPara('B Once trade gets off the ground', 6) },
+    { type: 'text', text: 'Questions 22-26 Complete the summary below.' },
+    { type: 'text', text: 'Studies on conformity' },
+    { type: 'text', text: 'In the Jennes study, people had to guess how many 31............... were in a container before adjusting estimates.' },
+    // 3. Typo preamble ("20 mines") + passage subheadings that must NOT split
+    { type: 'text', text: 'You should spend about 20 mines on Questions 27-40, which are based on Reading Passage 3 on pages 11 and 12' },
+    { type: 'text', text: 'Starting school later has positive effects on teens' },
+    { type: 'text', text: longPara('US school start times research', 5) },
+    { type: 'text', text: 'The melatonin shift' },
+    { type: 'text', text: longPara('Adolescent sleep biology shifts', 4) },
+    { type: 'text', text: 'Schools respond' },
+    { type: 'text', text: longPara('District policy changes across states', 4) },
+    { type: 'text', text: 'Questions 23-26 Complete the summary below.' },
+    { type: 'text', text: 'Choose NO MORE THAN TWO WORDS from the passage for each answer.' },
+    { type: 'text', text: 'The iron bridge' },
+    { type: 'text', text: longPara('Summary directive prose that follows Complete the summary below', 4) },
+    // 4. Title-only passage with "A 2000-year-old..." subtitle (must not misread leading "A " as MCQ option)
+    { type: 'text', text: 'The Pyramid of Cestius' },
+    { type: 'text', text: 'A 2000-year-old pyramid in the city of Rome has been restored by archaeologists' },
+    { type: 'text', text: longPara('Roman pyramid monument restoration', 5) },
+    { type: 'text', text: longPara('Carrara marble tomb construction', 5) },
+    { type: 'text', text: 'Questions 1-5 Complete the notes below.' },
+    { type: 'text', text: '1. Monument built between 18 B.C. and 12 B.C.' },
+    // 5. Title-only starting with "A " + trailing diagram image
+    { type: 'text', text: 'A decibel Hell (The Effects of Living in a Noisy World)' },
+    { type: 'text', text: 'Section A decibel Hell:' },
+    { type: 'text', text: longPara('Hazardous sound levels in urban environments', 5) },
+    { type: 'text', text: longPara('Occupational safety monitoring for industrial noise', 5) },
+    { type: 'text', text: 'Questions 11-13 Label the diagram below.' },
+    { type: 'image', name: 'ecme.png', dataUrl: 'data:image/png;base64,XYZ' }
+  ];
+
+  const segments = splitMultiPassageReadingDocxBlocks(blocks, '7.docx');
+  assert.equal(segments.length, 5);
+  assert.deepEqual(
+    segments.map(s => s.title),
+    [
+      'The history of the Pencil',
+      'Born to trade',
+      'Starting school later has positive effects on teens',
+      'The Pyramid of Cestius',
+      'A decibel Hell (The Effects of Living in a Noisy World)'
+    ]
+  );
+  assert.equal(segments[1].rawText.includes('List of Headings'), true);
+  assert.equal(segments[1].rawText.includes('Studies on conformity'), true);
+  assert.equal(segments[2].rawText.includes('The melatonin shift'), true);
+  assert.equal(segments[2].rawText.includes('Schools respond'), true);
+  assert.equal(segments[2].rawText.includes('The iron bridge'), true);
+  assert.equal(segments[4].images.length, 1);
+  assert.equal(segments[4].images[0].name, 'ecme.png');
+});
+
+test('splitMultiPassageReadingDocxBlocks handles 8.docx repeated preamble and Saving the Bittern post-body preamble', () => {
+  const blocks = [
+    // 1. Repeated READING PASSAGE 2 across List of Headings
+    { type: 'text', text: 'READING PASSAGE 2' },
+    { type: 'text', text: 'You should spend about 20 minutes on Questions 14–26, which are based on Reading Passage 2 on pages 7 and 8.' },
+    { type: 'text', text: 'Questions 14–19' },
+    { type: 'text', text: 'Reading Passage 2 has six paragraphs, A–F.' },
+    { type: 'table', text: '| List of Headings |\n| i. Early management ideas |' },
+    { type: 'text', text: 'READING PASSAGE 2' },
+    { type: 'text', text: 'You should spend about 20 minutes on Questions 14–26, which are based on Reading Passage 2 below.' },
+    { type: 'text', text: 'Father of Modern Management' },
+    { type: 'text', text: longPara('Peter Drucker management philosophy', 5) },
+    { type: 'text', text: longPara('Corporate decentralisation studies', 5) },
+    { type: 'text', text: 'Questions 20-26 Do the following statements agree?' },
+    { type: 'text', text: '20. Drucker wrote extensively about management.' },
+    // 2. Title-only start + post-body preamble ("Saving the Bittern")
+    { type: 'text', text: 'Saving the Bittern' },
+    { type: 'text', text: longPara('A The bittern British waterbird conservation', 5) },
+    { type: 'text', text: longPara('B Reedbed habitat nesting surveys', 5) },
+    { type: 'text', text: 'Reading Passage 2 You should spend about 20 minutes on Questions 14-25' },
+    { type: 'text', text: 'Questions 14-20 List of Headings' },
+    { type: 'text', text: '14. Paragraph A' },
+    // 3. Final passage after questions
+    { type: 'text', text: 'The Blockbuster Phenomenon: a new museum trend' },
+    { type: 'text', text: 'Museums in Australia are adapting their activities.' },
+    { type: 'text', text: longPara('A High-profile museum exhibitions', 5) },
+    { type: 'text', text: longPara('B Plural funding systems in galleries', 5) },
+    { type: 'text', text: 'Questions 1-5 Choose the correct letter.' },
+    { type: 'text', text: '1. Museum attendance grew sharply.' }
+  ];
+
+  const segments = splitMultiPassageReadingDocxBlocks(blocks, '8.docx');
+  assert.equal(segments.length, 3);
+  assert.deepEqual(
+    segments.map(s => s.title),
+    [
+      'Father of Modern Management',
+      'Saving the Bittern',
+      'The Blockbuster Phenomenon: a new museum trend'
+    ]
+  );
+  assert.equal(segments[0].rawText.includes('List of Headings'), true);
+  assert.equal(segments[1].rawText.includes('Reading Passage 2 You should spend about 20 minutes on Questions 14-25'), true);
+  assert.equal(segments[1].rawText.includes('Questions 14-20 List of Headings'), true);
+});
+
+test('splitMultiPassageReadingDocxBlocks handles 9.docx Charles Darwin header, lowercase title, and lowercase numbered matching items', () => {
+  const blocks = [
+    { type: 'text', text: 'Reading Passage Charles Darwin' },
+    { type: 'text', text: 'READING PASSAGE 3 You should spend about 20 minutes on Questions 27-40' },
+    { type: 'text', text: longPara('Charles Darwin evolutionary theory and botany', 5) },
+    { type: 'text', text: longPara('Natural selection fieldwork observations', 5) },
+    { type: 'text', text: 'Questions 38-40 Reading Passage 3 has eight paragraphs, A-H.' },
+    { type: 'text', text: '38 an example of the kind of information passed between species' },
+    { type: 'text', text: '39 a reference to variations in communication styles between different cultures within one species' },
+    { type: 'text', text: '40 ways in which the skills of whales are favorable for the development of culture' },
+    // Lowercase title-only passage
+    { type: 'text', text: 'sorry-who are you?' },
+    { type: 'text', text: longPara('Prosopagnosia face blindness clinical studies', 5) },
+    { type: 'text', text: longPara('Visual recognition brain pathways', 5) },
+    { type: 'text', text: 'Questions 1-7 Do the following statements agree?' },
+    { type: 'text', text: '1. Face blindness affects daily interactions.' },
+    // Preceding matching items must not become title of Fishbourne Roman Palace
+    { type: 'text', text: 'Fishbourne Roman Palace' },
+    { type: 'text', text: 'The largest Roman villa in Britain' },
+    { type: 'text', text: longPara('Fishbourne palace archaeological excavations', 5) },
+    { type: 'text', text: longPara('Four large wings with colonnaded fronts', 5) }
+  ];
+
+  const segments = splitMultiPassageReadingDocxBlocks(blocks, '9.docx');
+  assert.equal(segments.length, 3);
+  assert.deepEqual(
+    segments.map(s => s.title),
+    ['Charles Darwin', 'sorry-who are you?', 'Fishbourne Roman Palace']
+  );
+  assert.equal(segments[0].rawText.includes('39 a reference to variations'), true);
+});
+
+test('splitMultiPassageReadingPdfPages splits Reading Passage N: Title and mid-page title-only passages', () => {
+  const pages = [
+    `Reading Passage 1: The kākāpō\n${longPara('New Zealand flightless parrot conservation', 5)}\nQuestions 1-6\n1. Kakapo lives in New Zealand.`,
+    `The Pyramid of Cestius\nA 2000-year-old pyramid in Rome\n${longPara('Roman pyramid monument restoration', 5)}\n${longPara('Carrara marble tomb construction', 5)}\nQuestions 7-10\n7. Pyramid built before 12 B.C.`,
+    `   \n\t  `
+  ];
+  const segments = splitMultiPassageReadingPdfPages(pages, 'bundle.pdf');
+  assert.equal(segments.length, 2);
+  assert.equal(segments[0].title, 'The kākāpō');
+  assert.equal(segments[0].startPage, 1);
+  assert.equal(segments[1].title, 'The Pyramid of Cestius');
+  assert.equal(segments[1].startPage, 2);
+  assert.equal(segments[1].endPage, 2);
+});
