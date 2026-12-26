@@ -482,3 +482,51 @@ test('splitMultiPassageReadingPdfPages splits Reading Passage N: Title and mid-p
   assert.equal(segments[1].startPage, 2);
   assert.equal(segments[1].endPage, 2);
 });
+
+test('matchReadingPreambleLine and splitter infer clean titles for READING PASSAGE 5..10 preambles', () => {
+  assert.equal(
+    matchReadingPreambleLine('READING PASSAGE 5 You should spend about 20 minutes on Question 1-13 which are based on Reading Passage 5'),
+    true
+  );
+  assert.equal(matchReadingPreambleLine('READING PASSAGE 6'), true);
+  assert.equal(matchReadingPreambleLine('READING PASSAGE 10'), true);
+  assert.equal(matchReadingPreambleLine('Reading Passage 14: How Do We Find Our Way?'), false);
+
+  const blocks = [
+    { type: 'text', text: 'READING PASSAGE 5 You should spend about 20 minutes on Question 1-13 which are based on Reading Passage 5' },
+    { type: 'text', text: 'World Ecotourism in the developing courtiers' },
+    { type: 'text', text: 'A' },
+    { type: 'text', text: longPara('Ecotourism conservation and local welfare', 5) },
+    { type: 'text', text: 'Questions 1-5 Use the information in the passage.' },
+    { type: 'text', text: '1. a place to improve local education.' },
+    { type: 'text', text: 'READING PASSAGE 6' },
+    { type: 'text', text: 'Rainwater Harvesting' },
+    { type: 'text', text: longPara('Southern Sri Lanka drought mitigation tanks', 5) },
+    { type: 'text', text: 'Questions 1-6 Choose NO MORE THAN THREE WORDS.' },
+    { type: 'text', text: '1. Major way locals make a living?' },
+    { type: 'text', text: 'READING PASSAGE 8' },
+    { type: 'text', text: 'Otter' },
+    { type: 'text', text: 'A' },
+    { type: 'text', text: longPara('Otters have long thin bodies and short legs', 5) },
+    { type: 'text', text: 'Questions 1-9 Which paragraph contains the following information?' },
+    { type: 'text', text: '1. vision underwater.' },
+    { type: 'text', text: 'READING PASSAGE 10' },
+    { type: 'text', text: 'Copy your neighbour' },
+    { type: 'text', text: 'A' },
+    { type: 'text', text: longPara('Tropical butterfly mimicry rings rainforest diversity', 5) },
+    { type: 'text', text: 'Questions 1-5 The reading Passage has seven paragraphs A-I.' },
+    { type: 'text', text: '1. Criticism against flight height theory.' }
+  ];
+
+  const segments = splitMultiPassageReadingDocxBlocks(blocks, 'extra.docx');
+  assert.equal(segments.length, 4);
+  assert.deepEqual(
+    segments.map(s => s.title),
+    [
+      'World Ecotourism in the developing courtiers',
+      'Rainwater Harvesting',
+      'Otter',
+      'Copy your neighbour'
+    ]
+  );
+});

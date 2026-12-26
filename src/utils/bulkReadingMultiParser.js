@@ -180,7 +180,7 @@ export function matchReadingPreambleLine(rawLine = '') {
   if (!line || line.length > 260) return false;
   if (line.startsWith('|')) return false;
 
-  if (/^READING\s+PASSAGE(?:\s+[1-4])?(?:\s+You\s+should\s+spend\b.*)?$/i.test(line)) {
+  if (/^READING\s+PASSAGE(?:\s+\d{1,2})?(?:\s+You\s+should\s+spend\b.*)?$/i.test(line)) {
     return true;
   }
 
@@ -212,7 +212,7 @@ function isStructuralNewPassageStart(flat, idx) {
   if (!isCandidateTitleLine(line)) return false;
 
   // Reject single-word lowercase fragment ending with period (e.g. "survived.")
-  if (/^[a-z][a-z\-]+\.$/.test(line)) return false;
+  if (/^[a-z][a-z-]+\.$/.test(line)) return false;
 
   // If candidate starts with "A ", reject if immediately followed by MCQ option "B ..."
   if (/^A\s+/.test(line)) {
