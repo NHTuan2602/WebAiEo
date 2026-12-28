@@ -1,24 +1,36 @@
-import { useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bookmark,
   BookOpen,
   CheckCircle,
+  ChevronDown,
   ChevronLeft,
+  ChevronUp,
   Clock,
   Edit,
   Eye,
   EyeOff,
   Headphones,
   Key,
+  Languages,
   Loader2,
   Lock,
   MessageSquare,
   Mic,
   PenTool,
+  RotateCcw,
   Trophy,
   Unlock,
+  X,
   XCircle
 } from 'lucide-react';
-import { formatDurationVi, normalizeExamConfig } from '../constants/seedData';
+import {
+  formatDurationVi,
+  getListeningTracks,
+  getReadingPassages,
+  normalizeExamConfig,
+  resolveListeningTrackAudio
+} from '../constants/seedData';
 import {
   buildEssayInlineDiffSegments,
   getAnnotationCategoryBadgeClass
@@ -37,9 +49,26 @@ import {
   getQuestionDisplayNumber,
   stripLeadingQuestionNumber
 } from '../utils/examUiHelpers';
+import {
+  buildResultSrsCard,
+  createQuickTranslateCache,
+  extractContextSentence,
+  fetchQuickTranslateCached,
+  getWrongObjectiveQuestions,
+  gradeGuidedRetryAnswers,
+  isWordAlreadyInSrs,
+  normalizeQuickTranslatePhrase
+} from '../utils/resultReviewHelpers';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { renderWritingHighlightedTokens } from '../utils/writingHighlight';
-import SpeakingAiResultView from '../components/SpeakingAiResultView';
 import VerticalPodiumLeaderboard from '../components/common/VerticalPodiumLeaderboard';
+
+const SpeakingAiResultView = lazyWithRetry(
+  () => import('../components/SpeakingAiResultView'),
+  'speaking-ai-result'
+);
+
+const sharedResultTranslateCache = createQuickTranslateCache();
 
 export default function ResultView({
   aiApiKey,
@@ -54,6 +83,7 @@ export default function ResultView({
   onApproveAttempt = null,
   onRevokeApproval = null,
   onRetryTest = null,
+  onSaveSrsWord = null,
   openTeacherGradingModal,
   previousView,
   resultReviewTab,
@@ -62,11 +92,77 @@ export default function ResultView({
   setResultReviewTab,
   setShowApiKeyModal,
   setView,
+  showToast = null,
   tests,
-  toggleTestAllowViewAnswers
+  toggleTestAllowViewAnswers,
+  userSrsCards = []
 }) {
   const [expandedInlineAnnId, setExpandedInlineAnnId] = useState('');
+  const [showReadingPassagePanel, setShowReadingPassagePanel] = useState(false);
+  const [activeReadingPassageIdx, setActiveReadingPassageIdx] = useState(0);
+  const [showListeningRefPanel, setShowListeningRefPanel] = useState(false);
+  const [showListeningTranscript, setShowListeningTranscript] = useState(false);
+  const [translateSelection, setTranslateSelection] = useState(null);
+  const [translateResult, setTranslateResult] = useState(null);
+  const [translatingPhrase, setTranslatingPhrase] = useState(false);
+  const [translateError, setTranslateError] = useState('');
+  const [savingSrs, setSavingSrs] = useState(false);
+  const [localSavedSrsKeys, setLocalSavedSrsKeys] = useState(() => new Set());
+  const [guidedRetry, setGuidedRetry] = useState({
+    active: false,
+    skill: null,
+    answers: {},
+    checked: false,
+    result: null
+  });
+  const touchSelectTimerRef = useRef(null);
+
+  useEffect(() => {
+    setGuidedRetry({ active: false, skill: null, answers: {}, checked: false, result: null });
+    setTranslateSelection(null);
+    setTranslateResult(null);
+    setTranslateError('');
+    setShowReadingPassagePanel(false);
+    setShowListeningRefPanel(false);
+    setShowListeningTranscript(false);
+    setActiveReadingPassageIdx(0);
+  }, [selectedAttemptId]);
+
+  useEffect(() => {
+    setTranslateSelection(null);
+    setTranslateResult(null);
+    setTranslateError('');
+    setGuidedRetry(prev => (prev.active && prev.skill !== resultReviewTab
+      ? { active: false, skill: null, answers: {}, checked: false, result: null }
+      : prev));
+  }, [resultReviewTab]);
+
+  useEffect(() => () => {
+    if (touchSelectTimerRef.current) clearTimeout(touchSelectTimerRef.current);
+  }, []);
+
   const attempt = attempts.find(a => a.id === selectedAttemptId);
+  const targetTest = attempt ? (tests.find(t => t.id === attempt.testId) || tests[0]) : null;
+  const readingPassages = useMemo(
+    () => (targetTest ? getReadingPassages(targetTest.reading) : []),
+    [targetTest]
+  );
+  const listeningTracks = useMemo(
+    () => (targetTest ? getListeningTracks(targetTest.listening) : []),
+    [targetTest]
+  );
+  const readingWrongItems = useMemo(
+    () => (attempt && targetTest
+      ? getWrongObjectiveQuestions(targetTest?.reading?.questions || [], attempt.answers || {}, 'passageIdx')
+      : []),
+    [attempt, targetTest]
+  );
+  const listeningWrongItems = useMemo(
+    () => (attempt && targetTest
+      ? getWrongObjectiveQuestions(targetTest?.listening?.questions || [], attempt.answers || {}, 'trackIdx')
+      : []),
+    [attempt, targetTest]
+  );
   if (!attempt) {
     const fallbackView = currentUser?.role === 'teacher' ? 'TEACHER_DASHBOARD' : 'HOME';
     return (
@@ -91,7 +187,6 @@ export default function ResultView({
     );
   }
 
-  const targetTest = tests.find(t => t.id === attempt.testId) || tests[0];
   const targetTestCfg = targetTest ? normalizeExamConfig(targetTest) : null;
   const isTeacher = currentUser?.role === 'teacher';
   const attemptOwnerLower = String(attempt.studentId || attempt.studentUsername || '').trim().toLowerCase();
@@ -173,6 +268,155 @@ export default function ResultView({
   const activeReviewTab = availableReviewTabs.includes(resultReviewTab)
     ? resultReviewTab
     : (availableReviewTabs[0] || 'listening');
+
+  const activeWrongItems = activeReviewTab === 'listening' ? listeningWrongItems : readingWrongItems;
+  const isGuidedRetryActiveForTab =
+    guidedRetry.active &&
+    guidedRetry.skill === activeReviewTab &&
+    (activeReviewTab === 'reading' || activeReviewTab === 'listening');
+
+  const handleResultTextSelection = (event, skill) => {
+    if (typeof window === 'undefined' || !window.getSelection) return;
+    if (event?.target?.closest?.('[data-quick-translate-bar="true"]')) return;
+    const sel = window.getSelection();
+    const raw = String(sel?.toString() || '');
+    const norm = normalizeQuickTranslatePhrase(raw);
+    if (!norm) {
+      return;
+    }
+    const anchorEl = sel?.anchorNode
+      ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement)
+      : null;
+    const blockEl = anchorEl?.closest?.('p, li, td, th, blockquote, h3, h4, div');
+    const containerText = blockEl?.textContent || event?.currentTarget?.textContent || '';
+    const contextSentence = extractContextSentence(containerText, norm.phrase, 280);
+    setTranslateError('');
+    setTranslateSelection({ phrase: norm.phrase, key: norm.key, contextSentence, skill });
+    const cached = sharedResultTranslateCache.get(norm.phrase);
+    if (cached) {
+      setTranslateResult({ ...cached, fromCache: true });
+    } else {
+      setTranslateResult(null);
+    }
+  };
+
+  const scheduleTouchSelectionCheck = (event, skill) => {
+    if (touchSelectTimerRef.current) clearTimeout(touchSelectTimerRef.current);
+    const currentTarget = event?.currentTarget || null;
+    const target = event?.target || null;
+    touchSelectTimerRef.current = setTimeout(() => {
+      handleResultTextSelection({ currentTarget, target }, skill);
+    }, 60);
+  };
+
+  const handleRunQuickTranslate = async () => {
+    if (!translateSelection?.phrase || translatingPhrase) return;
+    setTranslatingPhrase(true);
+    setTranslateError('');
+    try {
+      const res = await fetchQuickTranslateCached({
+        phrase: translateSelection.phrase,
+        contextSentence: translateSelection.contextSentence,
+        cache: sharedResultTranslateCache
+      });
+      if (!res.ok) {
+        setTranslateError(res.error || 'Không thể dịch cụm từ lúc này.');
+        return;
+      }
+      setTranslateResult({
+        phrase: res.phrase,
+        meaningVi: res.meaningVi,
+        ipa: res.ipa,
+        usageTip: res.usageTip,
+        fromCache: Boolean(res.fromCache)
+      });
+    } finally {
+      setTranslatingPhrase(false);
+    }
+  };
+
+  const isSelectedPhraseSaved = Boolean(
+    translateSelection?.key &&
+      (localSavedSrsKeys.has(translateSelection.key) ||
+        isWordAlreadyInSrs(userSrsCards, translateSelection.phrase))
+  );
+
+  const handleSaveSelectedToSrs = async () => {
+    if (!translateSelection?.phrase || savingSrs || isSelectedPhraseSaved) return;
+    setSavingSrs(true);
+    setTranslateError('');
+    try {
+      const card = buildResultSrsCard({
+        phrase: translateResult?.phrase || translateSelection.phrase,
+        meaningVi: translateResult?.meaningVi || '',
+        ipa: translateResult?.ipa || '',
+        contextSentence: translateSelection.contextSentence,
+        skill: translateSelection.skill || activeReviewTab,
+        testTitle: attempt.testTitle || ''
+      });
+      if (typeof onSaveSrsWord === 'function') {
+        const savedOk = await onSaveSrsWord(card);
+        if (savedOk !== false) {
+          setLocalSavedSrsKeys(prev => {
+            const next = new Set(prev);
+            next.add(translateSelection.key);
+            return next;
+          });
+        }
+      } else {
+        setTranslateError('Chưa kết nối kho từ vựng SRS.');
+      }
+    } catch {
+      setTranslateError('Không thể lưu vào SRS lúc này.');
+    } finally {
+      setSavingSrs(false);
+    }
+  };
+
+  const handleStartGuidedRetry = (skill) => {
+    setGuidedRetry({ active: true, skill, answers: {}, checked: false, result: null });
+    if (skill === 'reading') {
+      setShowReadingPassagePanel(true);
+    } else if (skill === 'listening') {
+      setShowListeningRefPanel(true);
+      setShowListeningTranscript(false);
+    }
+  };
+
+  const handleExitGuidedRetry = () => {
+    setGuidedRetry({ active: false, skill: null, answers: {}, checked: false, result: null });
+  };
+
+  const handleRetryAnswerChange = (questionId, value) => {
+    setGuidedRetry(prev => ({
+      ...prev,
+      answers: { ...prev.answers, [questionId]: value }
+    }));
+  };
+
+  const handleToggleRetryMultiOption = (questionId, optionValue) => {
+    setGuidedRetry(prev => {
+      const curr = Array.isArray(prev.answers[questionId])
+        ? prev.answers[questionId]
+        : prev.answers[questionId]
+        ? [prev.answers[questionId]]
+        : [];
+      const next = curr.includes(optionValue)
+        ? curr.filter(v => v !== optionValue)
+        : [...curr, optionValue];
+      return {
+        ...prev,
+        answers: { ...prev.answers, [questionId]: next }
+      };
+    });
+  };
+
+  const handleCheckGuidedRetry = () => {
+    const items = activeReviewTab === 'listening' ? listeningWrongItems : readingWrongItems;
+    const result = gradeGuidedRetryAnswers(items, guidedRetry.answers);
+    setGuidedRetry(prev => ({ ...prev, checked: true, result }));
+    showToast?.(`Đã khắc phục ${result.fixedCount}/${result.totalWrongCount} câu sai!`, 'success');
+  };
 
   const renderHighlightedTokens = renderWritingHighlightedTokens;
 
@@ -1260,7 +1504,344 @@ export default function ResultView({
             }}
           >
           {(activeReviewTab === 'listening' || activeReviewTab === 'reading') && (
-            <div className="space-y-3">
+            <div
+              className="space-y-4 select-text"
+              onMouseUp={e => handleResultTextSelection(e, activeReviewTab)}
+              onTouchEnd={e => scheduleTouchSelectionCheck(e, activeReviewTab)}
+            >
+              {/* Action bar: Guided Retry + quick-translate tip */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">
+                <p className="text-xs text-[#475569] dark:text-[#A1A1AA] flex items-center gap-1.5">
+                  <Languages className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8] shrink-0" />
+                  <span>Bôi đen cụm từ tiếng Anh (1-6 từ) để dịch nhanh và lưu 1 chạm vào SRS Vocab.</span>
+                </p>
+                {canShowCorrectAnswers && activeWrongItems.length > 0 && !isGuidedRetryActiveForTab && (
+                  <button
+                    type="button"
+                    data-testid="start-guided-retry-btn"
+                    onClick={() => handleStartGuidedRetry(activeReviewTab)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors shrink-0"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Làm lại câu sai ({activeWrongItems.length} câu)</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Reading Reference Passage Panel */}
+              {activeReviewTab === 'reading' && readingPassages.some(p => Boolean(p.passageText?.trim() || p.imageUrl)) && (
+                <div className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowReadingPassagePanel(prev => !prev)}
+                    className="w-full flex items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] hover:bg-[#F8FAFC] dark:hover:bg-[#27272A] transition-colors"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <BookOpen className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                      Bài đọc tham khảo ({readingPassages.length} Passage)
+                    </span>
+                    {showReadingPassagePanel ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
+                  </button>
+                  {showReadingPassagePanel && (
+                    <div className="border-t border-[#E2E8F0] dark:border-[#27272A] p-4 space-y-3">
+                      {readingPassages.length > 1 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {readingPassages.map((p, pIdx) => (
+                            <button
+                              key={p.id || pIdx}
+                              type="button"
+                              onClick={() => setActiveReadingPassageIdx(pIdx)}
+                              className={`px-3 py-1 rounded-md text-xs font-semibold border transition-colors ${
+                                activeReadingPassageIdx === pIdx
+                                  ? 'bg-[#0369A1] text-white border-[#0369A1]'
+                                  : 'bg-[#F8FAFC] dark:bg-[#09090B] text-[#475569] dark:text-[#A1A1AA] border-[#E2E8F0] dark:border-[#27272A]'
+                              }`}
+                            >
+                              {p.title || `Passage ${pIdx + 1}`}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {(() => {
+                        const activeP = readingPassages[Math.min(activeReadingPassageIdx, readingPassages.length - 1)] || readingPassages[0];
+                        if (!activeP) return null;
+                        return (
+                          <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+                            {activeP.imageUrl && (
+                              <img
+                                src={activeP.imageUrl}
+                                alt={activeP.title || 'Reading passage'}
+                                className="max-h-72 max-w-full rounded-md border border-[#E2E8F0] dark:border-[#27272A] object-contain bg-white dark:bg-[#09090B]"
+                              />
+                            )}
+                            {activeP.passageText && (
+                              <div className="text-sm leading-relaxed text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line max-w-[68ch]">
+                                {activeP.passageText}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Listening Audio & Transcript Panel */}
+              {activeReviewTab === 'listening' && listeningTracks.some((tr, idx) => Boolean(resolveListeningTrackAudio(targetTest?.listening, idx)?.audioUrl || tr.transcript?.trim())) && (
+                <div className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] bg-white dark:bg-[#18181B] overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setShowListeningRefPanel(prev => !prev)}
+                    className="w-full flex items-center justify-between gap-2 px-4 py-2.5 text-left text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] hover:bg-[#F8FAFC] dark:hover:bg-[#27272A] transition-colors"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <Headphones className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                      Audio &amp; Transcript tham khảo ({listeningTracks.length} phần)
+                    </span>
+                    {showListeningRefPanel ? <ChevronUp className="w-4 h-4 shrink-0" /> : <ChevronDown className="w-4 h-4 shrink-0" />}
+                  </button>
+                  {showListeningRefPanel && (
+                    <div className="border-t border-[#E2E8F0] dark:border-[#27272A] p-4 space-y-3">
+                      {listeningTracks.map((tr, tIdx) => {
+                        const resolved = resolveListeningTrackAudio(targetTest?.listening, tIdx);
+                        if (!resolved?.audioUrl && !tr.transcript?.trim()) return null;
+                        return (
+                          <div key={tr.id || tIdx} className="space-y-2 pb-3 border-b last:border-b-0 last:pb-0 border-[#E2E8F0] dark:border-[#27272A]">
+                            <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                              {tr.title || `Part ${tIdx + 1}`}
+                            </p>
+                            {resolved?.audioUrl && (
+                              <audio controls preload="none" src={resolved.audioUrl} className="w-full h-9" />
+                            )}
+                          </div>
+                        );
+                      })}
+                      {listeningTracks.some(tr => Boolean(tr.transcript?.trim())) && (
+                        <div className="space-y-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowListeningTranscript(prev => !prev)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
+                          >
+                            {showListeningTranscript ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            <span>{showListeningTranscript ? 'Ẩn Transcript' : 'Hiện Transcript (bôi đen để dịch & lưu SRS)'}</span>
+                          </button>
+                          {showListeningTranscript && (
+                            <div className="space-y-3 max-h-[320px] overflow-y-auto p-3 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">
+                              {listeningTracks.map((tr, tIdx) => (
+                                tr.transcript?.trim() ? (
+                                  <div key={tr.id || tIdx} className="space-y-1">
+                                    <p className="text-xs font-bold text-[#0369A1] dark:text-[#38BDF8]">
+                                      {tr.title || `Part ${tIdx + 1}`}
+                                    </p>
+                                    <p className="text-xs leading-relaxed text-[#0F172A] dark:text-[#FAFAFA] whitespace-pre-line">
+                                      {tr.transcript}
+                                    </p>
+                                  </div>
+                                ) : null
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Guided Retry Workspace (strictly local, NEVER overwrites attempt) */}
+              {isGuidedRetryActiveForTab ? (
+                <div data-testid="guided-retry-workspace" className="space-y-3">
+                  <div className="rounded-lg border border-sky-200 dark:border-sky-800/60 bg-sky-50/70 dark:bg-sky-950/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                        Chế độ Làm lại câu sai ({activeWrongItems.length} câu)
+                      </p>
+                      <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+                        Chỉ luyện lại tại chỗ để tự sửa lỗi - không ghi đè điểm thật và thống kê của giáo viên.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleExitGuidedRetry}
+                      className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] shrink-0"
+                    >
+                      Thoát về bảng kết quả gốc
+                    </button>
+                  </div>
+
+                  {guidedRetry.checked && guidedRetry.result && (
+                    <div
+                      data-testid="guided-retry-summary"
+                      className={`rounded-lg border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        guidedRetry.result.fixedCount === guidedRetry.result.totalWrongCount
+                          ? 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60'
+                          : 'bg-amber-50/80 dark:bg-amber-950/25 border-amber-200 dark:border-amber-800/60'
+                      }`}
+                    >
+                      <p className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                        Đã khắc phục {guidedRetry.result.fixedCount}/{guidedRetry.result.totalWrongCount} câu sai
+                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleStartGuidedRetry(activeReviewTab)}
+                          className="px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
+                        >
+                          Làm lại lần nữa
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleExitGuidedRetry}
+                          className="px-3 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] text-white text-xs font-semibold"
+                        >
+                          Thoát về bảng kết quả gốc
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {activeWrongItems.map(item => {
+                    const q = item.question;
+                    const qOptions = Array.isArray(q.options) ? q.options.filter(opt => String(opt ?? '').trim()) : [];
+                    const isMulti = q.type === 'mcq' && item.maxPoints > 1;
+                    const retryVal = guidedRetry.answers[q.id] ?? (isMulti ? [] : '');
+                    const graded = guidedRetry.checked ? guidedRetry.result?.perQuestion?.[q.id] : null;
+                    const correctAns = getQuestionCorrectAnswers(q).join(', ');
+                    const origText = Array.isArray(item.originalUserAns)
+                      ? item.originalUserAns.join(', ')
+                      : String(item.originalUserAns ?? '').trim();
+                    const retryText = Array.isArray(retryVal) ? retryVal.join(', ') : String(retryVal ?? '').trim();
+
+                    return (
+                      <div
+                        key={q.id}
+                        className={`p-4 rounded-lg border min-w-0 space-y-3 ${
+                          !guidedRetry.checked
+                            ? 'bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A]'
+                            : graded?.isCorrect
+                            ? 'bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-200 dark:border-emerald-800/60'
+                            : graded?.isPartial
+                            ? 'bg-amber-50/40 dark:bg-amber-950/15 border-amber-200 dark:border-amber-800/60'
+                            : 'bg-rose-50/40 dark:bg-rose-950/15 border-rose-200 dark:border-rose-800/60'
+                        }`}
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                          <span className="font-bold text-[#0F172A] dark:text-[#FAFAFA] text-sm break-words min-w-0">
+                            {item.dispLabel}: {formatInlineBlankPlaceholders(stripLeadingQuestionNumber(q.question) || q.question)}
+                          </span>
+                          {graded && (
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold w-fit shrink-0 ${
+                              graded.isCorrect
+                                ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60'
+                                : graded.isPartial
+                                ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60'
+                                : 'bg-rose-50 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60'
+                            }`}>
+                              {graded.isCorrect ? (
+                                <>
+                                  <CheckCircle className="w-3.5 h-3.5" /> Đã sửa đúng
+                                </>
+                              ) : graded.isPartial ? (
+                                <>{graded.retryEarned}/{graded.maxPoints} điểm</>
+                              ) : (
+                                <>
+                                  <XCircle className="w-3.5 h-3.5" /> Chưa chính xác
+                                </>
+                              )}
+                            </span>
+                          )}
+                        </div>
+
+                        {!guidedRetry.checked ? (
+                          qOptions.length > 0 ? (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              {qOptions.map((opt, oIdx) => {
+                                const selected = isMulti
+                                  ? Array.isArray(retryVal) && retryVal.includes(opt)
+                                  : retryVal === opt;
+                                return (
+                                  <button
+                                    key={`${q.id}_opt_${oIdx}`}
+                                    type="button"
+                                    onClick={() => (isMulti
+                                      ? handleToggleRetryMultiOption(q.id, opt)
+                                      : handleRetryAnswerChange(q.id, opt))}
+                                    className={`text-left px-3 py-2 rounded-md border text-xs font-semibold transition-colors ${
+                                      selected
+                                        ? 'bg-sky-50 dark:bg-sky-950/50 border-[#0369A1] dark:border-[#38BDF8] text-[#0369A1] dark:text-[#38BDF8]'
+                                        : 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] hover:border-[#0369A1]'
+                                    }`}
+                                  >
+                                    {opt}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <input
+                              type="text"
+                              value={typeof retryVal === 'string' ? retryVal : ''}
+                              onChange={e => handleRetryAnswerChange(q.id, e.target.value)}
+                              placeholder="Nhập đáp án mới..."
+                              className="w-full sm:max-w-md px-3 py-2 rounded-md border border-[#E2E8F0] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]"
+                            />
+                          )
+                        ) : (
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+                            <div className="bg-white dark:bg-[#18181B] p-3 rounded-md border border-[#E2E8F0] dark:border-[#27272A] break-words">
+                              <span className="font-semibold uppercase text-[#475569] dark:text-[#A1A1AA] block mb-1">
+                                Đáp án làm lại:
+                              </span>
+                              <span className={`font-bold ${graded?.isCorrect ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-700 dark:text-rose-300'}`}>
+                                {retryText || '(Bỏ trống)'}
+                              </span>
+                            </div>
+                            <div className="bg-white dark:bg-[#18181B] p-3 rounded-md border border-[#E2E8F0] dark:border-[#27272A] break-words">
+                              <span className="font-semibold uppercase text-[#475569] dark:text-[#A1A1AA] block mb-1">
+                                Đáp án gốc ban đầu:
+                              </span>
+                              <span className="font-bold text-[#475569] dark:text-[#A1A1AA]">
+                                {origText || '(Bỏ trống)'}
+                              </span>
+                            </div>
+                            <div className="bg-emerald-50/75 dark:bg-emerald-950/30 p-3 rounded-md border border-emerald-200 dark:border-emerald-800/60 break-words">
+                              <span className="font-semibold uppercase text-emerald-700 dark:text-emerald-300 block mb-1">
+                                Đáp án đúng chuẩn:
+                              </span>
+                              <span className="font-bold text-emerald-900 dark:text-emerald-200">
+                                {correctAns}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {!guidedRetry.checked && (
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+                      <button
+                        type="button"
+                        onClick={handleExitGuidedRetry}
+                        className="px-4 py-2 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
+                      >
+                        Thoát về bảng kết quả gốc
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="check-guided-retry-btn"
+                        onClick={handleCheckGuidedRetry}
+                        className="px-4 py-2 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold"
+                      >
+                        Kiểm tra kết quả làm lại
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3">
               {dedupeCrossScopeGhostQuestions(
                 (activeReviewTab === 'listening' ? targetTest?.listening?.questions : targetTest?.reading?.questions) || [],
                 activeReviewTab === 'listening' ? 'trackIdx' : 'passageIdx'
@@ -1370,6 +1951,86 @@ export default function ResultView({
                   </div>
                 );
               })}
+                </div>
+              )}
+
+              {/* Sticky Quick-Translate & 1-Click SRS Bar */}
+              {translateSelection && (
+                <div
+                  data-quick-translate-bar="true"
+                  className="sticky bottom-3 z-30 rounded-lg bg-white dark:bg-[#18181B] border border-[#0369A1] dark:border-[#38BDF8] shadow-lg p-3 space-y-2"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] break-words">
+                        &ldquo;{translateSelection.phrase}&rdquo;
+                        {translateResult?.ipa && (
+                          <span className="ml-2 font-mono font-normal text-[#475569] dark:text-[#A1A1AA]">
+                            {translateResult.ipa}
+                          </span>
+                        )}
+                        {translateResult?.fromCache && (
+                          <span className="ml-2 px-1.5 py-0.5 rounded bg-[#F1F5F9] dark:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA] text-xs font-semibold">
+                            Cache phiên
+                          </span>
+                        )}
+                      </p>
+                      {translateResult?.meaningVi && (
+                        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                          {translateResult.meaningVi}
+                        </p>
+                      )}
+                      {translateSelection.contextSentence && (
+                        <p className="text-xs text-[#475569] dark:text-[#A1A1AA] line-clamp-2">
+                          Ngữ cảnh: {translateSelection.contextSentence}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {!translateResult ? (
+                        <button
+                          type="button"
+                          disabled={translatingPhrase}
+                          onClick={handleRunQuickTranslate}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] text-white text-xs font-semibold disabled:opacity-60"
+                        >
+                          {translatingPhrase ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Languages className="w-3.5 h-3.5" />}
+                          <span>{translatingPhrase ? 'Đang dịch...' : 'Dịch nhanh'}</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={savingSrs || isSelectedPhraseSaved}
+                          onClick={handleSaveSelectedToSrs}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                            isSelectedPhraseSaved
+                              ? 'bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 cursor-default'
+                              : 'bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-60'
+                          }`}
+                        >
+                          {savingSrs ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Bookmark className="w-3.5 h-3.5" />}
+                          <span>{isSelectedPhraseSaved ? 'Đã có trong SRS' : 'Lưu vào SRS'}</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTranslateSelection(null);
+                          setTranslateResult(null);
+                          setTranslateError('');
+                        }}
+                        aria-label="Đóng thanh dịch nhanh"
+                        className="p-1.5 rounded-md text-[#475569] hover:text-[#0F172A] dark:text-[#A1A1AA] dark:hover:text-[#FAFAFA]"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                  {translateError && (
+                    <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">{translateError}</p>
+                  )}
+                </div>
+              )}
             </div>
           )}
 
@@ -1637,11 +2298,13 @@ export default function ResultView({
                   Không có bản ghi âm nào được lưu cho lượt thi này.
                 </div>
               ) : (
+                <Suspense fallback={<div className="p-6 text-center text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải phân tích Speaking...</div>}>
                 <SpeakingAiResultView
                   attempt={attempt}
                   aiSpeakingDetail={attempt.aiSpeakingDetail || null}
                   canShowApprovedScores={canShowApprovedScores}
                 />
+                </Suspense>
               )}
             </div>
           )}

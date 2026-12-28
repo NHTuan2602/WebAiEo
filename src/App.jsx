@@ -118,14 +118,9 @@ import {
   isProtectedWorkState
 } from './utils/appVersionGuard';
 import GlobalModals from './components/modals/GlobalModals';
-import AccountSecurityModal from './components/modals/AccountSecurityModal';
-import MailConfigModal from './components/modals/MailConfigModal';
-import PaymentConfigModal from './components/modals/PaymentConfigModal';
-import AdminTitleManagerModal from './components/modals/AdminTitleManagerModal';
-import TitleUnlockedCelebrationModal from './components/modals/TitleUnlockedCelebrationModal';
-import CoverCheckoutModal from './components/modals/CoverCheckoutModal';
-import RealExamPricingModal from './components/modals/RealExamPricingModal';
 import VipPromoPopupModal from './components/modals/VipPromoPopupModal';
+import TitleUnlockedCelebrationModal from './components/modals/TitleUnlockedCelebrationModal';
+import { isWordAlreadyInSrs } from './utils/resultReviewHelpers';
 import {
   purgeLegacyHeavyStorage,
   safeLocalGet,
@@ -139,15 +134,21 @@ import {
 } from './utils/safeStorage';
 import AuthScreen from './pages/AuthScreen';
 import StudentHome from './pages/StudentHome';
-import SkillPracticeHub from './pages/SkillPracticeHub';
-import ExamMode from './pages/ExamMode';
-import ResultView from './pages/ResultView';
-import StudentProfile from './pages/StudentProfile';
 
+const SkillPracticeHub = lazyWithRetry(() => import('./pages/SkillPracticeHub'), 'skill-hub');
+const ExamMode = lazyWithRetry(() => import('./pages/ExamMode'), 'exam-mode');
+const ResultView = lazyWithRetry(() => import('./pages/ResultView'), 'result-view');
+const StudentProfile = lazyWithRetry(() => import('./pages/StudentProfile'), 'student-profile');
 const SpeakingExamRoom = lazyWithRetry(() => import('./pages/SpeakingExamRoom'), 'speaking-room');
 const TeacherDashboard = lazyWithRetry(() => import('./pages/TeacherDashboard'), 'teacher-dashboard');
 const GameArena = lazyWithRetry(() => import('./pages/GameArena'), 'game-arena');
 const ExamBuilder = lazyWithRetry(() => import('./pages/ExamBuilder'), 'exam-builder');
+const AccountSecurityModal = lazyWithRetry(() => import('./components/modals/AccountSecurityModal'), 'account-security-modal');
+const MailConfigModal = lazyWithRetry(() => import('./components/modals/MailConfigModal'), 'mail-config-modal');
+const PaymentConfigModal = lazyWithRetry(() => import('./components/modals/PaymentConfigModal'), 'payment-config-modal');
+const AdminTitleManagerModal = lazyWithRetry(() => import('./components/modals/AdminTitleManagerModal'), 'admin-title-modal');
+const CoverCheckoutModal = lazyWithRetry(() => import('./components/modals/CoverCheckoutModal'), 'cover-checkout-modal');
+const RealExamPricingModal = lazyWithRetry(() => import('./components/modals/RealExamPricingModal'), 'pricing-modal');
 
 const REMEMBERED_LOGINS_KEY = 'ielts_remembered_logins_v1';
 const REMEMBER_PREF_KEY = 'ielts_remember_password_pref_v1';
@@ -10598,6 +10599,7 @@ export default function App() {
       )}
 
       {view === 'SKILL_HUB' && (
+        <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải Daily Zone...</div>}>
         <SkillPracticeHub
           activeTab={skillHubTab}
           aiApiKey={aiApiKey}
@@ -10654,6 +10656,7 @@ export default function App() {
           tests={tests}
           usersDb={usersDb}
         />
+        </Suspense>
       )}
 
       {view === 'SPEAKING_MODE' && (
@@ -10692,6 +10695,7 @@ export default function App() {
       )}
 
       {view === 'STUDENT_PROFILE' && (
+        <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải Hồ Sơ Cá Nhân...</div>}>
         <StudentProfile
           adminFeedbacks={adminFeedbacks}
           adminPaymentHistory={adminPaymentHistory}
@@ -10737,6 +10741,7 @@ export default function App() {
           tests={tests}
           usersDb={usersDb}
         />
+        </Suspense>
       )}
 
       {view === 'GAME_ARENA' && (
@@ -10959,6 +10964,7 @@ export default function App() {
       )}
 
       {view === 'EXAM_MODE' && (
+        <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải Phòng Thi IELTS...</div>}>
         <ExamMode
           addHighlight={addHighlight}
           addNote={addNote}
@@ -11009,9 +11015,11 @@ export default function App() {
           tests={tests}
           writingForensicRef={writingForensicRef}
         />
+        </Suspense>
       )}
 
       {view === 'RESULT_VIEW' && (
+        <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải Kết Quả Bài Thi...</div>}>
         <ResultView
           aiApiKey={aiApiKey}
           aiConfigured={Boolean(aiApiKey?.trim() || aiConfigured)}
@@ -11024,6 +11032,20 @@ export default function App() {
           onApproveAttempt={handleApproveAndPublishAttempt}
           onRevokeApproval={handleRevokeApprovalAttempt}
           onRetryTest={startExam}
+          onSaveSrsWord={async (card) => {
+            if (!currentUser?.username || !card?.word) return false;
+            const liveCards = usersDb?.[currentUser.username]?.srsVocabCards || currentUser?.srsVocabCards || [];
+            if (isWordAlreadyInSrs(liveCards, card.word)) {
+              showToast(`Từ "${card.word}" đã có sẵn trong Thẻ Ghi Nhớ SRS.`, 'success');
+              return true;
+            }
+            const snap = await dispatchSyncAction('UPSERT_SRS_CARD', { card });
+            if (snap) {
+              showToast(`Đã lưu "${card.word}" vào Thẻ Ghi Nhớ SRS (Ôn hôm nay)!`, 'success');
+              return true;
+            }
+            return false;
+          }}
           openTeacherGradingModal={openTeacherGradingModal}
           previousView={previousView}
           resultReviewTab={resultReviewTab}
@@ -11032,10 +11054,13 @@ export default function App() {
           setResultReviewTab={setResultReviewTab}
           setShowApiKeyModal={setShowApiKeyModal}
           setView={setView}
+          showToast={showToast}
           tests={tests}
           toggleTestAllowViewAnswers={toggleTestAllowViewAnswers}
+          userSrsCards={usersDb?.[currentUser?.username]?.srsVocabCards || currentUser?.srsVocabCards || []}
           usersDb={usersDb}
         />
+        </Suspense>
       )}
 
       {view === 'TEACHER_DASHBOARD' && currentUser?.role === 'teacher' && (
@@ -11254,6 +11279,7 @@ export default function App() {
       />
 
       {Boolean(accountSecurityTab) && (
+        <Suspense fallback={null}>
         <AccountSecurityModal
           key={`${accountSecurityTab}-${currentUser?.username || 'anon'}`}
           isOpen={true}
@@ -11266,18 +11292,22 @@ export default function App() {
           onPasswordChanged={handleSyncRememberedPassword}
           showToast={showToast}
         />
+        </Suspense>
       )}
 
       {showMailConfigModal && currentUser?.role === 'teacher' && (
+        <Suspense fallback={null}>
         <MailConfigModal
           isOpen={true}
           onClose={() => setShowMailConfigModal(false)}
           onConfiguredChange={setMailConfigured}
           showToast={showToast}
         />
+        </Suspense>
       )}
 
       {showPaymentConfigModal && currentUser?.isSuperAdmin && (
+        <Suspense fallback={null}>
         <PaymentConfigModal
           isOpen={true}
           paymentConfig={paymentConfig}
@@ -11285,9 +11315,11 @@ export default function App() {
           onSaved={cfg => cfg && setPaymentConfig(cfg)}
           showToast={showToast}
         />
+        </Suspense>
       )}
 
       {adminTitleModalState.isOpen && currentUser?.isSuperAdmin && (
+        <Suspense fallback={null}>
         <AdminTitleManagerModal
           key={adminTitleModalState.targetUsername || 'all-users'}
           attempts={attempts}
@@ -11304,6 +11336,7 @@ export default function App() {
           showToast={showToast}
           usersDb={usersDb}
         />
+        </Suspense>
       )}
 
       {activeCelebratingTitles.length > 0 && !showRealExamPricingModal && !globalCheckoutState && (
@@ -11432,6 +11465,7 @@ export default function App() {
       })()}
 
       {Boolean(showRealExamPricingModal && currentUser && currentUser.role !== 'teacher') && (
+        <Suspense fallback={null}>
         <RealExamPricingModal
           isOpen={true}
           currentUser={currentUser}
@@ -11443,9 +11477,11 @@ export default function App() {
             setView('HOME');
           }}
         />
+        </Suspense>
       )}
 
       {Boolean(globalCheckoutState && currentUser) && (
+        <Suspense fallback={null}>
         <CoverCheckoutModal
           key={`${globalCheckoutState.itemType || 'aieo_vip'}:${globalCheckoutState.itemId || ''}:${globalCheckoutState.renew ? 1 : 0}`}
           isOpen={true}
@@ -11462,6 +11498,7 @@ export default function App() {
           onPullSync={() => pullServerSyncState(true, 'live')}
           showToast={showToast}
         />
+        </Suspense>
       )}
 
       {(Boolean(maintenancePreviewMode) || (serverOutageActive && !serverOutageDismissed)) && (

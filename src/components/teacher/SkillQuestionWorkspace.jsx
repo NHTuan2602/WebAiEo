@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import {
   Bot,
   ClipboardPaste,
@@ -30,8 +31,9 @@ import { countExamQuestionSlots, getQuestionDisplayNumber } from '../../utils/ex
 import { generateAiIllustrationDataUrl } from '../../utils/geminiGrader';
 import ClozeNoteSheet from '../exam/ClozeNoteSheet';
 import ExamQuestionList from '../exam/ExamQuestionList';
-import AiExamExtractorPanel from './AiExamExtractorPanel';
 import ClozeEditorBox from './ClozeEditorBox';
+
+const AiExamExtractorPanel = lazyWithRetry(() => import('./AiExamExtractorPanel'), 'ai-exam-extractor');
 
 const SKILL_META = {
   listening: {
@@ -1660,6 +1662,7 @@ export default function SkillQuestionWorkspace({
       {/* TAB 2: AI PHOTO AUTO-GENERATION WORKSPACE */}
       {activeTab === 'ai' && (
         <div className="space-y-6">
+          <Suspense fallback={<div className="p-4 text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải công cụ AI trích xuất đề...</div>}>
           <AiExamExtractorPanel
             aiApiKey={aiApiKey}
             aiConfigured={aiConfigured}
@@ -1674,6 +1677,7 @@ export default function SkillQuestionWorkspace({
             onApplyListeningPdfExtraction={onApplyListeningPdfExtraction}
             onApplyReadingPdfExtraction={onApplyReadingPdfExtraction}
           />
+          </Suspense>
 
           {activeGroup?.clozeText?.trim() && (
             <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-sky-50/80 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-500/30 text-xs">

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import {
   AlertTriangle,
   ArrowRight,
@@ -74,7 +75,8 @@ import UserAvatarBadge from '../components/common/UserAvatarBadge';
 import VipMemberName from '../components/common/VipMemberName';
 import VerticalPodiumLeaderboard from '../components/common/VerticalPodiumLeaderboard';
 import HostRoomInviteModal from '../components/game/HostRoomInviteModal';
-import KnightDragonGame from '../components/game/KnightDragonGame';
+
+const KnightDragonGame = lazyWithRetry(() => import('../components/game/KnightDragonGame'), 'knight-dragon-game');
 import { STARTER_FIRST_GAME_FREE_WISHES, getVietnamMondayWeekState } from '../constants/knightRpgData';
 import {
   AIEO_VIP_PRICE_VND,
@@ -346,6 +348,7 @@ export default function GameArena({
 
   if (arenaGameMode === 'knight_rpg') {
     return (
+      <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải Chế Độ Hiệp Sĩ...</div>}>
       <KnightDragonGame
         attempts={attempts}
         canAccessKnightGame={canAccessPracticeGame}
@@ -387,6 +390,7 @@ export default function GameArena({
         showToast={showToast}
         usersDb={usersDb}
       />
+      </Suspense>
     );
   }
 

@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import {
   AlertTriangle,
   Camera,
@@ -36,9 +37,10 @@ import { detectAnimatedImageFile, normalizeRoomObject, parseBulkStudentsText, re
 import { safeLocalRemove } from '../../utils/safeStorage';
 import UserAvatarBadge from '../../components/common/UserAvatarBadge';
 import AnimalPilotAvatar from '../../components/common/AnimalPilotAvatar';
-import TeacherGradingModal from './TeacherGradingModal';
 import ImageCropperModal from './ImageCropperModal';
-import GameVocabBankModal from '../game/GameVocabBankModal';
+
+const TeacherGradingModal = lazyWithRetry(() => import('./TeacherGradingModal'), 'teacher-grading-modal');
+const GameVocabBankModal = lazyWithRetry(() => import('../game/GameVocabBankModal'), 'game-vocab-bank-modal');
 
 export default function GlobalModals({
   addStudentMode,
@@ -782,6 +784,7 @@ export default function GlobalModals({
 
     {/* Visual Blooket/Quizizz-style Question Bank Editor for Game Arena */}
     {showVocabModal && (
+      <Suspense fallback={null}>
       <GameVocabBankModal
         aiApiKey={aiApiKey}
         currentRoomPin={currentRoomPin}
@@ -819,6 +822,7 @@ export default function GlobalModals({
         setCustomVocabInput={setCustomVocabInput}
         showToast={showToast}
       />
+      </Suspense>
     )}
 
     {/* Teacher Add / Bulk Import Account Modal */}
@@ -1252,7 +1256,8 @@ export default function GlobalModals({
     )}
 
     {/* Teacher Grading Modal (Listening, Reading, Writing & Speaking) */}
-    {(currentUser?.role === 'teacher' || currentUser?.isSuperAdmin) && (
+    {(currentUser?.role === 'teacher' || currentUser?.isSuperAdmin) && gradingAttempt && (
+      <Suspense fallback={null}>
       <TeacherGradingModal
         aiGradingStep={aiGradingStep}
         gradingAttempt={gradingAttempt}
@@ -1266,6 +1271,7 @@ export default function GlobalModals({
         setGradingAttempt={setGradingAttempt}
         setGradingScores={setGradingScores}
       />
+      </Suspense>
     )}
 
     <ImageCropperModal
