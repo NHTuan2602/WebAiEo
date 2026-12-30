@@ -2451,6 +2451,18 @@ export async function handleEssayTownRequest({
         effect.seedType = item.seedType;
         effect.qty = item.qty;
       } else if (item.id === 'rain_cloud') {
+        const hasTarget = profile.unlockedChains.some(regionId =>
+          (profile.plots?.[regionId] || []).some(p => p && p.unlocked && (p.state === 'planted' || (p.state === 'growing' && p.readyAtMs > nowMs)))
+        ) || Object.values(profile.factories || {}).some(f => f && f.state === 'processing' && f.readyAtMs > nowMs);
+        if (!hasTarget) {
+          profile.coins += item.cost;
+          sendJsonResponse(res, 400, {
+            ok: false,
+            code: 'NO_BOOSTER_TARGET',
+            error: 'Hiện chưa có cây đang trồng hoặc xưởng đang chạy để dùng Mây Mưa Thần Kỳ!'
+          });
+          return true;
+        }
         let wateredPlots = 0;
         let spedUp = 0;
         for (const regionId of profile.unlockedChains) {
@@ -2479,11 +2491,32 @@ export async function handleEssayTownRequest({
         effect.wateredPlots = wateredPlots;
         effect.spedUp = spedUp;
       } else if (item.id === 'golden_fertilizer') {
+        const hasTarget = profile.unlockedChains.some(regionId =>
+          (profile.plots?.[regionId] || []).some(p => p && p.unlocked && (p.state === 'planted' || (p.state === 'growing' && p.readyAtMs > nowMs)))
+        ) || Object.values(profile.factories || {}).some(f => f && f.state === 'processing' && f.readyAtMs > nowMs);
+        if (!hasTarget) {
+          profile.coins += item.cost;
+          sendJsonResponse(res, 400, {
+            ok: false,
+            code: 'NO_BOOSTER_TARGET',
+            error: 'Hiện chưa có cây đang trồng hoặc xưởng đang chạy để dùng Phân Bón Siêu Tốc!'
+          });
+          return true;
+        }
         let ripenedPlots = 0;
         let finishedFactories = 0;
         for (const regionId of profile.unlockedChains) {
           for (const plot of profile.plots?.[regionId] || []) {
-            if (plot && plot.unlocked && plot.state === 'growing' && plot.readyAtMs > nowMs) {
+            if (!plot || !plot.unlocked) continue;
+            if (plot.state === 'planted') {
+              const dur = getPlotGrowDurationMs(profile.totalPlanted || 0, regionId);
+              profile.totalPlanted = (profile.totalPlanted || 0) + 1;
+              plot.state = 'growing';
+              plot.plantedAtMs = nowMs;
+              plot.durationMs = dur;
+              plot.readyAtMs = nowMs;
+              ripenedPlots += 1;
+            } else if (plot.state === 'growing' && plot.readyAtMs > nowMs) {
               plot.readyAtMs = nowMs;
               ripenedPlots += 1;
             }

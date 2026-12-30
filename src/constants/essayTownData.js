@@ -76,7 +76,7 @@ export const ESSAY_TOWN_REGIONS_META = {
     shortLabel: 'Vùng 3: Phô mai',
     title: 'Vùng 3: Trại Sữa & Xưởng Phô mai',
     seedKey: 'milk',
-    seedLabel: 'Sữa giống (Cỏ sữa)',
+    seedLabel: 'Bó cỏ nuôi bò',
     rawProductId: 'milk',
     finalProductId: 'cheese',
     factoryIds: ['cheese_factory'],
@@ -363,6 +363,7 @@ export const ESSAY_TOWN_SHOP_BOOSTERS = [
   ...ESSAY_TOWN_REGION_ORDER.flatMap(rid => {
     const meta = ESSAY_TOWN_REGIONS_META[rid];
     const req = rid === 'tomato_education' ? undefined : rid;
+    const isDairy = rid === 'dairy_cheese';
     return [
       {
         id: `seed_${meta.seedKey}_1`,
@@ -372,7 +373,9 @@ export const ESSAY_TOWN_SHOP_BOOSTERS = [
         cost: 5,
         requiresChain: req,
         title: `1 ${meta.seedLabel}`,
-        desc: `Gieo ngay tại ruộng ${meta.shortLabel}.`
+        desc: isDairy
+          ? `Cho bò ăn cỏ tại chuồng ${meta.shortLabel}.`
+          : `Gieo ngay tại ruộng ${meta.shortLabel}.`
       },
       {
         id: `seed_${meta.seedKey}_5`,
@@ -382,7 +385,9 @@ export const ESSAY_TOWN_SHOP_BOOSTERS = [
         cost: 22,
         requiresChain: req,
         title: `Gói 5 ${meta.seedLabel}`,
-        desc: `Tiết kiệm 3 Xu, đủ cho NPC tự gieo ở ${meta.shortLabel}.`
+        desc: isDairy
+          ? `Tiết kiệm 3 Xu, đủ cho NPC tự cho bò ăn ở ${meta.shortLabel}.`
+          : `Tiết kiệm 3 Xu, đủ cho NPC tự gieo ở ${meta.shortLabel}.`
       }
     ];
   }),

@@ -123,7 +123,7 @@ const ZONE_META = {
   can_factory: { title: 'Máy Đóng Lon & Xuất Hàng', hint: 'Bấm để đóng lon & xuất thùng ra xe tải' },
   wheat_field: { title: 'Ruộng Lúa mì Vàng', hint: 'Bấm để Mở / Gieo / Tưới / Thu hoạch' },
   bakery: { title: 'Lò Bánh Mì Khổng Lồ', hint: 'Bấm để nướng bánh & nâng cấp lò' },
-  dairy_field: { title: 'Đồng cỏ Sữa', hint: 'Bấm để Mở / Gieo / Tưới / Thu hoạch' },
+  dairy_field: { title: 'Chuồng Bò Sữa', hint: 'Bấm để Mở chuồng / Cho ăn / Cho uống / Vắt sữa' },
   cheese_factory: { title: 'Xưởng Ép Phô mai', hint: 'Bấm để ép phô mai & nâng cấp' },
   coffee_field: { title: 'Vườn Bí ngô & Cà phê', hint: 'Bấm để Mở / Gieo / Tưới / Thu hoạch' },
   cafe_roastery: { title: 'Quán Rang Xay Cà phê', hint: 'Bấm để pha chế & nâng cấp' },
@@ -149,7 +149,13 @@ const REGION_VISUALS = {
       { poly: [[176, 74], [298, 152], [160, 224], [30, 150]], vineMask: { cx: 165, cy: 112, rx: 122, ry: 72, fill: '#b4c572' }, bx: 168, by: 76 },
       { poly: [[200, 464], [322, 534], [176, 620], [22, 540]], vineMask: { cx: 172, cy: 500, rx: 126, ry: 68, fill: '#b5c673' }, bx: 176, by: 468 },
       { poly: [[880, 66], [1030, 144], [910, 210], [768, 132]], vineMask: { cx: 898, cy: 100, rx: 118, ry: 66, fill: '#b3c470' }, bx: 896, by: 68 },
-      { poly: [[1050, 240], [1118, 282], [1016, 412], [890, 336]], vineMask: { cx: 1020, cy: 286, rx: 104, ry: 70, fill: '#b4c572' }, bx: 998, by: 256 }
+      {
+        poly: [[1050, 240], [1118, 280], [1118, 314], [1016, 412], [890, 336]],
+        gridQuad: [[1050, 240], [1152, 298], [1016, 412], [890, 336]],
+        vineMask: { cx: 1020, cy: 286, rx: 104, ry: 70, fill: '#b4c572' },
+        bx: 998,
+        by: 256
+      }
     ],
     belts: [
       { x1: 250, y1: 314, x2: 318, y2: 350, kind: 'tomato', facId: 'juice_factory', fx: 'rinse_spin' },
@@ -303,7 +309,7 @@ const REGION_VISUALS = {
       { poly: [[796, 108], [964, 198], [826, 306], [684, 200]], vineMask: null, bx: 816, by: 122 },
       { poly: [[918, 280], [1072, 368], [918, 490], [768, 382]], vineMask: null, bx: 918, by: 294 }
     ],
-    belts: [{ x1: 636, y1: 486, x2: 760, y2: 562, kind: 'carrot', facId: 'carrot_mill', fx: null, toTruck: true }],
+    belts: [{ x1: 636, y1: 486, x2: 760, y2: 562, kind: 'carrot_juice', facId: 'carrot_mill', fx: null, toTruck: true }],
     factories: [{ id: 'carrot_mill', x: 416, y: 112, w: 274, h: 424, bx: 552, by: 126, product: 'juice' }],
     graph: {
       nodes: {
@@ -337,7 +343,7 @@ const REGION_VISUALS = {
       { poly: [[888, 178], [1004, 246], [890, 344], [782, 244]], vineMask: null, bx: 892, by: 192 },
       { poly: [[996, 336], [1110, 404], [998, 500], [858, 408]], vineMask: null, bx: 988, by: 348 }
     ],
-    belts: [{ x1: 672, y1: 520, x2: 778, y2: 582, kind: 'mushroom', facId: 'mushroom_dryer', fx: null, toTruck: true }],
+    belts: [{ x1: 672, y1: 520, x2: 778, y2: 582, kind: 'mushroom_jar', facId: 'mushroom_dryer', fx: null, toTruck: true }],
     factories: [{ id: 'mushroom_dryer', x: 356, y: 42, w: 388, h: 560, bx: 556, by: 58, product: 'can' }],
     graph: {
       nodes: {
@@ -369,7 +375,13 @@ const REGION_VISUALS = {
       { poly: [[146, 178], [344, 276], [156, 396], [8, 250]], vineMask: null, bx: 158, by: 192 },
       { poly: [[156, 460], [344, 558], [174, 672], [4, 578]], vineMask: null, bx: 158, by: 472 },
       { poly: [[918, 22], [1110, 128], [912, 240], [732, 134]], vineMask: null, bx: 914, by: 42 },
-      { poly: [[1026, 234], [1114, 284], [1006, 408], [884, 328]], vineMask: null, bx: 1008, by: 256 }
+      {
+        poly: [[1060, 226], [1118, 260], [1118, 396], [1058, 440], [886, 330]],
+        gridQuad: [[1060, 226], [1182, 298], [1058, 440], [886, 330]],
+        vineMask: null,
+        bx: 1030,
+        by: 242
+      }
     ],
     belts: [{ x1: 672, y1: 508, x2: 766, y2: 568, kind: 'grape_bottle', facId: 'grape_press', fx: null, toTruck: true }],
     factories: [{ id: 'grape_press', x: 378, y: 42, w: 356, h: 552, bx: 556, by: 62, product: 'juice' }],
@@ -608,24 +620,46 @@ const ChibiAvatarArtwork = memo(function ChibiAvatarArtwork({
           <g ref={armRRef} className={armRWaveClass}>
             <ellipse cx="49.5" cy="46" rx="4.4" ry="3.8" fill={skinHex} stroke={INK} strokeWidth="1.75" />
             {animated && workMode === 'watering' && (
-              <g transform="translate(52, 43) rotate(24)">
-                <rect x="-5" y="-5" width="12" height="9" rx="2.5" fill="#38bdf8" stroke={INK} strokeWidth="1.5" />
-                <line x1="7" y1="-2" x2="14" y2="-5" stroke="#0284c7" strokeWidth="2.3" strokeLinecap="round" />
-                <circle cx="16" cy="2" r="1.8" fill="#38bdf8" className="et-drop-fall" />
-                <circle cx="19" cy="4" r="1.6" fill="#7dd3fc" className="et-drop-fall" style={{ animationDelay: '-0.22s' }} />
-                <circle cx="14" cy="5" r="1.5" fill="#bae6fd" className="et-drop-fall" style={{ animationDelay: '-0.44s' }} />
-                <ellipse cx="17" cy="14" rx="5" ry="2" fill="#7dd3fc" opacity="0.5" className="et-hero-ring" />
-              </g>
+              regionId === 'dairy_cheese' ? (
+                <g transform="translate(52, 43) rotate(18)">
+                  <path d="M-5 -4 L5 -4 L4 5 L-4 5 Z" fill="#b45309" stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+                  <ellipse cx="0" cy="-4" rx="5" ry="1.8" fill="#7dd3fc" stroke={INK} strokeWidth="1" />
+                  <path d="M-4 -4 Q0 -10 4 -4" fill="none" stroke={INK} strokeWidth="1.2" />
+                  <circle cx="8" cy="2" r="1.8" fill="#38bdf8" className="et-drop-fall" />
+                  <circle cx="11" cy="4" r="1.5" fill="#bae6fd" className="et-drop-fall" style={{ animationDelay: '-0.26s' }} />
+                </g>
+              ) : (
+                <g transform="translate(52, 43) rotate(24)">
+                  <rect x="-5" y="-5" width="12" height="9" rx="2.5" fill="#38bdf8" stroke={INK} strokeWidth="1.5" />
+                  <line x1="7" y1="-2" x2="14" y2="-5" stroke="#0284c7" strokeWidth="2.3" strokeLinecap="round" />
+                  <circle cx="16" cy="2" r="1.8" fill="#38bdf8" className="et-drop-fall" />
+                  <circle cx="19" cy="4" r="1.6" fill="#7dd3fc" className="et-drop-fall" style={{ animationDelay: '-0.22s' }} />
+                  <circle cx="14" cy="5" r="1.5" fill="#bae6fd" className="et-drop-fall" style={{ animationDelay: '-0.44s' }} />
+                  <ellipse cx="17" cy="14" rx="5" ry="2" fill="#7dd3fc" opacity="0.5" className="et-hero-ring" />
+                </g>
+              )
             )}
             {animated && workMode === 'planting' && (
-              <g transform="translate(51, 45)">
-                <g className="et-trowel-dig">
-                  <rect x="0" y="-1" width="9" height="2.4" rx="1" fill="#78350f" stroke={INK} strokeWidth="1" />
-                  <path d="M9 -3 L15 0 L9 3 Z" fill="#94a3b8" stroke={INK} strokeWidth="1.1" />
+              regionId === 'dairy_cheese' ? (
+                <g transform="translate(52, 43)">
+                  <g className="et-trowel-dig">
+                    <rect x="-2" y="-5" width="12" height="8" rx="2.5" fill="#facc15" stroke={INK} strokeWidth="1.35" />
+                    <line x1="-2" y1="-1" x2="10" y2="-1" stroke="#b45309" strokeWidth="1.3" />
+                    <line x1="1" y1="-5" x2="1" y2="3" stroke="#ca8a04" strokeWidth="1" />
+                    <line x1="7" y1="-5" x2="7" y2="3" stroke="#ca8a04" strokeWidth="1" />
+                  </g>
+                  <circle cx="6" cy="4" r="1.6" fill="#fde047" className="et-seed-drop" />
                 </g>
-                <circle cx="5" cy="3" r="2.1" fill="#fde047" stroke={INK} strokeWidth="0.9" className="et-seed-drop" />
-                <circle cx="9" cy="2" r="1.9" fill="#eab308" stroke={INK} strokeWidth="0.9" className="et-seed-drop" style={{ animationDelay: '-0.3s' }} />
-              </g>
+              ) : (
+                <g transform="translate(51, 45)">
+                  <g className="et-trowel-dig">
+                    <rect x="0" y="-1" width="9" height="2.4" rx="1" fill="#78350f" stroke={INK} strokeWidth="1" />
+                    <path d="M9 -3 L15 0 L9 3 Z" fill="#94a3b8" stroke={INK} strokeWidth="1.1" />
+                  </g>
+                  <circle cx="5" cy="3" r="2.1" fill="#fde047" stroke={INK} strokeWidth="0.9" className="et-seed-drop" />
+                  <circle cx="9" cy="2" r="1.9" fill="#eab308" stroke={INK} strokeWidth="0.9" className="et-seed-drop" style={{ animationDelay: '-0.3s' }} />
+                </g>
+              )
             )}
             {animated && workMode === 'idle_work' && (
               <g transform="translate(52, 41) rotate(-12)">
@@ -646,7 +680,14 @@ const ChibiAvatarArtwork = memo(function ChibiAvatarArtwork({
 
       {animated && workMode === 'harvesting' && (
         <g className="et-lift-up" transform="translate(32, -2)">
-          <circle cx="0" cy="0" r="6.8" fill={cropKind === 'grape' ? '#9333ea' : (cropKind === 'wheat' ? '#eab308' : (cropKind === 'carrot' || cropKind === 'pumpkin' ? '#f97316' : (cropKind === 'milk' ? '#f8fafc' : '#ef4444')))} stroke={INK} strokeWidth="1.6" />
+          {cropKind === 'milk' ? (
+            <g>
+              <rect x="-4.8" y="-6.5" width="9.6" height="12.5" rx="2.2" fill="#ffffff" stroke={INK} strokeWidth="1.5" />
+              <rect x="-2.8" y="-10" width="5.6" height="3.8" rx="1" fill="#38bdf8" stroke={INK} strokeWidth="1.1" />
+            </g>
+          ) : (
+            <circle cx="0" cy="0" r="6.8" fill={cropKind === 'grape' ? '#9333ea' : (cropKind === 'wheat' ? '#eab308' : (cropKind === 'carrot' || cropKind === 'pumpkin' ? '#f97316' : '#ef4444'))} stroke={INK} strokeWidth="1.6" />
+          )}
           <circle cx="-11" cy="-3" r="2.2" fill="#fde047" className="et-sparkle" />
           <circle cx="11" cy="-4" r="2" fill="#fff8e7" className="et-sparkle" style={{ animationDelay: '-0.4s' }} />
         </g>
@@ -952,11 +993,13 @@ function AmbientWorldMotion({ regionId, factories = {}, nowMs = 0 }) {
 // ==========================================
 // 5. PROGRESSIVE 5-STAGE CROP OVERLAY (PASTURE-FRIENDLY & ZERO FLOATING STICKERS!)
 // ==========================================
-function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
-  const { poly, vineMask, soilStyle } = zone;
+function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato', clipKey = 'p0' }) {
+  const { poly, gridQuad, vineMask, soilStyle } = zone;
+  const quad = gridQuad || poly;
+  const clipId = `et-plot-clip-${clipKey}`;
   const isPasture = soilStyle === 'pasture';
-  const cx = poly.reduce((s, p) => s + p[0], 0) / 4;
-  const cy = poly.reduce((s, p) => s + p[1], 0) / 4;
+  const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length;
+  const cy = poly.reduce((s, p) => s + p[1], 0) / poly.length;
 
   if (plot && plot.unlocked && plot.state === 'growing') {
     const remainMs = Math.max(0, (plot.readyAtMs || 0) - nowMs);
@@ -973,13 +1016,13 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
 
   const spots = [];
   for (let r = 0; r < 3; r += 1) {
-    for (let c = 0; c < 3; c += 1) spots.push(bilerpDiamond(poly, 0.24 + c * 0.26, 0.24 + r * 0.26));
+    for (let c = 0; c < 3; c += 1) spots.push(bilerpDiamond(quad, 0.24 + c * 0.26, 0.24 + r * 0.26));
   }
 
   const renderMask = () => vineMask ? <ellipse cx={vineMask.cx} cy={vineMask.cy} rx={vineMask.rx} ry={vineMask.ry} fill={vineMask.fill} opacity="0.96" /> : null;
   const renderBackFence = () => {
     if (!vineMask) return null;
-    const [N, E, , W] = poly;
+    const [N, E, , W] = quad;
     return (
       <g stroke={INK} strokeWidth="2" strokeLinecap="round">
         <line x1={W[0] + 6} y1={W[1] - 10} x2={N[0]} y2={N[1] - 10} stroke={P.fenceWood} strokeWidth="6" />
@@ -994,8 +1037,8 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
     return (
       <g style={{ pointerEvents: 'none' }}>
         {renderMask()}{renderBackFence()}
-        <polygon points={polyStr(poly)} fill={isPasture ? '#96bc62' : '#8aa856'} stroke="#5f7836" strokeWidth={isPasture ? 1.6 : 1.8} fillOpacity={isPasture ? 0.56 : 0.94} />
-        {spots.slice(0, 5).map(([sx, sy], idx) => (
+        <polygon points={polyStr(poly)} fill={isPasture ? '#96bc62' : '#8aa856'} stroke="#5f7836" strokeWidth={isPasture ? 1.5 : 1.8} fillOpacity={isPasture ? 0.45 : 0.94} />
+        {!isPasture && spots.slice(0, 5).map(([sx, sy], idx) => (
           <path key={idx} transform={`translate(${sx}, ${sy})`} d="M-7 3 Q-3 -7 0 3 Q3 -8 7 3 Z" fill="#6d8d3d" stroke={INK} strokeWidth="1.1" opacity="0.85" />
         ))}
         {!isPasture && (
@@ -1013,24 +1056,20 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
       <g style={{ pointerEvents: 'none' }}>
         {renderMask()}{renderBackFence()}
         {isPasture ? (
-          <>
-            <polygon points={polyStr(poly)} fill="#a7ce6e" stroke="#6d8d3d" strokeWidth="1.8" strokeDasharray="5 4" fillOpacity="0.52" />
-            {spots.slice(0, 6).map(([sx, sy], i) => (
-              <g key={i} transform={`translate(${sx}, ${sy})`}>
-                <circle cx="-2.2" cy="0" r="2.2" fill="#4ade80" stroke="#166534" strokeWidth="0.9" />
-                <circle cx="2.2" cy="0" r="2.2" fill="#86efac" stroke="#166534" strokeWidth="0.9" />
-                <circle cx="0" cy="-2.2" r="2.2" fill="#22c55e" stroke="#166534" strokeWidth="0.9" />
-              </g>
-            ))}
-          </>
+          <polygon points={polyStr(poly)} fill="#d9c88a" stroke="#8c7a45" strokeWidth="1.6" strokeDasharray="5 4" fillOpacity="0.22" />
         ) : (
           <>
+            {gridQuad && (
+              <defs><clipPath id={clipId}><polygon points={polyStr(poly)} /></clipPath></defs>
+            )}
             <polygon points={polyStr(poly)} fill="#c29563" stroke="#8c6239" strokeWidth="1.6" />
-            {[0.24, 0.44, 0.64, 0.82].map((v, i) => {
-              const [ax, ay] = bilerpDiamond(poly, 0.1, v);
-              const [bx, by] = bilerpDiamond(poly, 0.9, v);
-              return <line key={i} x1={ax} y1={ay} x2={bx} y2={by} stroke="#9c6b43" strokeWidth="3.8" strokeLinecap="round" opacity="0.72" />;
-            })}
+            <g clipPath={gridQuad ? `url(#${clipId})` : undefined}>
+              {[0.24, 0.44, 0.64, 0.82].map((v, i) => {
+                const [ax, ay] = bilerpDiamond(quad, 0.1, v);
+                const [bx, by] = bilerpDiamond(quad, 0.9, v);
+                return <line key={i} x1={ax} y1={ay} x2={bx} y2={by} stroke="#9c6b43" strokeWidth="3.8" strokeLinecap="round" opacity="0.72" />;
+              })}
+            </g>
           </>
         )}
       </g>
@@ -1041,14 +1080,37 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
     return (
       <g style={{ pointerEvents: 'none' }}>
         {renderMask()}{renderBackFence()}
-        <polygon points={polyStr(poly)} fill={isPasture ? '#8dbd5a' : '#b1804f'} stroke={isPasture ? '#557b31' : '#7d532d'} strokeWidth="2" fillOpacity={isPasture ? 0.56 : 0.96} />
-        {spots.map(([sx, sy], idx) => (
-          <g key={idx} transform={`translate(${sx}, ${sy})`}>
-            <ellipse cx="0" cy="2" rx="8" ry="4.5" fill={isPasture ? '#5c8c33' : '#825329'} stroke="#5d3818" strokeWidth="1" />
-            <circle cx="-2.2" cy="0" r="2" fill={isPasture ? '#fef9c3' : '#f3d28f'} stroke={INK} strokeWidth="0.8" />
-            <circle cx="2.2" cy="1" r="1.8" fill={isPasture ? '#ffffff' : '#f3d28f'} stroke={INK} strokeWidth="0.8" />
-          </g>
-        ))}
+        {isPasture ? (
+          <>
+            <polygon points={polyStr(poly)} fill="#a3e635" stroke="#557b31" strokeWidth="1.6" fillOpacity="0.16" />
+            {[0.25, 0.5, 0.75].map((u, idx) => {
+              const [hx, hy] = bilerpDiamond(quad, u, 0.86);
+              return (
+                <g key={idx} transform={`translate(${hx}, ${hy})`}>
+                  <ellipse cx="0" cy="2" rx="10" ry="4.5" fill="#ca8a04" stroke={INK} strokeWidth="1.1" />
+                  <ellipse cx="0" cy="-1" rx="8.5" ry="3.8" fill="#fde047" stroke={INK} strokeWidth="1" />
+                  <line x1="-5" y1="-1" x2="5" y2="-1" stroke="#b45309" strokeWidth="1.1" />
+                </g>
+              );
+            })}
+          </>
+        ) : (
+          <>
+            {gridQuad && (
+              <defs><clipPath id={clipId}><polygon points={polyStr(poly)} /></clipPath></defs>
+            )}
+            <polygon points={polyStr(poly)} fill="#b1804f" stroke="#7d532d" strokeWidth="1.8" fillOpacity="0.96" />
+            <g clipPath={gridQuad ? `url(#${clipId})` : undefined}>
+              {spots.map(([sx, sy], idx) => (
+                <g key={idx} transform={`translate(${sx}, ${sy})`}>
+                  <ellipse cx="0" cy="2" rx="8" ry="4.5" fill="#825329" stroke="#5d3818" strokeWidth="1" />
+                  <circle cx="-2.2" cy="0" r="2" fill="#f3d28f" stroke={INK} strokeWidth="0.8" />
+                  <circle cx="2.2" cy="1" r="1.8" fill="#f3d28f" stroke={INK} strokeWidth="0.8" />
+                </g>
+              ))}
+            </g>
+          </>
+        )}
       </g>
     );
   }
@@ -1056,44 +1118,64 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
   const remainMs = Math.max(0, (plot.readyAtMs || 0) - nowMs);
   const totalDur = Math.max(1000, Number(plot.durationMs) || 15000);
   const pct = Math.max(0, Math.min(1, 1 - remainMs / totalDur));
-  const ripeColor = kind === 'grape' ? '#a855f7' : (kind === 'wheat' ? '#facc15' : (kind === 'carrot' || kind === 'pumpkin' ? '#fb923c' : (kind === 'milk' ? '#ffffff' : '#facc15')));
+  const ripeColor = kind === 'grape' ? '#a855f7' : (kind === 'wheat' ? '#facc15' : (kind === 'carrot' || kind === 'pumpkin' ? '#fb923c' : '#facc15'));
+
+  if (isPasture) {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        <polygon points={polyStr(poly)} fill="#86efac" stroke="#4e7724" strokeWidth="1.6" fillOpacity="0.14" />
+        {[[-32, -24], [24, -18], [0, 14]].map(([dx, dy], idx) => (
+          <g key={idx} transform={`translate(${cx + dx}, ${cy + dy})`}>
+            <circle cx="0" cy="0" r="3.4" fill="#fff8e7" stroke="#38bdf8" strokeWidth="1.1" className="et-bubble-rise" style={{ animationDelay: `${-idx * 0.45}s` }} />
+          </g>
+        ))}
+        <circle cx={cx - 12} cy={cy - 8} r="2.6" fill="#fde047" className="et-sparkle" />
+        <circle cx={cx + 16} cy={cy + 6} r="2.2" fill="#ffffff" className="et-sparkle" style={{ animationDelay: '-0.7s' }} />
+      </g>
+    );
+  }
 
   return (
     <g style={{ pointerEvents: 'none' }}>
       {renderMask()}{renderBackFence()}
-      <polygon points={polyStr(poly)} fill={isPasture ? '#7cb342' : '#8b5c34'} stroke={isPasture ? '#4e7724' : '#5c3a1e'} strokeWidth="2" fillOpacity={isPasture ? 0.52 : 0.95} />
-      {spots.map(([sx, sy], idx) => {
-        if (pct < 0.35) {
+      {gridQuad && (
+        <defs><clipPath id={clipId}><polygon points={polyStr(poly)} /></clipPath></defs>
+      )}
+      <polygon points={polyStr(poly)} fill="#8b5c34" stroke="#5c3a1e" strokeWidth="1.8" fillOpacity="0.95" />
+      <g clipPath={gridQuad ? `url(#${clipId})` : undefined}>
+        {spots.map(([sx, sy], idx) => {
+          if (pct < 0.35) {
+            return (
+              <g key={idx} transform={`translate(${sx}, ${sy})`}>
+                <ellipse cx="0" cy="2.5" rx="7" ry="3.8" fill="#5e3a1c" opacity="0.7" />
+                <line x1="0" y1="2" x2="0" y2="-7" stroke="#4ade80" strokeWidth="2.4" strokeLinecap="round" />
+                <ellipse cx="-4" cy="-8" rx="4" ry="2.2" fill="#4ade80" stroke="#166534" strokeWidth="1.1" transform="rotate(-24 -4 -8)" />
+                <ellipse cx="4" cy="-8" rx="4" ry="2.2" fill="#86efac" stroke="#166534" strokeWidth="1.1" transform="rotate(24 4 -8)" />
+              </g>
+            );
+          }
+          if (pct < 0.7) {
+            return (
+              <g key={idx} transform={`translate(${sx}, ${sy})`}>
+                <ellipse cx="0" cy="3" rx="8" ry="4" fill="#5e3a1c" opacity="0.6" />
+                <circle cx="-4.2" cy="-7" r="5.6" fill="#22c55e" stroke="#14532d" strokeWidth="1.2" />
+                <circle cx="4.2" cy="-8.5" r="5.4" fill="#4ade80" stroke="#14532d" strokeWidth="1.2" />
+                <circle cx="0" cy="-13.5" r="5.8" fill="#16a34a" stroke="#14532d" strokeWidth="1.2" />
+              </g>
+            );
+          }
           return (
             <g key={idx} transform={`translate(${sx}, ${sy})`}>
-              <ellipse cx="0" cy="2.5" rx="7" ry="3.8" fill={isPasture ? '#4e7724' : '#5e3a1c'} opacity="0.7" />
-              <line x1="0" y1="2" x2="0" y2="-7" stroke="#4ade80" strokeWidth="2.4" strokeLinecap="round" />
-              <ellipse cx="-4" cy="-8" rx="4" ry="2.2" fill="#4ade80" stroke="#166534" strokeWidth="1.1" transform="rotate(-24 -4 -8)" />
-              <ellipse cx="4" cy="-8" rx="4" ry="2.2" fill="#86efac" stroke="#166534" strokeWidth="1.1" transform="rotate(24 4 -8)" />
+              <ellipse cx="0" cy="3" rx="8" ry="4" fill="#5e3a1c" opacity="0.55" />
+              <circle cx="-5" cy="-8.5" r="6" fill="#16a34a" stroke="#14532d" strokeWidth="1.2" />
+              <circle cx="5" cy="-10" r="5.6" fill="#22c55e" stroke="#14532d" strokeWidth="1.2" />
+              <circle cx="0" cy="-16.5" r="6.4" fill="#15803d" stroke="#14532d" strokeWidth="1.2" />
+              <circle cx="-2.4" cy="-11.5" r="2.8" fill={ripeColor} stroke={INK} strokeWidth="0.9" />
+              <circle cx="3.2" cy="-7.5" r="2.6" fill={ripeColor} stroke={INK} strokeWidth="0.9" />
             </g>
           );
-        }
-        if (pct < 0.7) {
-          return (
-            <g key={idx} transform={`translate(${sx}, ${sy})`}>
-              <ellipse cx="0" cy="3" rx="8" ry="4" fill={isPasture ? '#4e7724' : '#5e3a1c'} opacity="0.6" />
-              <circle cx="-4.2" cy="-7" r="5.6" fill="#22c55e" stroke="#14532d" strokeWidth="1.2" />
-              <circle cx="4.2" cy="-8.5" r="5.4" fill="#4ade80" stroke="#14532d" strokeWidth="1.2" />
-              <circle cx="0" cy="-13.5" r="5.8" fill="#16a34a" stroke="#14532d" strokeWidth="1.2" />
-            </g>
-          );
-        }
-        return (
-          <g key={idx} transform={`translate(${sx}, ${sy})`}>
-            <ellipse cx="0" cy="3" rx="8" ry="4" fill={isPasture ? '#4e7724' : '#5e3a1c'} opacity="0.55" />
-            <circle cx="-5" cy="-8.5" r="6" fill="#16a34a" stroke="#14532d" strokeWidth="1.2" />
-            <circle cx="5" cy="-10" r="5.6" fill="#22c55e" stroke="#14532d" strokeWidth="1.2" />
-            <circle cx="0" cy="-16.5" r="6.4" fill="#15803d" stroke="#14532d" strokeWidth="1.2" />
-            <circle cx="-2.4" cy="-11.5" r="2.8" fill={ripeColor} stroke={INK} strokeWidth="0.9" />
-            <circle cx="3.2" cy="-7.5" r="2.6" fill={ripeColor} stroke={INK} strokeWidth="0.9" />
-          </g>
-        );
-      })}
+        })}
+      </g>
     </g>
   );
 }
@@ -1129,7 +1211,7 @@ function CozyStatusBubble({ x, y, type = 'task', product = 'tomato', className =
   );
 }
 
-function FarmPlotBadge({ x, y, plot, index, nowMs, productKind = 'tomato', showCost = true }) {
+function FarmPlotBadge({ x, y, plot, index, nowMs, productKind = 'tomato', showCost = true, isPasture = false }) {
   if (!plot || !plot.unlocked) {
     const cost = ESSAY_TOWN_PLOT_COSTS[index] ?? 85;
     return (
@@ -1141,19 +1223,21 @@ function FarmPlotBadge({ x, y, plot, index, nowMs, productKind = 'tomato', showC
     );
   }
   if (plot.state === 'empty') {
+    const emptyW = isPasture ? 86 : 72;
     return (
       <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
-        <rect x="-36" y="-11" width="72" height="20" rx="8" fill="#fff8e7" stroke={INK} strokeWidth="1.7" opacity="0.94" />
-        <text x="0" y="2.5" textAnchor="middle" fontSize="10" fontWeight="800" fill={INK}>Đất trống</text>
+        <rect x={-emptyW / 2} y="-11" width={emptyW} height="20" rx="8" fill="#fff8e7" stroke={INK} strokeWidth="1.7" opacity="0.94" />
+        <text x="0" y="2.5" textAnchor="middle" fontSize="10" fontWeight="800" fill={INK}>{isPasture ? 'Chưa cho ăn' : 'Đất trống'}</text>
         <CozyStatusBubble x={0} y={-28} type="task" />
       </g>
     );
   }
   if (plot.state === 'planted') {
+    const waterW = isPasture ? 92 : 72;
     return (
       <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
-        <rect x="-36" y="-11" width="72" height="20" rx="8" fill="#e0f2fe" stroke={INK} strokeWidth="1.7" opacity="0.96" />
-        <text x="0" y="2.5" textAnchor="middle" fontSize="10" fontWeight="800" fill="#0369a1">Cần tưới</text>
+        <rect x={-waterW / 2} y="-11" width={waterW} height="20" rx="8" fill="#e0f2fe" stroke={INK} strokeWidth="1.7" opacity="0.96" />
+        <text x="0" y="2.5" textAnchor="middle" fontSize="10" fontWeight="800" fill="#0369a1">{isPasture ? 'Cần cho uống' : 'Cần tưới'}</text>
         <CozyStatusBubble x={0} y={-28} type="water" />
       </g>
     );
@@ -1278,6 +1362,30 @@ function BeltItemSprite({ kind = 'tomato' }) {
       </g>
     );
   }
+  if (kind === 'carrot_juice') {
+    return (
+      <g transform="translate(0, -2)">
+        <ellipse cx="0" cy="8" rx="6" ry="2.4" fill={INK} opacity="0.28" />
+        <rect x="-5" y="-5" width="10" height="12" rx="3" fill="#fb923c" stroke={INK} strokeWidth="1.5" />
+        <rect x="-2.4" y="-10" width="4.8" height="5.5" rx="1" fill="#fde68a" stroke={INK} strokeWidth="1.2" />
+        <rect x="-2.6" y="-11.5" width="5.2" height="2.6" rx="0.8" fill="#78350f" stroke={INK} strokeWidth="0.9" />
+        <rect x="-3.4" y="-1" width="6.8" height="4.2" rx="1" fill="#dcfce7" stroke="#166534" strokeWidth="0.8" />
+        <line x1="-2.2" y1="-3" x2="-2.2" y2="4" stroke="#ffffff" strokeWidth="1.1" opacity="0.55" strokeLinecap="round" />
+      </g>
+    );
+  }
+  if (kind === 'mushroom_jar') {
+    return (
+      <g transform="translate(0, -1)">
+        <ellipse cx="0" cy="7.5" rx="6.8" ry="2.5" fill={INK} opacity="0.28" />
+        <rect x="-5.8" y="-4.5" width="11.6" height="11" rx="2.8" fill="#fef3c7" stroke={INK} strokeWidth="1.5" />
+        <circle cx="-2" cy="1.2" r="2.2" fill="#b45309" opacity="0.9" />
+        <circle cx="2.2" cy="2.2" r="2" fill="#92400e" opacity="0.85" />
+        <rect x="-5" y="-7.5" width="10" height="3.2" rx="1" fill="#92400e" stroke={INK} strokeWidth="1.2" />
+        <line x1="-3.4" y1="-2.2" x2="-3.4" y2="3.8" stroke="#ffffff" strokeWidth="1.2" opacity="0.6" strokeLinecap="round" />
+      </g>
+    );
+  }
   if (kind === 'carrot') {
     return (
       <g transform="translate(0, -1) rotate(-22)">
@@ -1365,6 +1473,19 @@ function CreativeBeltTrack({ x1, y1, x2, y2, count = 3, duration = 2.6, kind = '
       })}
     </g>
   );
+}
+
+function getWorkMetaForRegion(arrivalWork, regionId) {
+  if (regionId === 'dairy_cheese') {
+    if (arrivalWork === 'watering') return { durationMs: 1400, label: 'Đang cho bò uống...', color: '#38bdf8' };
+    if (arrivalWork === 'planting') return { durationMs: 1300, label: 'Đang cho bò ăn...', color: '#84cc16' };
+    if (arrivalWork === 'harvesting') return { durationMs: 1100, label: 'Đang vắt sữa...', color: '#facc15' };
+  }
+  if (arrivalWork === 'watering') return { durationMs: 1500, label: 'Đang tưới nước...', color: '#38bdf8' };
+  if (arrivalWork === 'planting') return { durationMs: 1300, label: 'Đang gieo hạt...', color: '#22c55e' };
+  if (arrivalWork === 'harvesting') return { durationMs: 1100, label: 'Đang thu hoạch...', color: '#facc15' };
+  if (arrivalWork === 'station_work') return { durationMs: 1200, label: 'Đang vận hành...', color: '#fb923c' };
+  return { durationMs: 1000, label: 'Đang thao tác...', color: '#facc15' };
 }
 
 function AutoBadge({ label, color = '#16a34a', y = -52 }) {
@@ -1559,16 +1680,8 @@ export default function EssayTownIsoMap({
       if (heroArmRRef.current) heroArmRRef.current.removeAttribute('transform');
     };
 
-    const getWorkMeta = (arrivalWork) => {
-      if (arrivalWork === 'watering') return { durationMs: 1500, label: 'Đang tưới nước...', color: '#38bdf8' };
-      if (arrivalWork === 'planting') return { durationMs: 1300, label: 'Đang gieo hạt...', color: '#22c55e' };
-      if (arrivalWork === 'harvesting') return { durationMs: 1100, label: 'Đang thu hoạch...', color: '#facc15' };
-      if (arrivalWork === 'station_work') return { durationMs: 1200, label: 'Đang vận hành...', color: '#fb923c' };
-      return { durationMs: 1000, label: 'Đang thao tác...', color: '#facc15' };
-    };
-
     const beginTimedWork = (targetNode, arrivalWork, taskObj) => {
-      const wm = getWorkMeta(arrivalWork);
+      const wm = getWorkMetaForRegion(arrivalWork, currentRegion);
       st.node = targetNode;
       st.targetNode = targetNode;
       st.isWalking = false;
@@ -1721,13 +1834,7 @@ export default function EssayTownIsoMap({
           if (st.pendingTask) {
             const nextTask = st.pendingTask;
             st.pendingTask = null;
-            const workMeta = st.arrivalWork === 'watering'
-              ? { durationMs: 1500, label: 'Đang tưới nước...', color: '#38bdf8' }
-              : st.arrivalWork === 'planting'
-                ? { durationMs: 1300, label: 'Đang gieo hạt...', color: '#22c55e' }
-                : st.arrivalWork === 'harvesting'
-                  ? { durationMs: 1100, label: 'Đang thu hoạch...', color: '#facc15' }
-                  : { durationMs: 1200, label: 'Đang vận hành...', color: '#fb923c' };
+            const workMeta = getWorkMetaForRegion(st.arrivalWork, currentRegion);
             st.isWorking = true;
             st.workStartMs = now;
             st.workDurationMs = workMeta.durationMs;
@@ -1912,7 +2019,7 @@ export default function EssayTownIsoMap({
           <g>
             {visual.plots.map((z, idx) => {
               const plot = plots?.[currentRegion]?.[idx] || { index: idx, unlocked: idx === 0, state: 'empty' };
-              return <PlotSoilStageOverlay key={`${currentRegion}-soil-${idx}`} zone={z} plot={plot} nowMs={nowMs} kind={visual.productKind} />;
+              return <PlotSoilStageOverlay key={`${currentRegion}-soil-${idx}`} clipKey={`${currentRegion}-${idx}`} zone={z} plot={plot} nowMs={nowMs} kind={visual.productKind} />;
             })}
 
             {/* Multi-floor cutaway factories (V3 3-story bottle, V5 2-story carrot loft, V6 3-story mushroom, V7 3-story barrel) */}
@@ -2078,7 +2185,7 @@ export default function EssayTownIsoMap({
                     onMouseEnter={() => setHoveredZone(visual.fieldZone)}
                     onMouseLeave={() => setHoveredZone(null)}
                   />
-                  <FarmPlotBadge x={z.bx} y={z.by} plot={plot} index={idx} nowMs={nowMs} productKind={visual.productKind} showCost={!isVisitMode} />
+                  <FarmPlotBadge x={z.bx} y={z.by} plot={plot} index={idx} nowMs={nowMs} productKind={visual.productKind} showCost={!isVisitMode} isPasture={z.soilStyle === 'pasture'} />
                 </g>
               );
             })}

@@ -93,26 +93,48 @@ function SubtleGearSpin({ cx, cy, r = 10, running = false, color = '#f59e0b' }) 
 
 // ==========================================
 // V3: GLASS MILK BOTTLE 3-STORY OVERLAY (scene_dairy_farm.webp)
+// Paired logical U-turn flow: back belt feeds INTO machine, front belt EXITS machine.
+// Floor 1 back exit belt streams finished cheese wheels out the doorway to exterior truck belt.
 // ==========================================
 const DairyMilkBottleOverlay = memo(function DairyMilkBottleOverlay({ level = 1, running = false }) {
-  const f3Path = 'M 556 298 L 628 254';
-  const f2Path = 'M 546 438 L 634 384';
-  const f1Path = 'M 546 558 L 612 518';
+  const f3BackPath = 'M 540 218 L 618 250';
+  const f3FrontPath = 'M 618 258 L 552 296';
+  const f2BackPath = 'M 564 362 L 622 384';
+  const f2FrontPath = 'M 624 388 L 546 438';
+  const f1FrontPath = 'M 546 558 L 606 522';
+  const f1ExitPath = 'M 592 474 L 642 496';
 
   return (
     <g style={{ pointerEvents: 'none' }}>
       {/* Subtle active belt track dashes aligned to painted steel belts */}
       {running && (
         <>
-          <path d={f3Path} fill="none" stroke="#e2e8f0" strokeWidth="1.8" strokeDasharray="5 8" opacity="0.7" className="et-belt-flow" />
-          <path d={f2Path} fill="none" stroke="#e2e8f0" strokeWidth="1.8" strokeDasharray="5 8" opacity="0.7" className="et-belt-flow" />
-          <path d={f1Path} fill="none" stroke="#e2e8f0" strokeWidth="1.8" strokeDasharray="5 8" opacity="0.7" className="et-belt-flow" />
+          <path d={f3BackPath} fill="none" stroke="#e2e8f0" strokeWidth="1.6" strokeDasharray="5 8" opacity="0.6" className="et-belt-flow" />
+          <path d={f3FrontPath} fill="none" stroke="#e2e8f0" strokeWidth="1.8" strokeDasharray="5 8" opacity="0.72" className="et-belt-flow" />
+          <path d={f2BackPath} fill="none" stroke="#e2e8f0" strokeWidth="1.6" strokeDasharray="5 8" opacity="0.6" className="et-belt-flow" />
+          <path d={f2FrontPath} fill="none" stroke="#e2e8f0" strokeWidth="1.8" strokeDasharray="5 8" opacity="0.72" className="et-belt-flow" />
+          <path d={f1FrontPath} fill="none" stroke="#e2e8f0" strokeWidth="1.8" strokeDasharray="5 8" opacity="0.72" className="et-belt-flow" />
+          <path d={f1ExitPath} fill="none" stroke="#e2e8f0" strokeWidth="1.7" strokeDasharray="5 8" opacity="0.68" className="et-belt-flow" />
         </>
       )}
 
-      {/* Floor 3: crisp white milk bottles */}
+      {/* Floor 3 back: raw milk cans into bottling machine */}
       <MotionBeltItems
-        pathD={f3Path}
+        pathD={f3BackPath}
+        count={2}
+        dur={2.6}
+        running={running}
+        renderItem={() => (
+          <g transform="translate(0, -4)">
+            <rect x="-3.4" y="-5" width="6.8" height="9" rx="1.4" fill="#cbd5e1" stroke={INK} strokeWidth="1" />
+            <rect x="-2.2" y="-7.2" width="4.4" height="2.4" rx="0.6" fill="#94a3b8" stroke={INK} strokeWidth="0.8" />
+          </g>
+        )}
+      />
+
+      {/* Floor 3 front: filled white milk bottles exiting machine down-left */}
+      <MotionBeltItems
+        pathD={f3FrontPath}
         count={3}
         dur={2.8}
         running={running}
@@ -125,9 +147,22 @@ const DairyMilkBottleOverlay = memo(function DairyMilkBottleOverlay({ level = 1,
         )}
       />
 
-      {/* Floor 2: golden cheese wheels */}
+      {/* Floor 2 back: milk curds entering cheese press */}
       <MotionBeltItems
-        pathD={f2Path}
+        pathD={f2BackPath}
+        count={2}
+        dur={2.5}
+        running={running}
+        renderItem={() => (
+          <g transform="translate(0, -3)">
+            <ellipse cx="0" cy="1" rx="5.5" ry="3.2" fill="#fef9c3" stroke={INK} strokeWidth="1" />
+          </g>
+        )}
+      />
+
+      {/* Floor 2 front: pressed golden cheese wheels exiting press down-left */}
+      <MotionBeltItems
+        pathD={f2FrontPath}
         count={3}
         dur={2.9}
         running={running}
@@ -141,9 +176,9 @@ const DairyMilkBottleOverlay = memo(function DairyMilkBottleOverlay({ level = 1,
         )}
       />
 
-      {/* Floor 1: milk & cheese cartons */}
+      {/* Floor 1 front: milk & cheese cartons into packaging scanner */}
       <MotionBeltItems
-        pathD={f1Path}
+        pathD={f1FrontPath}
         count={3}
         dur={2.7}
         running={running}
@@ -158,6 +193,19 @@ const DairyMilkBottleOverlay = memo(function DairyMilkBottleOverlay({ level = 1,
               <rect x="-5.5" y="-4" width="11" height="8" rx="1.6" fill="#fde047" stroke={INK} strokeWidth="1.2" />
             </g>
           )
+        )}
+      />
+
+      {/* Floor 1 back exit: golden cheese wheels exiting doorway onto exterior truck belt */}
+      <MotionBeltItems
+        pathD={f1ExitPath}
+        count={2}
+        dur={2.1}
+        running={running}
+        renderItem={() => (
+          <g transform="translate(0, -3)">
+            <ellipse cx="0" cy="0" rx="5.8" ry="3.2" fill="#fde047" stroke={INK} strokeWidth="1.1" />
+          </g>
         )}
       />
 
@@ -286,7 +334,7 @@ const MushroomThreeStoryOverlay = memo(function MushroomThreeStoryOverlay({ leve
       {/* Floor workers scaled by factory level */}
       <MiniFloorWorker x={556} y={502} apronColor="#22c55e" hairColor="#5a392c" animated={running} scale={1.2} />
       {level >= 2 && (
-        <MiniFloorWorker x={564} y={382} apronColor="#0284c7" hairColor="#facc15" animated={running} scale={1.18} />
+        <MiniFloorWorker x={558} y={362} apronColor="#0284c7" hairColor="#facc15" animated={running} scale={1.14} />
       )}
       {level >= 3 && (
         <MiniFloorWorker x={548} y={286} apronColor="#e11d48" hairColor="#5a392c" capColor="#fff8e7" animated={running} tool="jar" scale={1.18} />
@@ -299,9 +347,9 @@ const MushroomThreeStoryOverlay = memo(function MushroomThreeStoryOverlay({ leve
 // V7: 3-STORY UPRIGHT OAK BARREL OVERLAY (scene_vineyard_cellar.webp)
 // ==========================================
 const VineyardBarrelOverlay = memo(function VineyardBarrelOverlay({ level = 1, running = false }) {
-  const elevPath = 'M 526 492 L 610 380';
-  const topBeltPath = 'M 498 232 L 584 188';
-  const chutePath = 'M 672 210 L 638 260';
+  const elevPath = 'M 528 494 L 610 382';
+  const topBeltPath = 'M 582 188 L 498 232';
+  const chutePath = 'M 624 156 L 676 206 L 638 260';
 
   return (
     <g style={{ pointerEvents: 'none' }}>
@@ -309,6 +357,7 @@ const VineyardBarrelOverlay = memo(function VineyardBarrelOverlay({ level = 1, r
         <>
           <path d={elevPath} fill="none" stroke="#e2e8f0" strokeWidth="1.8" strokeDasharray="5 8" opacity="0.68" className="et-belt-flow" />
           <path d={topBeltPath} fill="none" stroke="#e2e8f0" strokeWidth="1.8" strokeDasharray="5 8" opacity="0.68" className="et-belt-flow" />
+          <path d={chutePath} fill="none" stroke="#e2e8f0" strokeWidth="1.6" strokeDasharray="5 8" opacity="0.6" className="et-belt-flow" />
           <circle cx="524" cy="340" r="10" fill="#c084fc" opacity="0.22" className="et-hero-ring" />
         </>
       )}

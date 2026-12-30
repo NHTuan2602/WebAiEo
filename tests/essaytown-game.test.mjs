@@ -1481,6 +1481,172 @@ test('Streaming incremental +Xu factory payouts pay partial deltas mid-batch and
   }
 });
 
+test('Full New-Player Journey: Onboarding -> Tutorial 1-5 -> Zero-Waste Boosters -> Dairy -> Streaming -> Wardrobe', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webaieo-essaytown-journey-'));
+  const stateFile = path.join(tmpDir, 'sync-state.json');
+  const seedState = {
+    version: 1,
+    seeded: true,
+    essayTownConfig: { studentAccess: false },
+    essayTownProfiles: {
+      tuanpro123s: {
+        username: 'tuanpro123s',
+        friendCode: 'ET-JRN1',
+        coins: 0,
+        totalCoinsEarned: 0,
+        onboardingDone: false,
+        tutorialStep: 0,
+        seeds: { tomato: 0 },
+        unlockedChains: ['tomato_education']
+      }
+    },
+    essayTownTournaments: [],
+    users: {
+      tuanpro123s: {
+        username: 'tuanpro123s',
+        name: 'New Player Admin',
+        role: 'teacher',
+        isSuperAdmin: true,
+        passwordHash: makeScryptHash('admin12345')
+      }
+    }
+  };
+  fs.writeFileSync(stateFile, JSON.stringify(seedState), 'utf8');
+  const server = createProductionServer({ host: '127.0.0.1', port: 0, persistFile: stateFile });
+  await new Promise(resolve => (server.listening ? resolve() : server.once('listening', resolve)));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const login = await httpJson(baseUrl, '/api/sync/auth/login', {
+      method: 'POST',
+      body: { username: 'tuanpro123s', password: 'admin12345' }
+    });
+    const cookie = extractSessionCookie(login.headers);
+
+    // 1. Onboarding creates avatar & awards 1 starter tomato seed (tutorialStep -> 1)
+    const ob = await httpJson(baseUrl, '/api/sync/essaytown/onboarding/complete', {
+      method: 'POST',
+      cookie,
+      body: { avatar: { gender: 'female', skin: 'fair', hairStyle: 'bob', hairColor: 'brown' } }
+    });
+    assert.equal(ob.status, 200);
+    assert.equal(ob.json.profile.onboardingDone, true);
+    assert.equal(ob.json.profile.tutorialStep, 1);
+    assert.equal(ob.json.profile.seeds.tomato, 1);
+
+    // 2. Translate t1 with Band 9 text -> +10 Xu, +2 seeds (total 3), tutorialStep -> 2
+    const gr = await httpJson(baseUrl, '/api/sync/essaytown/grade-sentence', {
+      method: 'POST',
+      cookie,
+      body: {
+        sentenceId: 't1',
+        text: 'In modern society, whether university education should be free for all students remains a widely debated issue.'
+      }
+    });
+    assert.equal(gr.status, 200);
+    assert.equal(gr.json.coinDelta, 10);
+    assert.equal(gr.json.seedsAwarded, 2);
+    assert.equal(gr.json.profile.seeds.tomato, 3);
+    assert.equal(gr.json.profile.tutorialStep, 2);
+
+    // 3. Zero-waste guard: buying rain_cloud or golden_fertilizer when NO plot/factory is active MUST return 400 and NOT charge Xu!
+    const grant = await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', {
+      method: 'POST',
+      cookie,
+      body: { action: 'grant_all' }
+    });
+    assert.equal(grant.status, 200);
+    const coinsBeforeWaste = grant.json.profile.coins;
+
+    const wasteRain = await httpJson(baseUrl, '/api/sync/essaytown/shop/buy', {
+      method: 'POST',
+      cookie,
+      body: { itemId: 'rain_cloud' }
+    });
+    assert.equal(wasteRain.status, 400);
+    assert.equal(wasteRain.json.code, 'NO_BOOSTER_TARGET');
+
+    const wasteFert = await httpJson(baseUrl, '/api/sync/essaytown/shop/buy', {
+      method: 'POST',
+      cookie,
+      body: { itemId: 'golden_fertilizer' }
+    });
+    assert.equal(wasteFert.status, 400);
+    assert.equal(wasteFert.json.code, 'NO_BOOSTER_TARGET');
+
+    const stAfterWaste = await httpJson(baseUrl, '/api/sync/essaytown/state', { cookie });
+    assert.equal(stAfterWaste.json.profile.coins, coinsBeforeWaste);
+
+    // 4. Plant plot #0 (tutorialStep -> 3) -> golden_fertilizer MUST ripen even a 'planted' plot!
+    const pl = await httpJson(baseUrl, '/api/sync/essaytown/plots/plant', {
+      method: 'POST',
+      cookie,
+      body: { regionId: 'tomato_education', plotIndex: 0 }
+    });
+    assert.equal(pl.status, 200);
+    assert.equal(pl.json.profile.tutorialStep, 3);
+    assert.equal(pl.json.profile.plots.tomato_education[0].state, 'planted');
+
+    const fertOnPlanted = await httpJson(baseUrl, '/api/sync/essaytown/shop/buy', {
+      method: 'POST',
+      cookie,
+      body: { itemId: 'golden_fertilizer' }
+    });
+    assert.equal(fertOnPlanted.status, 200);
+    assert.equal(fertOnPlanted.json.effect.ripenedPlots, 1);
+    assert.equal(fertOnPlanted.json.profile.plots.tomato_education[0].state, 'growing');
+
+    // 5. Harvest plot #0 (tutorialStep -> 5)
+    const hv = await httpJson(baseUrl, '/api/sync/essaytown/plots/harvest', {
+      method: 'POST',
+      cookie,
+      body: { regionId: 'tomato_education', plotIndex: 0 }
+    });
+    assert.equal(hv.status, 200);
+    assert.equal(hv.json.profile.tutorialStep, 5);
+
+    // 6. Buy seed pack + wardrobe item
+    const buySeed = await httpJson(baseUrl, '/api/sync/essaytown/shop/buy', {
+      method: 'POST',
+      cookie,
+      body: { itemId: 'seed_tomato_1' }
+    });
+    assert.equal(buySeed.status, 200);
+    assert.equal(buySeed.json.spentCoins, 5);
+
+    const av = await httpJson(baseUrl, '/api/sync/essaytown/profile/avatar', {
+      method: 'POST',
+      cookie,
+      body: { avatar: { gender: 'female', skin: 'fair', hairStyle: 'bob', hairColor: 'teal', outfit: 'chef', accessory: 'chef_hat' } }
+    });
+    assert.equal(av.status, 200);
+    assert.ok(av.json.spentCoins > 0);
+    assert.equal(av.json.profile.avatar.outfit, 'chef');
+
+    // 7. Run juice_factory -> auto-deliver chains into can_factory -> streaming pays partial delta
+    const pJuice = await httpJson(baseUrl, '/api/sync/essaytown/factory/process', {
+      method: 'POST',
+      cookie,
+      body: { factoryId: 'juice_factory' }
+    });
+    assert.equal(pJuice.status, 200);
+    await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', { method: 'POST', cookie, body: { action: 'instant_finish' } });
+    const chained = await httpJson(baseUrl, '/api/sync/essaytown/factory/auto-deliver', {
+      method: 'POST',
+      cookie,
+      body: {}
+    });
+    assert.equal(chained.status, 200);
+    assert.equal(chained.json.deliveries[0].autoChainedTo, 'can_factory');
+    assert.equal(chained.json.profile.factories.can_factory.state, 'processing');
+    assert.ok(chained.json.profile.factories.can_factory.totalBatchCoins > 0);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zero em-dash', () => {
   const root = process.cwd();
   const appSrc = fs.readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
@@ -1532,10 +1698,24 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(mapSrc.includes('truck-coin-pop'), true);
   assert.equal(mapSrc.includes('truckDeliveryFx='), false);
   assert.equal(pageSrc.includes('truckDeliveryFx='), true);
+  // Dairy pasture logic & dynamic unlock contracts
+  assert.equal(mapSrc.includes('Chưa cho ăn'), true);
+  assert.equal(mapSrc.includes('Cần cho uống'), true);
+  assert.equal(mapSrc.includes('Đang cho bò ăn...'), true);
+  assert.equal(mapSrc.includes('Đang cho bò uống...'), true);
+  assert.equal(mapSrc.includes('Đang vắt sữa...'), true);
+  assert.equal(mapSrc.includes('carrot_juice'), true);
+  assert.equal(mapSrc.includes('mushroom_jar'), true);
+  assert.equal(mapSrc.includes('gridQuad'), true);
+  assert.equal(pageSrc.includes('Sang Vùng 2 ngay'), false);
+  assert.equal(pageSrc.includes('handleScrollToTranslation'), true);
   const svcSrc = fs.readFileSync(path.join(root, 'essayTownService.js'), 'utf8');
   assert.equal(svcSrc.includes('streamingPayouts'), true);
   assert.equal(svcSrc.includes('creditedCoins'), true);
+  assert.equal(svcSrc.includes('NO_BOOSTER_TARGET'), true);
   const mfSrc = fs.readFileSync(path.join(root, 'src/components/essaytown/EssayTownMultiFloorFactory.jsx'), 'utf8');
+  assert.equal(mfSrc.includes('f3BackPath'), true);
+  assert.equal(mfSrc.includes('f2BackPath'), true);
   assert.equal(mfSrc.includes('scale={0.7'), false);
   assert.equal(mfSrc.includes('scale={0.8'), false);
   assert.match(mfSrc, /scale\s*=\s*1\.2[0-9]*/);

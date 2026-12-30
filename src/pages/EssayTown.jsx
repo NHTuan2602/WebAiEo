@@ -499,6 +499,11 @@ export default function EssayTown({
     }
   };
 
+  const handleScrollToTranslation = useCallback(() => {
+    setActiveTab('play');
+    translationBoxRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, []);
+
   const handleCompleteOnboarding = async () => {
     setBusy(true);
     const { ok, data } = await fetchJson('/api/sync/essaytown/onboarding/complete', {
@@ -592,7 +597,7 @@ export default function EssayTown({
     applyProfileUpdate(data);
     if (data.grade?.passed) {
       const seedNote = data.seedsAwarded > 0 ? ` · +${data.seedsAwarded} hạt giống` : '';
-      const spdNote = data.speedupAppliedMs > 0 ? ' · Tăng tốc -30s!' : '';
+      const spdNote = data.speedupAppliedMs > 0 ? ` · Tăng tốc -${Math.round(data.speedupAppliedMs / 1000)}s!` : '';
       showToast?.(`+${data.coinDelta} Xu (${data.grade.score}/10)${seedNote}${spdNote}`, 'success');
       showHeroFx(data.coinDelta > 0 ? `+${data.coinDelta} Xu!` : 'Đã lưu!');
       if (data.prevBest === 0) {
@@ -635,22 +640,23 @@ export default function EssayTown({
       return;
     }
     applyProfileUpdate(data);
+    const isDairy = regionId === 'dairy_cheese';
     if (data.autoUnlockedRegion) {
       setAutoUnlockedBanner(data.autoUnlockedRegion);
       showHeroFx('Lv.Up!');
       showToast?.(`Chúc mừng! Đã tự động mở khóa ${data.autoUnlockedRegion.title} (+${data.autoUnlockedRegion.rewardCoins} Xu)!`, 'success');
     } else if (endpoint.endsWith('/buy')) {
-      showHeroFx('Mở ruộng!');
-      showToast?.(`Đã mua Ô ruộng #${plotIndex + 1} (-${data.spentCoins} Xu)!`, 'success');
+      showHeroFx(isDairy ? 'Mở chuồng!' : 'Mở ruộng!');
+      showToast?.(isDairy ? `Đã mở Chuồng bò #${plotIndex + 1} (-${data.spentCoins} Xu)!` : `Đã mua Ô ruộng #${plotIndex + 1} (-${data.spentCoins} Xu)!`, 'success');
     } else if (endpoint.endsWith('/plant')) {
-      showHeroFx('Gieo hạt!');
-      showToast?.(`Đã gieo hạt vào Ô #${plotIndex + 1}! Bấm Tưới nước để cây lớn.`, 'success');
+      showHeroFx(isDairy ? 'Cho ăn!' : 'Gieo hạt!');
+      showToast?.(isDairy ? `Đã cho bò ăn cỏ ở Chuồng #${plotIndex + 1}! Bấm Cho uống nước để bò tạo sữa.` : `Đã gieo hạt vào Ô #${plotIndex + 1}! Bấm Tưới nước để cây lớn.`, 'success');
     } else if (endpoint.endsWith('/water')) {
-      showHeroFx('Tưới!');
-      showToast?.(`Đã tưới nước! Chờ ${formatDuration(data.durationMs)} để thu hoạch.`, 'success');
+      showHeroFx(isDairy ? 'Cho uống!' : 'Tưới!');
+      showToast?.(isDairy ? `Đã cho bò uống nước! Chờ ${formatDuration(data.durationMs)} để vắt sữa.` : `Đã tưới nước! Chờ ${formatDuration(data.durationMs)} để thu hoạch.`, 'success');
     } else if (endpoint.endsWith('/harvest')) {
       showHeroFx(`+${data.harvested.bonusCoins} Xu!`);
-      showToast?.(`Thu hoạch +${data.harvested.qty} nông sản & +${data.harvested.bonusCoins} Xu!`, 'success');
+      showToast?.(isDairy ? `Đã vắt +${data.harvested.qty} Sữa tươi & +${data.harvested.bonusCoins} Xu!` : `Thu hoạch +${data.harvested.qty} nông sản & +${data.harvested.bonusCoins} Xu!`, 'success');
     }
   }, [fetchJson, openShortageModal, showHeroFx, showToast]);
 
@@ -668,6 +674,7 @@ export default function EssayTown({
     const availSeeds = Number(profile.seeds?.[sKey] || 0);
     const plotCost = ESSAY_TOWN_PLOT_COSTS[plotIndex] || 85;
 
+    const isDairy = regionId === 'dairy_cheese';
     let endpoint = '';
     let actionType = 'planting';
     if (!plot.unlocked) {
@@ -675,8 +682,8 @@ export default function EssayTown({
         openShortageModal({
           type: 'coins',
           regionId,
-          title: `Chưa đủ Xu mua Ô ruộng #${plotIndex + 1}`,
-          message: `Bạn cần ${plotCost} Xu để mở ô đất này (hiện có ${Number(profile.coins || 0)} Xu). Dịch 1 câu IELTS bên dưới để nhận thêm Xu và hạt giống ngay!`
+          title: isDairy ? `Chưa đủ Xu mở Chuồng #${plotIndex + 1}` : `Chưa đủ Xu mua Ô ruộng #${plotIndex + 1}`,
+          message: `Bạn cần ${plotCost} Xu để mở ${isDairy ? 'chuồng bò' : 'ô đất'} này (hiện có ${Number(profile.coins || 0)} Xu). Dịch 1 câu IELTS bên dưới để nhận thêm Xu ngay!`
         });
         return;
       }
@@ -687,8 +694,10 @@ export default function EssayTown({
         openShortageModal({
           type: 'seeds',
           regionId,
-          title: `Hết hạt giống ${rMeta.shortLabel}!`,
-          message: `Bạn cần ít nhất 1 hạt giống ${rMeta.shortLabel} để gieo vào Ô #${plotIndex + 1}. Hãy mua thêm ở Cửa Hàng hoặc trả lời câu IELTS bên dưới để nhận miễn phí +2 hạt & Xu ngay!`
+          title: isDairy ? 'Hết bó cỏ nuôi bò!' : `Hết hạt giống ${rMeta.shortLabel}!`,
+          message: isDairy
+            ? `Bạn cần ít nhất 1 bó cỏ để cho bò ăn ở Chuồng #${plotIndex + 1}. Hãy mua thêm ở Cửa Hàng hoặc trả lời câu IELTS bên dưới để nhận miễn phí +2 bó cỏ & Xu ngay!`
+            : `Bạn cần ít nhất 1 hạt giống ${rMeta.shortLabel} để gieo vào Ô #${plotIndex + 1}. Hãy mua thêm ở Cửa Hàng hoặc trả lời câu IELTS bên dưới để nhận miễn phí +2 hạt & Xu ngay!`
         });
         return;
       }
@@ -700,7 +709,7 @@ export default function EssayTown({
     } else if (plot.state === 'growing') {
       if (nowMs < (plot.readyAtMs || 0)) {
         const remain = formatDuration((plot.readyAtMs || 0) - nowMs);
-        showToast?.(`Cây đang lớn, còn ${remain}. Dịch câu đạt 8-10 Xu để giảm -30s!`, 'info');
+        showToast?.(isDairy ? `Bò đang tạo sữa, còn ${remain}. Dịch câu đạt 8-10 Xu để giảm -30s!` : `Cây đang lớn, còn ${remain}. Dịch câu đạt 8-10 Xu để giảm -30s!`, 'info');
         return;
       }
       endpoint = '/api/sync/essaytown/plots/harvest';
@@ -949,7 +958,13 @@ export default function EssayTown({
       setViewedRegionId(chainId);
       setSelectedSentenceId('');
       setActiveTab('play');
-      showToast?.(data.leveledUp ? `Thăng cấp sang Vùng 2! Nhận +${data.rewardCoins} Xu & 2 hạt Lúa mì!` : 'Đã mở khóa vùng đất mới!', 'success');
+      const unlockedMeta = ESSAY_TOWN_REGIONS_META[chainId];
+      showToast?.(
+        data.leveledUp && unlockedMeta
+          ? `Thăng cấp sang ${unlockedMeta.shortLabel}! Nhận +${data.rewardCoins} Xu & +2 ${unlockedMeta.seedLabel}!`
+          : 'Đã mở khóa vùng đất mới!',
+        'success'
+      );
     } else {
       showToast?.(data?.error || 'Chưa đủ điều kiện mở khóa.', 'error');
     }
@@ -1196,7 +1211,7 @@ export default function EssayTown({
         {!visitingTown && (
           <div className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#dcfce7]/95 border-2 border-[#4e342e] text-xs font-extrabold text-[#14532d] shadow-[0_2px_0_#4e342e]">
             <Sprout className="w-3.5 h-3.5" />
-            <span>{regionSeedCount} hạt</span>
+            <span>{regionSeedCount} {activeFarmRegion === 'dairy_cheese' ? 'bó cỏ' : 'hạt'}</span>
           </div>
         )}
 
@@ -1417,7 +1432,7 @@ export default function EssayTown({
               Chúc mừng thăng cấp! Đã tự động mở khóa {autoUnlockedBanner.title}
             </p>
             <p className="text-xs font-bold opacity-90">
-              Phần thưởng: +{autoUnlockedBanner.rewardCoins} Xu · +{autoUnlockedBanner.bonusSeeds} hạt Lúa mì · +1 Level thị trấn!
+              Phần thưởng: +{autoUnlockedBanner.rewardCoins} Xu · +{autoUnlockedBanner.bonusSeeds} {ESSAY_TOWN_REGIONS_META[autoUnlockedBanner.id]?.seedLabel || 'hạt giống'} · +1 Level thị trấn!
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -1432,7 +1447,7 @@ export default function EssayTown({
               }}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#4e342e] hover:bg-[#3a2621] text-[#fff8e7] text-xs font-extrabold"
             >
-              <span>Sang Vùng 2 ngay</span>
+              <span>Sang Vùng {ESSAY_TOWN_REGIONS_META[autoUnlockedBanner.id]?.order || 2} ngay</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
             <button
@@ -1606,7 +1621,7 @@ export default function EssayTown({
               </div>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
                 {[
-                  { step: 1, title: '1. Dịch 1 câu nhận hạt', action: () => { setActiveTab('play'); translationBoxRef.current?.scrollIntoView({ behavior: 'smooth' }); } },
+                  { step: 1, title: '1. Dịch 1 câu nhận hạt', action: handleScrollToTranslation },
                   { step: 2, title: '2. Gieo hạt ô #1', action: () => handlePlotAction('tomato_education', 0) },
                   { step: 3, title: '3. Tưới nước cho cây', action: () => handlePlotAction('tomato_education', 0) },
                   { step: 4, title: '4. Chờ 15s & Thu hoạch', action: () => handlePlotAction('tomato_education', 0) }
@@ -1702,10 +1717,16 @@ export default function EssayTown({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h3 className="text-sm font-extrabold text-[#4e342e] dark:text-[#FAFAFA]">
-                          4 Ô Ruộng - {activeRegionMeta.shortLabel}
+                          {activeFarmRegion === 'dairy_cheese'
+                            ? `4 Chuồng Bò Sữa - ${activeRegionMeta.shortLabel}`
+                            : `4 Ô Ruộng - ${activeRegionMeta.shortLabel}`}
                         </h3>
                         <p className="text-xs text-[#6d4c41] dark:text-[#A1A1AA]">
-                          Hạt giống: <strong>{regionSeedCount}</strong> · Lần trồng tiếp theo (#{totalPlantedCount + 1}): <strong>{formatDuration(nextGrowMs)}</strong> (tăng dần mỗi lần · dịch câu 8-10 Xu giảm -30s)
+                          {activeFarmRegion === 'dairy_cheese' ? (
+                            <>Cỏ nuôi bò: <strong>{regionSeedCount}</strong> · Lần cho ăn tiếp theo (#{totalPlantedCount + 1}): <strong>{formatDuration(nextGrowMs)}</strong> (dịch câu 8-10 Xu giảm -30s)</>
+                          ) : (
+                            <>Hạt giống: <strong>{regionSeedCount}</strong> · Lần trồng tiếp theo (#{totalPlantedCount + 1}): <strong>{formatDuration(nextGrowMs)}</strong> (tăng dần mỗi lần · dịch câu 8-10 Xu giảm -30s)</>
+                          )}
                         </p>
                       </div>
                       <button
@@ -1714,7 +1735,7 @@ export default function EssayTown({
                         onClick={() => handleBuySeed(seedKey)}
                         className="px-2.5 py-1 rounded-full bg-[#dcfce7] hover:bg-[#bbf7d0] disabled:opacity-50 border border-[#166534] text-[#166534] text-xs font-bold"
                       >
-                        +1 Hạt ({ESSAY_TOWN_SEED_SHOP_COST} Xu)
+                        {activeFarmRegion === 'dairy_cheese' ? `+1 Bó cỏ (${ESSAY_TOWN_SEED_SHOP_COST} Xu)` : `+1 Hạt (${ESSAY_TOWN_SEED_SHOP_COST} Xu)`}
                       </button>
                     </div>
 
@@ -1723,9 +1744,10 @@ export default function EssayTown({
                         const remainMs = plot.state === 'growing' ? Math.max(0, (plot.readyAtMs || 0) - nowMs) : 0;
                         const isReady = plot.state === 'growing' && remainMs === 0;
                         const rew = ESSAY_TOWN_HARVEST_REWARDS[activeFarmRegion];
+                        const isDairyView = activeFarmRegion === 'dairy_cheese';
                         return (
                           <div key={idx} className="p-2.5 rounded-xl bg-white dark:bg-[#09090B] border-2 border-[#4e342e]/25 dark:border-[#27272A] flex flex-col justify-between gap-2 text-xs">
-                            <div className="font-extrabold text-[#4e342e] dark:text-[#FAFAFA]">Ô #{idx + 1}</div>
+                            <div className="font-extrabold text-[#4e342e] dark:text-[#FAFAFA]">{isDairyView ? `Chuồng #${idx + 1}` : `Ô #${idx + 1}`}</div>
                             {!plot.unlocked ? (
                               <button
                                 type="button"
@@ -1749,7 +1771,7 @@ export default function EssayTown({
                                     : 'bg-[#22c55e] hover:bg-[#16a34a]'
                                 }`}
                               >
-                                <Sprout className="w-3.5 h-3.5" /> {regionSeedCount < 1 ? 'Cần hạt' : 'Gieo'}
+                                <Sprout className="w-3.5 h-3.5" /> {isDairyView ? (regionSeedCount < 1 ? 'Cần cỏ' : 'Cho ăn') : (regionSeedCount < 1 ? 'Cần hạt' : 'Gieo')}
                               </button>
                             ) : plot.state === 'planted' ? (
                               <button
@@ -1758,7 +1780,7 @@ export default function EssayTown({
                                 onClick={() => handlePlotAction(activeFarmRegion, idx)}
                                 className="w-full py-1.5 px-2 rounded-lg bg-[#0284c7] hover:bg-[#0369a1] text-white font-bold inline-flex items-center justify-center gap-1"
                               >
-                                <Droplets className="w-3.5 h-3.5" /> Tưới
+                                <Droplets className="w-3.5 h-3.5" /> {isDairyView ? 'Cho uống' : 'Tưới'}
                               </button>
                             ) : isReady ? (
                               <button
@@ -1767,7 +1789,7 @@ export default function EssayTown({
                                 onClick={() => handlePlotAction(activeFarmRegion, idx)}
                                 className="w-full py-1.5 px-2 rounded-lg bg-[#facc15] hover:bg-[#eab308] border border-[#4e342e] text-[#4e342e] font-extrabold"
                               >
-                                Thu (+{rew.bonusCoins} Xu)
+                                {isDairyView ? `Vắt sữa (+${rew.bonusCoins} Xu)` : `Thu (+${rew.bonusCoins} Xu)`}
                               </button>
                             ) : (
                               <div className="w-full py-1.5 px-2 rounded-lg bg-[#14532d] text-[#dcfce7] font-mono font-bold text-center">
