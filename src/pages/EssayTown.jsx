@@ -87,7 +87,8 @@ export default function EssayTown({
   const [viewedRegionId, setViewedRegionId] = useState('tomato_education');
   const [selectedSentenceId, setSelectedSentenceId] = useState('');
   const [lastGrade, setLastGrade] = useState(null);
-  const [lastAction, setLastAction] = useState(null);
+  const [heroFx, setHeroFx] = useState(null);
+  const [pendingHeroTask, setPendingHeroTask] = useState(null);
   const [autoUnlockedBanner, setAutoUnlockedBanner] = useState(null);
   const [afkReport, setAfkReport] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -105,6 +106,8 @@ export default function EssayTown({
   const translationBoxRef = useRef(null);
   const fxTimerRef = useRef(null);
   const afkDismissTimerRef = useRef(null);
+  const pendingTaskRef = useRef(null);
+  const taskIdSeqRef = useRef(1);
 
   const openShortageModal = useCallback((promptObj) => {
     setShortageAnswer('');
@@ -146,14 +149,37 @@ export default function EssayTown({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeModal, shortagePrompt]);
 
-  const triggerAction = useCallback((regionId, zone, plotIndex, text, actionType = 'idle_work') => {
+  const showHeroFx = useCallback((text) => {
     const ts = Date.now();
     setNowMs(ts);
-    setLastAction({ regionId, zone, plotIndex, text, actionType, ts });
+    setHeroFx({ text, ts });
     if (fxTimerRef.current) clearTimeout(fxTimerRef.current);
     fxTimerRef.current = setTimeout(() => {
       setNowMs(Date.now());
-    }, 2800);
+    }, 2600);
+  }, []);
+
+  const clearPendingTask = useCallback(() => {
+    pendingTaskRef.current = null;
+    setPendingHeroTask(null);
+  }, []);
+
+  const queueHeroTask = useCallback((task) => {
+    const cur = pendingTaskRef.current;
+    // Anti-spam guard: ignore duplicate clicks on the exact same plot/factory while hero is already walking there
+    if (
+      cur &&
+      cur.regionId === task.regionId &&
+      cur.targetType === task.targetType &&
+      cur.plotIndex === task.plotIndex &&
+      cur.factoryId === task.factoryId
+    ) {
+      return false;
+    }
+    const next = { ...task, id: taskIdSeqRef.current++ };
+    pendingTaskRef.current = next;
+    setPendingHeroTask(next);
+    return true;
   }, []);
 
   useEffect(() => () => {
@@ -301,6 +327,7 @@ export default function EssayTown({
     }
     applyProfileUpdate(data);
     if (action === 'reset_profile') {
+      clearPendingTask();
       setViewedRegionId('tomato_education');
       setSelectedChainId('tomato_education');
       setSelectedSentenceId('');
@@ -370,12 +397,7 @@ export default function EssayTown({
       const seedNote = data.seedsAwarded > 0 ? ` · +${data.seedsAwarded} hạt giống` : '';
       const spdNote = data.speedupAppliedMs > 0 ? ' · Tăng tốc -30s!' : '';
       showToast?.(`+${data.coinDelta} Xu (${data.grade.score}/10)${seedNote}${spdNote}`, 'success');
-      triggerAction(
-        activeChain.id,
-        activeSentence?.buildingZone || 'tomato_field',
-        null,
-        data.coinDelta > 0 ? `+${data.coinDelta} Xu!` : 'Đã lưu!'
-      );
+      showHeroFx(data.coinDelta > 0 ? `+${data.coinDelta} Xu!` : 'Đã lưu!');
       if (data.prevBest === 0) {
         const nextPending = activeChain.sentences.find(s => s.id !== sentenceId && !(data.profile?.sentenceScores?.[s.id] >= 1));
         if (nextPending) setSelectedSentenceId(nextPending.id);
@@ -384,54 +406,9 @@ export default function EssayTown({
     return data;
   };
 
-  const handlePlotAction = async (regionId, plotIndex) => {
-    if (busy || visitingTown || !profile) return;
-    if (!profile.unlockedChains.includes(regionId)) {
-      handleUnlockChain(regionId);
-      return;
-    }
-    const plot = profile.plots?.[regionId]?.[plotIndex];
-    if (!plot) return;
-
+  const executePlotAction = useCallback(async (task) => {
+    const { regionId, plotIndex, endpoint } = task;
     const rMeta = ESSAY_TOWN_REGIONS_META[regionId] || ESSAY_TOWN_REGIONS_META.tomato_education;
-    const sKey = rMeta.seedKey;
-    const availSeeds = Number(profile.seeds?.[sKey] || 0);
-    const plotCost = ESSAY_TOWN_PLOT_COSTS[plotIndex] || 85;
-
-    let endpoint = '';
-    if (!plot.unlocked) {
-      if (Number(profile.coins || 0) < plotCost) {
-        openShortageModal({
-          type: 'coins',
-          regionId,
-          title: `Chưa đủ Xu mua Ô ruộng #${plotIndex + 1}`,
-          message: `Bạn cần ${plotCost} Xu để mở ô đất này (hiện có ${Number(profile.coins || 0)} Xu). Dịch 1 câu IELTS bên dưới để nhận thêm Xu và hạt giống ngay!`
-        });
-        return;
-      }
-      endpoint = '/api/sync/essaytown/plots/buy';
-    } else if (plot.state === 'empty') {
-      if (availSeeds < 1) {
-        openShortageModal({
-          type: 'seeds',
-          regionId,
-          title: `Hết hạt giống ${rMeta.shortLabel}!`,
-          message: `Bạn cần ít nhất 1 hạt giống ${rMeta.shortLabel} để gieo vào Ô #${plotIndex + 1}. Hãy mua thêm ở Cửa Hàng hoặc trả lời câu IELTS bên dưới để nhận miễn phí +2 hạt & Xu ngay!`
-        });
-        return;
-      }
-      endpoint = '/api/sync/essaytown/plots/plant';
-    } else if (plot.state === 'planted') endpoint = '/api/sync/essaytown/plots/water';
-    else if (plot.state === 'growing') {
-      if (nowMs < (plot.readyAtMs || 0)) {
-        const remain = formatDuration((plot.readyAtMs || 0) - nowMs);
-        showToast?.(`Cây đang lớn, còn ${remain}. Dịch câu đạt 8-10 Xu để giảm -30s!`, 'info');
-        return;
-      }
-      endpoint = '/api/sync/essaytown/plots/harvest';
-    }
-    if (!endpoint) return;
-
     setBusy(true);
     const { ok, data } = await fetchJson(endpoint, {
       method: 'POST',
@@ -461,24 +438,84 @@ export default function EssayTown({
       return;
     }
     applyProfileUpdate(data);
-    const plotZone = `${ESSAY_TOWN_REGIONS_META[regionId]?.seedKey || 'tomato'}_field`;
     if (data.autoUnlockedRegion) {
       setAutoUnlockedBanner(data.autoUnlockedRegion);
-      triggerAction(regionId, plotZone, plotIndex, 'Lv.Up!', 'harvesting');
+      showHeroFx('Lv.Up!');
       showToast?.(`Chúc mừng! Đã tự động mở khóa ${data.autoUnlockedRegion.title} (+${data.autoUnlockedRegion.rewardCoins} Xu)!`, 'success');
     } else if (endpoint.endsWith('/buy')) {
-      triggerAction(regionId, plotZone, plotIndex, 'Mở ruộng!', 'planting');
+      showHeroFx('Mở ruộng!');
       showToast?.(`Đã mua Ô ruộng #${plotIndex + 1} (-${data.spentCoins} Xu)!`, 'success');
     } else if (endpoint.endsWith('/plant')) {
-      triggerAction(regionId, plotZone, plotIndex, 'Gieo hạt!', 'planting');
+      showHeroFx('Gieo hạt!');
       showToast?.(`Đã gieo hạt vào Ô #${plotIndex + 1}! Bấm Tưới nước để cây lớn.`, 'success');
     } else if (endpoint.endsWith('/water')) {
-      triggerAction(regionId, plotZone, plotIndex, 'Tưới!', 'watering');
+      showHeroFx('Tưới!');
       showToast?.(`Đã tưới nước! Chờ ${formatDuration(data.durationMs)} để thu hoạch.`, 'success');
     } else if (endpoint.endsWith('/harvest')) {
-      triggerAction(regionId, plotZone, plotIndex, `+${data.harvested.bonusCoins} Xu!`, 'harvesting');
+      showHeroFx(`+${data.harvested.bonusCoins} Xu!`);
       showToast?.(`Thu hoạch +${data.harvested.qty} nông sản & +${data.harvested.bonusCoins} Xu!`, 'success');
     }
+  }, [fetchJson, openShortageModal, showHeroFx, showToast]);
+
+  const handlePlotAction = async (regionId, plotIndex) => {
+    if (busy || visitingTown || !profile) return;
+    if (!profile.unlockedChains.includes(regionId)) {
+      handleUnlockChain(regionId);
+      return;
+    }
+    const plot = profile.plots?.[regionId]?.[plotIndex];
+    if (!plot) return;
+
+    const rMeta = ESSAY_TOWN_REGIONS_META[regionId] || ESSAY_TOWN_REGIONS_META.tomato_education;
+    const sKey = rMeta.seedKey;
+    const availSeeds = Number(profile.seeds?.[sKey] || 0);
+    const plotCost = ESSAY_TOWN_PLOT_COSTS[plotIndex] || 85;
+
+    let endpoint = '';
+    let actionType = 'planting';
+    if (!plot.unlocked) {
+      if (Number(profile.coins || 0) < plotCost) {
+        openShortageModal({
+          type: 'coins',
+          regionId,
+          title: `Chưa đủ Xu mua Ô ruộng #${plotIndex + 1}`,
+          message: `Bạn cần ${plotCost} Xu để mở ô đất này (hiện có ${Number(profile.coins || 0)} Xu). Dịch 1 câu IELTS bên dưới để nhận thêm Xu và hạt giống ngay!`
+        });
+        return;
+      }
+      endpoint = '/api/sync/essaytown/plots/buy';
+      actionType = 'planting';
+    } else if (plot.state === 'empty') {
+      if (availSeeds < 1) {
+        openShortageModal({
+          type: 'seeds',
+          regionId,
+          title: `Hết hạt giống ${rMeta.shortLabel}!`,
+          message: `Bạn cần ít nhất 1 hạt giống ${rMeta.shortLabel} để gieo vào Ô #${plotIndex + 1}. Hãy mua thêm ở Cửa Hàng hoặc trả lời câu IELTS bên dưới để nhận miễn phí +2 hạt & Xu ngay!`
+        });
+        return;
+      }
+      endpoint = '/api/sync/essaytown/plots/plant';
+      actionType = 'planting';
+    } else if (plot.state === 'planted') {
+      endpoint = '/api/sync/essaytown/plots/water';
+      actionType = 'watering';
+    } else if (plot.state === 'growing') {
+      if (nowMs < (plot.readyAtMs || 0)) {
+        const remain = formatDuration((plot.readyAtMs || 0) - nowMs);
+        showToast?.(`Cây đang lớn, còn ${remain}. Dịch câu đạt 8-10 Xu để giảm -30s!`, 'info');
+        return;
+      }
+      endpoint = '/api/sync/essaytown/plots/harvest';
+      actionType = 'harvesting';
+    }
+    if (!endpoint) return;
+
+    if (regionId !== viewedRegionId) {
+      executePlotAction({ regionId, plotIndex, endpoint, actionType });
+      return;
+    }
+    queueHeroTask({ regionId, targetType: 'plot', plotIndex, endpoint, actionType });
   };
 
   const handleBuySeed = async (seedType) => {
@@ -496,31 +533,10 @@ export default function EssayTown({
     }
   };
 
-  const handleFactoryAction = async (factoryId, action) => {
+  const executeFactoryAction = useCallback(async (task) => {
+    const { factoryId, action } = task;
     const fCfg = ESSAY_TOWN_FACTORY_CONFIG[factoryId];
     const fRegion = fCfg?.regionId || 'tomato_education';
-    const facState = profile?.factories?.[factoryId] || { level: 1, state: 'idle' };
-    if (fCfg && action === 'process' && Number(profile?.inventory?.[fCfg.inputId] || 0) < 1) {
-      openShortageModal({
-        type: 'raw',
-        regionId: fRegion,
-        title: `Thiếu nguyên liệu cho ${fCfg.name}`,
-        message: 'Xưởng cần nguyên liệu thật từ thu hoạch để chạy băng chuyền! Hãy thu hoạch ruộng hoặc dịch câu IELTS bên dưới để nhận hạt giống & tăng tốc cây chín (-30s).'
-      });
-      return;
-    }
-    if (fCfg && action === 'upgrade') {
-      const nextCfg = fCfg.levels.find(l => l.level === facState.level + 1);
-      if (nextCfg && Number(profile?.coins || 0) < nextCfg.upgradeCost) {
-        openShortageModal({
-          type: 'coins',
-          regionId: fRegion,
-          title: `Chưa đủ Xu nâng cấp ${fCfg.name}`,
-          message: `Cần ${nextCfg.upgradeCost} Xu để nâng lên Lv.${nextCfg.level} (hiện có ${Number(profile?.coins || 0)} Xu). Dịch câu IELTS bên dưới để kiếm thêm Xu ngay!`
-        });
-        return;
-      }
-    }
     setBusy(true);
     const { ok, data } = await fetchJson(`/api/sync/essaytown/factory/${action}`, {
       method: 'POST',
@@ -550,22 +566,90 @@ export default function EssayTown({
       return;
     }
     applyProfileUpdate(data);
-    const facRegion = ESSAY_TOWN_FACTORY_CONFIG[factoryId]?.regionId || 'tomato_education';
     if (data.autoUnlockedRegion) {
       setAutoUnlockedBanner(data.autoUnlockedRegion);
-      triggerAction(facRegion, factoryId, null, 'Lv.Up!', 'crafting');
+      showHeroFx('Lv.Up!');
       showToast?.(`Chúc mừng! Đã tự động mở khóa ${data.autoUnlockedRegion.title} (+${data.autoUnlockedRegion.rewardCoins} Xu)!`, 'success');
     } else if (action === 'upgrade') {
-      triggerAction(facRegion, factoryId, null, `Lv.${data.factory.level}!`, 'crafting');
+      showHeroFx(`Lv.${data.factory.level}!`);
       showToast?.(`Nâng cấp thành công lên Lv.${data.factory.level}!`, 'success');
     } else if (action === 'process') {
-      triggerAction(facRegion, factoryId, null, 'Bắt đầu!', 'station_work');
+      showHeroFx('Bắt đầu!');
       showToast?.('Nhà máy bắt đầu chế biến mẻ mới!', 'success');
     } else if (action === 'collect') {
-      triggerAction(facRegion, factoryId, null, `+${data.collected.bonusCoins} Xu!`, 'harvesting');
+      showHeroFx(`+${data.collected.bonusCoins} Xu!`);
       showToast?.(`Thu +${data.collected.qty} thành phẩm & +${data.collected.bonusCoins} Xu!`, 'success');
     }
+  }, [fetchJson, openShortageModal, showHeroFx, showToast]);
+
+  const handleFactoryAction = async (factoryId, action) => {
+    const fCfg = ESSAY_TOWN_FACTORY_CONFIG[factoryId];
+    const fRegion = fCfg?.regionId || 'tomato_education';
+    const facState = profile?.factories?.[factoryId] || { level: 1, state: 'idle' };
+    if (action === 'process') {
+      if (facState.state === 'processing') {
+        const remainMs = Math.max(0, (facState.readyAtMs || 0) - nowMs);
+        showToast?.(`Nhà máy đang chế biến, còn ${formatDuration(remainMs)}!`, 'info');
+        return;
+      }
+      if (fCfg && Number(profile?.inventory?.[fCfg.inputId] || 0) < 1) {
+        openShortageModal({
+          type: 'raw',
+          regionId: fRegion,
+          title: `Thiếu nguyên liệu cho ${fCfg.name}`,
+          message: 'Xưởng cần nguyên liệu thật từ thu hoạch để chạy băng chuyền! Hãy thu hoạch ruộng hoặc dịch câu IELTS bên dưới để nhận hạt giống & tăng tốc cây chín (-30s).'
+        });
+        return;
+      }
+    }
+    if (action === 'collect') {
+      if (facState.state !== 'processing' || (facState.readyAtMs || 0) > nowMs) {
+        const remainMs = Math.max(0, (facState.readyAtMs || 0) - nowMs);
+        showToast?.(remainMs > 0 ? `Mẻ chế biến chưa xong, còn ${formatDuration(remainMs)}!` : 'Chưa có thành phẩm để thu.', 'info');
+        return;
+      }
+    }
+    if (action === 'upgrade') {
+      if (fCfg) {
+        const nextCfg = fCfg.levels.find(l => l.level === facState.level + 1);
+        if (nextCfg && Number(profile?.coins || 0) < nextCfg.upgradeCost) {
+          openShortageModal({
+            type: 'coins',
+            regionId: fRegion,
+            title: `Chưa đủ Xu nâng cấp ${fCfg.name}`,
+            message: `Cần ${nextCfg.upgradeCost} Xu để nâng lên Lv.${nextCfg.level} (hiện có ${Number(profile?.coins || 0)} Xu). Dịch câu IELTS bên dưới để kiếm thêm Xu ngay!`
+          });
+          return;
+        }
+      }
+      executeFactoryAction({ regionId: fRegion, factoryId, action, actionType: 'idle_work' });
+      return;
+    }
+
+    if (fRegion !== viewedRegionId) {
+      executeFactoryAction({ regionId: fRegion, factoryId, action, actionType: action === 'process' ? 'station_work' : 'harvesting' });
+      return;
+    }
+    queueHeroTask({
+      regionId: fRegion,
+      targetType: 'factory',
+      factoryId,
+      action,
+      actionType: action === 'process' ? 'station_work' : 'harvesting'
+    });
   };
+
+  const handleHeroArrive = useCallback((task) => {
+    if (pendingTaskRef.current?.id === task.id) {
+      pendingTaskRef.current = null;
+      setPendingHeroTask(null);
+    }
+    if (task.targetType === 'plot') {
+      executePlotAction(task);
+    } else if (task.targetType === 'factory') {
+      executeFactoryAction(task);
+    }
+  }, [executePlotAction, executeFactoryAction]);
 
   const handleBuyHint = async (sentenceId, hintType) => {
     setBusy(true);
@@ -591,7 +675,7 @@ export default function EssayTown({
     setBusy(false);
     if (ok) {
       applyProfileUpdate(data);
-      triggerAction(activeFarmRegion, 'delivery_truck', null, `+${data.earned} Xu!`, 'selling');
+      showHeroFx(`+${data.earned} Xu!`);
       showToast?.(`Đã bán hàng: +${data.earned} Xu!`, 'success');
     } else {
       showToast?.(data?.error || 'Không bán được.', 'error');
@@ -608,7 +692,7 @@ export default function EssayTown({
     if (ok) {
       applyProfileUpdate(data);
       if (data.afkReport) pushAfkReport(data.afkReport, false);
-      triggerAction(activeFarmRegion, activeFarmRegion === 'wheat_environment' ? 'wheat_field' : 'tomato_field', null, 'Thuê NPC!', 'planting');
+      showHeroFx('Thuê NPC!');
       showToast?.(`Đã thuê/nâng cấp NPC Trợ Lý Lv.${data.level} (-${data.spentCoins} Xu)!`, 'success');
     } else {
       showToast?.(data?.error || 'Không thuê được NPC.', 'error');
@@ -642,15 +726,14 @@ export default function EssayTown({
       return;
     }
     applyProfileUpdate(data);
-    const fieldZone = activeFarmRegion === 'wheat_environment' ? 'wheat_field' : 'tomato_field';
     if (itemId === 'rain_cloud') {
-      triggerAction(activeFarmRegion, fieldZone, 0, 'Mưa mát!', 'watering');
+      showHeroFx('Mưa mát!');
       showToast?.('Mây Mưa Thần Kỳ đã tưới & giảm 2 phút chờ!', 'success');
     } else if (itemId === 'golden_fertilizer') {
-      triggerAction(activeFarmRegion, fieldZone, 0, 'Chín rồi!', 'harvesting');
+      showHeroFx('Chín rồi!');
       showToast?.('Phân Bón Siêu Tốc đã làm chín ngay 100%!', 'success');
     } else {
-      triggerAction(activeFarmRegion, fieldZone, 0, `+${data.effect?.qty || 1} hạt!`, 'planting');
+      showHeroFx(`+${data.effect?.qty || 1} hạt!`);
       showToast?.(`Đã mua ${data.effect?.qty || 1} hạt giống (-${data.spentCoins} Xu)!`, 'success');
     }
   };
@@ -663,6 +746,7 @@ export default function EssayTown({
     });
     setBusy(false);
     if (ok) {
+      clearPendingTask();
       applyProfileUpdate(data);
       setSelectedChainId(chainId);
       setViewedRegionId(chainId);
@@ -720,6 +804,7 @@ export default function EssayTown({
       maxRewardsPerDay: data.maxRewardsPerDay
     });
     setActiveModal(null);
+    clearPendingTask();
     setViewedRegionId('tomato_education');
     setNowMs(Date.now());
     window.scrollTo?.({ top: 0, behavior: 'smooth' });
@@ -1195,18 +1280,20 @@ export default function EssayTown({
           </div>
         ) : null}
         helpers={mapSource.helpers || {}}
+        heroFx={heroFx}
         inventory={mapSource.inventory || {}}
         isStaff={isStaff}
         isVisitMode={Boolean(visitingTown)}
-        lastAction={lastAction}
         lastGradeScore={lastGrade?.grade?.score ?? null}
         nowMs={nowMs}
         onClickLockedZone={chainId => {
           if (visitingTown) return;
           handleUnlockChain(chainId);
         }}
+        onHeroArrive={handleHeroArrive}
         onPlotClick={(regionId, plotIndex) => handlePlotAction(regionId, plotIndex)}
         onSelectRegion={regionId => {
+          clearPendingTask();
           setViewedRegionId(regionId);
           if (!visitingTown && ESSAY_TOWN_REGION_ORDER.includes(regionId) && profile.unlockedChains.includes(regionId)) {
             setSelectedChainId(regionId);
@@ -1231,19 +1318,18 @@ export default function EssayTown({
             if (match) setSelectedSentenceId(match.id);
           }
           if (ESSAY_TOWN_FACTORY_CONFIG[zone]) {
-            const fCfg = ESSAY_TOWN_FACTORY_CONFIG[zone];
             const fac = profile.factories?.[zone] || { level: 1, state: 'idle' };
-            const fRegion = fCfg.regionId;
             if (fac.state === 'processing' && (fac.readyAtMs || 0) <= nowMs) {
               handleFactoryAction(zone, 'collect');
             } else if (fac.state === 'idle') {
               handleFactoryAction(zone, 'process');
             } else {
-              triggerAction(fRegion, zone, null, '', 'station_work');
+              // Running factory: toast ONLY, do NOT move hero!
               showToast?.(`Nhà máy đang chế biến, còn ${formatDuration((fac.readyAtMs || 0) - nowMs)}! Dịch câu 8-10 Xu giảm -30s.`, 'info');
             }
           }
         }}
+        pendingHeroTask={pendingHeroTask}
         plots={mapSource.plots}
         regionMastery={mapSource.regionMastery}
         sentenceScores={mapSource.sentenceScores}

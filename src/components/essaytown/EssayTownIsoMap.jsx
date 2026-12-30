@@ -331,6 +331,31 @@ function findRoadPath(graph, fromNode, toNode) {
   return [graph.nodes[fromNode], graph.nodes[toNode]];
 }
 
+function buildSmoothPath(graph, curX, curY, targetNode) {
+  const startNode = findNearestGraphNode(graph, curX, curY) || targetNode;
+  const raw = findRoadPath(graph, startNode, targetNode);
+  if (!raw.length) return [[curX, curY]];
+  const pts = raw.map(p => [p[0], p[1]]);
+  pts[0] = [curX, curY];
+  // Anti-backtrack prune: drop intermediate node if going to it moves backwards or barely moves
+  while (pts.length >= 3) {
+    const [ax, ay] = pts[0];
+    const [bx, by] = pts[1];
+    const [cx, cy] = pts[2];
+    const v1x = bx - ax;
+    const v1y = by - ay;
+    const v2x = cx - bx;
+    const v2y = cy - by;
+    const len1 = Math.hypot(v1x, v1y);
+    if (len1 < 12 || (v1x * v2x + v1y * v2y) < 0) {
+      pts.splice(1, 1);
+    } else {
+      break;
+    }
+  }
+  return pts;
+}
+
 function buildPolylineMetrics(points) {
   const segs = [];
   let total = 0;
@@ -1327,6 +1352,7 @@ export default function EssayTownIsoMap({
   factories = {},
   floatingNotice = null,
   helpers = {},
+  heroFx = null,
   inventory = {},
   isStaff = false,
   isVisitMode = false,
@@ -1334,9 +1360,11 @@ export default function EssayTownIsoMap({
   lastGradeScore = null,
   nowMs = 0,
   onClickLockedZone = null,
+  onHeroArrive = null,
   onPlotClick = null,
   onSelectRegion = null,
   onSelectZone = null,
+  pendingHeroTask = null,
   plots = {},
   regionMastery = null,
   sentenceScores = {},
@@ -1360,9 +1388,24 @@ export default function EssayTownIsoMap({
 
   const heroGroupRef = useRef(null);
   const heroFlipRef = useRef(null);
+  const onHeroArriveRef = useRef(onHeroArrive);
+  useEffect(() => { onHeroArriveRef.current = onHeroArrive; }, [onHeroArrive]);
   const heroStateRef = useRef({
-    region: 'tomato_education', node: 'factory_desk', x: 478, y: 466, facing: 1,
-    path: [], segIdx: 0, segDist: 0, walkPhase: 0, isWalking: false, arrivalWork: 'idle_work', lastActionTs: 0
+    region: 'tomato_education',
+    node: 'factory_desk',
+    targetNode: 'factory_desk',
+    x: 478,
+    y: 466,
+    facing: 1,
+    path: [],
+    segIdx: 0,
+    segDist: 0,
+    walkPhase: 0,
+    isWalking: false,
+    arrivalWork: 'idle_work',
+    arrivedAtMs: 0,
+    handledTaskId: 0,
+    pendingTask: null
   });
   const npcCarrierGroupRef = useRef(null);
   const npcCarrierFlipRef = useRef(null);
@@ -1413,6 +1456,7 @@ export default function EssayTownIsoMap({
       const [dx, dy] = graph.nodes[def];
       st.region = currentRegion;
       st.node = def;
+      st.targetNode = def;
       st.x = dx;
       st.y = dy;
       st.path = [];
@@ -1421,6 +1465,9 @@ export default function EssayTownIsoMap({
       st.walkPhase = 0;
       st.isWalking = false;
       st.arrivalWork = 'idle_work';
+      st.arrivedAtMs = 0;
+      st.handledTaskId = 0;
+      st.pendingTask = null;
       npcStateRef.current = { carrierDist: 0, carrierDir: 1, planterDist: 0, planterDir: 1 };
     }
     if (heroGroupRef.current) {
@@ -1445,13 +1492,32 @@ export default function EssayTownIsoMap({
     const graph = visual.graph;
     if (!graph) return;
     const st = heroStateRef.current;
-    const startWalkTo = (targetNode, arrivalWork) => {
-      const startNode = findNearestGraphNode(graph, st.x, st.y) || st.node;
-      const pts = findRoadPath(graph, startNode, targetNode);
-      st.arrivalWork = arrivalWork;
-      st.node = targetNode;
+
+    const startWalkTo = (targetNode, arrivalWork, taskObj = null) => {
+      const [tx, ty] = graph.nodes[targetNode] || [st.x, st.y];
+      // Anti-spam #1: if already walking to this exact target, update arrival payload without resetting path!
+      if (st.isWalking && st.targetNode === targetNode) {
+        st.arrivalWork = arrivalWork;
+        if (taskObj) st.pendingTask = taskObj;
+        return;
+      }
+      // Already standing at the target -> execute immediately with zero fake walk!
+      if (!st.isWalking && Math.hypot(tx - st.x, ty - st.y) < 18) {
+        st.node = targetNode;
+        st.targetNode = targetNode;
+        st.arrivedAtMs = Date.now();
+        st.pendingTask = null;
+        st.arrivalWork = arrivalWork;
+        if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
+        setHeroWorkMode(arrivalWork);
+        if (taskObj) onHeroArriveRef.current?.(taskObj);
+        return;
+      }
+      const pts = buildSmoothPath(graph, st.x, st.y, targetNode);
       if (pts.length > 1) {
-        pts[0] = [st.x, st.y];
+        st.targetNode = targetNode;
+        st.arrivalWork = arrivalWork;
+        st.pendingTask = taskObj;
         st.path = pts;
         st.segIdx = 0;
         st.segDist = 0;
@@ -1459,42 +1525,48 @@ export default function EssayTownIsoMap({
         st.isWalking = true;
         setHeroWorkMode('walking');
       } else {
-        const [tx, ty] = graph.nodes[targetNode] || [st.x, st.y];
         st.x = tx;
         st.y = ty;
+        st.node = targetNode;
+        st.targetNode = targetNode;
         st.isWalking = false;
         st.path = [];
+        st.arrivedAtMs = Date.now();
+        st.pendingTask = null;
         if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${tx.toFixed(1)}, ${ty.toFixed(1)})`);
         setHeroWorkMode(arrivalWork);
+        if (taskObj) onHeroArriveRef.current?.(taskObj);
       }
     };
 
-    if (lastAction && lastAction.regionId === currentRegion && lastAction.ts !== st.lastActionTs) {
-      st.lastActionTs = lastAction.ts;
+    if (pendingHeroTask && pendingHeroTask.regionId === currentRegion && pendingHeroTask.id !== st.handledTaskId) {
+      st.handledTaskId = pendingHeroTask.id;
       let targetNode = graph.defaultNode;
-      if (typeof lastAction.plotIndex === 'number' && graph.plotNodes[lastAction.plotIndex]) targetNode = graph.plotNodes[lastAction.plotIndex];
-      else if (lastAction.zone && graph.zoneNodes[lastAction.zone]) {
-        targetNode = (chefHired && graph.zoneNodes[lastAction.zone] === 'chef_station') ? 'factory_desk' : graph.zoneNodes[lastAction.zone];
+      if (pendingHeroTask.targetType === 'plot' && graph.plotNodes[pendingHeroTask.plotIndex]) {
+        targetNode = graph.plotNodes[pendingHeroTask.plotIndex];
+      } else if (pendingHeroTask.targetType === 'factory') {
+        targetNode = chefHired ? 'factory_desk' : 'chef_station';
       }
-      const nextWork = (lastAction.actionType === 'station_work' || lastAction.actionType === 'crafting')
-        ? (chefHired ? 'idle_work' : 'station_work')
-        : (lastAction.actionType || 'idle_work');
-      startWalkTo(targetNode, nextWork);
+      const arrivalWork = (pendingHeroTask.actionType === 'station_work' && chefHired)
+        ? 'idle_work'
+        : (pendingHeroTask.actionType || 'idle_work');
+      startWalkTo(targetNode, arrivalWork, pendingHeroTask);
       return;
     }
 
-    // Solo Hero automatically runs the washing/crafting station when no Chef NPC is hired!
-    const recentManualAction = lastAction && (nowMs - (lastAction.ts || 0) < 2400) && lastAction.actionType !== 'station_work' && lastAction.actionType !== 'crafting';
-    if (!chefHired && anyRegionFactoryProcessing && !isVisitMode && !recentManualAction && graph.nodes.chef_station) {
-      if (st.node !== 'chef_station' || (!st.isWalking && heroWorkMode !== 'station_work')) {
-        startWalkTo('chef_station', 'station_work');
+    // Solo Hero returns to chef_station ONLY when completely idle & never mid-walk!
+    if (!chefHired && anyRegionFactoryProcessing && !isVisitMode && graph.nodes.chef_station) {
+      if (!st.isWalking && !st.pendingTask && !pendingHeroTask && st.node !== 'chef_station' && (Date.now() - st.arrivedAtMs >= 1800)) {
+        startWalkTo('chef_station', 'station_work', null);
       }
-    } else if (!anyRegionFactoryProcessing && heroWorkMode === 'station_work') {
-      setHeroWorkMode('idle_work');
-    } else if (chefHired && st.node === 'chef_station' && graph.nodes.factory_desk) {
-      startWalkTo('factory_desk', 'idle_work');
+    } else if (!anyRegionFactoryProcessing && !st.isWalking && heroWorkMode === 'station_work') {
+      const id = setTimeout(() => setHeroWorkMode('idle_work'), 0);
+      return () => clearTimeout(id);
+    } else if (chefHired && !st.isWalking && !st.pendingTask && !pendingHeroTask && st.node === 'chef_station' && graph.nodes.factory_desk) {
+      startWalkTo('factory_desk', 'idle_work', null);
     }
-  }, [currentRegion, lastAction, visual.graph, chefHired, anyRegionFactoryProcessing, isVisitMode, nowMs, heroWorkMode]);
+    return undefined;
+  }, [currentRegion, pendingHeroTask, visual.graph, chefHired, anyRegionFactoryProcessing, isVisitMode, nowMs, heroWorkMode]);
 
   useEffect(() => {
     if (!isRegionUnlocked) return undefined;
@@ -1511,7 +1583,7 @@ export default function EssayTownIsoMap({
 
       const st = heroStateRef.current;
       if (st.isWalking && st.path.length > 1) {
-        let step = 255 * dt;
+        let step = 340 * dt;
         while (step > 0 && st.segIdx < st.path.length - 1) {
           const [ax, ay] = st.path[st.segIdx];
           const [bx, by] = st.path[st.segIdx + 1];
@@ -1534,15 +1606,22 @@ export default function EssayTownIsoMap({
             if (Math.abs(bx - ax) > 0.5) st.facing = bx >= ax ? 1 : -1;
           }
         }
-        st.walkPhase += dt * 12;
+        st.walkPhase += dt * 13;
         const hopY = -Math.abs(Math.sin(st.walkPhase)) * 4.5;
         if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${(st.y + hopY).toFixed(1)})`);
         if (heroFlipRef.current) heroFlipRef.current.setAttribute('transform', `scale(${st.facing}, 1)`);
         if (st.segIdx >= st.path.length - 1) {
           st.isWalking = false;
           st.path = [];
+          st.node = st.targetNode;
+          st.arrivedAtMs = Date.now();
           if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
           setHeroWorkMode(st.arrivalWork || 'idle_work');
+          if (st.pendingTask) {
+            const finishedTask = st.pendingTask;
+            st.pendingTask = null;
+            onHeroArriveRef.current?.(finishedTask);
+          }
         }
       } else if (heroGroupRef.current) {
         heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
@@ -1580,7 +1659,9 @@ export default function EssayTownIsoMap({
     return () => cancelAnimationFrame(rafId);
   }, [currentRegion, isRegionUnlocked, visual.graph, harvesterHired, planterHired, harvesterSpeed, planterSpeed]);
 
-  const activeFxBadge = lastAction && (nowMs - (lastAction.ts || 0) < 2600) && lastAction.text ? lastAction : null;
+  const activeFxBadge = (heroFx && (nowMs - (heroFx.ts || 0) < 2400) && heroFx.text)
+    ? heroFx
+    : (lastAction && (nowMs - (lastAction.ts || 0) < 2400) && lastAction.text ? lastAction : null);
   const hasSellableStock = Object.values(inventory || {}).some(v => (Number(v) || 0) > 0);
   const playerBubbleType = lastGradeScore !== null && lastGradeScore < 6 ? 'effort' : 'happy';
   const activeSceneHref = ESSAY_TOWN_SPRITES[meta.spriteKey] || ESSAY_TOWN_SPRITES.scene_tomato_farm;
@@ -1842,8 +1923,25 @@ export default function EssayTownIsoMap({
 
             {visual.plots.map((z, idx) => {
               const plot = plots?.[currentRegion]?.[idx] || { index: idx, unlocked: idx === 0, state: 'empty' };
+              const isTargeted = Boolean(
+                pendingHeroTask &&
+                pendingHeroTask.regionId === currentRegion &&
+                pendingHeroTask.targetType === 'plot' &&
+                pendingHeroTask.plotIndex === idx
+              );
               return (
                 <g key={`${currentRegion}-hp-${idx}`}>
+                  {isTargeted && (
+                    <polygon
+                      points={polyStr(z.poly)}
+                      fill="#fde047"
+                      fillOpacity="0.14"
+                      stroke="#fde047"
+                      strokeWidth="3.2"
+                      strokeDasharray="7 5"
+                      style={{ pointerEvents: 'none' }}
+                    />
+                  )}
                   <polygon
                     points={polyStr(z.poly)}
                     className="et-hotspot cursor-pointer"
@@ -1861,8 +1959,25 @@ export default function EssayTownIsoMap({
               const fac = factories?.[f.id] || { level: 1, state: 'idle' };
               const busy = fac.state === 'processing' && (fac.readyAtMs || 0) > nowMs;
               const ready = fac.state === 'processing' && (fac.readyAtMs || 0) <= nowMs;
+              const isTargeted = Boolean(
+                pendingHeroTask &&
+                pendingHeroTask.regionId === currentRegion &&
+                pendingHeroTask.targetType === 'factory' &&
+                pendingHeroTask.factoryId === f.id
+              );
               return (
                 <g key={f.id}>
+                  {isTargeted && (
+                    <rect
+                      x={f.x} y={f.y} width={f.w} height={f.h} rx="18"
+                      fill="#fde047"
+                      fillOpacity="0.12"
+                      stroke="#fde047"
+                      strokeWidth="3.2"
+                      strokeDasharray="7 5"
+                      style={{ pointerEvents: 'none' }}
+                    />
+                  )}
                   <rect
                     x={f.x} y={f.y} width={f.w} height={f.h} rx="18"
                     className="et-hotspot cursor-pointer"
