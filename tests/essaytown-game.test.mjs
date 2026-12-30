@@ -942,6 +942,127 @@ test('Tier-3 NPC perks, regional perks (dairy qty 3, coffee -45s) & structured s
   }
 });
 
+test('Auto-deliver truck coins, juice->can auto-chain & customizable tutorialSteps RBAC', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webaieo-essaytown-autodeliver-'));
+  const stateFile = path.join(tmpDir, 'sync-state.json');
+  const now = Date.now();
+  const seedState = {
+    version: 1,
+    seeded: true,
+    essayTownConfig: { studentAccess: true },
+    essayTownProfiles: {
+      tuanpro123s: {
+        username: 'tuanpro123s',
+        friendCode: 'ET-DLV1',
+        coins: 0,
+        totalCoinsEarned: 0,
+        onboardingDone: true,
+        tutorialStep: 5,
+        seeds: { tomato: 1 },
+        inventory: { tomato: 2, tomato_juice: 0, tomato_can: 0 },
+        unlockedChains: ['tomato_education'],
+        helpers: {
+          auto_planter: { level: 0, enabled: true },
+          auto_harvester: { level: 0, enabled: true },
+          auto_chef: { level: 0, enabled: true },
+          auto_seller: { level: 0, enabled: true }
+        },
+        factories: {
+          juice_factory: { level: 1, state: 'processing', startedAtMs: now - 60000, durationMs: 45000, readyAtMs: now - 1000, pendingOutputQty: 1 },
+          can_factory: { level: 1, state: 'idle', startedAtMs: 0, durationMs: 0, readyAtMs: 0, pendingOutputQty: 0 }
+        }
+      }
+    },
+    essayTownTournaments: [],
+    users: {
+      tuanpro123s: {
+        username: 'tuanpro123s',
+        name: 'Admin DLV',
+        role: 'teacher',
+        isSuperAdmin: true,
+        passwordHash: makeScryptHash('admin12345')
+      },
+      stu_dlv: {
+        username: 'stu_dlv',
+        name: 'Student DLV',
+        role: 'student',
+        passwordHash: makeScryptHash('stu12345')
+      }
+    }
+  };
+  fs.writeFileSync(stateFile, JSON.stringify(seedState), 'utf8');
+  const server = createProductionServer({ host: '127.0.0.1', port: 0, persistFile: stateFile });
+  await new Promise(resolve => (server.listening ? resolve() : server.once('listening', resolve)));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const adminCookie = extractSessionCookie((await httpJson(baseUrl, '/api/sync/auth/login', {
+      method: 'POST',
+      body: { username: 'tuanpro123s', password: 'admin12345' }
+    })).headers);
+    const stuCookie = extractSessionCookie((await httpJson(baseUrl, '/api/sync/auth/login', {
+      method: 'POST',
+      body: { username: 'stu_dlv', password: 'stu12345' }
+    })).headers);
+
+    // 1. Default tutorialSteps returned on GET /state
+    const st0 = await httpJson(baseUrl, '/api/sync/essaytown/state', { cookie: adminCookie });
+    assert.equal(st0.status, 200);
+    assert.ok(Array.isArray(st0.json.tutorialSteps) && st0.json.tutorialSteps.length >= 5);
+
+    // 2. Student gets 403 when trying to edit tutorialSteps
+    const stuEdit = await httpJson(baseUrl, '/api/sync/essaytown/admin/config', {
+      method: 'POST',
+      cookie: stuCookie,
+      body: { tutorialSteps: [{ id: 'x', badge: 'B1', title: 'Hack', desc: 'No', targetZone: 'none' }] }
+    });
+    assert.equal(stuEdit.status, 403);
+
+    // 3. Staff updates tutorialSteps without clobbering studentAccess=true
+    const customSteps = [
+      { id: 'c1', badge: 'Mẹo 1', title: 'Dịch bài trước khi gieo', desc: 'Bắt đầu với câu #1 để lấy 2 hạt.', targetZone: 'translation' },
+      { id: 'c2', badge: 'Mẹo 2', title: 'Xe tải tự cộng Xu', desc: 'Chờ hàng ra xe tải nhận tiền ngay!', targetZone: 'truck' }
+    ];
+    const updCfg = await httpJson(baseUrl, '/api/sync/essaytown/admin/config', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { tutorialSteps: customSteps }
+    });
+    assert.equal(updCfg.status, 200);
+    assert.equal(updCfg.json.studentAccess, true);
+    assert.equal(updCfg.json.tutorialSteps.length, 2);
+    assert.equal(updCfg.json.tutorialSteps[0].title, 'Dịch bài trước khi gieo');
+
+    // 4. auto-deliver: ready juice_factory chains automatically into idle can_factory!
+    const ad1 = await httpJson(baseUrl, '/api/sync/essaytown/factory/auto-deliver', { method: 'POST', cookie: adminCookie });
+    assert.equal(ad1.status, 200);
+    assert.equal(ad1.json.delivered, true);
+    assert.equal(ad1.json.deliveries[0].factoryId, 'juice_factory');
+    assert.equal(ad1.json.deliveries[0].soldAtTruck, false);
+    assert.equal(ad1.json.deliveries[0].autoChainedTo, 'can_factory');
+    assert.equal(ad1.json.profile.factories.juice_factory.state, 'idle');
+    assert.equal(ad1.json.profile.factories.can_factory.state, 'processing');
+    assert.equal(ad1.json.profile.coins, 6); // juice_factory Lv.1 bonusCoins = 6
+
+    // 5. Fast-forward can_factory & run auto-deliver -> sells at truck straight into coins!
+    await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', { method: 'POST', cookie: adminCookie, body: { action: 'instant_finish' } });
+    const ad2 = await httpJson(baseUrl, '/api/sync/essaytown/factory/auto-deliver', { method: 'POST', cookie: adminCookie });
+    assert.equal(ad2.status, 200);
+    assert.equal(ad2.json.delivered, true);
+    assert.equal(ad2.json.deliveries[0].factoryId, 'can_factory');
+    assert.equal(ad2.json.deliveries[0].soldAtTruck, true);
+    // can_factory Lv.1 bonusCoins = 8, tomato_can sellPrice = 28 -> +36 Xu -> total 42 Xu
+    assert.equal(ad2.json.deliveries[0].totalCoins, 36);
+    assert.equal(ad2.json.profile.coins, 42);
+    assert.equal(ad2.json.profile.factories.can_factory.state, 'idle');
+    assert.equal(ad2.json.profile.inventory.tomato_can, 0);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zero em-dash', () => {
   const root = process.cwd();
   const appSrc = fs.readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
@@ -982,6 +1103,10 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(pageSrc.includes('onHeroArrive'), true);
   assert.equal(pageSrc.includes('executePlotAction'), true);
   assert.equal(pageSrc.includes('executeFactoryAction'), true);
+  assert.equal(pageSrc.includes('hud-open-guide'), true);
+  assert.equal(pageSrc.includes('guide-editor-panel'), true);
+  assert.equal(pageSrc.includes('auto-deliver'), true);
+  assert.equal(pageSrc.includes('truckDeliveryFx='), true);
   assert.equal(mapSrc.includes('useLayoutEffect'), true);
   assert.equal(mapSrc.includes('StationWorkAnimation'), true);
   assert.equal(mapSrc.includes('et-breathe'), true);
@@ -993,6 +1118,12 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(mapSrc.includes('!st.isWalking && !st.pendingTask'), true);
   assert.equal(mapSrc.includes('transform={`translate(${heroInitPos'), false);
   assert.equal(mapSrc.includes('BeltItemSprite'), true);
+  assert.equal(mapSrc.includes('CreativeBeltTrack'), true);
+  assert.equal(mapSrc.includes('BeltMechanicalGadget'), true);
+  assert.equal(mapSrc.includes('grape_bottle'), true);
+  assert.equal(mapSrc.includes('tutorial-map-pointer'), true);
+  const dataSrc = fs.readFileSync(path.join(root, 'src/constants/essayTownData.js'), 'utf8');
+  assert.equal(dataSrc.includes('ESSAY_TOWN_TUTORIAL_STEPS'), true);
   const hubSrc = fs.readFileSync(path.join(root, 'src/pages/IeltsWorldHub.jsx'), 'utf8');
   assert.equal(hubSrc.includes('world-hub-coming-soon'), true);
   for (const rel of [

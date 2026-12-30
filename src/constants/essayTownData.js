@@ -386,6 +386,44 @@ export const ESSAY_TOWN_MAX_VISIT_REWARDS_PER_DAY = 5;
 export const ESSAY_TOWN_TOURNAMENT_MIN_AVG = 7.0;
 export const ESSAY_TOWN_RESCUE_FAIL_THRESHOLD = 3;
 
+export const ESSAY_TOWN_TUTORIAL_STEPS = [
+  {
+    id: 'step_translate',
+    badge: 'Bước 1',
+    title: 'Dịch 1 câu IELTS nhận hạt giống',
+    desc: 'Kéo xuống khung Dịch câu bên dưới (hoặc bấm vào câu mẫu khi thiếu hạt). Dịch đạt điểm sẽ nhận ngay Xu và +2 hạt giống (đạt 8-10 Xu giảm ngay -30s giờ cây lớn!).',
+    targetZone: 'translation'
+  },
+  {
+    id: 'step_plant',
+    badge: 'Bước 2',
+    title: 'Bấm ô ruộng để Gieo & Tưới nước',
+    desc: 'Bấm trực tiếp vào ô đất trống trên bản đồ để nhân vật đi tới gieo hạt, sau đó bấm thêm 1 lần để tưới nước. Cây sẽ lớn dần qua 5 giai đoạn.',
+    targetZone: 'plot0'
+  },
+  {
+    id: 'step_harvest',
+    badge: 'Bước 3',
+    title: 'Chờ cây chín & Thu hoạch',
+    desc: 'Khi bong bóng quả chín nổi lên trên ruộng, bấm vào ruộng để nhân vật đi tới thu hoạch nông sản tươi vào kho và nhận thưởng Xu.',
+    targetZone: 'plot0'
+  },
+  {
+    id: 'step_factory',
+    badge: 'Bước 4',
+    title: 'Bấm Nhà máy -> Xe tải tự cộng Xu!',
+    desc: 'Bấm thẳng vào nhà máy trung tâm để chạy dây chuyền băng chuyền. Khi thành phẩm chạy ra tới Xe Tải Giao Hàng, hệ thống sẽ tự động bán và cộng Xu thẳng vào ví của bạn!',
+    targetZone: 'factory'
+  },
+  {
+    id: 'step_expand',
+    badge: 'Bước 5',
+    title: 'Mở hết 4 ruộng, nâng Xưởng Lv.3 & Thuê NPC',
+    desc: 'Mở Cửa Hàng trên góc phải để thuê đội 4 NPC Trợ Lý chăm nông trại khi AFK. Khi nâng max 4/4 ruộng và xưởng Lv.3, Vùng đất mới sẽ tự động mở khóa!',
+    targetZone: 'shop'
+  }
+];
+
 export const ESSAY_TOWN_PRODUCTS = {
   tomato: { id: 'tomato', regionId: 'tomato_education', label: 'Cà chua tươi', short: 'Cà chua', sellPrice: 8, emoji: 'tomato' },
   tomato_juice: { id: 'tomato_juice', regionId: 'tomato_education', label: 'Nước ép Cà chua', short: 'Nước ép', sellPrice: 18, emoji: 'juice' },

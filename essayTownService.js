@@ -31,6 +31,7 @@ import {
   ESSAY_TOWN_SHOP_BOOSTERS,
   ESSAY_TOWN_STUDY_SPEEDUP_MS,
   ESSAY_TOWN_TOURNAMENT_MIN_AVG,
+  ESSAY_TOWN_TUTORIAL_STEPS,
   ESSAY_TOWN_VISIT_REWARD_COINS,
   ESSAY_TOWN_WARDROBE,
   findChainById,
@@ -1013,6 +1014,31 @@ function buildTournamentPublicView(t, viewerUsername = '', users = {}) {
   };
 }
 
+const ALLOWED_TUTORIAL_TARGETS = new Set(['plot0', 'factory', 'truck', 'shop', 'translation', 'none']);
+
+function sanitizeTutorialSteps(rawSteps) {
+  if (!Array.isArray(rawSteps) || rawSteps.length === 0) {
+    return ESSAY_TOWN_TUTORIAL_STEPS.map(s => ({ ...s }));
+  }
+  const cleaned = [];
+  for (let i = 0; i < rawSteps.length && i < 10; i += 1) {
+    const s = rawSteps[i];
+    if (!s || typeof s !== 'object') continue;
+    const title = String(s.title || '').trim().slice(0, 100);
+    const desc = String(s.desc || '').trim().slice(0, 360);
+    if (!title && !desc) continue;
+    const rawZone = String(s.targetZone || 'none').trim();
+    cleaned.push({
+      id: String(s.id || `step_${i + 1}`).trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || `step_${i + 1}`,
+      badge: String(s.badge || `Bước ${cleaned.length + 1}`).trim().slice(0, 24) || `Bước ${cleaned.length + 1}`,
+      title: title || `Bước ${cleaned.length + 1}`,
+      desc,
+      targetZone: ALLOWED_TUTORIAL_TARGETS.has(rawZone) ? rawZone : 'none'
+    });
+  }
+  return cleaned.length > 0 ? cleaned : ESSAY_TOWN_TUTORIAL_STEPS.map(s => ({ ...s }));
+}
+
 function parseCustomEssayLines(rawText = '') {
   const lines = String(rawText || '')
     .split(/\r?\n/)
@@ -1095,6 +1121,7 @@ export async function handleEssayTownRequest({
         studentAccess,
         isStaff,
         isSuperAdmin,
+        tutorialSteps: sanitizeTutorialSteps(store.essayTownConfig?.tutorialSteps),
         profile,
         afkReport: helperMutated ? afkSummary : null,
         stats: computeProfileStats(profile),
@@ -1112,18 +1139,34 @@ export async function handleEssayTownRequest({
       return true;
     }
 
-    // 2. POST /essaytown/admin/config (toggle studentAccess)
+    // 2. POST /essaytown/admin/config (toggle studentAccess & customize tutorialSteps)
     if (req.method === 'POST' && reqUrl === '/essaytown/admin/config') {
       if (!isStaff) {
         sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Admin / Giáo viên mới được thay đổi cấu hình EssayTown.' });
         return true;
       }
       const body = await readJsonBody(req);
-      store.essayTownConfig = { studentAccess: Boolean(body?.studentAccess) };
+      const prevCfg = store.essayTownConfig && typeof store.essayTownConfig === 'object' ? store.essayTownConfig : {};
+      const nextCfg = { ...prevCfg };
+      if (body?.studentAccess !== undefined) {
+        nextCfg.studentAccess = Boolean(body.studentAccess);
+      } else {
+        nextCfg.studentAccess = Boolean(prevCfg.studentAccess);
+      }
+      if (body?.resetTutorialSteps === true) {
+        delete nextCfg.tutorialSteps;
+      } else if (Array.isArray(body?.tutorialSteps)) {
+        nextCfg.tutorialSteps = sanitizeTutorialSteps(body.tutorialSteps);
+      }
+      store.essayTownConfig = nextCfg;
       store.version += 1;
       store.liveVersion = (Number(store.liveVersion) || 1) + 1;
       save();
-      sendJsonResponse(res, 200, { ok: true, studentAccess: store.essayTownConfig.studentAccess });
+      sendJsonResponse(res, 200, {
+        ok: true,
+        studentAccess: Boolean(nextCfg.studentAccess),
+        tutorialSteps: sanitizeTutorialSteps(nextCfg.tutorialSteps)
+      });
       return true;
     }
 
@@ -1728,6 +1771,121 @@ export async function handleEssayTownRequest({
       sendJsonResponse(res, 200, {
         ok: true,
         collected: { productId: cfg.outputId, qty, bonusCoins },
+        profile,
+        stats: computeProfileStats(profile)
+      });
+      return true;
+    }
+
+    // 4K. POST /essaytown/factory/auto-deliver (auto-chain intermediate products or auto-sell at truck straight into coins!)
+    if (req.method === 'POST' && reqUrl === '/essaytown/factory/auto-deliver') {
+      const body = await readJsonBody(req);
+      const onlyFactoryId = body?.factoryId ? String(body.factoryId).trim() : '';
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      const nowMs = Date.now();
+      const downstreamInputs = new Set(Object.values(ESSAY_TOWN_FACTORY_CONFIG).map(c => c.inputId));
+      const seller = profile.helpers?.auto_seller;
+      const sellerLvlCfg = seller && seller.level >= 1 && seller.enabled
+        ? (ESSAY_TOWN_HELPERS.auto_seller.levels.find(l => l.level === seller.level) || ESSAY_TOWN_HELPERS.auto_seller.levels[0])
+        : null;
+      const sellerMult = sellerLvlCfg ? (1 + Number(sellerLvlCfg.priceBonusPct || 0) / 100) : 1;
+
+      const targetIds = onlyFactoryId && ESSAY_TOWN_FACTORY_CONFIG[onlyFactoryId]
+        ? [onlyFactoryId]
+        : Object.keys(ESSAY_TOWN_FACTORY_CONFIG);
+
+      const deliveries = [];
+      let totalCoinsEarned = 0;
+
+      for (const fid of targetIds) {
+        const cfg = ESSAY_TOWN_FACTORY_CONFIG[fid];
+        if (!cfg || !(profile.unlockedChains || []).includes(cfg.regionId)) continue;
+        const fac = profile.factories?.[fid];
+        if (!fac || fac.state !== 'processing' || (fac.readyAtMs || 0) > nowMs) continue;
+
+        const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
+        const facCoinMult = Number(ESSAY_TOWN_REGIONS_META[cfg.regionId]?.factoryCoinMult || 1);
+        const qty = Math.max(1, fac.pendingOutputQty || lvlCfg.outputQty);
+        const bonusCoins = Math.round(lvlCfg.bonusCoins * facCoinMult);
+        const prod = ESSAY_TOWN_PRODUCTS[cfg.outputId];
+        const productLabel = prod?.label || cfg.outputId;
+
+        fac.state = 'idle';
+        fac.startedAtMs = 0;
+        fac.readyAtMs = 0;
+        fac.durationMs = 0;
+        fac.pendingOutputQty = 0;
+
+        if (downstreamInputs.has(cfg.outputId)) {
+          // Intermediate product (e.g. tomato_juice) -> add to inventory and auto-chain into downstream factory if idle
+          profile.inventory[cfg.outputId] = (profile.inventory[cfg.outputId] || 0) + qty;
+          profile.coins += bonusCoins;
+          profile.totalCoinsEarned += bonusCoins;
+          totalCoinsEarned += bonusCoins;
+
+          let autoChainedTo = null;
+          for (const [dFid, dCfg] of Object.entries(ESSAY_TOWN_FACTORY_CONFIG)) {
+            if (dCfg.regionId === cfg.regionId && dCfg.inputId === cfg.outputId) {
+              const dFac = profile.factories?.[dFid];
+              if (dFac && dFac.state === 'idle' && (profile.inventory[cfg.outputId] || 0) >= 1) {
+                const dLvl = dCfg.levels.find(l => l.level === dFac.level) || dCfg.levels[0];
+                profile.inventory[cfg.outputId] -= 1;
+                dFac.state = 'processing';
+                dFac.startedAtMs = nowMs;
+                dFac.durationMs = dLvl.durationMs;
+                dFac.readyAtMs = nowMs + dLvl.durationMs;
+                dFac.pendingOutputQty = dLvl.outputQty;
+                autoChainedTo = dFid;
+              }
+              break;
+            }
+          }
+
+          deliveries.push({
+            factoryId: fid,
+            regionId: cfg.regionId,
+            productId: cfg.outputId,
+            productLabel,
+            qty,
+            bonusCoins,
+            sellCoins: 0,
+            totalCoins: bonusCoins,
+            soldAtTruck: false,
+            autoChainedTo
+          });
+        } else {
+          // Final product reaches delivery truck -> auto-sell straight into player's wallet!
+          const sellPrice = Number(prod?.sellPrice || 0);
+          const sellCoins = Math.round(qty * sellPrice * sellerMult);
+          const total = bonusCoins + sellCoins;
+          profile.coins += total;
+          profile.totalCoinsEarned += total;
+          totalCoinsEarned += total;
+
+          deliveries.push({
+            factoryId: fid,
+            regionId: cfg.regionId,
+            productId: cfg.outputId,
+            productLabel,
+            qty,
+            bonusCoins,
+            sellCoins,
+            totalCoins: total,
+            soldAtTruck: true,
+            autoChainedTo: null
+          });
+        }
+      }
+
+      if (deliveries.length > 0) {
+        profile.updatedAtMs = nowMs;
+        save();
+      }
+      sendJsonResponse(res, 200, {
+        ok: true,
+        delivered: deliveries.length > 0,
+        deliveries,
+        totalCoinsEarned,
         profile,
         stats: computeProfileStats(profile)
       });

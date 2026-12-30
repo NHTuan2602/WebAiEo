@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   ArrowUpCircle,
   BookOpen,
   CheckCircle2,
@@ -9,12 +11,15 @@ import {
   Coins,
   Droplets,
   Factory,
+  HelpCircle,
   Lock,
+  Plus,
   ShieldCheck,
   Shirt,
   ShoppingBag,
   Sprout,
   Star,
+  Trash2,
   Trophy,
   Unlock,
   Users,
@@ -28,6 +33,7 @@ import {
   ESSAY_TOWN_REGION_ORDER,
   ESSAY_TOWN_REGIONS_META,
   ESSAY_TOWN_SEED_SHOP_COST,
+  ESSAY_TOWN_TUTORIAL_STEPS,
   ESSAY_TOWN_WARDROBE,
   findChainById,
   getPlotGrowDurationMs
@@ -79,7 +85,11 @@ export default function EssayTown({
   const [lockedForUser, setLockedForUser] = useState(false);
   const [state, setState] = useState(null);
   const [activeTab, setActiveTab] = useState('play'); // 'play' | 'book'
-  const [activeModal, setActiveModal] = useState(null); // null | 'shop' | 'wardrobe' | 'friends' | 'event'
+  const [activeModal, setActiveModal] = useState(null); // null | 'guide' | 'shop' | 'wardrobe' | 'friends' | 'event'
+  const [editingGuide, setEditingGuide] = useState(false);
+  const [draftGuideSteps, setDraftGuideSteps] = useState([]);
+  const [previewGuideTarget, setPreviewGuideTarget] = useState(null);
+  const [truckDeliveryFx, setTruckDeliveryFx] = useState(null);
   const [shortagePrompt, setShortagePrompt] = useState(null); // null | { title, message, type: 'seeds' | 'coins' | 'raw', regionId }
   const [shortageAnswer, setShortageAnswer] = useState('');
   const [shortageResult, setShortageResult] = useState(null);
@@ -108,6 +118,7 @@ export default function EssayTown({
   const afkDismissTimerRef = useRef(null);
   const pendingTaskRef = useRef(null);
   const taskIdSeqRef = useRef(1);
+  const autoDeliverInFlightRef = useRef(false);
 
   const openShortageModal = useCallback((promptObj) => {
     setShortageAnswer('');
@@ -222,6 +233,9 @@ export default function EssayTown({
   }, [loadState]);
 
   const profile = state?.profile || null;
+  const tutorialSteps = Array.isArray(state?.tutorialSteps) && state.tutorialSteps.length > 0
+    ? state.tutorialSteps
+    : ESSAY_TOWN_TUTORIAL_STEPS;
 
   // Live 1-second timer tick ONLY when a plot is growing or a factory is processing
   const hasActiveTimers = useMemo(() => {
@@ -239,6 +253,44 @@ export default function EssayTown({
     const id = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(id);
   }, [hasActiveTimers]);
+
+  // Automatic Truck Delivery: when ANY factory finishes processing, auto-chain or auto-sell at truck & credit Xu!
+  useEffect(() => {
+    if (visitingTown || !profile || autoDeliverInFlightRef.current) return;
+    const hasReadyFactory = Object.values(profile.factories || {}).some(
+      f => f && f.state === 'processing' && (f.readyAtMs || 0) <= nowMs
+    );
+    if (!hasReadyFactory) return;
+    autoDeliverInFlightRef.current = true;
+    (async () => {
+      try {
+        const { ok, data } = await fetchJson('/api/sync/essaytown/factory/auto-deliver', {
+          method: 'POST',
+          body: JSON.stringify({})
+        });
+        if (ok && data?.delivered) {
+          setState(prev => (prev ? { ...prev, profile: data.profile, stats: data.stats || prev.stats } : prev));
+          const ts = Date.now();
+          setNowMs(ts);
+          const deliveries = Array.isArray(data.deliveries) ? data.deliveries : [];
+          const pick = deliveries.find(d => d.regionId === viewedRegionId && d.soldAtTruck)
+            || deliveries.find(d => d.soldAtTruck)
+            || deliveries[0];
+          if (pick) {
+            if (pick.soldAtTruck) {
+              setTruckDeliveryFx({ ts, regionId: pick.regionId, totalCoins: data.totalCoinsEarned, label: pick.productLabel });
+              showToast?.(`Xe tải tự giao ${pick.qty} ${pick.productLabel}: +${data.totalCoinsEarned} Xu vào ví!`, 'success');
+            } else {
+              showToast?.(`Xong ${pick.qty} ${pick.productLabel} (+${pick.bonusCoins} Xu) & tự chuyển sang xưởng kế tiếp!`, 'success');
+            }
+          }
+          setTimeout(() => setNowMs(Date.now()), 3100);
+        }
+      } finally {
+        autoDeliverInFlightRef.current = false;
+      }
+    })();
+  }, [fetchJson, nowMs, profile, showToast, viewedRegionId, visitingTown]);
 
   const isStaff = Boolean(state?.isStaff || currentUser?.role === 'teacher' || currentUser?.isSuperAdmin);
   const isSuperAdmin = Boolean(state?.isSuperAdmin || currentUser?.isSuperAdmin || currentUser?.username === 'tuanpro123s');
@@ -1023,6 +1075,18 @@ export default function EssayTown({
 
       {!visitingTown && (
         <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto" data-et-interactive="true">
+          <button
+            type="button"
+            data-testid="hud-open-guide"
+            onClick={() => {
+              setEditingGuide(false);
+              setActiveModal('guide');
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fef08a]/95 hover:bg-[#fde047] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-[#b45309]" />
+            <span className="hidden sm:inline">Hướng dẫn</span>
+          </button>
           <button type="button" data-testid="hud-open-shop" onClick={() => setActiveModal('shop')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#bbf7d0]/95 hover:bg-[#86efac] border-2 border-[#4e342e] text-xs font-extrabold text-[#14532d] shadow-[0_2px_0_#4e342e]">
             <ShoppingBag className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Cửa hàng</span>
@@ -1334,6 +1398,11 @@ export default function EssayTown({
         regionMastery={mapSource.regionMastery}
         sentenceScores={mapSource.sentenceScores}
         topHud={floatingHud}
+        truckDeliveryFx={truckDeliveryFx}
+        tutorialTarget={
+          previewGuideTarget ||
+          (!visitingTown && profile.onboardingDone && [2, 3, 4].includes(profile.tutorialStep) ? 'plot0' : null)
+        }
         unlockedChains={mapSource.unlockedChains}
       />
 
@@ -1360,9 +1429,19 @@ export default function EssayTown({
           {/* Guided 4-Step Tutorial Strip for New Players */}
           {profile.onboardingDone && profile.tutorialStep < 5 && (
             <div className="rounded-2xl bg-[#fff8e7] border-2 border-[#4e342e] p-3.5 shadow-[0_3px_0_rgba(78,52,46,0.18)] space-y-2">
-              <p className="text-xs font-extrabold text-[#4e342e]">
-                Hướng dẫn tân thủ (Dragon-Farm Loop): Dịch câu nhận hạt → Gieo → Tưới nước → Chờ lớn → Thu hoạch kiếm Xu!
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-[#4e342e]">
+                  Hướng dẫn tân thủ (Dragon-Farm Loop): Dịch câu nhận hạt → Gieo → Tưới → Thu hoạch → Nhà máy tự giao Xu!
+                </p>
+                <button
+                  type="button"
+                  onClick={() => { setEditingGuide(false); setActiveModal('guide'); }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#fde047] hover:bg-[#facc15] border border-[#4e342e] text-[11px] font-extrabold text-[#4e342e] shrink-0"
+                >
+                  <HelpCircle className="w-3 h-3" />
+                  <span>Xem hướng dẫn chi tiết</span>
+                </button>
+              </div>
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
                 {[
                   { step: 1, title: '1. Dịch 1 câu nhận hạt', action: () => { setActiveTab('play'); translationBoxRef.current?.scrollIntoView({ behavior: 'smooth' }); } },
@@ -1679,6 +1758,7 @@ export default function EssayTown({
             <div className="sticky top-0 z-10 px-4 py-3 bg-[#fef3d6] dark:bg-[#18181B] border-b-2 border-[#4e342e]/30 dark:border-[#27272A] flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 <h2 className="text-sm sm:text-base font-extrabold text-[#4e342e] dark:text-[#FAFAFA] truncate">
+                  {activeModal === 'guide' && 'Hướng Dẫn Chơi EssayTown'}
                   {activeModal === 'shop' && 'Cửa Hàng, Thuê NPC & Xe Tải Bán Hàng'}
                   {activeModal === 'wardrobe' && 'Nhân Vật & Tủ Đồ Phụ Kiện'}
                   {activeModal === 'friends' && 'Bạn Bè & Đi Thăm Nông Trại'}
@@ -1702,6 +1782,231 @@ export default function EssayTown({
               </div>
             </div>
             <div className="p-4 overflow-y-auto flex-1">
+              {activeModal === 'guide' && (
+                <div className="space-y-4 text-xs text-[#4e342e] dark:text-[#FAFAFA]">
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-[#fef3d6] dark:bg-[#18181B] border-2 border-[#4e342e]/25 dark:border-[#27272A] rounded-xl p-3">
+                    <p className="font-semibold leading-relaxed">
+                      Thành phẩm chạy ra khỏi nhà máy tới <strong>Xe Tải Giao Hàng</strong> sẽ <strong>tự động bán &amp; cộng Xu thẳng vào ví</strong>.
+                      {isStaff && ' (Admin / Giáo viên có thể sửa hoặc thêm bước hướng dẫn trực tiếp ngay tại đây.)'}
+                    </p>
+                    {isStaff && !editingGuide && (
+                      <button
+                        type="button"
+                        data-testid="guide-edit-toggle"
+                        onClick={() => {
+                          setDraftGuideSteps(tutorialSteps.map(s => ({ ...s })));
+                          setEditingGuide(true);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#fde047] hover:bg-[#facc15] border-2 border-[#4e342e] text-[#4e342e] font-extrabold shrink-0"
+                      >
+                        Chỉnh sửa / Thêm hướng dẫn
+                      </button>
+                    )}
+                  </div>
+
+                  {!editingGuide ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {tutorialSteps.map((step, idx) => (
+                        <div
+                          key={step.id || idx}
+                          className="rounded-xl bg-white dark:bg-[#18181B] border-2 border-[#4e342e]/25 dark:border-[#27272A] p-3.5 flex flex-col justify-between gap-2.5"
+                        >
+                          <div className="space-y-1.5">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#fde047] border border-[#4e342e] text-[11px] font-extrabold text-[#4e342e]">
+                              {step.badge || `Bước ${idx + 1}`}
+                            </span>
+                            <h3 className="text-sm font-extrabold text-[#4e342e] dark:text-[#FAFAFA]">
+                              {step.title}
+                            </h3>
+                            <p className="text-xs text-[#6d4c41] dark:text-[#A1A1AA] leading-relaxed">
+                              {step.desc}
+                            </p>
+                          </div>
+                          {step.targetZone && step.targetZone !== 'none' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveModal(null);
+                                if (step.targetZone === 'shop') {
+                                  setActiveModal('shop');
+                                } else if (step.targetZone === 'translation') {
+                                  setActiveTab('play');
+                                  setTimeout(() => translationBoxRef.current?.scrollIntoView({ behavior: 'smooth' }), 60);
+                                } else {
+                                  setActiveTab('play');
+                                  setPreviewGuideTarget(step.targetZone);
+                                  setTimeout(() => setPreviewGuideTarget(null), 5000);
+                                }
+                              }}
+                              className="self-start inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#dcfce7] hover:bg-[#bbf7d0] border border-[#166534] text-[#14532d] font-bold"
+                            >
+                              <span>Đi tới mục này</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="space-y-3" data-testid="guide-editor-panel">
+                      {draftGuideSteps.map((step, idx) => (
+                        <div key={step.id || idx} className="rounded-xl bg-white dark:bg-[#18181B] border-2 border-[#4e342e]/30 p-3 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-extrabold text-[#15803d]">Mục #{idx + 1}</span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => setDraftGuideSteps(prev => {
+                                  const arr = [...prev];
+                                  [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
+                                  return arr;
+                                })}
+                                className="p-1 rounded bg-[#fef3d6] border border-[#4e342e]/40 disabled:opacity-35"
+                                title="Di chuyển lên"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === draftGuideSteps.length - 1}
+                                onClick={() => setDraftGuideSteps(prev => {
+                                  const arr = [...prev];
+                                  [arr[idx], arr[idx + 1]] = [arr[idx + 1], arr[idx]];
+                                  return arr;
+                                })}
+                                className="p-1 rounded bg-[#fef3d6] border border-[#4e342e]/40 disabled:opacity-35"
+                                title="Di chuyển xuống"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={draftGuideSteps.length <= 1}
+                                onClick={() => setDraftGuideSteps(prev => prev.filter((_, i) => i !== idx))}
+                                className="p-1 rounded bg-rose-100 text-rose-700 border border-rose-300 disabled:opacity-35"
+                                title="Xóa bước này"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                            <input
+                              type="text"
+                              value={step.badge || ''}
+                              onChange={e => setDraftGuideSteps(prev => prev.map((s, i) => (i === idx ? { ...s, badge: e.target.value } : s)))}
+                              placeholder="Nhãn (vd: Bước 1)"
+                              className="sm:col-span-3 rounded-lg border-2 border-[#4e342e]/25 px-2.5 py-1.5 text-xs bg-[#fffdf7] text-[#0F172A]"
+                            />
+                            <input
+                              type="text"
+                              value={step.title || ''}
+                              onChange={e => setDraftGuideSteps(prev => prev.map((s, i) => (i === idx ? { ...s, title: e.target.value } : s)))}
+                              placeholder="Tiêu đề hướng dẫn"
+                              className="sm:col-span-6 rounded-lg border-2 border-[#4e342e]/25 px-2.5 py-1.5 text-xs font-bold bg-[#fffdf7] text-[#0F172A]"
+                            />
+                            <select
+                              value={step.targetZone || 'none'}
+                              onChange={e => setDraftGuideSteps(prev => prev.map((s, i) => (i === idx ? { ...s, targetZone: e.target.value } : s)))}
+                              className="sm:col-span-3 rounded-lg border-2 border-[#4e342e]/25 px-2 py-1.5 text-xs bg-[#fffdf7] text-[#0F172A]"
+                            >
+                              <option value="none">Không chỉ vị trí</option>
+                              <option value="translation">Khung dịch câu</option>
+                              <option value="plot0">Ô ruộng #1</option>
+                              <option value="factory">Nhà máy trung tâm</option>
+                              <option value="truck">Xe tải giao hàng</option>
+                              <option value="shop">Cửa hàng &amp; NPC</option>
+                            </select>
+                          </div>
+                          <textarea
+                            rows={2}
+                            value={step.desc || ''}
+                            onChange={e => setDraftGuideSteps(prev => prev.map((s, i) => (i === idx ? { ...s, desc: e.target.value } : s)))}
+                            placeholder="Nội dung giải thích chi tiết cho học sinh..."
+                            className="w-full rounded-lg border-2 border-[#4e342e]/25 px-2.5 py-1.5 text-xs bg-[#fffdf7] text-[#0F172A]"
+                          />
+                        </div>
+                      ))}
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            disabled={draftGuideSteps.length >= 10}
+                            onClick={() => setDraftGuideSteps(prev => [
+                              ...prev,
+                              {
+                                id: `custom_${Date.now()}`,
+                                badge: `Bước ${prev.length + 1}`,
+                                title: '',
+                                desc: '',
+                                targetZone: 'none'
+                              }
+                            ])}
+                            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#bbf7d0] hover:bg-[#86efac] border-2 border-[#4e342e] text-[#14532d] font-extrabold disabled:opacity-45"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            <span>Thêm bước mới</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              const { ok, data } = await fetchJson('/api/sync/essaytown/admin/config', {
+                                method: 'POST',
+                                body: JSON.stringify({ resetTutorialSteps: true })
+                              });
+                              setBusy(false);
+                              if (ok) {
+                                setState(prev => (prev ? { ...prev, tutorialSteps: data.tutorialSteps } : prev));
+                                setEditingGuide(false);
+                                showToast?.('Đã khôi phục hướng dẫn mặc định.', 'info');
+                              }
+                            }}
+                            className="px-3 py-2 rounded-xl bg-white hover:bg-[#fef3d6] border-2 border-[#4e342e]/40 text-[#6d4c41] font-bold"
+                          >
+                            Khôi phục mặc định
+                          </button>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingGuide(false)}
+                            className="px-3 py-2 rounded-xl bg-white border-2 border-[#4e342e]/40 font-bold text-[#6d4c41]"
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            data-testid="guide-save-btn"
+                            onClick={async () => {
+                              setBusy(true);
+                              const { ok, data } = await fetchJson('/api/sync/essaytown/admin/config', {
+                                method: 'POST',
+                                body: JSON.stringify({ tutorialSteps: draftGuideSteps })
+                              });
+                              setBusy(false);
+                              if (ok) {
+                                setState(prev => (prev ? { ...prev, tutorialSteps: data.tutorialSteps } : prev));
+                                setEditingGuide(false);
+                                showToast?.('Đã lưu hướng dẫn chơi EssayTown!', 'success');
+                              } else {
+                                showToast?.(data?.error || 'Không lưu được hướng dẫn.', 'error');
+                              }
+                            }}
+                            className="px-4 py-2 rounded-xl bg-[#fde047] hover:bg-[#facc15] border-2 border-[#4e342e] text-[#4e342e] font-extrabold shadow-[0_2px_0_#4e342e]"
+                          >
+                            Lưu hướng dẫn
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
               {activeModal === 'shop' && (
                 <EssayTownShopPanel
                   busy={busy}

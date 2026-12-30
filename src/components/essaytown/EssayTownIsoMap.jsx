@@ -59,6 +59,7 @@ const REGION_VISUALS = {
     chefPos: [424, 396],
     sellerPos: [884, 608],
     truckHit: { x: 832, y: 462, w: 265, h: 170, bx: 962, by: 456 },
+    truckDrop: [962, 534],
     plots: [
       { poly: [[176, 68], [304, 152], [160, 224], [24, 150]], vineMask: { cx: 165, cy: 112, rx: 122, ry: 72, fill: '#b4c572' }, bx: 168, by: 76 },
       { poly: [[202, 464], [328, 532], [176, 622], [16, 540]], vineMask: { cx: 172, cy: 500, rx: 126, ry: 68, fill: '#b5c673' }, bx: 176, by: 468 },
@@ -66,9 +67,9 @@ const REGION_VISUALS = {
       { poly: [[1052, 240], [1118, 278], [1016, 418], [886, 336]], vineMask: { cx: 1020, cy: 286, rx: 104, ry: 70, fill: '#b4c572' }, bx: 998, by: 256 }
     ],
     belts: [
-      { x1: 250, y1: 321, x2: 318, y2: 357, kind: 'tomato', facId: 'juice_factory' },
-      { x1: 576, y1: 366, x2: 632, y2: 336, kind: 'juice', facId: 'can_factory' },
-      { x1: 688, y1: 456, x2: 816, y2: 522, kind: 'crate', facId: 'can_factory' }
+      { x1: 250, y1: 314, x2: 318, y2: 350, kind: 'tomato', facId: 'juice_factory', fx: 'rinse_spin' },
+      { x1: 578, y1: 358, x2: 630, y2: 329, kind: 'juice', facId: 'can_factory', fx: 'cap_stamp' },
+      { x1: 696, y1: 449, x2: 820, y2: 514, kind: 'crate', facId: 'can_factory', fx: 'qa_scan', toTruck: true }
     ],
     factories: [
       { id: 'juice_factory', x: 472, y: 268, w: 108, h: 148, bx: 526, by: 260, product: 'juice' },
@@ -101,6 +102,7 @@ const REGION_VISUALS = {
     chefPos: [586, 404],
     sellerPos: [744, 594],
     truckHit: { x: 760, y: 400, w: 280, h: 170, bx: 880, by: 392 },
+    truckDrop: [894, 512],
     plots: [
       { poly: [[266, 72], [384, 132], [256, 204], [132, 138]], vineMask: null, bx: 260, by: 82 },
       { poly: [[136, 434], [254, 502], [134, 578], [22, 502]], vineMask: null, bx: 138, by: 444 },
@@ -108,9 +110,9 @@ const REGION_VISUALS = {
       { poly: [[1012, 272], [1118, 328], [992, 412], [878, 348]], vineMask: null, bx: 998, by: 280 }
     ],
     belts: [
-      { x1: 142, y1: 272, x2: 318, y2: 368, kind: 'wheat', facId: 'bakery' },
-      { x1: 466, y1: 370, x2: 584, y2: 312, kind: 'dough', facId: 'bakery' },
-      { x1: 622, y1: 476, x2: 766, y2: 554, kind: 'bread', facId: 'bakery' }
+      { x1: 158, y1: 255, x2: 320, y2: 344, kind: 'wheat', facId: 'bakery', fx: 'chaff_bob' },
+      { x1: 474, y1: 360, x2: 576, y2: 304, kind: 'dough', facId: 'bakery', fx: 'dough_rise' },
+      { x1: 636, y1: 462, x2: 774, y2: 539, kind: 'bread', facId: 'bakery', fx: 'hot_steam', toTruck: true }
     ],
     factories: [{ id: 'bakery', x: 405, y: 235, w: 335, h: 205, bx: 590, by: 248, product: 'bread' }],
     graph: {
@@ -138,13 +140,14 @@ const REGION_VISUALS = {
     chefPos: [452, 418],
     sellerPos: [644, 594],
     truckHit: { x: 752, y: 468, w: 230, h: 150, bx: 866, by: 460 },
+    truckDrop: [908, 492],
     plots: [
       { poly: [[158, 318], [244, 368], [134, 434], [48, 384]], soilStyle: 'pasture', vineMask: null, bx: 146, by: 332 },
       { poly: [[190, 405], [266, 449], [150, 518], [74, 474]], soilStyle: 'pasture', vineMask: null, bx: 174, by: 420 },
       { poly: [[822, 36], [898, 82], [822, 128], [746, 82]], soilStyle: 'pasture', vineMask: null, bx: 822, by: 48 },
       { poly: [[1036, 396], [1106, 436], [1036, 478], [966, 436]], soilStyle: 'pasture', vineMask: null, bx: 1036, by: 404 }
     ],
-    belts: [{ x1: 688, y1: 405, x2: 856, y2: 497, kind: 'cheese', facId: 'cheese_factory' }],
+    belts: [{ x1: 696, y1: 400, x2: 864, y2: 495, kind: 'cheese', facId: 'cheese_factory', fx: 'wax_stamp', toTruck: true }],
     factories: [{ id: 'cheese_factory', x: 332, y: 182, w: 368, h: 292, bx: 516, by: 204, product: 'cheese' }],
     graph: {
       nodes: {
@@ -169,6 +172,7 @@ const REGION_VISUALS = {
     chefPos: [488, 434],
     sellerPos: [624, 576],
     truckHit: { x: 780, y: 452, w: 230, h: 150, bx: 892, by: 444 },
+    truckDrop: [924, 498],
     plots: [
       { poly: [[122, 290], [172, 319], [68, 382], [18, 353]], vineMask: null, bx: 96, by: 306 },
       { poly: [[174, 321], [224, 350], [120, 412], [70, 384]], vineMask: null, bx: 150, by: 344 },
@@ -176,9 +180,9 @@ const REGION_VISUALS = {
       { poly: [[1052, 320], [1106, 351], [996, 414], [944, 383]], vineMask: null, bx: 1024, by: 342 }
     ],
     belts: [
-      { x1: 232, y1: 520, x2: 396, y2: 429, kind: 'pumpkin', facId: 'cafe_roastery' },
-      { x1: 534, y1: 366, x2: 670, y2: 438, kind: 'coffee', facId: 'cafe_roastery' },
-      { x1: 716, y1: 442, x2: 878, y2: 518, kind: 'crate', facId: 'cafe_roastery' }
+      { x1: 226, y1: 519, x2: 396, y2: 425, kind: 'pumpkin', facId: 'cafe_roastery', fx: 'autumn_roll' },
+      { x1: 544, y1: 355, x2: 678, y2: 428, kind: 'coffee', facId: 'cafe_roastery', fx: 'latte_aroma' },
+      { x1: 716, y1: 434, x2: 886, y2: 515, kind: 'crate', facId: 'cafe_roastery', fx: 'lantern_glow', toTruck: true }
     ],
     factories: [{ id: 'cafe_roastery', x: 350, y: 196, w: 365, h: 318, bx: 532, by: 208, product: 'coffee' }],
     graph: {
@@ -204,13 +208,14 @@ const REGION_VISUALS = {
     chefPos: [446, 378],
     sellerPos: [742, 596],
     truckHit: { x: 716, y: 458, w: 230, h: 155, bx: 830, by: 448 },
+    truckDrop: [856, 520],
     plots: [
       { poly: [[214, 108], [352, 184], [210, 272], [72, 196]], vineMask: null, bx: 212, by: 120 },
       { poly: [[212, 442], [358, 526], [206, 620], [62, 534]], vineMask: null, bx: 212, by: 456 },
       { poly: [[856, 56], [1006, 136], [860, 218], [712, 138]], vineMask: null, bx: 856, by: 68 },
       { poly: [[978, 246], [1106, 320], [966, 416], [838, 338]], vineMask: null, bx: 974, by: 258 }
     ],
-    belts: [{ x1: 598, y1: 404, x2: 750, y2: 486, kind: 'carrot', facId: 'carrot_mill' }],
+    belts: [{ x1: 624, y1: 381, x2: 762, y2: 461, kind: 'carrot', facId: 'carrot_mill', fx: 'water_arch', toTruck: true }],
     factories: [{ id: 'carrot_mill', x: 362, y: 224, w: 344, h: 258, bx: 534, by: 226, product: 'juice' }],
     graph: {
       nodes: {
@@ -235,13 +240,14 @@ const REGION_VISUALS = {
     chefPos: [544, 346],
     sellerPos: [728, 578],
     truckHit: { x: 750, y: 472, w: 228, h: 155, bx: 862, by: 462 },
+    truckDrop: [864, 536],
     plots: [
       { poly: [[228, 176], [344, 244], [230, 322], [108, 252]], vineMask: null, bx: 228, by: 188 },
       { poly: [[248, 426], [378, 504], [246, 592], [122, 506]], vineMask: null, bx: 248, by: 440 },
       { poly: [[856, 112], [998, 194], [854, 274], [714, 194]], vineMask: null, bx: 856, by: 124 },
       { poly: [[946, 288], [1084, 368], [942, 444], [808, 366]], vineMask: null, bx: 944, by: 300 }
     ],
-    belts: [{ x1: 638, y1: 434, x2: 740, y2: 496, kind: 'mushroom', facId: 'mushroom_dryer' }],
+    belts: [{ x1: 644, y1: 422, x2: 742, y2: 481, kind: 'mushroom', facId: 'mushroom_dryer', fx: 'heat_tunnel', toTruck: true }],
     factories: [{ id: 'mushroom_dryer', x: 382, y: 156, w: 304, h: 330, bx: 526, by: 168, product: 'can' }],
     graph: {
       nodes: {
@@ -266,13 +272,14 @@ const REGION_VISUALS = {
     chefPos: [462, 344],
     sellerPos: [746, 594],
     truckHit: { x: 782, y: 468, w: 235, h: 160, bx: 896, by: 458 },
+    truckDrop: [882, 536],
     plots: [
       { poly: [[198, 96], [386, 196], [206, 304], [44, 200]], vineMask: null, bx: 206, by: 108 },
       { poly: [[224, 424], [410, 524], [236, 632], [42, 522]], vineMask: null, bx: 226, by: 438 },
       { poly: [[850, 48], [1012, 138], [856, 246], [678, 148]], vineMask: null, bx: 846, by: 60 },
       { poly: [[994, 252], [1116, 320], [980, 432], [846, 356]], vineMask: null, bx: 988, by: 266 }
     ],
-    belts: [{ x1: 668, y1: 434, x2: 792, y2: 504, kind: 'grape', facId: 'grape_press' }],
+    belts: [{ x1: 678, y1: 412, x2: 800, y2: 481, kind: 'grape_bottle', facId: 'grape_press', fx: 'cork_press', toTruck: true }],
     factories: [{ id: 'grape_press', x: 366, y: 178, w: 370, h: 314, bx: 548, by: 198, product: 'juice' }],
     graph: {
       nodes: {
@@ -1294,6 +1301,18 @@ function BeltItemSprite({ kind = 'tomato' }) {
       </g>
     );
   }
+  if (kind === 'grape_bottle') {
+    return (
+      <g transform="translate(0, -2)">
+        <ellipse cx="0" cy="8.5" rx="6" ry="2.4" fill={INK} opacity="0.28" />
+        <rect x="-5" y="-4" width="10" height="12" rx="3" fill="#7e22ce" stroke={INK} strokeWidth="1.6" />
+        <rect x="-2.4" y="-11" width="4.8" height="7.5" rx="1.2" fill="#581c87" stroke={INK} strokeWidth="1.4" />
+        <rect x="-2.6" y="-12.5" width="5.2" height="2.8" rx="0.8" fill="#d97706" stroke={INK} strokeWidth="1" />
+        <rect x="-3.8" y="-0.5" width="7.6" height="5" rx="1" fill="#fde68a" stroke={INK} strokeWidth="0.9" />
+        <line x1="-2.2" y1="-2.5" x2="-2.2" y2="5" stroke="#ffffff" strokeWidth="1.1" opacity="0.45" strokeLinecap="round" />
+      </g>
+    );
+  }
   if (kind === 'grape') {
     return (
       <g transform="translate(0, -1)">
@@ -1318,18 +1337,115 @@ function BeltItemSprite({ kind = 'tomato' }) {
   );
 }
 
-function AnimatedBeltItems({ x1, y1, x2, y2, count = 3, duration = 2.6, kind = 'tomato' }) {
+function BeltMechanicalGadget({ x1, y1, x2, y2, fx }) {
+  const mx = (x1 + x2) / 2;
+  const my = (y1 + y2) / 2;
+  if (fx === 'rinse_spin' || fx === 'water_arch') {
+    return (
+      <g transform={`translate(${mx}, ${my})`} style={{ pointerEvents: 'none' }}>
+        <path d="M-18 -2 Q-18 -26 0 -26 Q18 -26 18 -2" fill="none" stroke="#0284c7" strokeWidth="4.2" strokeLinecap="round" opacity="0.9" />
+        <path d="M-18 -2 Q-18 -26 0 -26 Q18 -26 18 -2" fill="none" stroke="#bae6fd" strokeWidth="1.6" strokeLinecap="round" strokeDasharray="4 4" className="et-belt-flow" />
+        <line x1="-7" y1="-21" x2="-9" y2="-2" stroke="#38bdf8" strokeWidth="1.9" strokeDasharray="3 3" className="et-water-stream" />
+        <line x1="0" y1="-23" x2="0" y2="-1" stroke="#7dd3fc" strokeWidth="2.1" strokeDasharray="3 3" className="et-water-stream" />
+        <line x1="7" y1="-21" x2="9" y2="-2" stroke="#38bdf8" strokeWidth="1.9" strokeDasharray="3 3" className="et-water-stream" />
+      </g>
+    );
+  }
+  if (fx === 'cap_stamp' || fx === 'wax_stamp' || fx === 'cork_press') {
+    const capColor = fx === 'wax_stamp' ? '#dc2626' : (fx === 'cork_press' ? '#d97706' : '#0284c7');
+    return (
+      <g transform={`translate(${mx}, ${my - 14})`} style={{ pointerEvents: 'none' }}>
+        <rect x="-13" y="-12" width="26" height="5" rx="2" fill="#7a5030" stroke={INK} strokeWidth="1.5" />
+        <g className="et-piston-bob">
+          <rect x="-2.5" y="-8" width="5" height="12" rx="1" fill="#cbd5e1" stroke={INK} strokeWidth="1.2" />
+          <rect x="-6.5" y="2" width="13" height="5" rx="1.8" fill={capColor} stroke={INK} strokeWidth="1.4" />
+        </g>
+        <circle cx="9" cy="7" r="2.2" fill="#fde047" className="et-sparkle" />
+      </g>
+    );
+  }
+  if (fx === 'qa_scan' || fx === 'lantern_glow') {
+    const beamColor = fx === 'qa_scan' ? '#ef4444' : '#facc15';
+    return (
+      <g transform={`translate(${mx}, ${my})`} style={{ pointerEvents: 'none' }}>
+        <path d="M-16 0 L-12 -22 L12 -22 L16 0" fill={beamColor} fillOpacity="0.16" stroke={beamColor} strokeWidth="2.2" strokeLinejoin="round" />
+        <circle cx="0" cy="-22" r="3.4" fill={beamColor} stroke={INK} strokeWidth="1.2" className="et-sparkle" />
+      </g>
+    );
+  }
+  if (fx === 'heat_tunnel') {
+    return (
+      <g transform={`translate(${mx}, ${my})`} style={{ pointerEvents: 'none' }}>
+        <path d="M-18 2 Q0 -26 18 2" fill="#f59e0b" fillOpacity="0.22" stroke="#b45309" strokeWidth="2.6" strokeLinecap="round" />
+        <circle cx="-6" cy="-12" r="2.4" fill="#fde047" className="et-firefly" />
+        <circle cx="6" cy="-10" r="2.1" fill="#fef08a" className="et-firefly" style={{ animationDelay: '-1.1s' }} />
+      </g>
+    );
+  }
+  if (fx === 'dough_rise') {
+    return (
+      <g transform={`translate(${mx}, ${my - 8})`} style={{ pointerEvents: 'none' }}>
+        <ellipse cx="0" cy="4" rx="16" ry="8" fill="#fb923c" opacity="0.2" className="et-hero-ring" />
+        <circle cx="-8" cy="-4" r="2.2" fill="#fff8e7" className="et-bubble-rise" />
+        <circle cx="8" cy="-6" r="2" fill="#fde68a" className="et-bubble-rise" style={{ animationDelay: '-0.5s' }} />
+      </g>
+    );
+  }
+  if (fx === 'chaff_bob' || fx === 'autumn_roll') {
+    const spark = fx === 'autumn_roll' ? '#fb923c' : '#fde047';
+    return (
+      <g transform={`translate(${mx}, ${my - 10})`} style={{ pointerEvents: 'none' }}>
+        <circle cx="-12" cy="0" r="2.2" fill={spark} className="et-bubble-rise" />
+        <circle cx="2" cy="-3" r="1.9" fill={spark} className="et-bubble-rise" style={{ animationDelay: '-0.45s' }} />
+        <circle cx="14" cy="2" r="2.2" fill={spark} className="et-bubble-rise" style={{ animationDelay: '-0.9s' }} />
+      </g>
+    );
+  }
+  if (fx === 'latte_aroma' || fx === 'hot_steam') {
+    return (
+      <g transform={`translate(${mx}, ${my - 10})`} style={{ pointerEvents: 'none' }}>
+        <circle cx="-8" cy="0" r="3" fill="#fff8e7" opacity="0.82" className="et-steam" />
+        <circle cx="6" cy="-4" r="2.5" fill="#fff8e7" opacity="0.72" className="et-steam" style={{ animationDelay: '-0.9s' }} />
+      </g>
+    );
+  }
+  return null;
+}
+
+function CreativeBeltTrack({ x1, y1, x2, y2, count = 3, duration = 2.6, kind = 'tomato', fx = null }) {
   return (
     <g style={{ pointerEvents: 'none' }}>
+      {/* Animated rolling track dashes along exact painted belt centerline */}
+      <line
+        x1={x1} y1={y1 + 2} x2={x2} y2={y2 + 2}
+        stroke="#e2e8f0" strokeWidth="2.4" strokeDasharray="6 10" strokeLinecap="round"
+        opacity="0.72" className="et-belt-flow"
+      />
+      {/* End rollers sparkle */}
+      <circle cx={x1} cy={y1 + 2} r="3" fill="#cbd5e1" stroke={INK} strokeWidth="1" opacity="0.75" />
+      <circle cx={x2} cy={y2 + 2} r="3" fill="#cbd5e1" stroke={INK} strokeWidth="1" opacity="0.75" />
+
+      {/* Moving bespoke mini-sprites */}
       {Array.from({ length: count }).map((_, i) => {
         const delay = `${-(duration / count) * i}s`;
         const style = { '--et-x1': `${x1}px`, '--et-y1': `${y1}px`, '--et-x2': `${x2}px`, '--et-y2': `${y2}px`, animationDuration: `${duration}s`, animationDelay: delay };
         return (
           <g key={i} className="et-conveyor-item" style={style}>
-            <BeltItemSprite kind={kind} />
+            <g className={fx === 'dough_rise' ? 'et-dough-puff' : (fx === 'autumn_roll' ? 'et-autumn-wobble' : undefined)}>
+              <BeltItemSprite kind={kind} />
+              {fx === 'hot_steam' && (
+                <circle cx="0" cy="-9" r="2.2" fill="#fff8e7" opacity="0.78" className="et-bubble-rise" />
+              )}
+              {fx === 'latte_aroma' && (
+                <circle cx="2" cy="-12" r="2" fill="#fef3c7" opacity="0.85" className="et-bubble-rise" />
+              )}
+            </g>
           </g>
         );
       })}
+
+      {/* Region-unique mechanical gadget */}
+      {fx && <BeltMechanicalGadget x1={x1} y1={y1} x2={x2} y2={y2} fx={fx} />}
     </g>
   );
 }
@@ -1369,6 +1485,8 @@ export default function EssayTownIsoMap({
   regionMastery = null,
   sentenceScores = {},
   topHud = null,
+  truckDeliveryFx = null,
+  tutorialTarget = null,
   unlockedChains = ['tomato_education']
 }) {
   const [hoveredZone, setHoveredZone] = useState(null);
@@ -1717,6 +1835,18 @@ export default function EssayTownIsoMap({
         @keyframes et-hero-ring { 0%, 100% { transform: scale(1); opacity: 0.45; } 50% { transform: scale(1.12); opacity: 0.72; } }
         @keyframes et-fx-float { 0% { transform: translate(0px, -64px) scale(0.8); opacity: 0; } 15% { transform: translate(0px, -78px) scale(1.06); opacity: 1; } 85% { transform: translate(0px, -96px) scale(1); opacity: 1; } 100% { transform: translate(0px, -110px) scale(0.9); opacity: 0; } }
         @keyframes et-conveyor-slide { 0% { transform: translate(var(--et-x1), var(--et-y1)); opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { transform: translate(var(--et-x2), var(--et-y2)); opacity: 0; } }
+        @keyframes et-belt-flow { 0% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -16; } }
+        @keyframes et-piston-bob { 0%, 100% { transform: translateY(0px); } 45% { transform: translateY(8px); } 65% { transform: translateY(0px); } }
+        @keyframes et-dough-puff { 0%, 100% { transform: scale(0.92); } 50% { transform: scale(1.18); } }
+        @keyframes et-autumn-wobble { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+        @keyframes et-coin-burst { 0% { transform: translateY(0px) scale(0.75); opacity: 0; } 18% { transform: translateY(-16px) scale(1.12); opacity: 1; } 82% { transform: translateY(-42px) scale(1); opacity: 1; } 100% { transform: translateY(-60px) scale(0.9); opacity: 0; } }
+        @keyframes et-guide-bounce { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
+        .et-belt-flow { animation: et-belt-flow 0.7s linear infinite; }
+        .et-piston-bob { animation: et-piston-bob 1.1s ease-in-out infinite; }
+        .et-dough-puff { animation: et-dough-puff 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+        .et-autumn-wobble { animation: et-autumn-wobble 0.9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+        .et-coin-burst { animation: et-coin-burst 2.6s ease-out forwards; }
+        .et-guide-bounce { animation: et-guide-bounce 0.85s ease-in-out infinite; }
         .et-bob { animation: et-bob 1.3s ease-in-out infinite; }
         .et-spin { animation: et-spin linear infinite; transform-box: fill-box; transform-origin: center; }
         .et-leaf-drift { animation: et-leaf-drift 4.8s ease-in-out infinite; }
@@ -1850,22 +1980,43 @@ export default function EssayTownIsoMap({
               return <PlotSoilStageOverlay key={`${currentRegion}-soil-${idx}`} zone={z} plot={plot} nowMs={nowMs} kind={visual.productKind} />;
             })}
 
-            {/* REALISTIC CONVEYOR BELTS: ONLY animate when that factory is actively processing! */}
+            {/* CREATIVE PIXEL-CALIBRATED CONVEYOR BELTS (unique mechanical gadget per region!) */}
             {visual.belts.map((b, idx) => {
               const fac = factories?.[b.facId];
               const isRunning = fac?.state === 'processing' && (fac?.readyAtMs || 0) > nowMs;
               if (!isRunning) return null;
               const facLvl = Number(fac?.level || 1);
               return (
-                <AnimatedBeltItems
+                <CreativeBeltTrack
                   key={`belt-${idx}`}
                   x1={b.x1} y1={b.y1} x2={b.x2} y2={b.y2}
                   count={Math.min(4, 1 + facLvl)}
                   duration={facLvl >= 3 ? 1.7 : facLvl === 2 ? 2.2 : 2.9}
                   kind={b.kind}
+                  fx={b.fx}
                 />
               );
             })}
+
+            {/* Auto-Delivery Arc & Floating +Xu Burst at Truck */}
+            {truckDeliveryFx && truckDeliveryFx.regionId === currentRegion && (nowMs - (truckDeliveryFx.ts || 0) < 3000) && (() => {
+              const exitBelt = visual.belts.find(b => b.toTruck) || visual.belts[visual.belts.length - 1];
+              const [tx, ty] = visual.truckDrop || [visual.truckHit.bx, visual.truckHit.by + 55];
+              const sx = exitBelt ? exitBelt.x2 : tx - 70;
+              const sy = exitBelt ? exitBelt.y2 : ty - 20;
+              const cx = (sx + tx) / 2;
+              const cy = Math.min(sy, ty) - 34;
+              return (
+                <g key={`td-${truckDeliveryFx.ts}`} style={{ pointerEvents: 'none' }}>
+                  <path d={`M ${sx} ${sy} Q ${cx} ${cy} ${tx} ${ty}`} fill="none" stroke="#facc15" strokeWidth="3.5" strokeDasharray="6 6" className="et-belt-flow" />
+                  <circle cx={tx} cy={ty} r="18" fill="#fde047" opacity="0.45" className="et-hero-ring" />
+                  <g className="et-coin-burst" transform={`translate(${visual.truckHit.bx}, ${visual.truckHit.by - 8})`}>
+                    <rect x="-46" y="-15" width="92" height="30" rx="14" fill="#fde047" stroke={INK} strokeWidth="2.4" />
+                    <text x="0" y="5" textAnchor="middle" fontSize="13" fontWeight="900" fill={INK}>+{truckDeliveryFx.totalCoins} Xu!</text>
+                  </g>
+                </g>
+              );
+            })()}
 
             {/* Living Ambient Scenery (Windmills, Gears, Smoke, Water, Fireflies, Leaves) */}
             <AmbientWorldMotion regionId={currentRegion} factories={factories} nowMs={nowMs} />
@@ -2007,6 +2158,37 @@ export default function EssayTownIsoMap({
                 <text x="0" y="5" textAnchor="middle" fontSize="13" fontWeight="900" fill={INK}>Mở Vùng {curIdx + 2} ngay (+30 Xu)</text>
               </g>
             )}
+
+            {/* Guided Tutorial Bouncing Pointer */}
+            {!isVisitMode && tutorialTarget && (() => {
+              let px = 0;
+              let py = 0;
+              let label = 'Bấm đây!';
+              if (tutorialTarget === 'plot0' && visual.plots[0]) {
+                px = visual.plots[0].bx;
+                py = visual.plots[0].by - 48;
+                label = 'Bấm ô ruộng!';
+              } else if (tutorialTarget === 'factory' && visual.factories[0]) {
+                px = visual.factories[0].bx;
+                py = visual.factories[0].by - 44;
+                label = 'Bấm nhà máy!';
+              } else if (tutorialTarget === 'truck') {
+                px = visual.truckHit.bx;
+                py = visual.truckHit.by - 42;
+                label = 'Xe giao hàng!';
+              } else {
+                return null;
+              }
+              return (
+                <g transform={`translate(${px}, ${py})`} style={{ pointerEvents: 'none' }} data-testid="tutorial-map-pointer">
+                  <g className="et-guide-bounce">
+                    <rect x="-46" y="-34" width="92" height="22" rx="10" fill="#fde047" stroke={INK} strokeWidth="2.2" />
+                    <text x="0" y="-19" textAnchor="middle" fontSize="10.5" fontWeight="900" fill={INK}>{label}</text>
+                    <polygon points="-9,-10 9,-10 0,4" fill="#fde047" stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+                  </g>
+                </g>
+              );
+            })()}
           </g>
         )}
       </svg>
