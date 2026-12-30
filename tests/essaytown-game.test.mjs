@@ -9,6 +9,13 @@ import path from 'node:path';
 import { createProductionServer } from '../server.js';
 import { gradeEssayTownSentenceDeterministic, normalizeEssayTownConfig } from '../essayTownService.js';
 import { ESSAY_TOWN_CHAINS, ESSAY_TOWN_NPC_TOWNS } from '../src/constants/essayTownData.js';
+import {
+  buildSmoothWalkPath,
+  computeEasedWalkSpeed,
+  computeSmoothWalkGait,
+  computeWalkFacing,
+  samplePolylineAt
+} from '../src/components/essaytown/essayTownMotion.js';
 
 function makeScryptHash(rawPassword) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -1263,6 +1270,82 @@ test('Anti-exploit speedup lock, Staff curriculum CRUD + bulk import & test-grad
   }
 });
 
+test('Hero 60fps motion smoothness: rounded corners, bounded step delta, cusp-free sin^2 bob, facing hysteresis', () => {
+  const sampleGraph = {
+    nodes: {
+      factory_desk: [478, 466],
+      factory_entry: [568, 522],
+      south_mid: [630, 626],
+      south_west: [438, 608],
+      sw_road: [382, 520],
+      plot1_gate: [256, 444],
+      w_curve: [182, 408],
+      hub_west: [118, 354],
+      nw_road: [108, 286],
+      plot0_gate: [176, 252]
+    },
+    edges: [
+      ['factory_desk', 'factory_entry'],
+      ['factory_entry', 'south_mid'],
+      ['south_mid', 'south_west'],
+      ['south_west', 'sw_road'],
+      ['sw_road', 'plot1_gate'],
+      ['plot1_gate', 'w_curve'],
+      ['w_curve', 'hub_west'],
+      ['hub_west', 'nw_road'],
+      ['nw_road', 'plot0_gate']
+    ],
+    defaultNode: 'factory_desk'
+  };
+
+  const { metrics } = buildSmoothWalkPath(sampleGraph, 478, 466, 'plot0_gate', 24, 5);
+  assert.ok(metrics.total > 500, 'Expected full multi-bend road path');
+
+  const dt = 1 / 60;
+  let dist = 0;
+  let walkPhase = 0;
+  let prevPos = samplePolylineAt(metrics, 0);
+  let prevBob = 0;
+  let facing = 1;
+  const flipFrames = [];
+  let maxStepPx = 0;
+  let firstSpeed = 0;
+  let peakSpeed = 0;
+
+  for (let frame = 0; frame < 600 && dist < metrics.total - 0.5; frame += 1) {
+    const speed = computeEasedWalkSpeed(dist, metrics.total, 215);
+    if (frame === 0) firstSpeed = speed;
+    if (speed > peakSpeed) peakSpeed = speed;
+    const stepPx = speed * dt;
+    dist = Math.min(metrics.total, dist + stepPx);
+    const p = samplePolylineAt(metrics, dist);
+    const lookP = samplePolylineAt(metrics, Math.min(metrics.total, dist + 28));
+    const movePx = Math.hypot(p.x - prevPos.x, p.y - prevPos.y);
+    if (movePx > maxStepPx) maxStepPx = movePx;
+    prevPos = p;
+
+    const nextFacing = computeWalkFacing(facing, p.dx, lookP.dx, 0.28);
+    if (nextFacing !== facing) {
+      flipFrames.push(frame);
+      facing = nextFacing;
+    }
+
+    walkPhase += stepPx * 0.095;
+    const gait = computeSmoothWalkGait(walkPhase);
+    assert.ok(gait.bodyBobY <= 0.001 && gait.bodyBobY >= -2.61, `bodyBobY out of range: ${gait.bodyBobY}`);
+    assert.ok(Math.abs(gait.bodyBobY - prevBob) <= 0.9, 'bodyBobY changed too abruptly between 60fps frames');
+    prevBob = gait.bodyBobY;
+  }
+
+  const endSpeed = computeEasedWalkSpeed(metrics.total - 1, metrics.total, 215);
+  assert.ok(firstSpeed < peakSpeed * 0.7, 'Expected ease-in start slower than peak');
+  assert.ok(endSpeed < peakSpeed * 0.6, 'Expected ease-out stop slower than peak');
+  assert.ok(maxStepPx <= 4.5, `Expected smooth 60fps step <= 4.5px, got ${maxStepPx}`);
+  for (let i = 1; i < flipFrames.length; i += 1) {
+    assert.ok(flipFrames[i] - flipFrames[i - 1] >= 10, `Rapid facing flip detected at frames ${flipFrames[i - 1]} & ${flipFrames[i]}`);
+  }
+});
+
 test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zero em-dash', () => {
   const root = process.cwd();
   const appSrc = fs.readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
@@ -1279,7 +1362,8 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(mapSrc.includes('aspect-[1120/680]'), true);
   assert.equal(mapSrc.includes('xMidYMid meet'), true);
   assert.equal(mapSrc.includes('requestAnimationFrame'), true);
-  assert.equal(mapSrc.includes('findRoadPath'), true);
+  const motionSrc = fs.readFileSync(path.join(root, 'src/components/essaytown/essayTownMotion.js'), 'utf8');
+  assert.equal(motionSrc.includes('findRoadPath'), true);
   assert.equal(mapSrc.includes('et-road-walk-a'), false);
   assert.equal(mapSrc.includes('PlotSoilStageOverlay'), true);
   assert.equal(mapSrc.includes('RegionChefArtwork'), true);
@@ -1311,8 +1395,13 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(mapSrc.includes('StationWorkAnimation'), true);
   assert.equal(mapSrc.includes('et-breathe'), true);
   assert.equal(mapSrc.includes('chef_station'), true);
-  assert.equal(mapSrc.includes('findNearestGraphNode'), true);
-  assert.equal(mapSrc.includes('buildSmoothPath'), true);
+  assert.equal(mapSrc.includes('essayTownMotion'), true);
+  assert.equal(mapSrc.includes('EssayTownMapStyles'), true);
+  assert.equal(mapSrc.includes('heroBodyRef'), true);
+  assert.equal(mapSrc.includes('heroFootLRef'), true);
+  assert.equal(mapSrc.includes('et-hero-walking'), false);
+  assert.equal(mapSrc.includes('et-step-fast-l'), false);
+  assert.equal(mapSrc.includes('Math.abs(Math.sin(st.walkPhase))'), false);
   assert.equal(mapSrc.includes('pendingHeroTask'), true);
   assert.equal(mapSrc.includes('onHeroArrive'), true);
   assert.equal(mapSrc.includes('workDurationMs'), true);
@@ -1344,6 +1433,7 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   for (const rel of [
     'src/constants/essayTownData.js',
     'src/components/essaytown/essayTownSprites.js',
+    'src/components/essaytown/essayTownMotion.js',
     'src/components/essaytown/EssayTownIsoMap.jsx',
     'src/components/essaytown/EssayTownMultiFloorFactory.jsx',
     'src/components/essaytown/EssayTownCurriculumModal.jsx',

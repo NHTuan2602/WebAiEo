@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import {
   ESSAY_TOWN_HELPERS,
@@ -9,6 +9,88 @@ import {
 } from '../../constants/essayTownData';
 import { ESSAY_TOWN_PALETTE as P, ESSAY_TOWN_SPRITES } from './essayTownSprites';
 import EssayTownMultiFloorFactory, { PaintedFactoryInteriorOverlay } from './EssayTownMultiFloorFactory';
+import {
+  buildPolylineMetrics,
+  buildSmoothWalkPath,
+  computeEasedWalkSpeed,
+  computeSmoothWalkGait,
+  computeWalkFacing,
+  roundPolylineCorners,
+  samplePolylineAt
+} from './essayTownMotion';
+
+const ESSAY_TOWN_MAP_CSS = `
+  @keyframes et-bob { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-4.5px); } }
+  @keyframes et-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes et-leaf-drift { 0% { transform: translate(0, 0) rotate(0deg); opacity: 0.9; } 50% { transform: translate(-22px, 38px) rotate(110deg); opacity: 0.8; } 100% { transform: translate(12px, 76px) rotate(220deg); opacity: 0; } }
+  @keyframes et-firefly { 0%, 100% { transform: translate(0, 0) scale(0.7); opacity: 0.25; } 50% { transform: translate(12px, -16px) scale(1.25); opacity: 0.95; } }
+  @keyframes et-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.014, 0.986); } }
+  @keyframes et-water-stream { 0% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -11; } }
+  @keyframes et-scrub-l { 0%, 100% { transform: translate(-2px, 0px); } 50% { transform: translate(2.5px, -1px); } }
+  @keyframes et-scrub-r { 0%, 100% { transform: translate(2px, 0px); } 50% { transform: translate(-2.5px, 1px); } }
+  @keyframes et-splash-l { 0% { transform: translate(0, 0) scale(0.7); opacity: 0.9; } 100% { transform: translate(-7px, -6px) scale(1.1); opacity: 0; } }
+  @keyframes et-splash-r { 0% { transform: translate(0, 0) scale(0.7); opacity: 0.9; } 100% { transform: translate(7px, -6px) scale(1.1); opacity: 0; } }
+  @keyframes et-bubble-rise { 0% { transform: translateY(0px) scale(0.7); opacity: 0.9; } 100% { transform: translateY(-13px) scale(1.25); opacity: 0; } }
+  @keyframes et-knead-press { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(4px); } }
+  @keyframes et-dough-squash { 0%, 100% { transform: scale(1, 1); transform-origin: 52px 46px; } 50% { transform: scale(1.12, 0.84); transform-origin: 52px 46px; } }
+  @keyframes et-stir-paddle { 0% { transform: translate(-2.5px, 0px) rotate(-6deg); transform-origin: 52px 42px; } 50% { transform: translate(2.5px, 1px) rotate(6deg); transform-origin: 52px 42px; } 100% { transform: translate(-2.5px, 0px) rotate(-6deg); transform-origin: 52px 42px; } }
+  @keyframes et-kettle-pour { 0%, 100% { transform: rotate(0deg); transform-origin: 45px 36px; } 50% { transform: rotate(12deg); transform-origin: 45px 36px; } }
+  @keyframes et-press-pump { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(5px); } }
+  @keyframes et-trowel-dig { 0%, 100% { transform: rotate(-14deg) translateY(0px); transform-origin: 0px 0px; } 50% { transform: rotate(22deg) translateY(3px); transform-origin: 0px 0px; } }
+  @keyframes et-lift-up { 0%, 100% { transform: translate(32px, -2px); } 50% { transform: translate(32px, -9px); } }
+  @keyframes et-arm-wave { 0%, 100% { transform: rotate(-28deg); transform-origin: 46px 44px; } 50% { transform: rotate(-52deg); transform-origin: 46px 44px; } }
+  @keyframes et-drop-fall { 0% { transform: translate(0px, 0px); opacity: 0.95; } 100% { transform: translate(2px, 14px); opacity: 0; } }
+  @keyframes et-seed-drop { 0% { transform: translate(0px, 0px); opacity: 1; } 100% { transform: translate(1px, 13px); opacity: 0; } }
+  @keyframes et-eye-blink { 0%, 92%, 100% { transform: scaleY(1); transform-origin: 32px 27.5px; } 95% { transform: scaleY(0.12); transform-origin: 32px 27.5px; } }
+  @keyframes et-sparkle { 0%, 100% { transform: scale(0.6); opacity: 0.35; } 50% { transform: scale(1.3); opacity: 1; } }
+  @keyframes et-steam { 0% { transform: translateY(0px) scale(0.75); opacity: 0.85; } 100% { transform: translateY(-28px) scale(1.55); opacity: 0; } }
+  @keyframes et-hero-ring { 0%, 100% { transform: scale(1); opacity: 0.45; } 50% { transform: scale(1.12); opacity: 0.72; } }
+  @keyframes et-fx-float { 0% { transform: translate(0px, -64px) scale(0.8); opacity: 0; } 15% { transform: translate(0px, -78px) scale(1.06); opacity: 1; } 85% { transform: translate(0px, -96px) scale(1); opacity: 1; } 100% { transform: translate(0px, -110px) scale(0.9); opacity: 0; } }
+  @keyframes et-conveyor-slide { 0% { transform: translate(var(--et-x1), var(--et-y1)); opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { transform: translate(var(--et-x2), var(--et-y2)); opacity: 0; } }
+  @keyframes et-belt-flow { 0% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -16; } }
+  @keyframes et-dough-puff { 0%, 100% { transform: scale(0.92); } 50% { transform: scale(1.18); } }
+  @keyframes et-autumn-wobble { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+  @keyframes et-coin-burst { 0% { transform: translateY(0px) scale(0.75); opacity: 0; } 18% { transform: translateY(-16px) scale(1.12); opacity: 1; } 82% { transform: translateY(-42px) scale(1); opacity: 1; } 100% { transform: translateY(-60px) scale(0.9); opacity: 0; } }
+  @keyframes et-guide-bounce { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
+  .et-belt-flow { animation: et-belt-flow 0.7s linear infinite; }
+  .et-dough-puff { animation: et-dough-puff 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .et-autumn-wobble { animation: et-autumn-wobble 0.9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .et-coin-burst { animation: et-coin-burst 2.6s ease-out forwards; }
+  .et-guide-bounce { animation: et-guide-bounce 0.85s ease-in-out infinite; }
+  .et-bob { animation: et-bob 1.3s ease-in-out infinite; }
+  .et-spin { animation: et-spin linear infinite; transform-box: fill-box; transform-origin: center; }
+  .et-leaf-drift { animation: et-leaf-drift 4.8s ease-in-out infinite; }
+  .et-firefly { animation: et-firefly 3.2s ease-in-out infinite; }
+  .et-breathe { animation: et-breathe 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
+  .et-water-stream { animation: et-water-stream 0.45s linear infinite; }
+  .et-scrub-l { animation: et-scrub-l 0.34s ease-in-out infinite; }
+  .et-scrub-r { animation: et-scrub-r 0.34s ease-in-out infinite; }
+  .et-splash-l { animation: et-splash-l 0.65s ease-out infinite; }
+  .et-splash-r { animation: et-splash-r 0.65s ease-out infinite; }
+  .et-bubble-rise { animation: et-bubble-rise 1.35s ease-out infinite; }
+  .et-knead-press { animation: et-knead-press 0.55s ease-in-out infinite; }
+  .et-dough-squash { animation: et-dough-squash 0.55s ease-in-out infinite; }
+  .et-stir-paddle { animation: et-stir-paddle 0.9s ease-in-out infinite; }
+  .et-kettle-pour { animation: et-kettle-pour 1.4s ease-in-out infinite; }
+  .et-press-pump { animation: et-press-pump 0.72s ease-in-out infinite; }
+  .et-trowel-dig { animation: et-trowel-dig 0.62s ease-in-out infinite; }
+  .et-lift-up { animation: et-lift-up 0.9s ease-in-out infinite; }
+  .et-arm-wave { animation: et-arm-wave 0.45s ease-in-out infinite; }
+  .et-drop-fall { animation: et-drop-fall 0.65s linear infinite; }
+  .et-seed-drop { animation: et-seed-drop 0.72s ease-in infinite; }
+  .et-eye-blink { animation: et-eye-blink 4.2s ease-in-out infinite; }
+  .et-sparkle { animation: et-sparkle 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .et-hero-ring { animation: et-hero-ring 2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .et-fx-float { animation: et-fx-float 2.4s ease-out forwards; }
+  .et-steam { animation: et-steam 2.3s ease-out infinite; }
+  .et-conveyor-item { animation: et-conveyor-slide linear infinite; }
+  .et-hotspot { fill: #fde047; fill-opacity: 0; stroke: #fde047; stroke-width: 0; transition: all 0.16s ease; }
+  .et-hotspot:hover { fill-opacity: 0.14; stroke-width: 3; stroke-dasharray: 8 6; }
+`;
+
+const EssayTownMapStyles = memo(function EssayTownMapStyles() {
+  return <style>{ESSAY_TOWN_MAP_CSS}</style>;
+});
 
 // ==========================================
 // 7-REGION CALIBRATED DIORAMA CONFIGS (1120x680)
@@ -309,98 +391,6 @@ const REGION_VISUALS = {
   }
 };
 
-function findNearestGraphNode(graph, x, y) {
-  if (!graph?.nodes) return null;
-  let bestKey = graph.defaultNode || Object.keys(graph.nodes)[0];
-  let bestDist = Infinity;
-  for (const [key, [nx, ny]] of Object.entries(graph.nodes)) {
-    const d = Math.hypot(nx - x, ny - y);
-    if (d < bestDist) {
-      bestDist = d;
-      bestKey = key;
-    }
-  }
-  return bestKey;
-}
-
-function findRoadPath(graph, fromNode, toNode) {
-  if (!graph || !graph.nodes[toNode]) return [];
-  if (!fromNode || !graph.nodes[fromNode] || fromNode === toNode) return [graph.nodes[toNode]];
-  const adj = {};
-  for (const k of Object.keys(graph.nodes)) adj[k] = [];
-  for (const [a, b] of graph.edges) {
-    adj[a]?.push(b);
-    adj[b]?.push(a);
-  }
-  const queue = [[fromNode]];
-  const visited = new Set([fromNode]);
-  while (queue.length > 0) {
-    const path = queue.shift();
-    const cur = path[path.length - 1];
-    if (cur === toNode) return path.map(n => graph.nodes[n]);
-    for (const nxt of adj[cur] || []) {
-      if (!visited.has(nxt)) {
-        visited.add(nxt);
-        queue.push([...path, nxt]);
-      }
-    }
-  }
-  return [graph.nodes[fromNode], graph.nodes[toNode]];
-}
-
-function buildSmoothPath(graph, curX, curY, targetNode) {
-  const startNode = findNearestGraphNode(graph, curX, curY) || targetNode;
-  const raw = findRoadPath(graph, startNode, targetNode);
-  if (!raw.length) return [[curX, curY]];
-  const pts = raw.map(p => [p[0], p[1]]);
-  pts[0] = [curX, curY];
-  // Anti-backtrack prune: drop intermediate node if going to it moves backwards or barely moves
-  while (pts.length >= 3) {
-    const [ax, ay] = pts[0];
-    const [bx, by] = pts[1];
-    const [cx, cy] = pts[2];
-    const v1x = bx - ax;
-    const v1y = by - ay;
-    const v2x = cx - bx;
-    const v2y = cy - by;
-    const len1 = Math.hypot(v1x, v1y);
-    if (len1 < 12 || (v1x * v2x + v1y * v2y) < 0) {
-      pts.splice(1, 1);
-    } else {
-      break;
-    }
-  }
-  return pts;
-}
-
-function buildPolylineMetrics(points) {
-  const segs = [];
-  let total = 0;
-  for (let i = 0; i < points.length - 1; i += 1) {
-    const [x1, y1] = points[i];
-    const [x2, y2] = points[i + 1];
-    const len = Math.hypot(x2 - x1, y2 - y1);
-    if (len > 0.01) {
-      segs.push({ x1, y1, x2, y2, len, start: total });
-      total += len;
-    }
-  }
-  return { segs, total };
-}
-
-function samplePolyline(metrics, dist) {
-  if (!metrics.segs.length) return { x: 0, y: 0, dx: 1 };
-  const clamped = Math.max(0, Math.min(metrics.total, dist));
-  for (const s of metrics.segs) {
-    if (clamped <= s.start + s.len) {
-      const t = (clamped - s.start) / s.len;
-      return { x: s.x1 + (s.x2 - s.x1) * t, y: s.y1 + (s.y2 - s.y1) * t, dx: s.x2 - s.x1 };
-    }
-  }
-  const last = metrics.segs[metrics.segs.length - 1];
-  return { x: last.x2, y: last.y2, dx: last.x2 - last.x1 };
-}
-
 function formatTimerShort(ms) {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
   const m = Math.floor(totalSec / 60);
@@ -562,7 +552,17 @@ function StationWorkAnimation({ regionId = 'tomato_education' }) {
 // ==========================================
 // 1. UNIFIED PLAYER HERO AVATAR (UNMISTAKABLE FEMALE VS MALE!)
 // ==========================================
-function ChibiAvatarArtwork({ avatar = {}, animated = false, workMode = 'idle_work', cropKind = 'tomato', regionId = 'tomato_education' }) {
+const ChibiAvatarArtwork = memo(function ChibiAvatarArtwork({
+  avatar = {},
+  animated = false,
+  workMode = 'idle_work',
+  cropKind = 'tomato',
+  regionId = 'tomato_education',
+  footLRef = null,
+  footRRef = null,
+  armLRef = null,
+  armRRef = null
+}) {
   const skinHex = (ESSAY_TOWN_WARDROBE.skins.find(s => s.id === avatar?.skin) || ESSAY_TOWN_WARDROBE.skins[0]).hex;
   const hairHex = (ESSAY_TOWN_WARDROBE.hairColors.find(h => h.id === avatar?.hairColor) || ESSAY_TOWN_WARDROBE.hairColors[0]).hex;
   const outfit = ESSAY_TOWN_WARDROBE.outfits.find(o => o.id === avatar?.outfit) || ESSAY_TOWN_WARDROBE.outfits[0];
@@ -571,20 +571,15 @@ function ChibiAvatarArtwork({ avatar = {}, animated = false, workMode = 'idle_wo
   const isFemale = avatar?.gender !== 'male';
   const isFarmerPlaid = outfit.id === 'farmer';
 
-  // NO sideways body rocking when standing! Gentle breathing only; stride ONLY when walking.
-  const bodyAnimClass = !animated ? undefined : (workMode === 'walking' ? 'et-hero-walking' : 'et-breathe');
-  const stepLClass = animated && workMode === 'walking' ? 'et-step-fast-l' : undefined;
-  const stepRClass = animated && workMode === 'walking' ? 'et-step-fast-r' : undefined;
-  const armLClass = animated && workMode === 'walking' ? 'et-arm-fast-l' : undefined;
-  const armRClass = animated
-    ? (workMode === 'walking' ? 'et-arm-fast-r' : (workMode === 'selling' ? 'et-arm-wave' : undefined))
-    : undefined;
+  // Single unified motion source: RAF drives gait while walking; CSS only gently breathes when idle/working!
+  const bodyAnimClass = !animated ? undefined : (workMode === 'walking' ? undefined : 'et-breathe');
+  const armRWaveClass = animated && workMode === 'selling' ? 'et-arm-wave' : undefined;
 
   return (
     <g className={bodyAnimClass}>
       <ellipse cx="32" cy="61" rx="15" ry="5" fill={INK} opacity="0.22" />
-      <g className={stepLClass}><ellipse cx="24" cy="56" rx="5" ry="3.8" fill="#7a5030" stroke={INK} strokeWidth="1.85" /></g>
-      <g className={stepRClass}><ellipse cx="40" cy="56" rx="5" ry="3.8" fill="#7a5030" stroke={INK} strokeWidth="1.85" /></g>
+      <g ref={footLRef}><ellipse cx="24" cy="56" rx="5" ry="3.8" fill="#7a5030" stroke={INK} strokeWidth="1.85" /></g>
+      <g ref={footRRef}><ellipse cx="40" cy="56" rx="5" ry="3.8" fill="#7a5030" stroke={INK} strokeWidth="1.85" /></g>
 
       {/* Distinct Female A-line Dress vs Male Overalls/Pants */}
       {isFemale ? (
@@ -607,8 +602,8 @@ function ChibiAvatarArtwork({ avatar = {}, animated = false, workMode = 'idle_wo
         <StationWorkAnimation regionId={regionId} />
       ) : (
         <>
-          <g className={armLClass}><ellipse cx="14.5" cy="46" rx="4.4" ry="3.8" fill={skinHex} stroke={INK} strokeWidth="1.75" /></g>
-          <g className={armRClass}>
+          <g ref={armLRef}><ellipse cx="14.5" cy="46" rx="4.4" ry="3.8" fill={skinHex} stroke={INK} strokeWidth="1.75" /></g>
+          <g ref={armRRef} className={armRWaveClass}>
             <ellipse cx="49.5" cy="46" rx="4.4" ry="3.8" fill={skinHex} stroke={INK} strokeWidth="1.75" />
             {animated && workMode === 'watering' && (
               <g transform="translate(52, 43) rotate(24)">
@@ -704,7 +699,7 @@ function ChibiAvatarArtwork({ avatar = {}, animated = false, workMode = 'idle_wo
       )}
     </g>
   );
-}
+});
 
 export function ChibiAvatarSvg({ avatar = {}, size = 50, animated = false, workMode = 'idle_work', className = '' }) {
   return (
@@ -1425,7 +1420,12 @@ export default function EssayTownIsoMap({
   const prevMastery = prevId ? regionMastery?.[prevId] : null;
 
   const heroGroupRef = useRef(null);
+  const heroBodyRef = useRef(null);
   const heroFlipRef = useRef(null);
+  const heroFootLRef = useRef(null);
+  const heroFootRRef = useRef(null);
+  const heroArmLRef = useRef(null);
+  const heroArmRRef = useRef(null);
   const workBarGroupRef = useRef(null);
   const workBarFillRef = useRef(null);
   const workBarTextRef = useRef(null);
@@ -1438,9 +1438,8 @@ export default function EssayTownIsoMap({
     x: 478,
     y: 466,
     facing: 1,
-    path: [],
-    segIdx: 0,
-    segDist: 0,
+    metrics: null,
+    dist: 0,
     walkPhase: 0,
     isWalking: false,
     isWorking: false,
@@ -1457,7 +1456,7 @@ export default function EssayTownIsoMap({
   const harvesterFillRef = useRef(null);
   const npcPlanterGroupRef = useRef(null);
   const npcPlanterFlipRef = useRef(null);
-  const npcStateRef = useRef({ carrierDist: 0, carrierDir: 1, planterDist: 0, planterDir: 1 });
+  const npcStateRef = useRef({ carrierDist: 0, carrierDir: 1, carrierFacing: 1, planterDist: 0, planterDir: 1, planterFacing: 1 });
 
   const planterLvl = Number(helpers?.auto_planter?.level || 0);
   const harvesterLvl = Number(helpers?.auto_harvester?.level || 0);
@@ -1506,9 +1505,8 @@ export default function EssayTownIsoMap({
       st.targetNode = def;
       st.x = dx;
       st.y = dy;
-      st.path = [];
-      st.segIdx = 0;
-      st.segDist = 0;
+      st.metrics = null;
+      st.dist = 0;
       st.walkPhase = 0;
       st.isWalking = false;
       st.isWorking = false;
@@ -1519,24 +1517,29 @@ export default function EssayTownIsoMap({
       st.arrivedAtMs = 0;
       st.handledTaskId = 0;
       st.pendingTask = null;
-      npcStateRef.current = { carrierDist: 0, carrierDir: 1, planterDist: 0, planterDir: 1 };
+      npcStateRef.current = { carrierDist: 0, carrierDir: 1, carrierFacing: 1, planterDist: 0, planterDir: 1, planterFacing: 1 };
       if (workBarGroupRef.current) workBarGroupRef.current.style.display = 'none';
+      if (heroBodyRef.current) heroBodyRef.current.setAttribute('transform', 'translate(0, 0)');
+      if (heroFootLRef.current) heroFootLRef.current.removeAttribute('transform');
+      if (heroFootRRef.current) heroFootRRef.current.removeAttribute('transform');
+      if (heroArmLRef.current) heroArmLRef.current.removeAttribute('transform');
+      if (heroArmRRef.current) heroArmRRef.current.removeAttribute('transform');
     }
     if (heroGroupRef.current) {
-      heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
+      heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(2)}, ${st.y.toFixed(2)})`);
     }
     if (heroFlipRef.current) {
       heroFlipRef.current.setAttribute('transform', `scale(${st.facing}, 1)`);
     }
     if (harvesterHired && npcCarrierGroupRef.current && graph.patrolCarrier?.length) {
-      const cMetrics = buildPolylineMetrics(graph.patrolCarrier.map(n => graph.nodes[n]).filter(Boolean));
-      const cp = samplePolyline(cMetrics, npcStateRef.current.carrierDist || 0);
-      npcCarrierGroupRef.current.setAttribute('transform', `translate(${cp.x.toFixed(1)}, ${cp.y.toFixed(1)})`);
+      const cMetrics = buildPolylineMetrics(roundPolylineCorners(graph.patrolCarrier.map(n => graph.nodes[n]).filter(Boolean), 20, 4));
+      const cp = samplePolylineAt(cMetrics, npcStateRef.current.carrierDist || 0);
+      npcCarrierGroupRef.current.setAttribute('transform', `translate(${cp.x.toFixed(2)}, ${cp.y.toFixed(2)})`);
     }
     if (planterHired && npcPlanterGroupRef.current && graph.patrolPlanter?.length) {
-      const pMetrics = buildPolylineMetrics(graph.patrolPlanter.map(n => graph.nodes[n]).filter(Boolean));
-      const pp = samplePolyline(pMetrics, npcStateRef.current.planterDist || 0);
-      npcPlanterGroupRef.current.setAttribute('transform', `translate(${pp.x.toFixed(1)}, ${pp.y.toFixed(1)})`);
+      const pMetrics = buildPolylineMetrics(roundPolylineCorners(graph.patrolPlanter.map(n => graph.nodes[n]).filter(Boolean), 20, 4));
+      const pp = samplePolylineAt(pMetrics, npcStateRef.current.planterDist || 0);
+      npcPlanterGroupRef.current.setAttribute('transform', `translate(${pp.x.toFixed(2)}, ${pp.y.toFixed(2)})`);
     }
   }, [currentRegion, isRegionUnlocked, visual.graph, harvesterHired, planterHired]);
 
@@ -1544,6 +1547,14 @@ export default function EssayTownIsoMap({
     const graph = visual.graph;
     if (!graph) return;
     const st = heroStateRef.current;
+
+    const resetNeutralPose = () => {
+      if (heroBodyRef.current) heroBodyRef.current.setAttribute('transform', 'translate(0, 0)');
+      if (heroFootLRef.current) heroFootLRef.current.removeAttribute('transform');
+      if (heroFootRRef.current) heroFootRRef.current.removeAttribute('transform');
+      if (heroArmLRef.current) heroArmLRef.current.removeAttribute('transform');
+      if (heroArmRRef.current) heroArmRRef.current.removeAttribute('transform');
+    };
 
     const getWorkMeta = (arrivalWork) => {
       if (arrivalWork === 'watering') return { durationMs: 1500, label: 'Đang tưới nước...', color: '#38bdf8' };
@@ -1558,13 +1569,15 @@ export default function EssayTownIsoMap({
       st.node = targetNode;
       st.targetNode = targetNode;
       st.isWalking = false;
-      st.path = [];
+      st.metrics = null;
+      st.dist = 0;
       st.pendingTask = null;
       st.isWorking = true;
       st.workStartMs = performance.now();
       st.workDurationMs = wm.durationMs;
       st.workTask = taskObj;
       st.arrivalWork = arrivalWork;
+      resetNeutralPose();
       if (workBarGroupRef.current) workBarGroupRef.current.style.display = 'inline';
       if (workBarTextRef.current) workBarTextRef.current.textContent = wm.label;
       if (workBarFillRef.current) {
@@ -1576,7 +1589,6 @@ export default function EssayTownIsoMap({
 
     const startWalkTo = (targetNode, arrivalWork, taskObj = null) => {
       const [tx, ty] = graph.nodes[targetNode] || [st.x, st.y];
-      // Anti-spam #1: if already walking to or working on this exact target, ignore duplicate reset!
       if ((st.isWalking || st.isWorking) && st.targetNode === targetNode) {
         if (!st.isWorking) {
           st.arrivalWork = arrivalWork;
@@ -1584,12 +1596,12 @@ export default function EssayTownIsoMap({
         }
         return;
       }
-      // Already standing at the target -> play realistic timed work right here (no fake walk, stay put!)
       if (!st.isWalking && Math.hypot(tx - st.x, ty - st.y) < 18) {
-        if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
+        if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(2)}, ${st.y.toFixed(2)})`);
         if (taskObj) {
           beginTimedWork(targetNode, arrivalWork, taskObj);
         } else {
+          resetNeutralPose();
           st.node = targetNode;
           st.targetNode = targetNode;
           st.arrivedAtMs = Date.now();
@@ -1597,30 +1609,28 @@ export default function EssayTownIsoMap({
         }
         return;
       }
-      // Redirecting to a different target cancels any previous timed work pill cleanly
       if (st.isWorking) {
         st.isWorking = false;
         st.workTask = null;
         if (workBarGroupRef.current) workBarGroupRef.current.style.display = 'none';
       }
-      const pts = buildSmoothPath(graph, st.x, st.y, targetNode);
-      if (pts.length > 1) {
+      const { metrics } = buildSmoothWalkPath(graph, st.x, st.y, targetNode, 24, 5);
+      if (metrics.total > 2) {
         st.targetNode = targetNode;
         st.arrivalWork = arrivalWork;
         st.pendingTask = taskObj;
-        st.path = pts;
-        st.segIdx = 0;
-        st.segDist = 0;
-        st.walkPhase = 0;
+        st.metrics = metrics;
+        st.dist = 0;
         st.isWalking = true;
         setHeroWorkMode('walking');
       } else {
         st.x = tx;
         st.y = ty;
-        if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${tx.toFixed(1)}, ${ty.toFixed(1)})`);
+        if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${tx.toFixed(2)}, ${ty.toFixed(2)})`);
         if (taskObj) {
           beginTimedWork(targetNode, arrivalWork, taskObj);
         } else {
+          resetNeutralPose();
           st.node = targetNode;
           st.targetNode = targetNode;
           st.arrivedAtMs = Date.now();
@@ -1644,8 +1654,6 @@ export default function EssayTownIsoMap({
       return undefined;
     }
 
-    // Stay Put rule: NEVER auto-walk hero back to chef_station or factory_desk!
-    // Only calmly stop station_work animation if factory finished processing while hero is standing idle.
     if (!anyRegionFactoryProcessing && !st.isWalking && !st.isWorking && heroWorkMode === 'station_work') {
       const id = setTimeout(() => setHeroWorkMode('idle_work'), 0);
       return () => clearTimeout(id);
@@ -1657,50 +1665,56 @@ export default function EssayTownIsoMap({
     if (!isRegionUnlocked) return undefined;
     const graph = visual.graph;
     if (!graph) return undefined;
-    const carrierMetrics = buildPolylineMetrics((graph.patrolCarrier || []).map(n => graph.nodes[n]).filter(Boolean));
-    const planterMetrics = buildPolylineMetrics((graph.patrolPlanter || []).map(n => graph.nodes[n]).filter(Boolean));
+    const carrierMetrics = buildPolylineMetrics(
+      roundPolylineCorners((graph.patrolCarrier || []).map(n => graph.nodes[n]).filter(Boolean), 20, 4)
+    );
+    const planterMetrics = buildPolylineMetrics(
+      roundPolylineCorners((graph.patrolPlanter || []).map(n => graph.nodes[n]).filter(Boolean), 20, 4)
+    );
     let rafId = 0;
-    let prevTs = performance.now();
+    let prevTs = null;
+
+    const resetNeutralLimbs = () => {
+      if (heroBodyRef.current) heroBodyRef.current.setAttribute('transform', 'translate(0, 0)');
+      if (heroFootLRef.current) heroFootLRef.current.removeAttribute('transform');
+      if (heroFootRRef.current) heroFootRRef.current.removeAttribute('transform');
+      if (heroArmLRef.current) heroArmLRef.current.removeAttribute('transform');
+      if (heroArmRRef.current) heroArmRRef.current.removeAttribute('transform');
+    };
 
     const tick = (now) => {
-      const dt = Math.min(0.05, Math.max(0.001, (now - prevTs) / 1000));
+      const dt = prevTs === null ? 0.016 : Math.min(0.033, Math.max(0.001, (now - prevTs) / 1000));
       prevTs = now;
 
       const st = heroStateRef.current;
-      if (st.isWalking && st.path.length > 1) {
-        let step = 340 * dt;
-        while (step > 0 && st.segIdx < st.path.length - 1) {
-          const [ax, ay] = st.path[st.segIdx];
-          const [bx, by] = st.path[st.segIdx + 1];
-          const segLen = Math.hypot(bx - ax, by - ay);
-          if (segLen < 0.01) { st.segIdx += 1; st.segDist = 0; continue; }
-          const remain = segLen - st.segDist;
-          if (step < remain) {
-            st.segDist += step;
-            const t = st.segDist / segLen;
-            st.x = ax + (bx - ax) * t;
-            st.y = ay + (by - ay) * t;
-            if (Math.abs(bx - ax) > 0.5) st.facing = bx >= ax ? 1 : -1;
-            step = 0;
-          } else {
-            step -= remain;
-            st.segIdx += 1;
-            st.segDist = 0;
-            st.x = bx;
-            st.y = by;
-            if (Math.abs(bx - ax) > 0.5) st.facing = bx >= ax ? 1 : -1;
-          }
-        }
-        st.walkPhase += dt * 13;
-        const hopY = -Math.abs(Math.sin(st.walkPhase)) * 4.5;
-        if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${(st.y + hopY).toFixed(1)})`);
+      if (st.isWalking && st.metrics && st.metrics.total > 0.5) {
+        const speed = computeEasedWalkSpeed(st.dist, st.metrics.total, 215);
+        const stepPx = speed * dt;
+        st.dist = Math.min(st.metrics.total, st.dist + stepPx);
+        const p = samplePolylineAt(st.metrics, st.dist);
+        const lookP = samplePolylineAt(st.metrics, Math.min(st.metrics.total, st.dist + 28));
+        st.x = p.x;
+        st.y = p.y;
+        st.facing = computeWalkFacing(st.facing, p.dx, lookP.dx, 0.28);
+        st.walkPhase += stepPx * 0.095;
+        const gait = computeSmoothWalkGait(st.walkPhase);
+
+        if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(2)}, ${st.y.toFixed(2)})`);
+        if (heroBodyRef.current) heroBodyRef.current.setAttribute('transform', `translate(0, ${gait.bodyBobY.toFixed(2)}) rotate(${gait.bodyTiltDeg.toFixed(2)})`);
         if (heroFlipRef.current) heroFlipRef.current.setAttribute('transform', `scale(${st.facing}, 1)`);
-        if (st.segIdx >= st.path.length - 1) {
+        if (heroFootLRef.current) heroFootLRef.current.setAttribute('transform', `translate(0, ${gait.footLY.toFixed(2)})`);
+        if (heroFootRRef.current) heroFootRRef.current.setAttribute('transform', `translate(0, ${gait.footRY.toFixed(2)})`);
+        if (heroArmLRef.current) heroArmLRef.current.setAttribute('transform', `rotate(${gait.armLRot.toFixed(1)}, 14.5, 46)`);
+        if (heroArmRRef.current) heroArmRRef.current.setAttribute('transform', `rotate(${gait.armRRot.toFixed(1)}, 49.5, 46)`);
+
+        if (st.dist >= st.metrics.total - 0.5) {
           st.isWalking = false;
-          st.path = [];
+          st.metrics = null;
+          st.dist = 0;
           st.node = st.targetNode;
           st.arrivedAtMs = Date.now();
-          if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
+          resetNeutralLimbs();
+          if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(2)}, ${st.y.toFixed(2)})`);
           if (st.pendingTask) {
             const nextTask = st.pendingTask;
             st.pendingTask = null;
@@ -1727,7 +1741,7 @@ export default function EssayTownIsoMap({
           }
         }
       } else if (st.isWorking) {
-        if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
+        if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(2)}, ${st.y.toFixed(2)})`);
         const pct = Math.min(1, (now - st.workStartMs) / Math.max(1, st.workDurationMs));
         if (workBarFillRef.current) {
           workBarFillRef.current.setAttribute('width', Math.max(2, Math.round(pct * 68)).toString());
@@ -1738,12 +1752,12 @@ export default function EssayTownIsoMap({
           st.workTask = null;
           st.arrivedAtMs = Date.now();
           if (workBarGroupRef.current) workBarGroupRef.current.style.display = 'none';
-          // Stay right here calmly breathing at the exact plot/machine!
+          resetNeutralLimbs();
           setHeroWorkMode(st.arrivalWork === 'station_work' && !chefHiredRef.current ? 'station_work' : 'idle_work');
           if (doneTask) onHeroArriveRef.current?.(doneTask);
         }
       } else if (heroGroupRef.current) {
-        heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
+        heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(2)}, ${st.y.toFixed(2)})`);
       }
 
       const nSt = npcStateRef.current;
@@ -1751,12 +1765,13 @@ export default function EssayTownIsoMap({
         nSt.carrierDist += harvesterSpeed * dt * nSt.carrierDir;
         if (nSt.carrierDist >= carrierMetrics.total) { nSt.carrierDist = carrierMetrics.total; nSt.carrierDir = -1; }
         else if (nSt.carrierDist <= 0) { nSt.carrierDist = 0; nSt.carrierDir = 1; }
-        const p = samplePolyline(carrierMetrics, nSt.carrierDist);
-        const hop = -Math.abs(Math.sin(nSt.carrierDist * 0.14)) * 4.2;
-        const tilt = Math.sin(nSt.carrierDist * 0.14) * 3.5;
-        const dir = (p.dx * nSt.carrierDir) >= 0 ? 1 : -1;
-        npcCarrierGroupRef.current.setAttribute('transform', `translate(${p.x.toFixed(1)}, ${(p.y + hop).toFixed(1)})`);
-        if (npcCarrierFlipRef.current) npcCarrierFlipRef.current.setAttribute('transform', `rotate(${tilt.toFixed(1)}) scale(${dir}, 1)`);
+        const p = samplePolylineAt(carrierMetrics, nSt.carrierDist);
+        const s = Math.sin(nSt.carrierDist * 0.095);
+        const bob = -(s * s) * 2.2;
+        const tilt = s * 1.8;
+        nSt.carrierFacing = computeWalkFacing(nSt.carrierFacing || 1, p.dx * nSt.carrierDir, 0, 0.28);
+        npcCarrierGroupRef.current.setAttribute('transform', `translate(${p.x.toFixed(2)}, ${p.y.toFixed(2)})`);
+        if (npcCarrierFlipRef.current) npcCarrierFlipRef.current.setAttribute('transform', `translate(0, ${bob.toFixed(2)}) rotate(${tilt.toFixed(2)}) scale(${nSt.carrierFacing}, 1)`);
         if (harvesterFillRef.current) harvesterFillRef.current.style.display = (nSt.carrierDir === -1 && hasRipeOrRawRef.current) ? 'inline' : 'none';
       }
 
@@ -1764,12 +1779,13 @@ export default function EssayTownIsoMap({
         nSt.planterDist += planterSpeed * dt * nSt.planterDir;
         if (nSt.planterDist >= planterMetrics.total) { nSt.planterDist = planterMetrics.total; nSt.planterDir = -1; }
         else if (nSt.planterDist <= 0) { nSt.planterDist = 0; nSt.planterDir = 1; }
-        const p = samplePolyline(planterMetrics, nSt.planterDist);
-        const hop = -Math.abs(Math.sin(nSt.planterDist * 0.14)) * 4.0;
-        const tilt = Math.sin(nSt.planterDist * 0.14) * 3.2;
-        const dir = (p.dx * nSt.planterDir) >= 0 ? 1 : -1;
-        npcPlanterGroupRef.current.setAttribute('transform', `translate(${p.x.toFixed(1)}, ${(p.y + hop).toFixed(1)})`);
-        if (npcPlanterFlipRef.current) npcPlanterFlipRef.current.setAttribute('transform', `rotate(${tilt.toFixed(1)}) scale(${dir}, 1)`);
+        const p = samplePolylineAt(planterMetrics, nSt.planterDist);
+        const s = Math.sin(nSt.planterDist * 0.095);
+        const bob = -(s * s) * 2.0;
+        const tilt = s * 1.6;
+        nSt.planterFacing = computeWalkFacing(nSt.planterFacing || 1, p.dx * nSt.planterDir, 0, 0.28);
+        npcPlanterGroupRef.current.setAttribute('transform', `translate(${p.x.toFixed(2)}, ${p.y.toFixed(2)})`);
+        if (npcPlanterFlipRef.current) npcPlanterFlipRef.current.setAttribute('transform', `translate(0, ${bob.toFixed(2)}) rotate(${tilt.toFixed(2)}) scale(${nSt.planterFacing}, 1)`);
       }
 
       rafId = requestAnimationFrame(tick);
@@ -1798,94 +1814,7 @@ export default function EssayTownIsoMap({
 
   return (
     <div className="et-map relative w-full aspect-[1120/680] max-h-[640px] mx-auto rounded-2xl border-2 border-[#4e342e]/40 overflow-hidden select-none bg-[#b3c572] shadow-[0_6px_0_rgba(78,52,46,0.2)]">
-      <style>{`
-        @keyframes et-bob { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-4.5px); } }
-        @keyframes et-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-        @keyframes et-leaf-drift { 0% { transform: translate(0, 0) rotate(0deg); opacity: 0.9; } 50% { transform: translate(-22px, 38px) rotate(110deg); opacity: 0.8; } 100% { transform: translate(12px, 76px) rotate(220deg); opacity: 0; } }
-        @keyframes et-firefly { 0%, 100% { transform: translate(0, 0) scale(0.7); opacity: 0.25; } 50% { transform: translate(12px, -16px) scale(1.25); opacity: 0.95; } }
-        @keyframes et-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.014, 0.986); } }
-        @keyframes et-hero-walking { 0%, 100% { transform: rotate(0deg) scale(1, 1); } 25% { transform: rotate(-2.5deg) scale(0.99, 1.02); } 75% { transform: rotate(2.5deg) scale(1.02, 0.99); } }
-        @keyframes et-water-stream { 0% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -11; } }
-        @keyframes et-scrub-l { 0%, 100% { transform: translate(-2px, 0px); } 50% { transform: translate(2.5px, -1px); } }
-        @keyframes et-scrub-r { 0%, 100% { transform: translate(2px, 0px); } 50% { transform: translate(-2.5px, 1px); } }
-        @keyframes et-splash-l { 0% { transform: translate(0, 0) scale(0.7); opacity: 0.9; } 100% { transform: translate(-7px, -6px) scale(1.1); opacity: 0; } }
-        @keyframes et-splash-r { 0% { transform: translate(0, 0) scale(0.7); opacity: 0.9; } 100% { transform: translate(7px, -6px) scale(1.1); opacity: 0; } }
-        @keyframes et-bubble-rise { 0% { transform: translateY(0px) scale(0.7); opacity: 0.9; } 100% { transform: translateY(-13px) scale(1.25); opacity: 0; } }
-        @keyframes et-knead-press { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(4px); } }
-        @keyframes et-dough-squash { 0%, 100% { transform: scale(1, 1); transform-origin: 52px 46px; } 50% { transform: scale(1.12, 0.84); transform-origin: 52px 46px; } }
-        @keyframes et-stir-paddle { 0% { transform: translate(-2.5px, 0px) rotate(-6deg); transform-origin: 52px 42px; } 50% { transform: translate(2.5px, 1px) rotate(6deg); transform-origin: 52px 42px; } 100% { transform: translate(-2.5px, 0px) rotate(-6deg); transform-origin: 52px 42px; } }
-        @keyframes et-kettle-pour { 0%, 100% { transform: rotate(0deg); transform-origin: 45px 36px; } 50% { transform: rotate(12deg); transform-origin: 45px 36px; } }
-        @keyframes et-press-pump { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(5px); } }
-        @keyframes et-trowel-dig { 0%, 100% { transform: rotate(-14deg) translateY(0px); transform-origin: 0px 0px; } 50% { transform: rotate(22deg) translateY(3px); transform-origin: 0px 0px; } }
-        @keyframes et-lift-up { 0%, 100% { transform: translate(32px, -2px); } 50% { transform: translate(32px, -9px); } }
-        @keyframes et-step-l { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-3px); } }
-        @keyframes et-step-r { 0%, 100% { transform: translateY(-3px); } 50% { transform: translateY(0px); } }
-        @keyframes et-step-fast-l { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-5px); } }
-        @keyframes et-step-fast-r { 0%, 100% { transform: translateY(-5px); } 50% { transform: translateY(1px); } }
-        @keyframes et-arm-l { 0%, 100% { transform: translateY(0px) rotate(-8deg); transform-origin: 18px 44px; } 50% { transform: translateY(-2px) rotate(10deg); transform-origin: 18px 44px; } }
-        @keyframes et-arm-work { 0%, 100% { transform: translateY(0px) rotate(-10deg); transform-origin: 46px 44px; } 50% { transform: translateY(-3px) rotate(18deg); transform-origin: 46px 44px; } }
-        @keyframes et-arm-fast-l { 0%, 100% { transform: rotate(-18deg); transform-origin: 18px 44px; } 50% { transform: rotate(18deg); transform-origin: 18px 44px; } }
-        @keyframes et-arm-fast-r { 0%, 100% { transform: rotate(18deg); transform-origin: 46px 44px; } 50% { transform: rotate(-18deg); transform-origin: 46px 44px; } }
-        @keyframes et-arm-wave { 0%, 100% { transform: rotate(-28deg); transform-origin: 46px 44px; } 50% { transform: rotate(-52deg); transform-origin: 46px 44px; } }
-        @keyframes et-drop-fall { 0% { transform: translate(0px, 0px); opacity: 0.95; } 100% { transform: translate(2px, 14px); opacity: 0; } }
-        @keyframes et-seed-drop { 0% { transform: translate(0px, 0px); opacity: 1; } 100% { transform: translate(1px, 13px); opacity: 0; } }
-        @keyframes et-eye-blink { 0%, 92%, 100% { transform: scaleY(1); transform-origin: 32px 27.5px; } 95% { transform: scaleY(0.12); transform-origin: 32px 27.5px; } }
-        @keyframes et-sparkle { 0%, 100% { transform: scale(0.6); opacity: 0.35; } 50% { transform: scale(1.3); opacity: 1; } }
-        @keyframes et-steam { 0% { transform: translateY(0px) scale(0.75); opacity: 0.85; } 100% { transform: translateY(-28px) scale(1.55); opacity: 0; } }
-        @keyframes et-hero-ring { 0%, 100% { transform: scale(1); opacity: 0.45; } 50% { transform: scale(1.12); opacity: 0.72; } }
-        @keyframes et-fx-float { 0% { transform: translate(0px, -64px) scale(0.8); opacity: 0; } 15% { transform: translate(0px, -78px) scale(1.06); opacity: 1; } 85% { transform: translate(0px, -96px) scale(1); opacity: 1; } 100% { transform: translate(0px, -110px) scale(0.9); opacity: 0; } }
-        @keyframes et-conveyor-slide { 0% { transform: translate(var(--et-x1), var(--et-y1)); opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { transform: translate(var(--et-x2), var(--et-y2)); opacity: 0; } }
-        @keyframes et-belt-flow { 0% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -16; } }
-        @keyframes et-piston-bob { 0%, 100% { transform: translateY(0px); } 45% { transform: translateY(8px); } 65% { transform: translateY(0px); } }
-        @keyframes et-dough-puff { 0%, 100% { transform: scale(0.92); } 50% { transform: scale(1.18); } }
-        @keyframes et-autumn-wobble { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
-        @keyframes et-coin-burst { 0% { transform: translateY(0px) scale(0.75); opacity: 0; } 18% { transform: translateY(-16px) scale(1.12); opacity: 1; } 82% { transform: translateY(-42px) scale(1); opacity: 1; } 100% { transform: translateY(-60px) scale(0.9); opacity: 0; } }
-        @keyframes et-guide-bounce { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
-        .et-belt-flow { animation: et-belt-flow 0.7s linear infinite; }
-        .et-piston-bob { animation: et-piston-bob 1.1s ease-in-out infinite; }
-        .et-dough-puff { animation: et-dough-puff 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-        .et-autumn-wobble { animation: et-autumn-wobble 0.9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-        .et-coin-burst { animation: et-coin-burst 2.6s ease-out forwards; }
-        .et-guide-bounce { animation: et-guide-bounce 0.85s ease-in-out infinite; }
-        .et-bob { animation: et-bob 1.3s ease-in-out infinite; }
-        .et-spin { animation: et-spin linear infinite; transform-box: fill-box; transform-origin: center; }
-        .et-leaf-drift { animation: et-leaf-drift 4.8s ease-in-out infinite; }
-        .et-firefly { animation: et-firefly 3.2s ease-in-out infinite; }
-        .et-breathe { animation: et-breathe 2.4s ease-in-out infinite; transform-origin: 32px 58px; }
-        .et-hero-walking { animation: et-hero-walking 0.34s ease-in-out infinite; transform-origin: 32px 58px; }
-        .et-water-stream { animation: et-water-stream 0.45s linear infinite; }
-        .et-scrub-l { animation: et-scrub-l 0.34s ease-in-out infinite; }
-        .et-scrub-r { animation: et-scrub-r 0.34s ease-in-out infinite; }
-        .et-splash-l { animation: et-splash-l 0.65s ease-out infinite; }
-        .et-splash-r { animation: et-splash-r 0.65s ease-out infinite; }
-        .et-bubble-rise { animation: et-bubble-rise 1.35s ease-out infinite; }
-        .et-knead-press { animation: et-knead-press 0.55s ease-in-out infinite; }
-        .et-dough-squash { animation: et-dough-squash 0.55s ease-in-out infinite; }
-        .et-stir-paddle { animation: et-stir-paddle 0.9s ease-in-out infinite; }
-        .et-kettle-pour { animation: et-kettle-pour 1.4s ease-in-out infinite; }
-        .et-press-pump { animation: et-press-pump 0.72s ease-in-out infinite; }
-        .et-trowel-dig { animation: et-trowel-dig 0.62s ease-in-out infinite; }
-        .et-lift-up { animation: et-lift-up 0.9s ease-in-out infinite; }
-        .et-step-l { animation: et-step-l 0.6s ease-in-out infinite; }
-        .et-step-r { animation: et-step-r 0.6s ease-in-out infinite; }
-        .et-step-fast-l { animation: et-step-fast-l 0.28s ease-in-out infinite; }
-        .et-step-fast-r { animation: et-step-fast-r 0.28s ease-in-out infinite; }
-        .et-arm-l { animation: et-arm-l 0.95s ease-in-out infinite; }
-        .et-arm-work { animation: et-arm-work 0.62s ease-in-out infinite; }
-        .et-arm-fast-l { animation: et-arm-fast-l 0.28s ease-in-out infinite; }
-        .et-arm-fast-r { animation: et-arm-fast-r 0.28s ease-in-out infinite; }
-        .et-arm-wave { animation: et-arm-wave 0.45s ease-in-out infinite; }
-        .et-drop-fall { animation: et-drop-fall 0.65s linear infinite; }
-        .et-seed-drop { animation: et-seed-drop 0.72s ease-in infinite; }
-        .et-eye-blink { animation: et-eye-blink 4.2s ease-in-out infinite; }
-        .et-sparkle { animation: et-sparkle 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-        .et-hero-ring { animation: et-hero-ring 2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-        .et-fx-float { animation: et-fx-float 2.4s ease-out forwards; }
-        .et-steam { animation: et-steam 2.3s ease-out infinite; }
-        .et-conveyor-item { animation: et-conveyor-slide linear infinite; }
-        .et-hotspot { fill: #fde047; fill-opacity: 0; stroke: #fde047; stroke-width: 0; transition: all 0.16s ease; }
-        .et-hotspot:hover { fill-opacity: 0.14; stroke-width: 3; stroke-dasharray: 8 6; }
-      `}</style>
+      <EssayTownMapStyles />
 
       {/* Top Floating Cozy Game HUD Slot */}
       {topHud && <div className="absolute top-2.5 left-2.5 right-2.5 z-30 pointer-events-none">{topHud}</div>}
@@ -2059,13 +1988,25 @@ export default function EssayTownIsoMap({
               </g>
             )}
 
-            {/* LIVE Customized Player Hero (NO JSX transform -> zero 1-frame jerk!) */}
-            <g ref={heroGroupRef} style={{ pointerEvents: 'none' }}>
-              <ellipse cx="0" cy="14" rx="24" ry="8.5" fill="#fde047" opacity="0.45" className="et-hero-ring" />
-              <ellipse cx="0" cy="14" rx="19" ry="6.5" fill="none" stroke="#f59e0b" strokeWidth="2.2" />
-              <g ref={heroFlipRef}>
-                <g transform="translate(-33.9, -55.1) scale(1.06)">
-                  <ChibiAvatarArtwork avatar={avatar} animated workMode={heroWorkMode} cropKind={visual.productKind} regionId={currentRegion} />
+            {/* LIVE Customized Player Hero: steady ground ring/nameplate + unified 60fps RAF body gait */}
+            <g ref={heroGroupRef} style={{ pointerEvents: 'none', willChange: 'transform' }}>
+              <ellipse cx="0" cy="14" rx="22" ry="7.8" fill="#fde047" opacity="0.38" />
+              <ellipse cx="0" cy="14" rx="18" ry="6" fill="none" stroke="#f59e0b" strokeWidth="2" />
+              <g ref={heroBodyRef}>
+                <g ref={heroFlipRef}>
+                  <g transform="translate(-33.9, -55.1) scale(1.06)">
+                    <ChibiAvatarArtwork
+                      avatar={avatar}
+                      animated
+                      workMode={heroWorkMode}
+                      cropKind={visual.productKind}
+                      regionId={currentRegion}
+                      footLRef={heroFootLRef}
+                      footRRef={heroFootRRef}
+                      armLRef={heroArmLRef}
+                      armRRef={heroArmRRef}
+                    />
+                  </g>
                 </g>
               </g>
               <g transform="translate(0, 24)">

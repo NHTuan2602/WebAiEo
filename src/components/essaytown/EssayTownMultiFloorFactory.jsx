@@ -1,3 +1,5 @@
+import { memo } from 'react';
+
 // ==========================================
 // ESSAYTOWN MULTI-FLOOR LIVING INTERIOR OVERLAYS
 // - ZERO flat SVG buildings! All 2-story & 3-story factories are hand-painted watercolor .webp dioramas.
@@ -92,7 +94,7 @@ function SubtleGearSpin({ cx, cy, r = 10, running = false, color = '#f59e0b' }) 
 // ==========================================
 // V3: GLASS MILK BOTTLE 3-STORY OVERLAY (scene_dairy_farm.webp)
 // ==========================================
-function DairyMilkBottleOverlay({ level = 1, running = false }) {
+const DairyMilkBottleOverlay = memo(function DairyMilkBottleOverlay({ level = 1, running = false }) {
   const f3Path = 'M 544 286 L 626 254';
   const f2Path = 'M 544 410 L 630 370';
   const f1Path = 'M 542 558 L 622 512';
@@ -171,12 +173,12 @@ function DairyMilkBottleOverlay({ level = 1, running = false }) {
       )}
     </g>
   );
-}
+});
 
 // ==========================================
 // V5: 2-STORY GIANT CARROT LOFT OVERLAY (scene_carrot_farm.webp)
 // ==========================================
-function CarrotTwoStoryOverlay({ level = 1, running = false }) {
+const CarrotTwoStoryOverlay = memo(function CarrotTwoStoryOverlay({ level = 1, running = false }) {
   const elevPath = 'M 604 452 L 516 356';
   return (
     <g style={{ pointerEvents: 'none' }}>
@@ -214,12 +216,12 @@ function CarrotTwoStoryOverlay({ level = 1, running = false }) {
       )}
     </g>
   );
-}
+});
 
 // ==========================================
 // V6: 3-STORY FOREST MUSHROOM OVERLAY (scene_mushroom_forest.webp)
 // ==========================================
-function MushroomThreeStoryOverlay({ level = 1, running = false }) {
+const MushroomThreeStoryOverlay = memo(function MushroomThreeStoryOverlay({ level = 1, running = false }) {
   const f1Curve = 'M 510 536 C 538 564, 594 562, 622 536';
   const f2Curve = 'M 522 362 C 478 398, 536 438, 628 372';
   const f3Chute = 'M 696 258 L 764 322';
@@ -291,12 +293,12 @@ function MushroomThreeStoryOverlay({ level = 1, running = false }) {
       )}
     </g>
   );
-}
+});
 
 // ==========================================
 // V7: 3-STORY UPRIGHT OAK BARREL OVERLAY (scene_vineyard_cellar.webp)
 // ==========================================
-function VineyardBarrelOverlay({ level = 1, running = false }) {
+const VineyardBarrelOverlay = memo(function VineyardBarrelOverlay({ level = 1, running = false }) {
   const elevPath = 'M 520 492 L 606 378';
   const topBeltPath = 'M 498 228 L 584 184';
   const chutePath = 'M 670 212 L 648 264';
@@ -365,7 +367,7 @@ function VineyardBarrelOverlay({ level = 1, running = false }) {
       )}
     </g>
   );
-}
+});
 
 // ==========================================
 // MAIN MULTI-FLOOR OVERLAY SWITCH
@@ -397,65 +399,77 @@ export function EssayTownMultiFloorFactory({ regionId, factories = {}, nowMs = 0
 // ==========================================
 // CALM INTERIOR WORKERS & V4 BEAN STREAM FOR PAINTED .WEBP SCENES (V1, V2, V4)
 // ==========================================
+const TomatoInteriorMemo = memo(function TomatoInteriorMemo({ jLvl, cLvl, jRun, cRun }) {
+  return (
+    <g style={{ pointerEvents: 'none' }}>
+      {jLvl >= 2 && (
+        <MiniFloorWorker x={450} y={372} apronColor="#dc2626" hairColor="#5a392c" capColor="#fff8e7" animated={jRun} scale={0.82} />
+      )}
+      {cLvl >= 3 && (
+        <MiniFloorWorker x={600} y={356} apronColor="#0284c7" hairColor="#4e342e" animated={cRun} scale={0.8} flip={-1} tool="jar" />
+      )}
+    </g>
+  );
+});
+
+const WheatInteriorMemo = memo(function WheatInteriorMemo({ bLvl, bRun }) {
+  return (
+    <g style={{ pointerEvents: 'none' }}>
+      {bLvl >= 2 && (
+        <MiniFloorWorker x={472} y={362} apronColor="#f59e0b" hairColor="#6b4226" capColor="#fff8e7" animated={bRun} scale={0.84} />
+      )}
+      {bLvl >= 3 && (
+        <MiniFloorWorker x={626} y={356} apronColor="#d97706" hairColor="#5a392c" animated={bRun} scale={0.82} flip={-1} tool="paddle" />
+      )}
+    </g>
+  );
+});
+
+const CoffeeInteriorMemo = memo(function CoffeeInteriorMemo({ cLvl, cRun }) {
+  const dropPath = 'M 472 280 L 472 356';
+  return (
+    <g style={{ pointerEvents: 'none' }}>
+      {/* Delicate animated falling coffee beans along painted wall */}
+      <MotionBeltItems
+        pathD={dropPath}
+        count={3}
+        dur={2.0}
+        running={cRun}
+        renderItem={() => (
+          <circle cx="0" cy="0" r="2.8" fill="#451a03" stroke="#fde68a" strokeWidth="0.7" />
+        )}
+      />
+      {cRun && (
+        <>
+          <circle cx="486" cy="212" r="5" fill="#fff8e7" className="et-steam" />
+          <circle cx="496" cy="202" r="4" fill="#fff8e7" className="et-steam" style={{ animationDelay: '-0.9s' }} />
+        </>
+      )}
+      <MiniFloorWorker x={516} y={248} apronColor="#78350f" hairColor="#4e342e" capColor="#fff8e7" animated={cRun} scale={0.78} tool="paddle" />
+      {cLvl >= 2 && (
+        <MiniFloorWorker x={568} y={396} apronColor="#15803d" hairColor="#6b4226" animated={cRun} scale={0.82} flip={-1} tool="jar" />
+      )}
+    </g>
+  );
+});
+
 export function PaintedFactoryInteriorOverlay({ regionId, factories = {}, nowMs = 0 }) {
   if (regionId === 'tomato_education') {
     const jLvl = Number(factories?.juice_factory?.level || 1);
     const cLvl = Number(factories?.can_factory?.level || 1);
     const jRun = factories?.juice_factory?.state === 'processing' && (factories?.juice_factory?.readyAtMs || 0) > nowMs;
     const cRun = factories?.can_factory?.state === 'processing' && (factories?.can_factory?.readyAtMs || 0) > nowMs;
-    return (
-      <g style={{ pointerEvents: 'none' }}>
-        {jLvl >= 2 && (
-          <MiniFloorWorker x={450} y={372} apronColor="#dc2626" hairColor="#5a392c" capColor="#fff8e7" animated={jRun} scale={0.82} />
-        )}
-        {cLvl >= 3 && (
-          <MiniFloorWorker x={600} y={356} apronColor="#0284c7" hairColor="#4e342e" animated={cRun} scale={0.8} flip={-1} tool="jar" />
-        )}
-      </g>
-    );
+    return <TomatoInteriorMemo jLvl={jLvl} cLvl={cLvl} jRun={jRun} cRun={cRun} />;
   }
   if (regionId === 'wheat_environment') {
     const bLvl = Number(factories?.bakery?.level || 1);
     const bRun = factories?.bakery?.state === 'processing' && (factories?.bakery?.readyAtMs || 0) > nowMs;
-    return (
-      <g style={{ pointerEvents: 'none' }}>
-        {bLvl >= 2 && (
-          <MiniFloorWorker x={472} y={362} apronColor="#f59e0b" hairColor="#6b4226" capColor="#fff8e7" animated={bRun} scale={0.84} />
-        )}
-        {bLvl >= 3 && (
-          <MiniFloorWorker x={626} y={356} apronColor="#d97706" hairColor="#5a392c" animated={bRun} scale={0.82} flip={-1} tool="paddle" />
-        )}
-      </g>
-    );
+    return <WheatInteriorMemo bLvl={bLvl} bRun={bRun} />;
   }
   if (regionId === 'coffee_cafe') {
     const cLvl = Number(factories?.cafe_roastery?.level || 1);
     const cRun = factories?.cafe_roastery?.state === 'processing' && (factories?.cafe_roastery?.readyAtMs || 0) > nowMs;
-    const dropPath = 'M 472 280 L 472 356';
-    return (
-      <g style={{ pointerEvents: 'none' }}>
-        {/* Delicate animated falling coffee beans along painted wall */}
-        <MotionBeltItems
-          pathD={dropPath}
-          count={3}
-          dur={2.0}
-          running={cRun}
-          renderItem={() => (
-            <circle cx="0" cy="0" r="2.8" fill="#451a03" stroke="#fde68a" strokeWidth="0.7" />
-          )}
-        />
-        {cRun && (
-          <>
-            <circle cx="486" cy="212" r="5" fill="#fff8e7" className="et-steam" />
-            <circle cx="496" cy="202" r="4" fill="#fff8e7" className="et-steam" style={{ animationDelay: '-0.9s' }} />
-          </>
-        )}
-        <MiniFloorWorker x={516} y={248} apronColor="#78350f" hairColor="#4e342e" capColor="#fff8e7" animated={cRun} scale={0.78} tool="paddle" />
-        {cLvl >= 2 && (
-          <MiniFloorWorker x={568} y={396} apronColor="#15803d" hairColor="#6b4226" animated={cRun} scale={0.82} flip={-1} tool="jar" />
-        )}
-      </g>
-    );
+    return <CoffeeInteriorMemo cLvl={cLvl} cRun={cRun} />;
   }
   return null;
 }
