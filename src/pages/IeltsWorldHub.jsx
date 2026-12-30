@@ -19,6 +19,38 @@ export default function IeltsWorldHub({
   const isStaff = currentUser?.role === 'teacher' || Boolean(currentUser?.isSuperAdmin);
   const canEnterEssayTown = isStaff || Boolean(essayTownStudentAccess);
 
+  // Strict lock screen for students / guests while staff-only testing is enabled
+  if (!canEnterEssayTown) {
+    return (
+      <div className="max-w-xl mx-auto px-4 py-14 sm:py-20">
+        <div
+          data-testid="world-hub-coming-soon"
+          className="rounded-2xl border-2 border-[#4e342e]/25 dark:border-[#27272A] bg-[#fff8e7] dark:bg-[#18181B] p-7 sm:p-9 text-center space-y-4 shadow-[0_6px_0_rgba(78,52,46,0.12)]"
+        >
+          <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-100 dark:bg-amber-950/50 border-2 border-amber-400/70 flex items-center justify-center">
+            <Lock className="w-7 h-7 text-amber-600 dark:text-amber-400" />
+          </div>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 text-xs font-extrabold">
+            <Compass className="w-3.5 h-3.5" /> Coming Soon · Đang thử nghiệm nội bộ
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-[#4e342e] dark:text-[#FAFAFA] tracking-tight">
+            Thế Giới Mô Phỏng IELTS
+          </h1>
+          <p className="text-xs sm:text-sm text-[#6d4c41] dark:text-[#A1A1AA] leading-relaxed">
+            Khu vực này hiện chỉ mở riêng cho Quản trị viên &amp; Giáo viên kiểm thử trước khi phát hành chính thức cho học viên. Vui lòng quay lại sau!
+          </p>
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0369A1] hover:bg-[#075985] text-white text-xs sm:text-sm font-bold"
+          >
+            <ChevronLeft className="w-4 h-4" /> Quay lại Trang chủ
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-5xl mx-auto px-4 py-6 sm:py-8 space-y-6">
       {/* Header */}
@@ -49,21 +81,6 @@ export default function IeltsWorldHub({
           </p>
         </div>
       </div>
-
-      {/* Coming Soon Banner for Students while locked */}
-      {!canEnterEssayTown && (
-        <div className="rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-300 dark:border-amber-800/70 p-4 flex items-start gap-3">
-          <Lock className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-          <div className="space-y-1 text-xs sm:text-sm">
-            <p className="font-bold text-amber-900 dark:text-amber-200">
-              Coming Soon - Khu Mô Phỏng Đang Thử Nghiệm Nội Bộ
-            </p>
-            <p className="text-amber-800 dark:text-amber-300 leading-relaxed">
-              Các tựa game trong Thế Giới Mô Phỏng IELTS đang được Giáo viên &amp; Quản trị viên hoàn thiện và kiểm thử trước khi mở cho toàn bộ học viên.
-            </p>
-          </div>
-        </div>
-      )}
 
       {/* Game Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-5">

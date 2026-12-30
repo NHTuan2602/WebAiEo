@@ -71,6 +71,8 @@ export default function EssayTown({
   const [viewedRegionId, setViewedRegionId] = useState('tomato_education');
   const [selectedSentenceId, setSelectedSentenceId] = useState('');
   const [lastGrade, setLastGrade] = useState(null);
+  const [lastAction, setLastAction] = useState(null);
+  const [autoUnlockedBanner, setAutoUnlockedBanner] = useState(null);
   const [busy, setBusy] = useState(false);
   const [visitingTown, setVisitingTown] = useState(null);
   const [visitMeta, setVisitMeta] = useState(null);
@@ -84,6 +86,21 @@ export default function EssayTown({
     accessory: 'none'
   });
   const translationBoxRef = useRef(null);
+  const fxTimerRef = useRef(null);
+
+  const triggerAction = useCallback((regionId, zone, plotIndex, text) => {
+    const ts = Date.now();
+    setNowMs(ts);
+    setLastAction({ regionId, zone, plotIndex, text, ts });
+    if (fxTimerRef.current) clearTimeout(fxTimerRef.current);
+    fxTimerRef.current = setTimeout(() => {
+      setNowMs(Date.now());
+    }, 2800);
+  }, []);
+
+  useEffect(() => () => {
+    if (fxTimerRef.current) clearTimeout(fxTimerRef.current);
+  }, []);
 
   const fetchJson = useCallback(async (url, opts = {}) => {
     const res = await fetch(url, {
@@ -206,6 +223,12 @@ export default function EssayTown({
       const seedNote = data.seedsAwarded > 0 ? ` · +${data.seedsAwarded} hạt giống` : '';
       const spdNote = data.speedupAppliedMs > 0 ? ' · Tăng tốc -30s!' : '';
       showToast?.(`+${data.coinDelta} Xu (${data.grade.score}/10)${seedNote}${spdNote}`, 'success');
+      triggerAction(
+        activeChain.id,
+        activeSentence?.buildingZone || 'tomato_field',
+        null,
+        data.coinDelta > 0 ? `+${data.coinDelta} Xu!` : 'Đã lưu!'
+      );
       if (data.prevBest === 0) {
         const nextPending = activeChain.sentences.find(s => s.id !== sentenceId && !(data.profile?.sentenceScores?.[s.id] >= 1));
         if (nextPending) setSelectedSentenceId(nextPending.id);
@@ -248,10 +271,22 @@ export default function EssayTown({
       return;
     }
     applyProfileUpdate(data);
-    if (endpoint.endsWith('/buy')) showToast?.(`Đã mua Ô ruộng #${plotIndex + 1} (-${data.spentCoins} Xu)!`, 'success');
-    else if (endpoint.endsWith('/plant')) showToast?.(`Đã gieo hạt vào Ô #${plotIndex + 1}! Bấm Tưới nước để cây lớn.`, 'success');
-    else if (endpoint.endsWith('/water')) showToast?.(`Đã tưới nước! Chờ ${formatDuration(data.durationMs)} để thu hoạch.`, 'success');
-    else if (endpoint.endsWith('/harvest')) {
+    const plotZone = regionId === 'wheat_environment' ? 'wheat_field' : 'tomato_field';
+    if (data.autoUnlockedRegion) {
+      setAutoUnlockedBanner(data.autoUnlockedRegion);
+      triggerAction(regionId, plotZone, plotIndex, 'Lv.Up!');
+      showToast?.(`Chúc mừng! Đã tự động mở khóa ${data.autoUnlockedRegion.title} (+${data.autoUnlockedRegion.rewardCoins} Xu)!`, 'success');
+    } else if (endpoint.endsWith('/buy')) {
+      triggerAction(regionId, plotZone, plotIndex, 'Mở ruộng!');
+      showToast?.(`Đã mua Ô ruộng #${plotIndex + 1} (-${data.spentCoins} Xu)!`, 'success');
+    } else if (endpoint.endsWith('/plant')) {
+      triggerAction(regionId, plotZone, plotIndex, 'Gieo hạt!');
+      showToast?.(`Đã gieo hạt vào Ô #${plotIndex + 1}! Bấm Tưới nước để cây lớn.`, 'success');
+    } else if (endpoint.endsWith('/water')) {
+      triggerAction(regionId, plotZone, plotIndex, 'Tưới!');
+      showToast?.(`Đã tưới nước! Chờ ${formatDuration(data.durationMs)} để thu hoạch.`, 'success');
+    } else if (endpoint.endsWith('/harvest')) {
+      triggerAction(regionId, plotZone, plotIndex, `+${data.harvested.bonusCoins} Xu!`);
       showToast?.(`Thu hoạch +${data.harvested.qty} nông sản & +${data.harvested.bonusCoins} Xu!`, 'success');
     }
   };
@@ -283,9 +318,21 @@ export default function EssayTown({
       return;
     }
     applyProfileUpdate(data);
-    if (action === 'upgrade') showToast?.(`Nâng cấp thành công lên Lv.${data.factory.level}!`, 'success');
-    else if (action === 'process') showToast?.('Nhà máy bắt đầu chế biến mẻ mới!', 'success');
-    else if (action === 'collect') showToast?.(`Thu +${data.collected.qty} thành phẩm & +${data.collected.bonusCoins} Xu!`, 'success');
+    const facRegion = factoryId === 'bakery' ? 'wheat_environment' : 'tomato_education';
+    if (data.autoUnlockedRegion) {
+      setAutoUnlockedBanner(data.autoUnlockedRegion);
+      triggerAction(facRegion, factoryId, null, 'Lv.Up!');
+      showToast?.(`Chúc mừng! Đã tự động mở khóa ${data.autoUnlockedRegion.title} (+${data.autoUnlockedRegion.rewardCoins} Xu)!`, 'success');
+    } else if (action === 'upgrade') {
+      triggerAction(facRegion, factoryId, null, `Lv.${data.factory.level}!`);
+      showToast?.(`Nâng cấp thành công lên Lv.${data.factory.level}!`, 'success');
+    } else if (action === 'process') {
+      triggerAction(facRegion, factoryId, null, 'Bắt đầu!');
+      showToast?.('Nhà máy bắt đầu chế biến mẻ mới!', 'success');
+    } else if (action === 'collect') {
+      triggerAction(facRegion, factoryId, null, `+${data.collected.bonusCoins} Xu!`);
+      showToast?.(`Thu +${data.collected.qty} thành phẩm & +${data.collected.bonusCoins} Xu!`, 'success');
+    }
   };
 
   const handleBuyHint = async (sentenceId, hintType) => {
@@ -312,6 +359,7 @@ export default function EssayTown({
     setBusy(false);
     if (ok) {
       applyProfileUpdate(data);
+      triggerAction(activeFarmRegion, 'delivery_truck', null, `+${data.earned} Xu!`);
       showToast?.(`Đã bán hàng: +${data.earned} Xu!`, 'success');
     } else {
       showToast?.(data?.error || 'Không bán được.', 'error');
@@ -525,7 +573,8 @@ export default function EssayTown({
   const regionPlots = profile.plots?.[activeFarmRegion] || [];
   const seedKey = activeFarmRegion === 'wheat_environment' ? 'wheat' : 'tomato';
   const regionSeedCount = Number(profile.seeds?.[seedKey] || 0);
-  const nextGrowMs = getPlotGrowDurationMs(profile.totalHarvests || 0, activeFarmRegion);
+  const totalPlantedCount = Number(profile.totalPlanted ?? profile.totalHarvests ?? 0);
+  const nextGrowMs = getPlotGrowDurationMs(totalPlantedCount, activeFarmRegion);
   const regionFactoryIds = activeFarmRegion === 'wheat_environment' ? ['bakery'] : ['juice_factory', 'can_factory'];
   const tomatoMastery = state.stats?.regionMastery?.tomato_education;
 
@@ -623,6 +672,9 @@ export default function EssayTown({
               </h2>
               <p className="text-xs sm:text-sm text-[#6d4c41]">
                 Bước 0: Tạo nhân vật bean-chibi của bạn để nhận ngay <strong>1 hạt giống Cà chua</strong> khởi đầu!
+              </p>
+              <p className="text-[11px] font-semibold text-[#15803d]">
+                Nhân vật của bạn sẽ xuất hiện trực tiếp trên bản đồ, đi thăm bạn bè và hiển thị trên Bảng Xếp Hạng Đấu Giải!
               </p>
             </div>
 
@@ -746,6 +798,46 @@ export default function EssayTown({
         </div>
       )}
 
+      {/* Auto-Unlock Celebratory Level-Up Banner */}
+      {autoUnlockedBanner && !visitingTown && (
+        <div
+          data-testid="region-auto-unlock-banner"
+          className="rounded-2xl bg-gradient-to-r from-[#fef08a] via-[#fde047] to-[#facc15] border-2 border-[#4e342e] p-3.5 sm:p-4 flex flex-wrap items-center justify-between gap-3 shadow-[0_4px_0_#4e342e]"
+        >
+          <div className="space-y-0.5 text-[#4e342e]">
+            <p className="text-sm sm:text-base font-extrabold">
+              Chúc mừng thăng cấp! Đã tự động mở khóa {autoUnlockedBanner.title}
+            </p>
+            <p className="text-xs font-bold opacity-90">
+              Phần thưởng: +{autoUnlockedBanner.rewardCoins} Xu · +{autoUnlockedBanner.bonusSeeds} hạt Lúa mì · +1 Level thị trấn!
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setViewedRegionId(autoUnlockedBanner.id);
+                setSelectedChainId(autoUnlockedBanner.id);
+                setSelectedSentenceId('');
+                setActiveTab('play');
+                setAutoUnlockedBanner(null);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#4e342e] hover:bg-[#3a2621] text-[#fff8e7] text-xs font-extrabold"
+            >
+              <span>Sang Vùng 2 ngay</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setAutoUnlockedBanner(null)}
+              className="px-2.5 py-2 rounded-full bg-[#fff8e7]/90 border border-[#4e342e] text-[#4e342e] text-xs font-bold"
+            >
+              Đóng
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Full-Bleed Static Multi-Region Diorama (NO ZOOM) */}
       <EssayTownIsoMap
         activeRegionId={viewedRegionId}
@@ -755,6 +847,7 @@ export default function EssayTown({
         factories={mapSource.factories}
         inventory={mapSource.inventory || {}}
         isVisitMode={Boolean(visitingTown)}
+        lastAction={lastAction}
         lastGradeScore={lastGrade?.grade?.score ?? null}
         nowMs={nowMs}
         onClickLockedZone={chainId => {
@@ -887,7 +980,7 @@ export default function EssayTown({
               {!profile.unlockedChains.includes('wheat_environment') && tomatoMastery && (
                 <div className="rounded-xl bg-[#fff8e7] border-2 border-[#4e342e]/30 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                   <div className="text-[#4e342e] font-bold">
-                    Chinh phục Vùng 1 để thăng cấp Vùng 2 (+30 Xu):{' '}
+                    Max Vùng 1 sẽ <strong>tự động mở Vùng 2 (+30 Xu &amp; +2 hạt Lúa mì)</strong>:{' '}
                     <span>Ruộng {tomatoMastery.plotsUnlocked}/4</span> ·{' '}
                     <span>Xưởng Ép Lv.{tomatoMastery.juiceLevel}/3</span> ·{' '}
                     <span>Xưởng Lon Lv.{tomatoMastery.canLevel}/3</span>
@@ -919,7 +1012,7 @@ export default function EssayTown({
                           {activeFarmRegion === 'wheat_environment' ? '4 Ô Ruộng Lúa mì (Vùng 2)' : '4 Ô Ruộng Cà chua (Vùng 1)'}
                         </h3>
                         <p className="text-xs text-[#6d4c41] dark:text-[#A1A1AA]">
-                          Hạt giống: <strong>{regionSeedCount}</strong> · Lứa tiếp theo chờ: <strong>{formatDuration(nextGrowMs)}</strong> (dịch câu 8-10 Xu giảm -30s)
+                          Hạt giống: <strong>{regionSeedCount}</strong> · Lần trồng tiếp theo (#{totalPlantedCount + 1}): <strong>{formatDuration(nextGrowMs)}</strong> (tăng dần mỗi lần · dịch câu 8-10 Xu giảm -30s)
                         </p>
                       </div>
                       <button

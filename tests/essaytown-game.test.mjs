@@ -388,7 +388,7 @@ test('Farm loop, escalating timers, mastery gate, NPC visit completeness & stati
     assert.equal(ob.json.profile.onboardingDone, true);
     assert.ok(ob.json.profile.seeds.tomato >= 1);
 
-    // 3. Plant -> water -> verify 15s initial grow timer -> early harvest blocked
+    // 3. Plant #1 -> water #1 -> verify 15s initial grow timer AND nextGrowMs=45s immediately (before harvesting!)
     const pl = await httpJson(baseUrl, '/api/sync/essaytown/plots/plant', {
       method: 'POST',
       cookie,
@@ -404,6 +404,8 @@ test('Farm loop, escalating timers, mastery gate, NPC visit completeness & stati
     });
     assert.equal(wt.status, 200);
     assert.equal(wt.json.durationMs, 15000);
+    assert.equal(wt.json.nextGrowMs, 45000);
+    assert.equal(wt.json.profile.totalPlanted, 1);
 
     const earlyH = await httpJson(baseUrl, '/api/sync/essaytown/plots/harvest', {
       method: 'POST',
@@ -424,14 +426,46 @@ test('Farm loop, escalating timers, mastery gate, NPC visit completeness & stati
     assert.equal(gr.json.seedsAwarded, 2);
     assert.equal(gr.json.speedupAppliedMs, 30000);
 
-    // Now plot is ready to harvest immediately because -30s beat the 15s timer
+    // 4B. Buy plot #2 and plant + water BEFORE harvesting plot #1 -> MUST escalate immediately to 45s!
+    // Give enough Xu by passing sentences t2..t12 & t1..
+    for (const s of ESSAY_TOWN_CHAINS[0].sentences.slice(1)) {
+      await httpJson(baseUrl, '/api/sync/essaytown/grade-sentence', {
+        method: 'POST',
+        cookie,
+        body: { sentenceId: s.id, text: s.modelEn }
+      });
+    }
+    const buyP2 = await httpJson(baseUrl, '/api/sync/essaytown/plots/buy', {
+      method: 'POST',
+      cookie,
+      body: { regionId: 'tomato_education', plotIndex: 1 }
+    });
+    assert.equal(buyP2.status, 200);
+    assert.equal(buyP2.json.autoUnlockedRegion, null);
+
+    const pl2 = await httpJson(baseUrl, '/api/sync/essaytown/plots/plant', {
+      method: 'POST',
+      cookie,
+      body: { regionId: 'tomato_education', plotIndex: 1 }
+    });
+    assert.equal(pl2.status, 200);
+    const wt2 = await httpJson(baseUrl, '/api/sync/essaytown/plots/water', {
+      method: 'POST',
+      cookie,
+      body: { regionId: 'tomato_education', plotIndex: 1 }
+    });
+    assert.equal(wt2.status, 200);
+    assert.equal(wt2.json.durationMs, 45000, 'Second planting MUST escalate to 45s before harvesting #1');
+    assert.equal(wt2.json.nextGrowMs, 90000);
+
+    // Now plot #1 is ready to harvest because -30s beat the 15s timer
     const hv = await httpJson(baseUrl, '/api/sync/essaytown/plots/harvest', {
       method: 'POST',
       cookie,
       body: { regionId: 'tomato_education', plotIndex: 0 }
     });
     assert.equal(hv.status, 200);
-    assert.equal(hv.json.nextGrowMs, 45000);
+    assert.equal(hv.json.nextGrowMs, 90000);
 
     // 5. Region 2 unlock is BLOCKED until Region 1 plots (4/4) & factories (Lv.3/3) are maxed
     const earlyR2 = await httpJson(baseUrl, '/api/sync/essaytown/chains/unlock', {
@@ -457,6 +491,84 @@ test('Farm loop, escalating timers, mastery gate, NPC visit completeness & stati
   }
 });
 
+test('Auto-unlock Region 2 when Region 1 reaches 4/4 plots + both factories Lv.3', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webaieo-essaytown-autounlock-'));
+  const stateFile = path.join(tmpDir, 'sync-state.json');
+  const seedState = {
+    version: 1,
+    seeded: true,
+    essayTownConfig: { studentAccess: false },
+    essayTownProfiles: {
+      admin_auto: {
+        username: 'admin_auto',
+        friendCode: 'ET-AUTO',
+        coins: 1000,
+        totalCoinsEarned: 1000,
+        onboardingDone: true,
+        tutorialStep: 5,
+        seeds: { tomato: 2, wheat: 0 },
+        unlockedChains: ['tomato_education']
+      }
+    },
+    essayTownTournaments: [],
+    users: {
+      admin_auto: {
+        username: 'admin_auto',
+        name: 'Admin Auto',
+        role: 'teacher',
+        isSuperAdmin: true,
+        passwordHash: makeScryptHash('admin12345')
+      }
+    }
+  };
+  fs.writeFileSync(stateFile, JSON.stringify(seedState), 'utf8');
+  const server = createProductionServer({ host: '127.0.0.1', port: 0, persistFile: stateFile });
+  await new Promise(resolve => (server.listening ? resolve() : server.once('listening', resolve)));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const login = await httpJson(baseUrl, '/api/sync/auth/login', {
+      method: 'POST',
+      body: { username: 'admin_auto', password: 'admin12345' }
+    });
+    const cookie = extractSessionCookie(login.headers);
+
+    for (const idx of [1, 2, 3]) {
+      const r = await httpJson(baseUrl, '/api/sync/essaytown/plots/buy', {
+        method: 'POST',
+        cookie,
+        body: { regionId: 'tomato_education', plotIndex: idx }
+      });
+      assert.equal(r.status, 200);
+      assert.equal(r.json.autoUnlockedRegion, null);
+    }
+
+    // Upgrade juice_factory Lv.2 -> Lv.3
+    await httpJson(baseUrl, '/api/sync/essaytown/factory/upgrade', { method: 'POST', cookie, body: { factoryId: 'juice_factory' } });
+    const j3 = await httpJson(baseUrl, '/api/sync/essaytown/factory/upgrade', { method: 'POST', cookie, body: { factoryId: 'juice_factory' } });
+    assert.equal(j3.status, 200);
+    assert.equal(j3.json.autoUnlockedRegion, null);
+
+    // Upgrade can_factory Lv.2 -> Lv.3 (final requirement -> MUST auto-unlock Region 2!)
+    await httpJson(baseUrl, '/api/sync/essaytown/factory/upgrade', { method: 'POST', cookie, body: { factoryId: 'can_factory' } });
+    const coinsBeforeFinal = (await httpJson(baseUrl, '/api/sync/essaytown/state', { cookie })).json.profile.coins;
+    const c3 = await httpJson(baseUrl, '/api/sync/essaytown/factory/upgrade', { method: 'POST', cookie, body: { factoryId: 'can_factory' } });
+    assert.equal(c3.status, 200);
+    assert.ok(c3.json.autoUnlockedRegion, 'Expected autoUnlockedRegion on completing Region 1 mastery');
+    assert.equal(c3.json.autoUnlockedRegion.id, 'wheat_environment');
+    assert.equal(c3.json.autoUnlockedRegion.rewardCoins, 30);
+    assert.equal(c3.json.autoUnlockedRegion.bonusSeeds, 2);
+    assert.ok(c3.json.profile.unlockedChains.includes('wheat_environment'));
+    assert.equal(c3.json.profile.seeds.wheat, 2);
+    // Spent 150 Xu for Lv.3, gained +30 Xu bonus -> net -120 Xu
+    assert.equal(c3.json.profile.coins, coinsBeforeFinal - 150 + 30);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zero em-dash', () => {
   const root = process.cwd();
   const appSrc = fs.readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
@@ -466,6 +578,12 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(arenaSrc.includes('open-essaytown-btn'), false);
   const mapSrc = fs.readFileSync(path.join(root, 'src/components/essaytown/EssayTownIsoMap.jsx'), 'utf8');
   assert.equal(mapSrc.includes('Phóng to bản đồ'), false);
+  assert.equal(mapSrc.includes('aspect-[1120/680]'), true);
+  assert.equal(mapSrc.includes('xMidYMid meet'), true);
+  assert.equal(mapSrc.includes('LiveHeroCharacter'), true);
+  assert.equal(mapSrc.includes('PlotSoilStageOverlay'), true);
+  const hubSrc = fs.readFileSync(path.join(root, 'src/pages/IeltsWorldHub.jsx'), 'utf8');
+  assert.equal(hubSrc.includes('world-hub-coming-soon'), true);
   for (const rel of [
     'src/constants/essayTownData.js',
     'src/components/essaytown/essayTownSprites.js',

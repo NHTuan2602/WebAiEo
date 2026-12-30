@@ -223,6 +223,7 @@ export function normalizeEssayTownProfile(raw = {}, username = '') {
       wheat: Math.max(0, Math.floor(Number(rawSeeds.wheat ?? 0) || 0))
     },
     totalHarvests: Math.max(0, Math.floor(Number(raw?.totalHarvests) || 0)),
+    totalPlanted: Math.max(0, Math.floor(Number(raw?.totalPlanted ?? raw?.totalHarvests ?? 0) || 0)),
     regionLevelBonus: Math.max(0, Math.floor(Number(raw?.regionLevelBonus) || 0)),
     plots,
     factories,
@@ -321,6 +322,25 @@ function computeRegionMastery(profile) {
       isMastered: wheatPlotsUnlocked >= 4 && bakeryLevel >= 3
     }
   };
+}
+
+function checkAndAutoUnlockNextRegion(profile) {
+  const mastery = computeRegionMastery(profile);
+  if (mastery.tomato_education.isMastered && !profile.unlockedChains.includes('wheat_environment')) {
+    profile.unlockedChains = [...profile.unlockedChains, 'wheat_environment'];
+    profile.activeChainId = 'wheat_environment';
+    profile.regionLevelBonus = (profile.regionLevelBonus || 0) + 1;
+    profile.coins += ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS;
+    profile.totalCoinsEarned += ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS;
+    profile.seeds.wheat = (profile.seeds.wheat || 0) + 2;
+    return {
+      id: 'wheat_environment',
+      title: 'Vùng 2: Lúa mì & Lò Bánh mì',
+      rewardCoins: ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS,
+      bonusSeeds: 2
+    };
+  }
+  return null;
 }
 
 function computeProfileStats(profile) {
@@ -1117,9 +1137,17 @@ export async function handleEssayTownRequest({
       }
       profile.coins -= cost;
       plot.unlocked = true;
+      const autoUnlockedRegion = checkAndAutoUnlockNextRegion(profile);
       profile.updatedAtMs = Date.now();
       save();
-      sendJsonResponse(res, 200, { ok: true, spentCoins: cost, plot, profile, stats: computeProfileStats(profile) });
+      sendJsonResponse(res, 200, {
+        ok: true,
+        spentCoins: cost,
+        plot,
+        autoUnlockedRegion,
+        profile,
+        stats: computeProfileStats(profile)
+      });
       return true;
     }
 
@@ -1167,7 +1195,8 @@ export async function handleEssayTownRequest({
         return true;
       }
       const nowMs = Date.now();
-      const durationMs = getPlotGrowDurationMs(profile.totalHarvests, regionId);
+      const durationMs = getPlotGrowDurationMs(profile.totalPlanted || 0, regionId);
+      profile.totalPlanted = (profile.totalPlanted || 0) + 1;
       plot.state = 'growing';
       plot.plantedAtMs = nowMs;
       plot.durationMs = durationMs;
@@ -1175,7 +1204,14 @@ export async function handleEssayTownRequest({
       if (profile.tutorialStep <= 3) profile.tutorialStep = 4;
       profile.updatedAtMs = nowMs;
       save();
-      sendJsonResponse(res, 200, { ok: true, plot, durationMs, profile, stats: computeProfileStats(profile) });
+      sendJsonResponse(res, 200, {
+        ok: true,
+        plot,
+        durationMs,
+        nextGrowMs: getPlotGrowDurationMs(profile.totalPlanted, regionId),
+        profile,
+        stats: computeProfileStats(profile)
+      });
       return true;
     }
 
@@ -1216,7 +1252,7 @@ export async function handleEssayTownRequest({
       sendJsonResponse(res, 200, {
         ok: true,
         harvested: reward,
-        nextGrowMs: getPlotGrowDurationMs(profile.totalHarvests, regionId),
+        nextGrowMs: getPlotGrowDurationMs(profile.totalPlanted || 0, regionId),
         profile,
         stats: computeProfileStats(profile)
       });
@@ -1256,9 +1292,17 @@ export async function handleEssayTownRequest({
       }
       profile.coins -= nextCfg.upgradeCost;
       fac.level = nextCfg.level;
+      const autoUnlockedRegion = checkAndAutoUnlockNextRegion(profile);
       profile.updatedAtMs = Date.now();
       save();
-      sendJsonResponse(res, 200, { ok: true, spentCoins: nextCfg.upgradeCost, factory: fac, profile, stats: computeProfileStats(profile) });
+      sendJsonResponse(res, 200, {
+        ok: true,
+        spentCoins: nextCfg.upgradeCost,
+        factory: fac,
+        autoUnlockedRegion,
+        profile,
+        stats: computeProfileStats(profile)
+      });
       return true;
     }
 
