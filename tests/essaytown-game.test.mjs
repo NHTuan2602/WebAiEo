@@ -1903,6 +1903,17 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(mapSrc.includes('vineMask'), false);
   assert.equal(mapSrc.includes('renderBackFence'), false);
   assert.equal(mapSrc.includes('document.hidden'), true);
+  assert.equal(mapSrc.includes('emptyPlotsSpriteKey'), true);
+  assert.equal(mapSrc.includes('patchPoly'), true);
+  assert.equal(mapSrc.includes('y < 145'), true);
+  const spritesSrc = fs.readFileSync(path.join(root, 'src/components/essaytown/essayTownSprites.js'), 'utf8');
+  for (const key of ['tomato', 'wheat', 'coffee', 'carrot', 'mushroom', 'vineyard']) {
+    assert.equal(spritesSrc.includes(`empty_plots_${key}`), true, `Missing sprite key empty_plots_${key}`);
+    const webpPath = path.join(root, 'public/assets/essaytown', `empty_plots_${key}.webp`);
+    assert.equal(fs.existsSync(webpPath), true, `Missing file empty_plots_${key}.webp`);
+    const sizeBytes = fs.statSync(webpPath).size;
+    assert.ok(sizeBytes > 1024 && sizeBytes < 160 * 1024, `empty_plots_${key}.webp size out of range: ${sizeBytes}`);
+  }
   assert.equal(pageSrc.includes('truckCoinPops'), true);
   assert.equal(mapSrc.includes('truckCoinPops'), true);
   assert.equal(mapSrc.includes('et-coin-pop-stream'), true);
@@ -1935,6 +1946,7 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   const mfSrc = fs.readFileSync(path.join(root, 'src/components/essaytown/EssayTownMultiFloorFactory.jsx'), 'utf8');
   assert.equal(mfSrc.includes('f3BackPath'), true);
   assert.equal(mfSrc.includes('f2BackPath'), true);
+  assert.equal(mfSrc.includes('et-v3-f1-inner'), true);
   assert.equal(mfSrc.includes('scale={0.7'), false);
   assert.equal(mfSrc.includes('scale={0.8'), false);
   assert.match(mfSrc, /scale\s*=\s*1\.2[0-9]*/);

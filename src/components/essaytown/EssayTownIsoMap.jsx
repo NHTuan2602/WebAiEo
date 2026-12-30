@@ -139,6 +139,7 @@ const ZONE_META = {
 const REGION_VISUALS = {
   tomato_education: {
     fieldZone: 'tomato_field',
+    emptyPlotsSpriteKey: 'empty_plots_tomato',
     productKind: 'tomato',
     harvestColor: '#ef4444',
     chefPos: [424, 396],
@@ -146,11 +147,12 @@ const REGION_VISUALS = {
     truckHit: { x: 832, y: 462, w: 265, h: 170, bx: 962, by: 456 },
     truckDrop: [962, 534],
     plots: [
-      { poly: [[174, 86], [296, 158], [160, 224], [44, 156]], bx: 170, by: 76 },
-      { poly: [[198, 474], [306, 536], [174, 616], [34, 540]], bx: 174, by: 468 },
-      { poly: [[878, 76], [1024, 148], [906, 214], [776, 138]], bx: 892, by: 68 },
+      { poly: [[174, 86], [296, 158], [160, 224], [44, 156]], patchPoly: [[170, 36], [336, 152], [160, 260], [6, 154]], bx: 170, by: 118 },
+      { poly: [[198, 474], [306, 536], [174, 616], [34, 540]], patchPoly: [[198, 400], [356, 534], [174, 650], [2, 542]], bx: 174, by: 468 },
+      { poly: [[878, 76], [1024, 148], [906, 214], [776, 138]], patchPoly: [[878, 8], [1074, 134], [906, 250], [728, 132]], bx: 892, by: 114 },
       {
         poly: [[1048, 250], [1118, 288], [1118, 336], [1014, 408], [900, 340]],
+        patchPoly: [[1048, 200], [1120, 244], [1120, 384], [1014, 444], [858, 336]],
         gridQuad: [[1048, 250], [1166, 312], [1014, 408], [900, 340]],
         bx: 1004,
         by: 248
@@ -187,6 +189,7 @@ const REGION_VISUALS = {
   },
   wheat_environment: {
     fieldZone: 'wheat_field',
+    emptyPlotsSpriteKey: 'empty_plots_wheat',
     productKind: 'wheat',
     harvestColor: '#eab308',
     chefPos: [586, 404],
@@ -194,10 +197,10 @@ const REGION_VISUALS = {
     truckHit: { x: 760, y: 400, w: 280, h: 170, bx: 880, by: 392 },
     truckDrop: [894, 512],
     plots: [
-      { poly: [[264, 78], [382, 140], [256, 206], [134, 142]], bx: 260, by: 82 },
-      { poly: [[136, 442], [252, 506], [134, 576], [22, 506]], bx: 136, by: 444 },
-      { poly: [[792, 68], [898, 126], [786, 190], [682, 128]], bx: 790, by: 72 },
-      { poly: [[1008, 280], [1114, 336], [992, 410], [880, 350]], bx: 998, by: 280 }
+      { poly: [[264, 78], [382, 140], [256, 206], [134, 142]], patchPoly: [[264, 34], [412, 138], [256, 240], [106, 140]], bx: 260, by: 114 },
+      { poly: [[136, 442], [252, 506], [134, 576], [22, 506]], patchPoly: [[136, 396], [282, 504], [134, 608], [0, 504]], bx: 136, by: 444 },
+      { poly: [[792, 68], [898, 126], [786, 190], [682, 128]], patchPoly: [[792, 26], [928, 124], [786, 220], [652, 124]], bx: 790, by: 112 },
+      { poly: [[1008, 280], [1114, 336], [992, 410], [880, 350]], patchPoly: [[1008, 232], [1120, 294], [1120, 368], [992, 446], [850, 348]], bx: 998, by: 280 }
     ],
     belts: [
       { x1: 158, y1: 257, x2: 320, y2: 346, kind: 'wheat', facId: 'bakery', fx: 'chaff_bob' },
@@ -238,8 +241,8 @@ const REGION_VISUALS = {
       { poly: [[742, 142], [878, 214], [742, 298], [670, 222]], soilStyle: 'pasture', bx: 744, by: 140 },
       { poly: [[996, 278], [1098, 344], [1006, 480], [848, 380]], soilStyle: 'pasture', bx: 992, by: 278 }
     ],
-    belts: [{ x1: 646, y1: 498, x2: 752, y2: 564, kind: 'cheese', facId: 'cheese_factory', fx: null, toTruck: true }],
-    factories: [{ id: 'cheese_factory', x: 422, y: 26, w: 262, h: 604, bx: 552, by: 46, product: 'cheese' }],
+    belts: [{ x1: 654, y1: 504, x2: 752, y2: 564, kind: 'cheese', facId: 'cheese_factory', fx: null, toTruck: true }],
+    factories: [{ id: 'cheese_factory', x: 422, y: 26, w: 262, h: 604, bx: 552, by: 114, product: 'cheese' }],
     graph: {
       nodes: {
         plot0_gate: [272, 360], west_mid: [272, 424], plot1_gate: [324, 494], south_west: [390, 566], south_mid: [548, 636],
@@ -260,6 +263,7 @@ const REGION_VISUALS = {
   },
   coffee_cafe: {
     fieldZone: 'coffee_field',
+    emptyPlotsSpriteKey: 'empty_plots_coffee',
     productKind: 'pumpkin',
     harvestColor: '#f97316',
     chefPos: [488, 434],
@@ -267,10 +271,10 @@ const REGION_VISUALS = {
     truckHit: { x: 780, y: 452, w: 230, h: 150, bx: 892, by: 444 },
     truckDrop: [924, 498],
     plots: [
-      { poly: [[120, 294], [175, 324], [64, 388], [10, 354]], bx: 92, by: 306 },
-      { poly: [[175, 324], [230, 354], [118, 422], [64, 388]], bx: 146, by: 344 },
-      { poly: [[998, 290], [1053, 321], [938, 388], [882, 354]], bx: 968, by: 306 },
-      { poly: [[1053, 321], [1108, 352], [994, 422], [938, 388]], bx: 1022, by: 344 }
+      { poly: [[120, 294], [175, 324], [64, 388], [10, 354]], patchPoly: [[120, 252], [198, 296], [175, 324], [64, 388], [32, 408], [0, 356], [0, 324]], bx: 92, by: 306 },
+      { poly: [[175, 324], [230, 354], [118, 422], [64, 388]], patchPoly: [[175, 324], [258, 352], [118, 456], [32, 408], [64, 388]], bx: 146, by: 344 },
+      { poly: [[998, 290], [1053, 321], [938, 388], [882, 354]], patchPoly: [[998, 246], [1078, 292], [1053, 321], [938, 388], [908, 408], [852, 354], [852, 322]], bx: 968, by: 306 },
+      { poly: [[1053, 321], [1108, 352], [994, 422], [938, 388]], patchPoly: [[1053, 321], [1120, 350], [1120, 384], [994, 456], [908, 408], [938, 388]], bx: 1022, by: 344 }
     ],
     belts: [
       { x1: 226, y1: 519, x2: 396, y2: 425, kind: 'pumpkin', facId: 'cafe_roastery', fx: 'autumn_roll' },
@@ -296,6 +300,7 @@ const REGION_VISUALS = {
   },
   carrot_garden: {
     fieldZone: 'carrot_field',
+    emptyPlotsSpriteKey: 'empty_plots_carrot',
     productKind: 'carrot',
     harvestColor: '#f97316',
     chefPos: [426, 536],
@@ -303,13 +308,13 @@ const REGION_VISUALS = {
     truckHit: { x: 778, y: 514, w: 204, h: 148, bx: 882, by: 506 },
     truckDrop: [792, 566],
     plots: [
-      { poly: [[252, 248], [394, 330], [234, 434], [94, 338]], bx: 244, by: 254 },
-      { poly: [[240, 454], [388, 544], [236, 656], [70, 550]], bx: 234, by: 460 },
-      { poly: [[796, 114], [960, 200], [826, 298], [690, 202]], bx: 816, by: 122 },
-      { poly: [[918, 286], [1068, 370], [918, 480], [774, 384]], bx: 918, by: 294 }
+      { poly: [[252, 248], [394, 330], [234, 434], [94, 338]], patchPoly: [[252, 232], [412, 322], [234, 456], [76, 336]], bx: 244, by: 254 },
+      { poly: [[240, 454], [388, 544], [236, 656], [70, 550]], patchPoly: [[240, 438], [404, 536], [236, 676], [54, 548]], bx: 234, by: 460 },
+      { poly: [[796, 114], [960, 200], [826, 298], [690, 202]], patchPoly: [[796, 98], [976, 194], [826, 320], [674, 200]], bx: 816, by: 122 },
+      { poly: [[918, 286], [1068, 370], [918, 480], [774, 384]], patchPoly: [[918, 270], [1084, 364], [918, 496], [762, 380]], bx: 918, by: 294 }
     ],
-    belts: [{ x1: 636, y1: 486, x2: 760, y2: 562, kind: 'carrot_juice', facId: 'carrot_mill', fx: null, toTruck: true }],
-    factories: [{ id: 'carrot_mill', x: 416, y: 112, w: 274, h: 424, bx: 552, by: 126, product: 'juice' }],
+    belts: [{ x1: 644, y1: 492, x2: 760, y2: 562, kind: 'carrot_juice', facId: 'carrot_mill', fx: null, toTruck: true }],
+    factories: [{ id: 'carrot_mill', x: 416, y: 112, w: 274, h: 424, bx: 552, by: 132, product: 'juice' }],
     graph: {
       nodes: {
         plot0_gate: [324, 412], west_mid: [332, 476], plot1_gate: [374, 520], south_west: [454, 558],
@@ -330,6 +335,7 @@ const REGION_VISUALS = {
   },
   mushroom_forest: {
     fieldZone: 'mushroom_field',
+    emptyPlotsSpriteKey: 'empty_plots_mushroom',
     productKind: 'mushroom',
     harvestColor: '#b45309',
     chefPos: [426, 588],
@@ -337,13 +343,13 @@ const REGION_VISUALS = {
     truckHit: { x: 766, y: 522, w: 194, h: 138, bx: 862, by: 512 },
     truckDrop: [786, 578],
     plots: [
-      { poly: [[234, 212], [346, 268], [234, 356], [136, 268]], bx: 232, by: 214 },
-      { poly: [[158, 386], [266, 448], [156, 540], [52, 462]], bx: 158, by: 390 },
-      { poly: [[886, 188], [998, 250], [890, 336], [796, 248]], bx: 890, by: 192 },
-      { poly: [[994, 344], [1088, 404], [996, 492], [866, 412]], bx: 990, by: 348 }
+      { poly: [[234, 212], [346, 268], [234, 356], [136, 268]], patchPoly: [[234, 158], [382, 262], [234, 386], [98, 266]], bx: 232, by: 214 },
+      { poly: [[158, 386], [266, 448], [156, 540], [52, 462]], patchPoly: [[158, 336], [302, 444], [156, 572], [18, 460]], bx: 158, by: 390 },
+      { poly: [[886, 188], [998, 250], [890, 336], [796, 248]], patchPoly: [[886, 134], [1032, 246], [890, 368], [756, 246]], bx: 890, by: 192 },
+      { poly: [[994, 344], [1088, 404], [996, 492], [866, 412]], patchPoly: [[994, 292], [1120, 366], [1120, 440], [996, 524], [826, 408]], bx: 990, by: 348 }
     ],
     belts: [{ x1: 672, y1: 520, x2: 778, y2: 582, kind: 'mushroom_jar', facId: 'mushroom_dryer', fx: null, toTruck: true }],
-    factories: [{ id: 'mushroom_dryer', x: 356, y: 42, w: 388, h: 560, bx: 556, by: 58, product: 'can' }],
+    factories: [{ id: 'mushroom_dryer', x: 356, y: 42, w: 388, h: 560, bx: 556, by: 118, product: 'can' }],
     graph: {
       nodes: {
         plot0_gate: [298, 336], west_mid: [292, 422], plot1_gate: [218, 526], south_west: [256, 616], south_mid: [480, 646],
@@ -364,6 +370,7 @@ const REGION_VISUALS = {
   },
   vineyard_cellar: {
     fieldZone: 'vineyard_field',
+    emptyPlotsSpriteKey: 'empty_plots_vineyard',
     productKind: 'grape',
     harvestColor: '#9333ea',
     chefPos: [420, 616],
@@ -371,18 +378,19 @@ const REGION_VISUALS = {
     truckHit: { x: 734, y: 526, w: 204, h: 142, bx: 836, by: 516 },
     truckDrop: [754, 574],
     plots: [
-      { poly: [[146, 188], [324, 252], [152, 344], [26, 248]], bx: 158, by: 194 },
-      { poly: [[156, 468], [322, 560], [166, 658], [20, 574]], bx: 158, by: 472 },
-      { poly: [[918, 30], [1076, 130], [912, 232], [740, 136]], bx: 914, by: 42 },
+      { poly: [[146, 188], [324, 252], [152, 344], [26, 248]], patchPoly: [[136, 132], [350, 234], [164, 364], [0, 260], [0, 210]], bx: 158, by: 194 },
+      { poly: [[156, 468], [322, 560], [166, 658], [20, 574]], patchPoly: [[146, 456], [356, 580], [356, 610], [196, 680], [0, 680], [0, 550]], bx: 158, by: 472 },
+      { poly: [[918, 30], [1076, 130], [912, 232], [740, 136]], patchPoly: [[918, 0], [1098, 124], [912, 254], [722, 132]], bx: 914, by: 112 },
       {
         poly: [[1056, 228], [1118, 264], [1118, 392], [1058, 434], [888, 330]],
+        patchPoly: [[1060, 210], [1120, 242], [1120, 420], [1058, 456], [868, 322]],
         gridQuad: [[1056, 228], [1180, 300], [1058, 434], [888, 330]],
         bx: 1028,
         by: 242
       }
     ],
     belts: [{ x1: 672, y1: 508, x2: 766, y2: 568, kind: 'grape_bottle', facId: 'grape_press', fx: null, toTruck: true }],
-    factories: [{ id: 'grape_press', x: 378, y: 42, w: 356, h: 552, bx: 556, by: 62, product: 'juice' }],
+    factories: [{ id: 'grape_press', x: 378, y: 42, w: 356, h: 552, bx: 556, by: 118, product: 'juice' }],
     graph: {
       nodes: {
         plot0_gate: [262, 348], west_mid: [232, 434], plot1_gate: [298, 536], south_west: [398, 616], south_mid: [586, 636],
@@ -991,11 +999,13 @@ function AmbientWorldMotion({ regionId, factories = {}, nowMs = 0 }) {
 // ==========================================
 // 5. PROGRESSIVE 5-STAGE CROP OVERLAY (PASTURE-FRIENDLY & ZERO FLOATING STICKERS!)
 // ==========================================
-function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato', clipKey = 'p0' }) {
-  const { poly, gridQuad, soilStyle } = zone;
+function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato', clipKey = 'p0', emptyPlotsHref = null }) {
+  const { poly, patchPoly, gridQuad, soilStyle } = zone;
   const quad = gridQuad || poly;
   const clipId = `et-plot-clip-${clipKey}`;
+  const patchClipId = `et-plot-patch-${clipKey}`;
   const isPasture = soilStyle === 'pasture';
+  const useWatercolorEmpty = Boolean(emptyPlotsHref && !isPasture);
   const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length;
   const cy = poly.reduce((s, p) => s + p[1], 0) / poly.length;
 
@@ -1014,13 +1024,34 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato', clipKey = 'p
 
   const spots = [];
   for (let r = 0; r < 3; r += 1) {
-    for (let c = 0; c < 3; c += 1) spots.push(bilerpDiamond(quad, 0.24 + c * 0.26, 0.24 + r * 0.26));
+    for (let c = 0; c < 3; c += 1) spots.push(bilerpDiamond(quad, 0.26 + c * 0.24, 0.26 + r * 0.24));
   }
 
+  const renderWatercolorEmpty = () => (
+    <>
+      <defs><clipPath id={patchClipId}><polygon points={polyStr(patchPoly || poly)} /></clipPath></defs>
+      <image href={emptyPlotsHref} x="0" y="0" width="1120" height="680" clipPath={`url(#${patchClipId})`} preserveAspectRatio="xMidYMid meet" />
+    </>
+  );
+
   if (!plot || !plot.unlocked) {
+    if (useWatercolorEmpty) {
+      return (
+        <g style={{ pointerEvents: 'none' }}>
+          {renderWatercolorEmpty()}
+          {spots.slice(0, 5).map(([sx, sy], idx) => (
+            <path key={idx} transform={`translate(${sx}, ${sy})`} d="M-7 3 Q-3 -7 0 3 Q3 -8 7 3 Z" fill="#6d8d3d" stroke={INK} strokeWidth="1.1" opacity="0.88" />
+          ))}
+          <g transform={`translate(${cx}, ${cy + 2})`}>
+            <ellipse cx="0" cy="3" rx="11" ry="6" fill="#7a5030" stroke={INK} strokeWidth="1.6" />
+            <ellipse cx="0" cy="0" rx="9" ry="4.5" fill="#c79563" stroke={INK} strokeWidth="1.4" />
+          </g>
+        </g>
+      );
+    }
     return (
       <g style={{ pointerEvents: 'none' }}>
-        <polygon points={polyStr(poly)} fill={isPasture ? '#96bc62' : '#8aa856'} stroke="#5f7836" strokeWidth="1.5" strokeLinejoin="round" fillOpacity={isPasture ? 0.45 : 0.92} />
+        <polygon points={polyStr(poly)} fill={isPasture ? '#96bc62' : '#8aa856'} stroke="#5f7836" strokeWidth="1.5" strokeLinejoin="round" fillOpacity={isPasture ? 0.36 : 0.92} />
         {!isPasture && spots.slice(0, 5).map(([sx, sy], idx) => (
           <path key={idx} transform={`translate(${sx}, ${sy})`} d="M-7 3 Q-3 -7 0 3 Q3 -8 7 3 Z" fill="#6d8d3d" stroke={INK} strokeWidth="1.1" opacity="0.85" />
         ))}
@@ -1035,10 +1066,13 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato', clipKey = 'p
   }
 
   if (plot.state === 'empty') {
+    if (useWatercolorEmpty) {
+      return <g style={{ pointerEvents: 'none' }}>{renderWatercolorEmpty()}</g>;
+    }
     return (
       <g style={{ pointerEvents: 'none' }}>
         {isPasture ? (
-          <polygon points={polyStr(poly)} fill="#d9c88a" stroke="#8c7a45" strokeWidth="1.5" strokeLinejoin="round" strokeDasharray="5 4" fillOpacity="0.22" />
+          <polygon points={polyStr(poly)} fill="#d9c88a" stroke="none" fillOpacity="0.10" />
         ) : (
           <>
             {gridQuad && (
@@ -1077,10 +1111,12 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato', clipKey = 'p
           </>
         ) : (
           <>
+            {useWatercolorEmpty ? renderWatercolorEmpty() : (
+              <polygon points={polyStr(poly)} fill="#a67749" stroke="#7d5631" strokeWidth="1.5" strokeLinejoin="round" fillOpacity="0.96" />
+            )}
             {gridQuad && (
               <defs><clipPath id={clipId}><polygon points={polyStr(poly)} /></clipPath></defs>
             )}
-            <polygon points={polyStr(poly)} fill="#a67749" stroke="#7d5631" strokeWidth="1.5" strokeLinejoin="round" fillOpacity="0.96" />
             <g clipPath={gridQuad ? `url(#${clipId})` : undefined}>
               {spots.map(([sx, sy], idx) => (
                 <g key={idx} transform={`translate(${sx}, ${sy})`}>
@@ -1118,10 +1154,12 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato', clipKey = 'p
 
   return (
     <g style={{ pointerEvents: 'none' }}>
+      {useWatercolorEmpty ? renderWatercolorEmpty() : (
+        <polygon points={polyStr(poly)} fill="#845730" stroke="#5c3a1e" strokeWidth="1.5" strokeLinejoin="round" fillOpacity="0.95" />
+      )}
       {gridQuad && (
         <defs><clipPath id={clipId}><polygon points={polyStr(poly)} /></clipPath></defs>
       )}
-      <polygon points={polyStr(poly)} fill="#845730" stroke="#5c3a1e" strokeWidth="1.5" strokeLinejoin="round" fillOpacity="0.95" />
       <g clipPath={gridQuad ? `url(#${clipId})` : undefined}>
         {spots.map(([sx, sy], idx) => {
           if (pct < 0.35) {
@@ -1240,6 +1278,9 @@ function FarmPlotBadge({ x, y, plot, index, nowMs, productKind = 'tomato', showC
 }
 
 function FactoryBadgePill({ x, y, level = 1, busy = false, ready = false, remainMs = 0, product = 'juice' }) {
+  const placeBelow = y < 145;
+  const timerY = placeBelow ? y + 22 : y - 24;
+  const bubbleY = placeBelow ? y + 30 : y - 30;
   return (
     <g style={{ pointerEvents: 'none' }}>
       <g transform={`translate(${x}, ${y})`}>
@@ -1247,12 +1288,12 @@ function FactoryBadgePill({ x, y, level = 1, busy = false, ready = false, remain
         <text x="0" y="3.5" textAnchor="middle" fontSize="9.8" fontWeight="900" fill={INK}>Lv.{level}</text>
       </g>
       {busy && (
-        <g transform={`translate(${x}, ${y - 24})`}>
+        <g transform={`translate(${x}, ${timerY})`}>
           <rect x="-26" y="-9.5" width="52" height="19" rx="8.5" fill="#14532d" stroke="#fff8e7" strokeWidth="1.8" />
           <text x="0" y="3.5" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#dcfce7">{formatTimerShort(remainMs)}</text>
         </g>
       )}
-      {ready && <CozyStatusBubble x={x} y={y - 30} type="harvest" product={product} />}
+      {ready && <CozyStatusBubble x={x} y={bubbleY} type="harvest" product={product} />}
     </g>
   );
 }
@@ -2004,7 +2045,8 @@ export default function EssayTownIsoMap({
           <g>
             {visual.plots.map((z, idx) => {
               const plot = plots?.[currentRegion]?.[idx] || { index: idx, unlocked: idx === 0, state: 'empty' };
-              return <PlotSoilStageOverlay key={`${currentRegion}-soil-${idx}`} clipKey={`${currentRegion}-${idx}`} zone={z} plot={plot} nowMs={nowMs} kind={visual.productKind} />;
+              const emptyPlotsHref = visual.emptyPlotsSpriteKey ? (ESSAY_TOWN_SPRITES[visual.emptyPlotsSpriteKey] || null) : null;
+              return <PlotSoilStageOverlay key={`${currentRegion}-soil-${idx}`} clipKey={`${currentRegion}-${idx}`} zone={z} plot={plot} nowMs={nowMs} kind={visual.productKind} emptyPlotsHref={emptyPlotsHref} />;
             })}
 
             {/* Multi-floor cutaway factories (V3 3-story bottle, V5 2-story carrot loft, V6 3-story mushroom, V7 3-story barrel) */}
