@@ -160,6 +160,8 @@ export default function TeacherDashboard({
   onNotifyMissingDaily,
   onOpenAdminTitleManager,
   onOpenApiKeyModal,
+  onOpenEssayTown = null,
+  essayTownStudentAccess = false,
   onOpenMailConfig,
   onOpenPaymentConfig = null,
   onPreviewMaintenance = null,
@@ -1406,6 +1408,16 @@ export default function TeacherDashboard({
                 className="px-3 py-1.5 rounded-md text-xs font-semibold bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] inline-flex items-center gap-1.5"
               >
                 <Key className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Gemini AI Key
+              </button>
+            )}
+            {onOpenEssayTown && (
+              <button
+                type="button"
+                data-testid="teacher-open-essaytown-btn"
+                onClick={onOpenEssayTown}
+                className="px-3 py-1.5 rounded-md text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 inline-flex items-center gap-1.5"
+              >
+                <span>EssayTown ({essayTownStudentAccess ? 'HS đang mở' : 'Thử nghiệm GV'})</span>
               </button>
             )}
             {isViewerSuperAdmin && onOpenAdminTitleManager && (

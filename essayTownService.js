@@ -1,0 +1,1337 @@
+// ==========================================
+// ESSAYTOWN SERVER SERVICE
+// - RBAC gate (403 for student/guest when essayTownStudentAccess === false)
+// - Compact profile (< 2 KB/user), excluded from SSE scope=live
+// - SHA-256 cached sentence grader (0-10 Xu) with AI + deterministic fallback
+// - Anti-farm delta Xu cap (max 10 Xu cumulative per sentence)
+// - Friend codes, NPC demo towns & daily visit rewards (+5 Xu/friend/day, max 5/day)
+// - Server-authoritative Tournament lifecycle & idempotent prize payout
+// ==========================================
+
+import crypto from 'node:crypto';
+import {
+  ESSAY_TOWN_CHAINS,
+  ESSAY_TOWN_HINT_COSTS,
+  ESSAY_TOWN_MAX_VISIT_REWARDS_PER_DAY,
+  ESSAY_TOWN_NPC_TOWNS,
+  ESSAY_TOWN_PRODUCTS,
+  ESSAY_TOWN_RESCUE_FAIL_THRESHOLD,
+  ESSAY_TOWN_TOURNAMENT_MIN_AVG,
+  ESSAY_TOWN_VISIT_REWARD_COINS,
+  ESSAY_TOWN_WARDROBE,
+  findChainById,
+  getAllEssayTownSentenceMap,
+  getDefaultEssayTownAvatar
+} from './src/constants/essayTownData.js';
+
+const SENTENCE_MAP = getAllEssayTownSentenceMap();
+const MAX_GRADE_CACHE_SIZE = 800;
+const VIETNAMESE_DIACRITIC_RE = /[ăâđêôơưĂÂĐÊÔƠƯàáạảãầấậẩẫằắặẳẵèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]/;
+const COMMON_TYPOS = {
+  goverment: 'government',
+  governmnet: 'government',
+  enviroment: 'environment',
+  enviromental: 'environmental',
+  educaton: 'education',
+  univercity: 'university',
+  univesity: 'university',
+  studens: 'students',
+  studnet: 'student',
+  tution: 'tuition',
+  tutition: 'tuition',
+  recieve: 'receive',
+  beleive: 'believe',
+  bussiness: 'business',
+  succesful: 'successful',
+  oportunity: 'opportunity',
+  oppotunity: 'opportunity',
+  seperate: 'separate',
+  benifit: 'benefit',
+  benifits: 'benefits',
+  faciities: 'facilities',
+  facilites: 'facilities',
+  polition: 'pollution',
+  poluttion: 'pollution',
+  responsbility: 'responsibility',
+  diffrent: 'different',
+  importent: 'important',
+  becausee: 'because',
+  theres: "there's"
+};
+
+const ACADEMIC_MARKERS = [
+  'although', 'however', 'furthermore', 'moreover', 'consequently', 'therefore', 'nevertheless',
+  'in conclusion', 'on the one hand', 'on the other hand', 'as a result', 'in the long run',
+  'ensure', 'enable', 'drive', 'boost', 'maintain', 'preserve', 'combine', 'adopt', 'tackle',
+  'disadvantaged', 'potential', 'inequality', 'investment', 'scholarship', 'renewable',
+  'sustainable', 'responsibility', 'coordination', 'afford', 'upgrade', 'revenue', 'burden',
+  'significant', 'substantial', 'widely debated', 'outweigh', 'far greater', 'pose a'
+];
+
+export function normalizeEssayTownConfig(raw = {}) {
+  return {
+    studentAccess: Boolean(raw?.studentAccess)
+  };
+}
+
+export function getEssayTownStudentAccess(store) {
+  return Boolean(store?.essayTownConfig?.studentAccess);
+}
+
+function getVietnamDateKeyLocal(nowMs = Date.now()) {
+  const d = new Date(nowMs + 7 * 60 * 60 * 1000);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function generateFriendCode(existingCodesSet) {
+  const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    let code = 'ET-';
+    for (let i = 0; i < 4; i += 1) {
+      code += alphabet[crypto.randomInt(0, alphabet.length)];
+    }
+    if (!existingCodesSet.has(code) && code !== 'ET-DEMO1' && code !== 'ET-DEMO2') {
+      return code;
+    }
+  }
+  return `ET-${crypto.randomBytes(3).toString('hex').toUpperCase().slice(0, 5)}`;
+}
+
+export function normalizeEssayTownProfile(raw = {}, username = '') {
+  const defaultAvatar = getDefaultEssayTownAvatar();
+  const rawAvatar = raw?.avatar && typeof raw.avatar === 'object' ? raw.avatar : {};
+  const unlockedChains = Array.isArray(raw?.unlockedChains) && raw.unlockedChains.length > 0
+    ? Array.from(new Set(['tomato_education', ...raw.unlockedChains.map(String)]))
+    : ['tomato_education'];
+
+  const invRaw = raw?.inventory && typeof raw.inventory === 'object' ? raw.inventory : {};
+  const inventory = {};
+  for (const pid of Object.keys(ESSAY_TOWN_PRODUCTS)) {
+    inventory[pid] = Math.max(0, Math.floor(Number(invRaw[pid]) || 0));
+  }
+
+  const ownedItems = Array.isArray(raw?.ownedItems)
+    ? Array.from(new Set(raw.ownedItems.map(String)))
+    : [];
+
+  const sentenceScores = {};
+  if (raw?.sentenceScores && typeof raw.sentenceScores === 'object') {
+    for (const [k, v] of Object.entries(raw.sentenceScores)) {
+      const n = Math.max(0, Math.min(10, Math.round(Number(v) || 0)));
+      if (k) sentenceScores[k] = n;
+    }
+  }
+
+  const sentenceTexts = {};
+  if (raw?.sentenceTexts && typeof raw.sentenceTexts === 'object') {
+    for (const [k, v] of Object.entries(raw.sentenceTexts)) {
+      if (k && typeof v === 'string') sentenceTexts[k] = v.slice(0, 320);
+    }
+  }
+
+  const sentenceFails = {};
+  if (raw?.sentenceFails && typeof raw.sentenceFails === 'object') {
+    for (const [k, v] of Object.entries(raw.sentenceFails)) {
+      const n = Math.max(0, Math.floor(Number(v) || 0));
+      if (k && n > 0) sentenceFails[k] = n;
+    }
+  }
+
+  const unlockedHints = {};
+  if (raw?.unlockedHints && typeof raw.unlockedHints === 'object') {
+    for (const [k, arr] of Object.entries(raw.unlockedHints)) {
+      if (Array.isArray(arr)) {
+        unlockedHints[k] = Array.from(new Set(arr.filter(x => x === 'vocab' || x === 'frame' || x === 'model')));
+      }
+    }
+  }
+
+  const visitedTodayRaw = raw?.visitLog && typeof raw.visitLog === 'object' ? raw.visitLog : {};
+  return {
+    username: String(raw?.username || username || '').trim(),
+    friendCode: String(raw?.friendCode || '').trim().toUpperCase(),
+    coins: Math.max(0, Math.floor(Number(raw?.coins ?? 0) || 0)),
+    totalCoinsEarned: Math.max(0, Math.floor(Number(raw?.totalCoinsEarned ?? 0) || 0)),
+    activeChainId: unlockedChains.includes(raw?.activeChainId) ? raw.activeChainId : unlockedChains[0],
+    unlockedChains,
+    inventory,
+    avatar: {
+      gender: rawAvatar.gender === 'male' ? 'male' : 'female',
+      skin: String(rawAvatar.skin || defaultAvatar.skin),
+      hairStyle: String(rawAvatar.hairStyle || defaultAvatar.hairStyle),
+      hairColor: String(rawAvatar.hairColor || defaultAvatar.hairColor),
+      outfit: String(rawAvatar.outfit || defaultAvatar.outfit),
+      accessory: String(rawAvatar.accessory || defaultAvatar.accessory)
+    },
+    ownedItems,
+    sentenceScores,
+    sentenceTexts,
+    sentenceFails,
+    unlockedHints,
+    friends: Array.isArray(raw?.friends)
+      ? Array.from(new Set(raw.friends.map(x => String(x || '').trim().toUpperCase()).filter(Boolean)))
+      : ['ET-DEMO1', 'ET-DEMO2'],
+    visitLog: {
+      dateKey: String(visitedTodayRaw.dateKey || ''),
+      codes: Array.isArray(visitedTodayRaw.codes)
+        ? Array.from(new Set(visitedTodayRaw.codes.map(x => String(x || '').toUpperCase())))
+        : []
+    },
+    starsReceived: Math.max(0, Math.floor(Number(raw?.starsReceived) || 0)),
+    updatedAtMs: Number(raw?.updatedAtMs) || 0
+  };
+}
+
+function ensureStoreEssayTownFields(store) {
+  if (!store.essayTownConfig || typeof store.essayTownConfig !== 'object') {
+    store.essayTownConfig = { studentAccess: false };
+  }
+  if (!store.essayTownProfiles || typeof store.essayTownProfiles !== 'object') {
+    store.essayTownProfiles = {};
+  }
+  if (!Array.isArray(store.essayTownTournaments)) {
+    store.essayTownTournaments = [];
+  }
+  if (!(store._essayTownGradeCache instanceof Map)) {
+    store._essayTownGradeCache = new Map();
+  }
+}
+
+function collectAllFriendCodes(store) {
+  const codes = new Set(['ET-DEMO1', 'ET-DEMO2']);
+  for (const p of Object.values(store.essayTownProfiles || {})) {
+    if (p?.friendCode) codes.add(String(p.friendCode).toUpperCase());
+  }
+  return codes;
+}
+
+export function ensureUserEssayTownProfile(store, username) {
+  ensureStoreEssayTownFields(store);
+  const key = String(username || '').trim();
+  const existing = store.essayTownProfiles[key];
+  if (existing && existing.friendCode) {
+    const normalized = normalizeEssayTownProfile(existing, key);
+    store.essayTownProfiles[key] = normalized;
+    return normalized;
+  }
+  const codes = collectAllFriendCodes(store);
+  const profile = normalizeEssayTownProfile(existing || {}, key);
+  if (!profile.friendCode) profile.friendCode = generateFriendCode(codes);
+  profile.updatedAtMs = Date.now();
+  store.essayTownProfiles[key] = profile;
+  return profile;
+}
+
+function computeProfileStats(profile) {
+  const scores = Object.values(profile.sentenceScores || {}).filter(n => typeof n === 'number' && n > 0);
+  const avgScore = scores.length > 0
+    ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10
+    : 0;
+  const buildingsBuilt = ['tomato_field'];
+  if ((profile.sentenceScores?.t7 || 0) >= 1) buildingsBuilt.push('juice_factory');
+  if ((profile.sentenceScores?.t10 || 0) >= 1) buildingsBuilt.push('can_factory');
+  if ((profile.sentenceScores?.t12 || 0) >= 1) buildingsBuilt.push('delivery_truck');
+  if (profile.unlockedChains.includes('wheat_environment')) buildingsBuilt.push('wheat_field');
+  if ((profile.sentenceScores?.w4 || 0) >= 1) buildingsBuilt.push('bakery');
+
+  const completedEssays = ESSAY_TOWN_CHAINS.filter(ch =>
+    ch.sentences.every(s => (profile.sentenceScores?.[s.id] || 0) >= 1)
+  ).length;
+  const townLevel = Math.max(1, 1 + Math.floor(scores.length / 4) + completedEssays);
+  const factoriesCount = buildingsBuilt.filter(b => b.includes('factory') || b === 'bakery').length;
+  return { avgScore, buildingsBuilt, completedEssays, townLevel, factoriesCount };
+}
+
+function buildPublicTownSnapshot(profile, displayName, isNpc = false) {
+  const stats = computeProfileStats(profile);
+  return {
+    friendCode: profile.friendCode,
+    username: profile.username,
+    displayName,
+    isNpc,
+    townLevel: stats.townLevel,
+    totalCoins: profile.coins,
+    unlockedChains: profile.unlockedChains,
+    avatar: profile.avatar,
+    completedEssays: stats.completedEssays,
+    buildingsBuilt: stats.buildingsBuilt,
+    sentenceScores: profile.sentenceScores,
+    sentenceTexts: profile.sentenceTexts,
+    inventory: profile.inventory,
+    avgScore: stats.avgScore,
+    factoriesCount: stats.factoriesCount,
+    starsReceived: profile.starsReceived || 0
+  };
+}
+
+function resolveFriendByCode(store, rawCode) {
+  const code = String(rawCode || '').trim().toUpperCase();
+  if (!code) return null;
+  const npc = ESSAY_TOWN_NPC_TOWNS.find(t => t.friendCode === code);
+  if (npc) return { type: 'npc', town: npc };
+
+  for (const [uname, p] of Object.entries(store.essayTownProfiles || {})) {
+    if (String(p?.friendCode || '').toUpperCase() === code) {
+      const userObj = store.users?.[uname];
+      return {
+        type: 'user',
+        profile: normalizeEssayTownProfile(p, uname),
+        displayName: userObj?.name || uname
+      };
+    }
+  }
+  return null;
+}
+
+function buildFriendsSummaryList(store, profile) {
+  const out = [];
+  for (const code of profile.friends || []) {
+    const resolved = resolveFriendByCode(store, code);
+    if (!resolved) continue;
+    if (resolved.type === 'npc') {
+      out.push({
+        friendCode: resolved.town.friendCode,
+        displayName: resolved.town.displayName,
+        isNpc: true,
+        townLevel: resolved.town.townLevel,
+        factoriesCount: resolved.town.factoriesCount,
+        totalCoins: resolved.town.totalCoins,
+        avgScore: resolved.town.avgScore,
+        completedEssays: resolved.town.completedEssays,
+        avatar: resolved.town.avatar,
+        visitedToday: profile.visitLog?.dateKey === getVietnamDateKeyLocal() &&
+          (profile.visitLog?.codes || []).includes(code)
+      });
+    } else {
+      const snap = buildPublicTownSnapshot(resolved.profile, resolved.displayName, false);
+      out.push({
+        friendCode: snap.friendCode,
+        displayName: snap.displayName,
+        isNpc: false,
+        townLevel: snap.townLevel,
+        factoriesCount: snap.factoriesCount,
+        totalCoins: snap.totalCoins,
+        avgScore: snap.avgScore,
+        completedEssays: snap.completedEssays,
+        avatar: snap.avatar,
+        visitedToday: profile.visitLog?.dateKey === getVietnamDateKeyLocal() &&
+          (profile.visitLog?.codes || []).includes(code)
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Deterministic 0-10 Xu IELTS sentence translation grader (used directly in unit tests
+ * and as reliable zero-cost fallback when Gemini API key is absent or unavailable).
+ */
+export function gradeEssayTownSentenceDeterministic(sentence, userTextRaw = '') {
+  const userText = String(userTextRaw || '').replace(/\s+/g, ' ').trim();
+  if (!userText) {
+    return {
+      score: 0,
+      passed: false,
+      level: 'Chưa đạt',
+      errors: ['Bạn chưa nhập câu dịch tiếng Anh.'],
+      suggestionVi: 'Hãy đọc kỹ câu tiếng Việt và viết thành một câu tiếng Anh hoàn chỉnh.',
+      modelEn: sentence?.modelEn || ''
+    };
+  }
+
+  if (VIETNAMESE_DIACRITIC_RE.test(userText)) {
+    return {
+      score: 0,
+      passed: false,
+      level: 'Chưa đạt',
+      errors: ['Phát hiện ký tự tiếng Việt trong câu trả lời.'],
+      suggestionVi: 'Hãy dịch sang tiếng Anh hoàn chỉnh (không nhập tiếng Việt có dấu).',
+      modelEn: sentence?.modelEn || ''
+    };
+  }
+
+  const words = userText.toLowerCase().match(/[a-z']+/g) || [];
+  if (words.length < 4) {
+    return {
+      score: 0,
+      passed: false,
+      level: 'Chưa đạt',
+      errors: ['Câu quá ngắn (dưới 4 từ), chưa đủ ý câu gốc.'],
+      suggestionVi: 'Cần viết câu đầy đủ chủ ngữ - vị ngữ bám sát câu tiếng Việt.',
+      modelEn: sentence?.modelEn || ''
+    };
+  }
+
+  // Gibberish check: majority of tokens lack vowels or repeat single chars
+  const vowelWords = words.filter(w => /[aeiouy]/.test(w)).length;
+  if (vowelWords / words.length < 0.55 || /(.)\1{4,}/.test(userText.toLowerCase())) {
+    return {
+      score: 0,
+      passed: false,
+      level: 'Chưa đạt',
+      errors: ['Câu có dấu hiệu gõ bừa hoặc vô nghĩa.'],
+      suggestionVi: 'Hãy viết câu tiếng Anh đúng nghĩa để vượt qua bước này.',
+      modelEn: sentence?.modelEn || ''
+    };
+  }
+
+  const lower = userText.toLowerCase();
+  const keywords = Array.isArray(sentence?.keywords) ? sentence.keywords.map(k => String(k).toLowerCase()) : [];
+  let matchedKw = 0;
+  for (const kw of keywords) {
+    if (lower.includes(kw)) {
+      matchedKw += 1;
+    } else if (kw.length >= 5 && lower.includes(kw.slice(0, kw.length - 1))) {
+      matchedKw += 0.7;
+    }
+  }
+  const kwRatio = keywords.length > 0 ? Math.min(1, matchedKw / Math.max(3, Math.ceil(keywords.length * 0.55))) : 0.6;
+
+  // Completely off-topic check
+  if (keywords.length > 0 && matchedKw < 1) {
+    return {
+      score: 0,
+      passed: false,
+      level: 'Chưa đạt',
+      errors: ['Câu viết chưa khớp ý chính của câu tiếng Việt gốc.'],
+      suggestionVi: 'Thử bấm nút Gợi ý từ vựng (15 Xu) để bám sát từ khóa chính.',
+      modelEn: sentence?.modelEn || ''
+    };
+  }
+
+  const errors = [];
+  let penalty = 0;
+
+  // Check common IELTS spelling typos
+  for (const w of words) {
+    if (COMMON_TYPOS[w]) {
+      errors.push(`Chính tả: "${w}" -> nên viết "${COMMON_TYPOS[w]}".`);
+      penalty += 1.4;
+    }
+  }
+
+  // Grammar pattern checks
+  if (/\b(?:should|can|could|will|would|must|may|might)\s+to\b/i.test(userText)) {
+    errors.push('Ngữ pháp: Không dùng "to" sau động từ khuyết thiếu (should/can/will...).');
+    penalty += 1.5;
+  }
+  if (/\b(student|government|university|people)\s+are\b/i.test(userText) && !/\bpeople\s+are\b/i.test(userText)) {
+    errors.push('Hòa hợp chủ vị: Danh từ số ít cần dùng "is" hoặc thêm "-s" cho chủ ngữ.');
+    penalty += 1.2;
+  }
+  if (/\b(students|governments|universities|people|individuals|citizens|factories|benefits)\s+is\b/i.test(userText)) {
+    errors.push('Hòa hợp chủ vị: Chủ ngữ số nhiều cần dùng "are" thay vì "is".');
+    penalty += 1.4;
+  }
+  if (/\bmore\s+(better|higher|lower|bigger|smaller|greater|easier|harder)\b/i.test(userText)) {
+    errors.push('Ngữ pháp: Tránh so sánh kép (ví dụ: dùng "greater", không dùng "more greater").');
+    penalty += 1.2;
+  }
+  if (/^[a-z]/.test(userText)) {
+    errors.push('Hình thức: Nên viết hoa chữ cái đầu câu.');
+    penalty += 0.5;
+  }
+  if (!/[.!?]$/.test(userText)) {
+    errors.push('Hình thức: Thiếu dấu chấm kết thúc câu.');
+    penalty += 0.5;
+  }
+
+  // Length adequacy vs model sentence
+  const modelWords = String(sentence?.modelEn || '').split(/\s+/).filter(Boolean).length || 14;
+  const lenRatio = words.length / modelWords;
+  let lengthBonus = 0;
+  if (lenRatio < 0.5) {
+    errors.push('Độ đầy đủ: Câu còn thiếu nhiều ý so với câu gốc.');
+    penalty += 2.2;
+  } else if (lenRatio < 0.72) {
+    penalty += 0.9;
+  } else if (lenRatio >= 0.85 && lenRatio <= 1.35) {
+    lengthBonus = 0.8;
+  }
+
+  // Academic / natural collocation bonus
+  let academicHits = 0;
+  for (const m of ACADEMIC_MARKERS) {
+    if (lower.includes(m)) academicHits += 1;
+  }
+  const lexicalBonus = Math.min(2.0, academicHits * 0.65);
+
+  // Exact/near-exact match to model sentence (with zero errors) scores 10
+  const modelNorm = String(sentence?.modelEn || '').toLowerCase().replace(/[^a-z0-9\s]/g, '').trim();
+  const userNorm = lower.replace(/[^a-z0-9\s]/g, '').trim();
+  let score;
+  if (errors.length === 0 && userNorm === modelNorm) {
+    score = 10;
+  } else {
+    const rawScore = 3.2 + kwRatio * 4.5 + lengthBonus + lexicalBonus - penalty;
+    score = Math.max(1, Math.min(10, Math.round(rawScore)));
+    if (errors.length >= 2 && score > 5) {
+      score = Math.min(score, 5);
+    } else if (errors.length === 1 && score > 8) {
+      score = 8;
+    }
+  }
+
+  let level = 'Cơ bản';
+  let suggestionVi = 'Câu đã đúng ý nhưng cần sửa lỗi chính tả/ngữ pháp để kiếm thêm Xu.';
+  if (score >= 9) {
+    level = 'Band 8.0-9.0 (Rất hay)';
+    suggestionVi = 'Diễn đạt tự nhiên, chính xác, collocation tốt! Xứng đáng mức thưởng cao nhất.';
+  } else if (score >= 6) {
+    level = 'Khá tốt';
+    suggestionVi = 'Ý rõ và ngữ pháp ổn. Thử thay bằng từ vựng học thuật / paraphrase để lên 9-10 Xu.';
+  } else if (score >= 1) {
+    level = 'Yếu / Cơ bản';
+  }
+
+  return {
+    score,
+    passed: score >= 1,
+    level,
+    errors: errors.slice(0, 5),
+    suggestionVi,
+    modelEn: sentence?.modelEn || ''
+  };
+}
+
+async function gradeSentenceWithCache({
+  store,
+  sentence,
+  userText,
+  actorUsername,
+  getEffectiveGeminiKey,
+  callGeminiServerJson
+}) {
+  ensureStoreEssayTownFields(store);
+  const cleanText = String(userText || '').replace(/\s+/g, ' ').trim();
+  const cacheHash = crypto
+    .createHash('sha256')
+    .update(`${sentence.id}::${cleanText.toLowerCase()}`)
+    .digest('hex');
+
+  const cached = store._essayTownGradeCache.get(cacheHash);
+  if (cached) {
+    return { ...cached, cached: true };
+  }
+
+  let result = null;
+  const det = gradeEssayTownSentenceDeterministic(sentence, cleanText);
+  const apiKey = typeof getEffectiveGeminiKey === 'function' ? getEffectiveGeminiKey(store) : '';
+
+  // Skip AI spend when sentence already fails basic 0-Xu gate
+  if (det.score > 0 && apiKey && typeof callGeminiServerJson === 'function') {
+    try {
+      const prompt = `You are a strict IELTS Writing translator grader. Grade this Vietnamese-to-English sentence translation on a 0-10 integer scale.
+Vietnamese source: "${sentence.vi}"
+Reference Band 9 English: "${sentence.modelEn}"
+Student translation: "${cleanText}"
+
+Scoring rubric:
+- 0: Empty, Vietnamese text, gibberish, or completely wrong meaning.
+- 1-5: Meaning partially understandable but has spelling, grammar, article, tense, or awkward wording errors.
+- 6-8: Accurate meaning, good grammar, natural phrasing, but limited academic collocations/paraphrase.
+- 9-10: Accurate, zero grammar/spelling errors, natural Band 8-9 IELTS academic phrasing.
+
+Return ONLY valid JSON:
+{
+  "score": 0,
+  "level": "short Vietnamese label",
+  "errors": ["concise Vietnamese bullet listing specific spelling/grammar error"],
+  "suggestionVi": "1-2 short Vietnamese sentences on how to upgrade to 9-10"
+}`;
+      const { parsed } = await callGeminiServerJson({
+        apiKey,
+        requestParts: [{ text: prompt }],
+        temperature: 0.1,
+        maxOutputTokens: 350,
+        taskType: 'essaytown_grade',
+        expectJson: true,
+        store,
+        actorUsername
+      });
+      if (parsed && typeof parsed === 'object' && Number.isFinite(Number(parsed.score))) {
+        const s = Math.max(0, Math.min(10, Math.round(Number(parsed.score))));
+        result = {
+          score: s,
+          passed: s >= 1,
+          level: String(parsed.level || det.level).slice(0, 60),
+          errors: Array.isArray(parsed.errors) ? parsed.errors.slice(0, 5).map(e => String(e).slice(0, 200)) : det.errors,
+          suggestionVi: String(parsed.suggestionVi || det.suggestionVi).slice(0, 280),
+          modelEn: sentence.modelEn,
+          gradedBy: 'ai'
+        };
+      }
+    } catch (err) {
+      console.warn('[EssayTown AI Grade Fallback]', err?.message || err);
+    }
+  }
+
+  if (!result) {
+    result = { ...det, gradedBy: 'deterministic' };
+  }
+
+  if (store._essayTownGradeCache.size >= MAX_GRADE_CACHE_SIZE) {
+    const oldest = store._essayTownGradeCache.keys().next().value;
+    if (oldest) store._essayTownGradeCache.delete(oldest);
+  }
+  store._essayTownGradeCache.set(cacheHash, result);
+  return { ...result, cached: false };
+}
+
+function buildTournamentPublicView(t, viewerUsername = '', users = {}) {
+  const entries = Object.values(t.entries || {}).map(e => {
+    const u = users?.[e.username];
+    const done = e.completedCount >= (t.sentences?.length || 0) && e.finishedAtMs > 0;
+    const elapsedMs = done ? Math.max(0, e.finishedAtMs - e.startedAtMs) : null;
+    const eligible = done && e.avgScore >= ESSAY_TOWN_TOURNAMENT_MIN_AVG;
+    return {
+      username: e.username,
+      displayName: u?.name || e.displayName || e.username,
+      startedAtMs: e.startedAtMs,
+      finishedAtMs: e.finishedAtMs || 0,
+      completedCount: e.completedCount || 0,
+      totalSentences: t.sentences?.length || 0,
+      avgScore: Number(e.avgScore || 0),
+      elapsedMs,
+      eligible,
+      rewardPaid: Boolean(e.rewardPaid),
+      rewardCoins: Number(e.rewardCoins || 0),
+      isMe: e.username === viewerUsername
+    };
+  });
+
+  const ranked = [...entries].sort((a, b) => {
+    if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
+    if (a.eligible && b.eligible) {
+      const diff = (a.elapsedMs ?? Infinity) - (b.elapsedMs ?? Infinity);
+      if (Math.abs(diff) < 5000) return b.avgScore - a.avgScore;
+      return diff;
+    }
+    if (a.completedCount !== b.completedCount) return b.completedCount - a.completedCount;
+    return b.avgScore - a.avgScore;
+  });
+
+  let rankCounter = 0;
+  const leaderboard = ranked.map(item => {
+    if (item.eligible) {
+      rankCounter += 1;
+      return { ...item, rank: rankCounter };
+    }
+    return { ...item, rank: null };
+  });
+
+  const myEntryRaw = viewerUsername ? t.entries?.[viewerUsername] : null;
+  return {
+    id: t.id,
+    title: t.title,
+    status: t.status,
+    chainId: t.chainId || '',
+    sentences: (t.sentences || []).map(s => ({
+      id: s.id,
+      order: s.order,
+      section: s.section || 'Đoạn văn',
+      vi: s.vi,
+      keywords: s.keywords || []
+    })),
+    totalSentences: (t.sentences || []).length,
+    startedAtMs: t.startedAtMs,
+    endsAtMs: t.endsAtMs,
+    prizes: t.prizes,
+    finalized: Boolean(t.finalized),
+    minAvgScore: ESSAY_TOWN_TOURNAMENT_MIN_AVG,
+    leaderboard,
+    myEntry: myEntryRaw
+      ? {
+          startedAtMs: myEntryRaw.startedAtMs,
+          finishedAtMs: myEntryRaw.finishedAtMs || 0,
+          completedCount: myEntryRaw.completedCount || 0,
+          avgScore: Number(myEntryRaw.avgScore || 0),
+          sentenceScores: myEntryRaw.sentenceScores || {},
+          sentenceTexts: myEntryRaw.sentenceTexts || {},
+          rewardPaid: Boolean(myEntryRaw.rewardPaid),
+          rewardCoins: Number(myEntryRaw.rewardCoins || 0)
+        }
+      : null
+  };
+}
+
+function parseCustomEssayLines(rawText = '') {
+  const lines = String(rawText || '')
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(Boolean);
+  const out = [];
+  for (let i = 0; i < lines.length && i < 20; i += 1) {
+    const parts = lines[i].split('|').map(x => x.trim());
+    const vi = parts[0] || '';
+    const modelEn = parts[1] || '';
+    if (!vi) continue;
+    const kw = modelEn
+      ? Array.from(new Set(modelEn.toLowerCase().match(/[a-z]{4,}/g) || [])).slice(0, 10)
+      : [];
+    out.push({
+      id: `evt_s_${i + 1}`,
+      order: i + 1,
+      section: `Câu ${i + 1}`,
+      vi,
+      modelEn: modelEn || vi,
+      keywords: kw
+    });
+  }
+  return out;
+}
+
+export async function handleEssayTownRequest({
+  req,
+  res,
+  reqUrl,
+  store,
+  viewer,
+  persistStore,
+  readJsonBody,
+  sendJsonResponse,
+  getEffectiveGeminiKey,
+  callGeminiServerJson
+}) {
+  ensureStoreEssayTownFields(store);
+
+  if (!viewer) {
+    sendJsonResponse(res, 401, { ok: false, error: 'Vui lòng đăng nhập để truy cập EssayTown.' });
+    return true;
+  }
+
+  const isStaff = viewer.role === 'teacher' || Boolean(viewer.isSuperAdmin);
+  const studentAccess = getEssayTownStudentAccess(store);
+
+  // Strict server-side lock for students/guests when essayTownStudentAccess is false
+  if (!isStaff && !studentAccess) {
+    sendJsonResponse(res, 403, {
+      ok: false,
+      code: 'ESSAYTOWN_LOCKED',
+      error: 'EssayTown đang trong giai đoạn thử nghiệm nội bộ (Coming Soon).'
+    });
+    return true;
+  }
+
+  const save = () => {
+    store._localMutated = true;
+    try {
+      persistStore?.();
+    } catch {}
+  };
+
+  try {
+    // 1. GET /essaytown/state
+    if (req.method === 'GET' && reqUrl === '/essaytown/state') {
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      const friends = buildFriendsSummaryList(store, profile);
+      const tournaments = (store.essayTownTournaments || [])
+        .filter(t => isStaff || t.status !== 'draft')
+        .map(t => buildTournamentPublicView(t, viewer.username, store.users));
+
+      sendJsonResponse(res, 200, {
+        ok: true,
+        studentAccess,
+        isStaff,
+        profile,
+        stats: computeProfileStats(profile),
+        friends,
+        npcTowns: ESSAY_TOWN_NPC_TOWNS.map(t => ({
+          friendCode: t.friendCode,
+          displayName: t.displayName,
+          townLevel: t.townLevel,
+          factoriesCount: t.factoriesCount,
+          avgScore: t.avgScore,
+          bio: t.bio
+        })),
+        tournaments
+      });
+      return true;
+    }
+
+    // 2. POST /essaytown/admin/config (toggle studentAccess)
+    if (req.method === 'POST' && reqUrl === '/essaytown/admin/config') {
+      if (!isStaff) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Admin / Giáo viên mới được thay đổi cấu hình EssayTown.' });
+        return true;
+      }
+      const body = await readJsonBody(req);
+      store.essayTownConfig = { studentAccess: Boolean(body?.studentAccess) };
+      store.version += 1;
+      store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+      save();
+      sendJsonResponse(res, 200, { ok: true, studentAccess: store.essayTownConfig.studentAccess });
+      return true;
+    }
+
+    // 3. POST /essaytown/profile/avatar (create/update avatar & buy wardrobe items)
+    if (req.method === 'POST' && reqUrl === '/essaytown/profile/avatar') {
+      const body = await readJsonBody(req);
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      const next = body?.avatar || {};
+
+      const findCost = (list, id) => {
+        const found = (list || []).find(item => item.id === id);
+        return found ? Number(found.cost) || 0 : null;
+      };
+
+      const selections = [
+        ['skin', ESSAY_TOWN_WARDROBE.skins, next.skin],
+        ['hairStyle', ESSAY_TOWN_WARDROBE.hairStyles, next.hairStyle],
+        ['hairColor', ESSAY_TOWN_WARDROBE.hairColors, next.hairColor],
+        ['outfit', ESSAY_TOWN_WARDROBE.outfits, next.outfit],
+        ['accessory', ESSAY_TOWN_WARDROBE.accessories, next.accessory]
+      ];
+
+      let totalCost = 0;
+      const toOwn = [];
+      for (const [field, list, val] of selections) {
+        if (!val) continue;
+        const cost = findCost(list, String(val));
+        if (cost === null) {
+          sendJsonResponse(res, 400, { ok: false, error: `Mục trang phục không hợp lệ: ${field}.` });
+          return true;
+        }
+        const ownedKey = `${field}:${val}`;
+        if (cost > 0 && !profile.ownedItems.includes(ownedKey)) {
+          totalCost += cost;
+          toOwn.push(ownedKey);
+        }
+      }
+      if (profile.coins < totalCost) {
+        sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu (${profile.coins}/${totalCost} Xu).` });
+        return true;
+      }
+
+      profile.coins -= totalCost;
+      profile.ownedItems = Array.from(new Set([...profile.ownedItems, ...toOwn]));
+      profile.avatar = {
+        gender: next.gender === 'male' ? 'male' : (next.gender === 'female' ? 'female' : profile.avatar.gender),
+        skin: String(next.skin || profile.avatar.skin),
+        hairStyle: String(next.hairStyle || profile.avatar.hairStyle),
+        hairColor: String(next.hairColor || profile.avatar.hairColor),
+        outfit: String(next.outfit || profile.avatar.outfit),
+        accessory: String(next.accessory || profile.avatar.accessory)
+      };
+      profile.updatedAtMs = Date.now();
+      save();
+      sendJsonResponse(res, 200, { ok: true, profile, spentCoins: totalCost });
+      return true;
+    }
+
+    // 4. POST /essaytown/grade-sentence (0-10 Xu with anti-farm delta cap)
+    if (req.method === 'POST' && reqUrl === '/essaytown/grade-sentence') {
+      const body = await readJsonBody(req);
+      const sentenceId = String(body?.sentenceId || '').trim();
+      const userText = String(body?.text || '').trim().slice(0, 420);
+      const sentence = SENTENCE_MAP.get(sentenceId);
+      if (!sentence) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy câu nhiệm vụ này.' });
+        return true;
+      }
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      if (!profile.unlockedChains.includes(sentence.chainId)) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Cần mở khóa chuỗi nhà máy này bằng Xu trước.' });
+        return true;
+      }
+
+      const graded = await gradeSentenceWithCache({
+        store,
+        sentence,
+        userText,
+        actorUsername: viewer.username,
+        getEffectiveGeminiKey,
+        callGeminiServerJson
+      });
+
+      const prevBest = Number(profile.sentenceScores[sentenceId] || 0);
+      let coinDelta = 0;
+      let productAwarded = null;
+
+      if (graded.passed) {
+        const nextBest = Math.min(10, Math.max(prevBest, graded.score));
+        coinDelta = Math.max(0, nextBest - prevBest);
+        profile.sentenceScores[sentenceId] = nextBest;
+        profile.sentenceTexts[sentenceId] = userText;
+        profile.coins += coinDelta;
+        profile.totalCoinsEarned += coinDelta;
+        profile.sentenceFails[sentenceId] = 0;
+
+        // Product reward granted ONLY once when passing sentence for the very first time
+        if (prevBest === 0 && sentence.productReward?.id && ESSAY_TOWN_PRODUCTS[sentence.productReward.id]) {
+          const pid = sentence.productReward.id;
+          const qty = Math.max(1, Number(sentence.productReward.qty) || 1);
+          profile.inventory[pid] = (profile.inventory[pid] || 0) + qty;
+          productAwarded = { id: pid, qty, label: ESSAY_TOWN_PRODUCTS[pid].label };
+        }
+      } else {
+        profile.sentenceFails[sentenceId] = (profile.sentenceFails[sentenceId] || 0) + 1;
+      }
+
+      profile.updatedAtMs = Date.now();
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        grade: graded,
+        prevBest,
+        newBest: profile.sentenceScores[sentenceId] || 0,
+        coinDelta,
+        productAwarded,
+        failCount: profile.sentenceFails[sentenceId] || 0,
+        profile,
+        stats: computeProfileStats(profile)
+      });
+      return true;
+    }
+
+    // 5. POST /essaytown/hints/buy (15 / 30 / 45 Xu; free model rescue when fails >= 3 & coins < 45)
+    if (req.method === 'POST' && reqUrl === '/essaytown/hints/buy') {
+      const body = await readJsonBody(req);
+      const sentenceId = String(body?.sentenceId || '').trim();
+      const hintType = String(body?.hintType || '').trim();
+      const sentence = SENTENCE_MAP.get(sentenceId);
+      if (!sentence || !Object.prototype.hasOwnProperty.call(ESSAY_TOWN_HINT_COSTS, hintType)) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Yêu cầu gợi ý không hợp lệ.' });
+        return true;
+      }
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      const unlocked = profile.unlockedHints[sentenceId] || [];
+      if (unlocked.includes(hintType)) {
+        sendJsonResponse(res, 200, {
+          ok: true,
+          alreadyOwned: true,
+          spentCoins: 0,
+          hintContent: hintType === 'vocab' ? sentence.vocabHint : (hintType === 'frame' ? sentence.frameHint : sentence.modelEn),
+          profile
+        });
+        return true;
+      }
+
+      const fails = Number(profile.sentenceFails[sentenceId] || 0);
+      let cost = ESSAY_TOWN_HINT_COSTS[hintType];
+      const isFreeRescue = hintType === 'model' && fails >= ESSAY_TOWN_RESCUE_FAIL_THRESHOLD && profile.coins < ESSAY_TOWN_HINT_COSTS.model;
+      if (isFreeRescue) cost = 0;
+
+      if (profile.coins < cost) {
+        sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu (${profile.coins}/${cost} Xu).` });
+        return true;
+      }
+
+      profile.coins -= cost;
+      profile.unlockedHints[sentenceId] = [...unlocked, hintType];
+      profile.updatedAtMs = Date.now();
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        spentCoins: cost,
+        freeRescue: isFreeRescue,
+        hintContent: hintType === 'vocab' ? sentence.vocabHint : (hintType === 'frame' ? sentence.frameHint : sentence.modelEn),
+        profile
+      });
+      return true;
+    }
+
+    // 6. POST /essaytown/market/sell (sell produce at delivery truck)
+    if (req.method === 'POST' && reqUrl === '/essaytown/market/sell') {
+      const body = await readJsonBody(req);
+      const productId = String(body?.productId || '').trim();
+      const qty = Math.max(1, Math.floor(Number(body?.qty) || 1));
+      const product = ESSAY_TOWN_PRODUCTS[productId];
+      if (!product) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Sản phẩm không hợp lệ.' });
+        return true;
+      }
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      const have = Number(profile.inventory[productId] || 0);
+      if (have < qty) {
+        sendJsonResponse(res, 400, { ok: false, error: `Không đủ ${product.label} trong kho (${have}/${qty}).` });
+        return true;
+      }
+      const earned = product.sellPrice * qty;
+      profile.inventory[productId] = have - qty;
+      profile.coins += earned;
+      profile.totalCoinsEarned += earned;
+      profile.updatedAtMs = Date.now();
+      save();
+      sendJsonResponse(res, 200, { ok: true, earned, sold: { productId, qty }, profile });
+      return true;
+    }
+
+    // 7. POST /essaytown/chains/unlock (unlock Chain #2 Wheat/Bakery etc.)
+    if (req.method === 'POST' && reqUrl === '/essaytown/chains/unlock') {
+      const body = await readJsonBody(req);
+      const chain = findChainById(String(body?.chainId || '').trim());
+      if (!chain) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy chuỗi nhà máy.' });
+        return true;
+      }
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      if (profile.unlockedChains.includes(chain.id)) {
+        profile.activeChainId = chain.id;
+        save();
+        sendJsonResponse(res, 200, { ok: true, alreadyUnlocked: true, profile });
+        return true;
+      }
+      if (profile.coins < chain.unlockCost) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          error: `Cần ${chain.unlockCost} Xu để mở ${chain.shortTitle} (hiện có ${profile.coins} Xu). Hãy viết lại các câu chưa đạt 10/10 hoặc bán nông sản!`
+        });
+        return true;
+      }
+      profile.coins -= chain.unlockCost;
+      profile.unlockedChains = [...profile.unlockedChains, chain.id];
+      profile.activeChainId = chain.id;
+      profile.updatedAtMs = Date.now();
+      save();
+      sendJsonResponse(res, 200, { ok: true, spentCoins: chain.unlockCost, profile, stats: computeProfileStats(profile) });
+      return true;
+    }
+
+    // 8. POST /essaytown/friends/add
+    if (req.method === 'POST' && reqUrl === '/essaytown/friends/add') {
+      const body = await readJsonBody(req);
+      const code = String(body?.friendCode || '').trim().toUpperCase();
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      if (!code || code === profile.friendCode) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Không thể tự kết bạn với chính mã của mình.' });
+        return true;
+      }
+      const found = resolveFriendByCode(store, code);
+      if (!found) {
+        sendJsonResponse(res, 404, { ok: false, error: `Không tìm thấy thị trấn có mã "${code}".` });
+        return true;
+      }
+      if (!profile.friends.includes(code)) {
+        profile.friends = [...profile.friends, code].slice(0, 50);
+        profile.updatedAtMs = Date.now();
+        save();
+      }
+      sendJsonResponse(res, 200, {
+        ok: true,
+        friends: buildFriendsSummaryList(store, profile),
+        profile
+      });
+      return true;
+    }
+
+    // 9. GET /essaytown/visit/:friendCode (read-only friend/NPC town)
+    const visitMatch = reqUrl.match(/^\/essaytown\/visit\/([A-Za-z0-9-]+)$/);
+    if (req.method === 'GET' && visitMatch) {
+      const code = visitMatch[1].toUpperCase();
+      const found = resolveFriendByCode(store, code);
+      if (!found) {
+        sendJsonResponse(res, 404, { ok: false, error: `Không tìm thấy nông trại mã "${code}".` });
+        return true;
+      }
+      const viewerProfile = ensureUserEssayTownProfile(store, viewer.username);
+      const todayKey = getVietnamDateKeyLocal();
+      const alreadyRewarded =
+        viewerProfile.visitLog?.dateKey === todayKey &&
+        (viewerProfile.visitLog?.codes || []).includes(code);
+      const town = found.type === 'npc'
+        ? found.town
+        : buildPublicTownSnapshot(found.profile, found.displayName, false);
+      sendJsonResponse(res, 200, {
+        ok: true,
+        town,
+        isOwnTown: code === viewerProfile.friendCode,
+        alreadyRewardedToday: alreadyRewarded,
+        rewardsUsedToday: viewerProfile.visitLog?.dateKey === todayKey ? viewerProfile.visitLog.codes.length : 0,
+        maxRewardsPerDay: ESSAY_TOWN_MAX_VISIT_REWARDS_PER_DAY
+      });
+      return true;
+    }
+
+    // 10. POST /essaytown/visit/:friendCode/reward (+5 Xu/friend/day, max 5/day)
+    const visitRewardMatch = reqUrl.match(/^\/essaytown\/visit\/([A-Za-z0-9-]+)\/reward$/);
+    if (req.method === 'POST' && visitRewardMatch) {
+      const code = visitRewardMatch[1].toUpperCase();
+      const viewerProfile = ensureUserEssayTownProfile(store, viewer.username);
+      if (code === viewerProfile.friendCode) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Không thể tự tặng sao cho nông trại của chính mình.' });
+        return true;
+      }
+      const found = resolveFriendByCode(store, code);
+      if (!found) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy nông trại bạn.' });
+        return true;
+      }
+      const todayKey = getVietnamDateKeyLocal();
+      if (viewerProfile.visitLog?.dateKey !== todayKey) {
+        viewerProfile.visitLog = { dateKey: todayKey, codes: [] };
+      }
+      if (viewerProfile.visitLog.codes.includes(code)) {
+        sendJsonResponse(res, 429, {
+          ok: false,
+          code: 'ALREADY_REWARDED_TODAY',
+          error: 'Hôm nay bạn đã nhận thưởng ghé thăm nông trại này rồi.'
+        });
+        return true;
+      }
+      if (viewerProfile.visitLog.codes.length >= ESSAY_TOWN_MAX_VISIT_REWARDS_PER_DAY) {
+        sendJsonResponse(res, 429, {
+          ok: false,
+          code: 'DAILY_VISIT_LIMIT',
+          error: `Đã đạt tối đa ${ESSAY_TOWN_MAX_VISIT_REWARDS_PER_DAY} lượt thưởng ghé thăm/ngày.`
+        });
+        return true;
+      }
+      viewerProfile.visitLog.codes.push(code);
+      viewerProfile.coins += ESSAY_TOWN_VISIT_REWARD_COINS;
+      viewerProfile.totalCoinsEarned += ESSAY_TOWN_VISIT_REWARD_COINS;
+      if (found.type === 'user') {
+        found.profile.starsReceived = (found.profile.starsReceived || 0) + 1;
+        store.essayTownProfiles[found.profile.username] = found.profile;
+      }
+      viewerProfile.updatedAtMs = Date.now();
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        rewardCoins: ESSAY_TOWN_VISIT_REWARD_COINS,
+        rewardsUsedToday: viewerProfile.visitLog.codes.length,
+        profile: viewerProfile
+      });
+      return true;
+    }
+
+    // 11. POST /essaytown/tournaments/create (Admin / Teacher)
+    if (req.method === 'POST' && reqUrl === '/essaytown/tournaments/create') {
+      if (!isStaff) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Hội trưởng (Admin/GV) mới được tạo giải đấu.' });
+        return true;
+      }
+      const body = await readJsonBody(req);
+      const title = String(body?.title || '').trim().slice(0, 120);
+      if (!title) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Vui lòng nhập tên giải đấu.' });
+        return true;
+      }
+      const durationDays = Math.max(1, Math.min(60, Number(body?.durationDays) || 7));
+      const nowMs = Date.now();
+      let sentences = [];
+      let chainId = '';
+      if (body?.customEssayText && String(body.customEssayText).trim()) {
+        sentences = parseCustomEssayLines(body.customEssayText);
+      } else {
+        const ch = findChainById(String(body?.chainId || 'tomato_education')) || ESSAY_TOWN_CHAINS[0];
+        chainId = ch.id;
+        sentences = ch.sentences.map(s => ({
+          id: s.id,
+          order: s.order,
+          section: s.section,
+          vi: s.vi,
+          modelEn: s.modelEn,
+          keywords: s.keywords || []
+        }));
+      }
+      if (sentences.length === 0) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Bài luận thi đấu phải có ít nhất 1 câu.' });
+        return true;
+      }
+      const tournament = {
+        id: `et_ev_${crypto.randomBytes(4).toString('hex')}`,
+        title,
+        status: body?.status === 'active' ? 'active' : 'draft',
+        chainId,
+        sentences,
+        startedAtMs: body?.status === 'active' ? nowMs : 0,
+        endsAtMs: nowMs + durationDays * 24 * 60 * 60 * 1000,
+        prizes: {
+          rank1: Math.max(0, Math.floor(Number(body?.prizes?.rank1 ?? 200))),
+          rank2: Math.max(0, Math.floor(Number(body?.prizes?.rank2 ?? 120))),
+          rank3: Math.max(0, Math.floor(Number(body?.prizes?.rank3 ?? 80))),
+          participation: Math.max(0, Math.floor(Number(body?.prizes?.participation ?? 25)))
+        },
+        entries: {},
+        finalized: false,
+        createdBy: viewer.username,
+        createdAtMs: nowMs
+      };
+      store.essayTownTournaments.unshift(tournament);
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        tournament: buildTournamentPublicView(tournament, viewer.username, store.users)
+      });
+      return true;
+    }
+
+    // 12. POST /essaytown/tournaments/:id/status (Admin / Teacher)
+    const tStatusMatch = reqUrl.match(/^\/essaytown\/tournaments\/([A-Za-z0-9_-]+)\/status$/);
+    if (req.method === 'POST' && tStatusMatch) {
+      if (!isStaff) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Hội trưởng mới được điều khiển giải đấu.' });
+        return true;
+      }
+      const t = store.essayTownTournaments.find(x => x.id === tStatusMatch[1]);
+      if (!t) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy giải đấu.' });
+        return true;
+      }
+      const body = await readJsonBody(req);
+      const nextStatus = String(body?.status || '').trim();
+      if (!['draft', 'active', 'paused', 'ended'].includes(nextStatus)) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Trạng thái không hợp lệ.' });
+        return true;
+      }
+      t.status = nextStatus;
+      if (nextStatus === 'active' && !t.startedAtMs) t.startedAtMs = Date.now();
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        tournament: buildTournamentPublicView(t, viewer.username, store.users)
+      });
+      return true;
+    }
+
+    // 13. POST /essaytown/tournaments/:id/start (server-authoritative startedAtMs)
+    const tStartMatch = reqUrl.match(/^\/essaytown\/tournaments\/([A-Za-z0-9_-]+)\/start$/);
+    if (req.method === 'POST' && tStartMatch) {
+      const t = store.essayTownTournaments.find(x => x.id === tStartMatch[1]);
+      if (!t) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy giải đấu.' });
+        return true;
+      }
+      if (t.status !== 'active') {
+        sendJsonResponse(res, 400, { ok: false, error: 'Giải đấu hiện không ở trạng thái mở.' });
+        return true;
+      }
+      ensureUserEssayTownProfile(store, viewer.username);
+      if (!t.entries[viewer.username]) {
+        t.entries[viewer.username] = {
+          username: viewer.username,
+          displayName: store.users?.[viewer.username]?.name || viewer.username,
+          startedAtMs: Date.now(),
+          finishedAtMs: 0,
+          completedCount: 0,
+          avgScore: 0,
+          sentenceScores: {},
+          sentenceTexts: {},
+          rewardPaid: false,
+          rewardCoins: 0
+        };
+        save();
+      }
+      sendJsonResponse(res, 200, {
+        ok: true,
+        tournament: buildTournamentPublicView(t, viewer.username, store.users)
+      });
+      return true;
+    }
+
+    // 14. POST /essaytown/tournaments/:id/submit-sentence
+    const tSubMatch = reqUrl.match(/^\/essaytown\/tournaments\/([A-Za-z0-9_-]+)\/submit-sentence$/);
+    if (req.method === 'POST' && tSubMatch) {
+      const t = store.essayTownTournaments.find(x => x.id === tSubMatch[1]);
+      if (!t || t.status !== 'active') {
+        sendJsonResponse(res, 400, { ok: false, error: 'Giải đấu không đang mở nhận bài.' });
+        return true;
+      }
+      const entry = t.entries[viewer.username];
+      if (!entry) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Bạn cần bấm "Vào Đấu Giải" trước khi nộp câu.' });
+        return true;
+      }
+      const body = await readJsonBody(req);
+      const sentenceId = String(body?.sentenceId || '').trim();
+      const userText = String(body?.text || '').trim().slice(0, 420);
+      const sentence = (t.sentences || []).find(s => s.id === sentenceId);
+      if (!sentence) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy câu trong đề giải đấu.' });
+        return true;
+      }
+
+      const graded = await gradeSentenceWithCache({
+        store,
+        sentence,
+        userText,
+        actorUsername: viewer.username,
+        getEffectiveGeminiKey,
+        callGeminiServerJson
+      });
+
+      if (graded.passed) {
+        const prev = Number(entry.sentenceScores[sentenceId] || 0);
+        entry.sentenceScores[sentenceId] = Math.max(prev, graded.score);
+        if (graded.score >= prev) entry.sentenceTexts[sentenceId] = userText;
+      }
+
+      const scoresArr = Object.values(entry.sentenceScores);
+      entry.completedCount = scoresArr.length;
+      entry.avgScore = scoresArr.length > 0
+        ? Math.round((scoresArr.reduce((a, b) => a + b, 0) / scoresArr.length) * 10) / 10
+        : 0;
+      if (entry.completedCount >= t.sentences.length && !entry.finishedAtMs) {
+        entry.finishedAtMs = Date.now();
+      }
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        grade: graded,
+        tournament: buildTournamentPublicView(t, viewer.username, store.users)
+      });
+      return true;
+    }
+
+    // 15. POST /essaytown/tournaments/:id/finalize (idempotent payout)
+    const tFinMatch = reqUrl.match(/^\/essaytown\/tournaments\/([A-Za-z0-9_-]+)\/finalize$/);
+    if (req.method === 'POST' && tFinMatch) {
+      if (!isStaff) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Hội trưởng mới được tổng kết & phát thưởng giải đấu.' });
+        return true;
+      }
+      const t = store.essayTownTournaments.find(x => x.id === tFinMatch[1]);
+      if (!t) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy giải đấu.' });
+        return true;
+      }
+      if (t.finalized) {
+        sendJsonResponse(res, 200, {
+          ok: true,
+          alreadyFinalized: true,
+          paidCount: 0,
+          tournament: buildTournamentPublicView(t, viewer.username, store.users)
+        });
+        return true;
+      }
+
+      t.status = 'ended';
+      t.finalized = true;
+      const view = buildTournamentPublicView(t, viewer.username, store.users);
+      let paidCount = 0;
+      for (const row of view.leaderboard) {
+        if (!row.eligible) continue;
+        const entry = t.entries[row.username];
+        if (!entry || entry.rewardPaid) continue;
+        let prize = t.prizes.participation || 0;
+        if (row.rank === 1) prize = t.prizes.rank1 || 0;
+        else if (row.rank === 2) prize = t.prizes.rank2 || 0;
+        else if (row.rank === 3) prize = t.prizes.rank3 || 0;
+        const prof = ensureUserEssayTownProfile(store, row.username);
+        prof.coins += prize;
+        prof.totalCoinsEarned += prize;
+        entry.rewardPaid = true;
+        entry.rewardCoins = prize;
+        paidCount += 1;
+      }
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        alreadyFinalized: false,
+        paidCount,
+        tournament: buildTournamentPublicView(t, viewer.username, store.users)
+      });
+      return true;
+    }
+
+    sendJsonResponse(res, 404, { ok: false, error: 'EssayTown endpoint không tồn tại.' });
+    return true;
+  } catch (err) {
+    sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Lỗi xử lý EssayTown.' });
+    return true;
+  }
+}

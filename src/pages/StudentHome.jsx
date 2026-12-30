@@ -46,6 +46,8 @@ export default function StudentHome({
   customTitles = [],
   dailyRankTitles = null,
   examUnlockTokens = {},
+  essayTownStudentAccess = false,
+  onOpenEssayTown = null,
   focusedTestId = null,
   gamePracticeLeaderboard = [],
   onClearFocusedTest,
@@ -292,6 +294,23 @@ export default function StudentHome({
                     <span>Đấu Trường Từ Vựng</span>
                   </button>
                 )}
+                {!currentUser?.isGuest && (() => {
+                  const canEnter = currentUser?.role === 'teacher' || Boolean(currentUser?.isSuperAdmin) || Boolean(essayTownStudentAccess);
+                  return (
+                    <button
+                      type="button"
+                      disabled={!canEnter}
+                      onClick={() => canEnter && onOpenEssayTown?.()}
+                      className={`font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-md border transition-colors inline-flex items-center gap-2 ${
+                        canEnter
+                          ? 'bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
+                          : 'bg-[#F1F5F9] dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A] text-[#64748B] dark:text-[#A1A1AA] cursor-not-allowed'
+                      }`}
+                    >
+                      <span>{canEnter ? 'EssayTown (2.5D)' : 'EssayTown · Coming Soon'}</span>
+                    </button>
+                  );
+                })()}
               </div>
             </div>
 

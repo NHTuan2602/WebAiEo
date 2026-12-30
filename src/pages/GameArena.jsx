@@ -122,6 +122,8 @@ export default function GameArena({
   knightGachaConfig = null,
   onAdminGrantGachaWishes = null,
   onAdminSetGachaBannerConfig = null,
+  essayTownStudentAccess = false,
+  onOpenEssayTown = null,
   gameQueues,
   gameReviewLog,
   gameRound,
@@ -803,7 +805,7 @@ export default function GameArena({
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* GAME CARD 1: SPACE SHOOTER ARENA */}
             <div className="rounded-lg border border-[#E2E8F0] dark:border-[#27272A] border-t-2 border-t-[#0369A1] dark:border-t-[#38BDF8] bg-white dark:bg-[#18181B] p-5 flex flex-col justify-between gap-4 transition-colors hover:border-slate-300 dark:hover:border-zinc-600">
               <div className="space-y-4">
@@ -956,11 +958,59 @@ export default function GameArena({
                 <span>Vào Hiệp Sĩ Diệt Rồng →</span>
               </button>
             </div>
+
+            {/* Card 3: EssayTown (2.5D Isometric IELTS Translation Town) */}
+            {(() => {
+              const isStaffViewer = currentUser?.role === 'teacher' || Boolean(currentUser?.isSuperAdmin);
+              const unlockedForMe = isStaffViewer || Boolean(essayTownStudentAccess);
+              return (
+                <div className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-lg p-5 flex flex-col justify-between gap-4 hover:border-[#0F766E] dark:hover:border-emerald-500 transition-colors">
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+                        Nông trại dịch IELTS
+                      </span>
+                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-semibold border ${
+                        unlockedForMe
+                          ? 'bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8]'
+                          : 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300'
+                      }`}>
+                        {unlockedForMe ? (isStaffViewer && !essayTownStudentAccess ? 'Bản thử nghiệm GV/Admin' : 'Đã mở') : <><Lock className="w-3 h-3" /> Coming Soon</>}
+                      </span>
+                    </div>
+                    <div className="space-y-1">
+                      <h2 className="text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA] leading-snug">
+                        EssayTown - Thị Trấn Băng Chuyền
+                      </h2>
+                      <p className="text-xs text-[#0F766E] dark:text-emerald-400 font-medium">
+                        Cà chua → Nước ép → Lon · Lúa mì → Tiệm Bánh mì
+                      </p>
+                    </div>
+                    <p className="text-xs sm:text-sm text-[#475569] dark:text-[#A1A1AA] leading-relaxed">
+                      Dịch câu Việt sang Anh thành bài luận hoàn chỉnh để vận hành băng chuyền 2.5D, kiếm Xu 1-10/câu, đi thăm nông trại bạn và đua Event.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="open-essaytown-btn"
+                    disabled={!unlockedForMe}
+                    onClick={() => unlockedForMe && onOpenEssayTown?.()}
+                    className={`w-full py-2.5 px-4 rounded-md font-semibold text-sm flex items-center justify-center gap-2 transition-colors ${
+                      unlockedForMe
+                        ? 'bg-[#0F766E] hover:bg-[#115E59] text-white'
+                        : 'bg-[#E2E8F0] dark:bg-[#27272A] text-[#64748B] dark:text-[#A1A1AA] cursor-not-allowed'
+                    }`}
+                  >
+                    {unlockedForMe ? <span>Vào EssayTown →</span> : <><Lock className="w-4 h-4" /><span>EssayTown - Coming Soon</span></>}
+                  </button>
+                </div>
+              );
+            })()}
           </div>
         </div>
 
         <div className="text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
-          Có thể chuyển đổi giữa 2 game bất kỳ lúc nào trong phòng chờ.
+          Có thể chuyển đổi giữa các chế độ game bất kỳ lúc nào trong phòng chờ.
         </div>
       </div>
     );

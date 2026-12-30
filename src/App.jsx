@@ -142,6 +142,7 @@ const StudentProfile = lazyWithRetry(() => import('./pages/StudentProfile'), 'st
 const SpeakingExamRoom = lazyWithRetry(() => import('./pages/SpeakingExamRoom'), 'speaking-room');
 const TeacherDashboard = lazyWithRetry(() => import('./pages/TeacherDashboard'), 'teacher-dashboard');
 const GameArena = lazyWithRetry(() => import('./pages/GameArena'), 'game-arena');
+const EssayTown = lazyWithRetry(() => import('./pages/EssayTown'), 'essay-town');
 const ExamBuilder = lazyWithRetry(() => import('./pages/ExamBuilder'), 'exam-builder');
 const AccountSecurityModal = lazyWithRetry(() => import('./components/modals/AccountSecurityModal'), 'account-security-modal');
 const MailConfigModal = lazyWithRetry(() => import('./components/modals/MailConfigModal'), 'mail-config-modal');
@@ -339,6 +340,7 @@ export default function App() {
   const [arenaEntryNonce, setArenaEntryNonce] = useState(0);
   const [paymentConfig, setPaymentConfig] = useState(null);
   const [knightGachaConfig, setKnightGachaConfig] = useState(null);
+  const [essayTownStudentAccess, setEssayTownStudentAccess] = useState(false);
   const [gamePracticeLeaderboard, setGamePracticeLeaderboard] = useState([]);
   const [knightPvpLeaderboard, setKnightPvpLeaderboard] = useState([]);
   const [knightPvpRealtime, setKnightPvpRealtime] = useState(null);
@@ -1895,6 +1897,9 @@ export default function App() {
     }
     if (snap.knightGachaConfig && typeof snap.knightGachaConfig === 'object') {
       setKnightGachaConfig(prev => (JSON.stringify(prev) === JSON.stringify(snap.knightGachaConfig) ? prev : snap.knightGachaConfig));
+    }
+    if (typeof snap.essayTownStudentAccess === 'boolean') {
+      setEssayTownStudentAccess(snap.essayTownStudentAccess);
     }
     if (Array.isArray(snap.notifications)) {
       const nextNotifs = snap.notifications;
@@ -10582,6 +10587,11 @@ export default function App() {
             setView('SKILL_HUB');
           }}
           openSpeakingDaily={openSpeakingDaily}
+          essayTownStudentAccess={essayTownStudentAccess}
+          onOpenEssayTown={() => {
+            setPreviousView('HOME');
+            setView('ESSAY_TOWN');
+          }}
           openStudentGamePortal={openStudentGamePortal}
           paymentConfig={paymentConfig}
           roomsDb={roomsDb}
@@ -10931,6 +10941,11 @@ export default function App() {
                 }
               : undefined
           }
+          essayTownStudentAccess={essayTownStudentAccess}
+          onOpenEssayTown={() => {
+            setPreviousView('GAME_ARENA');
+            setView('ESSAY_TOWN');
+          }}
           paymentConfig={paymentConfig}
           previousView={previousView}
           roomJoinError={roomJoinError}
@@ -10960,6 +10975,22 @@ export default function App() {
           usersDb={usersDb}
           wordTimerRef={wordTimerRef}
         />
+        </Suspense>
+      )}
+
+      {view === 'ESSAY_TOWN' && currentUser && (
+        <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải EssayTown...</div>}>
+          <EssayTown
+            currentUser={currentUser}
+            onBack={() => {
+              const targetBack = ['TEACHER_DASHBOARD', 'GAME_ARENA', 'HOME'].includes(previousView)
+                ? previousView
+                : (currentUser?.role === 'teacher' ? 'TEACHER_DASHBOARD' : 'HOME');
+              setView(targetBack);
+            }}
+            onStudentAccessChanged={val => setEssayTownStudentAccess(Boolean(val))}
+            showToast={showToast}
+          />
         </Suspense>
       )}
 
@@ -11132,6 +11163,11 @@ export default function App() {
           onOpenApiKeyModal={() => {
             setApiTestState({ testing: false, ok: null, message: '', model: '' });
             setShowApiKeyModal(true);
+          }}
+          essayTownStudentAccess={essayTownStudentAccess}
+          onOpenEssayTown={() => {
+            setPreviousView('TEACHER_DASHBOARD');
+            setView('ESSAY_TOWN');
           }}
           onOpenMailConfig={() => setShowMailConfigModal(true)}
           onOpenPaymentConfig={currentUser?.isSuperAdmin ? () => setShowPaymentConfigModal(true) : undefined}

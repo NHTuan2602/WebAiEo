@@ -1,0 +1,358 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+
+import { createProductionServer } from '../server.js';
+import { gradeEssayTownSentenceDeterministic } from '../essayTownService.js';
+import { ESSAY_TOWN_CHAINS, ESSAY_TOWN_NPC_TOWNS } from '../src/constants/essayTownData.js';
+
+function makeScryptHash(rawPassword) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(rawPassword, salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+function httpJson(baseUrl, reqPath, { method = 'GET', cookie = '', body = null } = {}) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(reqPath, baseUrl);
+    const payload = body !== null ? JSON.stringify(body) : null;
+    const headers = {};
+    if (cookie) headers.Cookie = cookie;
+    if (payload !== null) {
+      headers['Content-Type'] = 'application/json';
+      headers['Content-Length'] = Buffer.byteLength(payload);
+    }
+    const req = http.request(
+      {
+        hostname: u.hostname,
+        port: u.port,
+        path: u.pathname + u.search,
+        method,
+        headers
+      },
+      res => {
+        const chunks = [];
+        res.on('data', c => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          let json = null;
+          try {
+            json = JSON.parse(text);
+          } catch {}
+          resolve({
+            status: res.statusCode,
+            headers: res.headers,
+            text,
+            json
+          });
+        });
+      }
+    );
+    req.on('error', reject);
+    if (payload !== null) req.write(payload);
+    req.end();
+  });
+}
+
+function extractSessionCookie(headers) {
+  const sc = headers['set-cookie'];
+  if (!sc) return '';
+  const list = Array.isArray(sc) ? sc : [sc];
+  return list.map(x => String(x).split(';')[0]).join('; ');
+}
+
+test('Deterministic grader: 0 Xu gate, 1-5 Xu typos/grammar, 9-10 Xu Band 9 model', () => {
+  const s1 = ESSAY_TOWN_CHAINS[0].sentences[0];
+  const s2 = ESSAY_TOWN_CHAINS[0].sentences[1];
+
+  // 0 Xu cases
+  assert.equal(gradeEssayTownSentenceDeterministic(s1, '').score, 0);
+  assert.equal(gradeEssayTownSentenceDeterministic(s1, 'Miễn học phí đại học rất tốt.').score, 0);
+  assert.equal(gradeEssayTownSentenceDeterministic(s1, 'asdfghjkl zxcvbnm qwerty bbbbb').score, 0);
+  assert.equal(gradeEssayTownSentenceDeterministic(s1, 'I like eating delicious pizza every weekend.').score, 0);
+
+  // 1-5 Xu weak/typo/grammar error case
+  const weak = gradeEssayTownSentenceDeterministic(
+    s2,
+    'students should to pay tution fees because goverment fund education'
+  );
+  assert.ok(weak.score >= 1 && weak.score <= 5, `Expected 1-5, got ${weak.score}`);
+  assert.ok(weak.errors.length >= 2);
+
+  // 9-10 Xu Band 8-9 case
+  const strong = gradeEssayTownSentenceDeterministic(s1, s1.modelEn);
+  assert.equal(strong.score, 10);
+  assert.equal(strong.passed, true);
+});
+
+test('EssayTown E2E: RBAC lock, SSE isolation, delta Xu cap, hints, friends/NPC visit rewards, and tournament payout', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webaieo-essaytown-'));
+  const stateFile = path.join(tmpDir, 'sync-state.json');
+
+  const seedState = {
+    version: 1,
+    seeded: true,
+    essayTownConfig: { studentAccess: false },
+    essayTownProfiles: {},
+    essayTownTournaments: [],
+    users: {
+      admin_test: {
+        username: 'admin_test',
+        name: 'Admin Hội Trưởng',
+        role: 'teacher',
+        isSuperAdmin: true,
+        passwordHash: makeScryptHash('admin12345')
+      },
+      stu_alpha: {
+        username: 'stu_alpha',
+        name: 'Alpha Student',
+        role: 'student',
+        passwordHash: makeScryptHash('stu12345')
+      },
+      stu_beta: {
+        username: 'stu_beta',
+        name: 'Beta Student',
+        role: 'student',
+        passwordHash: makeScryptHash('stu12345')
+      }
+    },
+    classes: {},
+    tests: [],
+    attempts: [],
+    rooms: {}
+  };
+  fs.writeFileSync(stateFile, JSON.stringify(seedState), 'utf8');
+
+  const server = createProductionServer({
+    port: 0,
+    host: '127.0.0.1',
+    persistFile: stateFile
+  });
+  await new Promise(resolve => (server.listening ? resolve() : server.once('listening', resolve)));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    // Login all 3 users
+    const adminLogin = await httpJson(baseUrl, '/api/sync/auth/login', {
+      method: 'POST',
+      body: { username: 'admin_test', password: 'admin12345' }
+    });
+    assert.equal(adminLogin.status, 200);
+    const adminCookie = extractSessionCookie(adminLogin.headers);
+
+    const alphaLogin = await httpJson(baseUrl, '/api/sync/auth/login', {
+      method: 'POST',
+      body: { username: 'stu_alpha', password: 'stu12345' }
+    });
+    assert.equal(alphaLogin.status, 200);
+    const alphaCookie = extractSessionCookie(alphaLogin.headers);
+
+    const betaLogin = await httpJson(baseUrl, '/api/sync/auth/login', {
+      method: 'POST',
+      body: { username: 'stu_beta', password: 'stu12345' }
+    });
+    assert.equal(betaLogin.status, 200);
+    const betaCookie = extractSessionCookie(betaLogin.headers);
+
+    // 1. RBAC: Student MUST get 403 when essayTownStudentAccess === false
+    const stuBlocked = await httpJson(baseUrl, '/api/sync/essaytown/state', { cookie: alphaCookie });
+    assert.equal(stuBlocked.status, 403);
+    assert.equal(stuBlocked.json?.code, 'ESSAYTOWN_LOCKED');
+
+    // Admin/Teacher MUST access normally
+    const adminState = await httpJson(baseUrl, '/api/sync/essaytown/state', { cookie: adminCookie });
+    assert.equal(adminState.status, 200);
+    assert.equal(adminState.json?.studentAccess, false);
+    assert.match(adminState.json?.profile?.friendCode, /^ET-/);
+
+    // Check SSE scope=live NEVER leaks essayTownProfiles or essayTownTournaments
+    const liveSnap = await httpJson(baseUrl, '/api/sync/state?scope=live', { cookie: adminCookie });
+    assert.equal(liveSnap.status, 200);
+    assert.equal(liveSnap.json?.essayTownStudentAccess, false);
+    assert.equal(liveSnap.json?.essayTownProfiles, undefined);
+    assert.equal(liveSnap.json?.essayTownTournaments, undefined);
+
+    // 2. Sentence grading 1-10 Xu & anti-farm delta cap
+    const t2 = ESSAY_TOWN_CHAINS[0].sentences[1];
+    const weakGrade = await httpJson(baseUrl, '/api/sync/essaytown/grade-sentence', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: {
+        sentenceId: t2.id,
+        text: 'students should to pay tution fees because goverment fund education'
+      }
+    });
+    assert.equal(weakGrade.status, 200);
+    const firstScore = weakGrade.json.grade.score;
+    assert.ok(firstScore >= 1 && firstScore <= 5);
+    assert.equal(weakGrade.json.coinDelta, firstScore);
+
+    // Rewrite same weak sentence -> 0 extra Xu (cached)
+    const repeatGrade = await httpJson(baseUrl, '/api/sync/essaytown/grade-sentence', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: {
+        sentenceId: t2.id,
+        text: 'students should to pay tution fees because goverment fund education'
+      }
+    });
+    assert.equal(repeatGrade.json.grade.cached, true);
+    assert.equal(repeatGrade.json.coinDelta, 0);
+
+    // Upgrade to Band 9 -> ONLY receives delta (10 - firstScore)
+    const upgraded = await httpJson(baseUrl, '/api/sync/essaytown/grade-sentence', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: {
+        sentenceId: t2.id,
+        text: t2.modelEn
+      }
+    });
+    assert.equal(upgraded.json.grade.score, 10);
+    assert.equal(upgraded.json.coinDelta, 10 - firstScore);
+    assert.equal(upgraded.json.profile.coins, 10);
+
+    // 3. Visit NPC town (ET-DEMO1, ET-DEMO2) & daily +5 Xu reward cap
+    const visitDemo = await httpJson(baseUrl, '/api/sync/essaytown/visit/ET-DEMO2', { cookie: adminCookie });
+    assert.equal(visitDemo.status, 200);
+    assert.equal(visitDemo.json?.town?.friendCode, 'ET-DEMO2');
+    assert.equal(visitDemo.json?.town?.factoriesCount, 5);
+
+    const rew1 = await httpJson(baseUrl, '/api/sync/essaytown/visit/ET-DEMO2/reward', {
+      method: 'POST',
+      cookie: adminCookie
+    });
+    assert.equal(rew1.status, 200);
+    assert.equal(rew1.json?.rewardCoins, 5);
+
+    // Spam visiting same NPC same day MUST be blocked with 429
+    const rew2 = await httpJson(baseUrl, '/api/sync/essaytown/visit/ET-DEMO2/reward', {
+      method: 'POST',
+      cookie: adminCookie
+    });
+    assert.equal(rew2.status, 429);
+    assert.equal(rew2.json?.code, 'ALREADY_REWARDED_TODAY');
+
+    // 4. Enable student access via Admin config -> students can now join
+    const openCfg = await httpJson(baseUrl, '/api/sync/essaytown/admin/config', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { studentAccess: true }
+    });
+    assert.equal(openCfg.status, 200);
+    assert.equal(openCfg.json?.studentAccess, true);
+
+    const alphaState = await httpJson(baseUrl, '/api/sync/essaytown/state', { cookie: alphaCookie });
+    assert.equal(alphaState.status, 200);
+    const betaState = await httpJson(baseUrl, '/api/sync/essaytown/state', { cookie: betaCookie });
+    assert.equal(betaState.status, 200);
+
+    // Student adds friend by code
+    const addFr = await httpJson(baseUrl, '/api/sync/essaytown/friends/add', {
+      method: 'POST',
+      cookie: alphaCookie,
+      body: { friendCode: betaState.json.profile.friendCode }
+    });
+    assert.equal(addFr.status, 200);
+    assert.ok(addFr.json.friends.some(f => f.friendCode === betaState.json.profile.friendCode));
+
+    // 5. Tournament lifecycle: create -> start -> submit -> enforce >=7.0 avg -> rank -> idempotent payout
+    const customEssay = [
+      'Trong xã hội hiện đại, việc có nên miễn học phí đại học cho tất cả sinh viên hay không vẫn là một chủ đề gây nhiều tranh cãi. | In modern society, whether university education should be free for all students remains a widely debated issue.'
+    ].join('\n');
+
+    const createdT = await httpJson(baseUrl, '/api/sync/essaytown/tournaments/create', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: {
+        title: 'Đấu Giải Test Tuần 1',
+        customEssayText: customEssay,
+        status: 'active',
+        durationDays: 7,
+        prizes: { rank1: 150, rank2: 80, rank3: 40, participation: 20 }
+      }
+    });
+    assert.equal(createdT.status, 200);
+    const tid = createdT.json.tournament.id;
+
+    // Alpha starts and submits weak (<7) sentence -> NOT eligible for leaderboard rank
+    await httpJson(baseUrl, `/api/sync/essaytown/tournaments/${tid}/start`, { method: 'POST', cookie: alphaCookie });
+    const alphaLow = await httpJson(baseUrl, `/api/sync/essaytown/tournaments/${tid}/submit-sentence`, {
+      method: 'POST',
+      cookie: alphaCookie,
+      body: {
+        sentenceId: 'evt_s_1',
+        text: 'university educaton is free for studens in goverment society'
+      }
+    });
+    assert.equal(alphaLow.status, 200);
+    const alphaRowLow = alphaLow.json.tournament.leaderboard.find(r => r.username === 'stu_alpha');
+    assert.equal(alphaRowLow.eligible, false);
+    assert.equal(alphaRowLow.rank, null);
+
+    // Beta starts and submits perfect Band 9 sentence -> eligible Rank #1
+    await httpJson(baseUrl, `/api/sync/essaytown/tournaments/${tid}/start`, { method: 'POST', cookie: betaCookie });
+    const betaGood = await httpJson(baseUrl, `/api/sync/essaytown/tournaments/${tid}/submit-sentence`, {
+      method: 'POST',
+      cookie: betaCookie,
+      body: {
+        sentenceId: 'evt_s_1',
+        text: 'In modern society, whether university education should be free for all students remains a widely debated issue.'
+      }
+    });
+    assert.equal(betaGood.status, 200);
+    const betaRow = betaGood.json.tournament.leaderboard.find(r => r.username === 'stu_beta');
+    assert.equal(betaRow.eligible, true);
+    assert.equal(betaRow.rank, 1);
+
+    // Finalize & pay prizes ONCE
+    const fin1 = await httpJson(baseUrl, `/api/sync/essaytown/tournaments/${tid}/finalize`, {
+      method: 'POST',
+      cookie: adminCookie
+    });
+    assert.equal(fin1.status, 200);
+    assert.equal(fin1.json.paidCount, 1);
+
+    const betaAfter = await httpJson(baseUrl, '/api/sync/essaytown/state', { cookie: betaCookie });
+    assert.equal(betaAfter.json.profile.coins, 150);
+
+    // Calling finalize again MUST be idempotent (0 double payout!)
+    const fin2 = await httpJson(baseUrl, `/api/sync/essaytown/tournaments/${tid}/finalize`, {
+      method: 'POST',
+      cookie: adminCookie
+    });
+    assert.equal(fin2.status, 200);
+    assert.equal(fin2.json.alreadyFinalized, true);
+    assert.equal(fin2.json.paidCount, 0);
+
+    const betaAfter2 = await httpJson(baseUrl, '/api/sync/essaytown/state', { cookie: betaCookie });
+    assert.equal(betaAfter2.json.profile.coins, 150);
+
+    // Verify NPC towns exist cleanly
+    assert.equal(ESSAY_TOWN_NPC_TOWNS.length, 2);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Static contracts: EssayTown lazy-loaded & no em-dash inside EssayTown modules', () => {
+  const root = process.cwd();
+  const appSrc = fs.readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
+  assert.match(appSrc, /const\s+EssayTown\s*=\s*lazyWithRetry\(/);
+  for (const rel of [
+    'src/constants/essayTownData.js',
+    'src/components/essaytown/EssayTownIsoMap.jsx',
+    'src/components/essaytown/EssayTownTranslationPanel.jsx',
+    'src/components/essaytown/EssayTownSocialAndEvents.jsx',
+    'src/pages/EssayTown.jsx'
+  ]) {
+    const content = fs.readFileSync(path.join(root, rel), 'utf8');
+    assert.equal(content.includes('\u2014'), false, `Unexpected em-dash in ${rel}`);
+  }
+});

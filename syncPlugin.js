@@ -41,6 +41,10 @@ import {
   SUPPORTED_BRIDGE_BANKS
 } from './bankAlertParser.js';
 import {
+  handleEssayTownRequest,
+  normalizeEssayTownConfig
+} from './essayTownService.js';
+import {
   normalizeEnglishTtsLang,
   sanitizeEnglishTtsText,
   splitTextForTtsChunks
@@ -3802,6 +3806,9 @@ function createInitialStore(audioDir = '', mediaDir = '', { skipProtectedAccount
     archivedKnightPvpSeasons: [],
     archivedPrevWeekGameEntries: [],
     knightGachaConfig: normalizeKnightGachaConfig({}),
+    essayTownConfig: normalizeEssayTownConfig({ studentAccess: false }),
+    essayTownProfiles: {},
+    essayTownTournaments: [],
     adminFeedbacks: [],
     notifications: [],
     aiConfig: { geminiApiKey: '' },
@@ -4963,6 +4970,15 @@ function applyParsedStoreSnapshot(store, parsed) {
     });
   }
   if (Array.isArray(parsed.tests)) store.tests = parsed.tests;
+  if (parsed.essayTownConfig && typeof parsed.essayTownConfig === 'object') {
+    store.essayTownConfig = normalizeEssayTownConfig(parsed.essayTownConfig);
+  }
+  if (parsed.essayTownProfiles && typeof parsed.essayTownProfiles === 'object' && !Array.isArray(parsed.essayTownProfiles)) {
+    store.essayTownProfiles = parsed.essayTownProfiles;
+  }
+  if (Array.isArray(parsed.essayTownTournaments)) {
+    store.essayTownTournaments = parsed.essayTownTournaments;
+  }
   if (Array.isArray(parsed.attempts)) store.attempts = parsed.attempts;
   if (parsed.teacherNotes && typeof parsed.teacherNotes === 'object') {
     store.teacherNotes = parsed.teacherNotes;
@@ -5570,6 +5586,7 @@ export function createPersistentSyncStore(persistFile = '', { onPersistError = n
           _localMutated,
           _notifier,
           _quickTranslateCache,
+          _essayTownGradeCache,
           _aiInFlight,
           _pendingR2Media,
           _stopChatSweep,
@@ -7640,6 +7657,7 @@ function buildSingleRoomSnapshotForViewer(store, viewer, cleanPin) {
     bootId: store._bootId || '',
     buildId: store._buildId || '',
     version: store.version,
+    essayTownStudentAccess: Boolean(store.essayTownConfig?.studentAccess),
     catalogVersion: Number(store.catalogVersion) || 1,
     liveVersion: Number(store.liveVersion) || Math.max(1, Number(store.version) || 1),
     gameVersion: Number(store.gameVersion) || 1,
@@ -7672,6 +7690,7 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
     bootId: store._bootId || '',
     buildId: store._buildId || '',
     version: store.version,
+    essayTownStudentAccess: Boolean(store.essayTownConfig?.studentAccess),
     catalogVersion: Number(store.catalogVersion) || 1,
     liveVersion: Number(store.liveVersion) || Math.max(1, Number(store.version) || 1),
     gameVersion: Number(store.gameVersion) || 1,
@@ -20278,6 +20297,28 @@ export function attachSyncMiddleware(
       } finally {
         releaseServerAiInFlight(store, speakLockKey);
       }
+      return;
+    }
+
+    if (reqUrl === '/essaytown' || reqUrl.startsWith('/essaytown/')) {
+      await handleEssayTownRequest({
+        req,
+        res,
+        reqUrl,
+        store,
+        viewer,
+        persistStore: () => {
+          if (onChanged) onChanged(store);
+          else if (onFlush) onFlush(store);
+          if (reqUrl === '/essaytown/admin/config' && req.method === 'POST') {
+            scheduleBroadcast(50, { scopes: ['live'], broadcastAll: true });
+          }
+        },
+        readJsonBody,
+        sendJsonResponse,
+        getEffectiveGeminiKey,
+        callGeminiServerJson
+      });
       return;
     }
 
