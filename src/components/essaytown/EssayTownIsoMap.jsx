@@ -118,52 +118,55 @@ const REGION_VISUALS = {
     factories: [{ id: 'bakery', x: 405, y: 235, w: 335, h: 205, bx: 590, by: 248, product: 'bread' }],
     graph: {
       nodes: {
-        plot0_gate: [266, 224], plot1_gate: [298, 496], sw_road: [370, 560], south_mid: [488, 588],
+        plot0_gate: [266, 224], west_mid: [142, 344], plot1_gate: [298, 496], sw_road: [370, 560], south_mid: [488, 588],
         bakery_door: [568, 498], factory_desk: [538, 442], chef_station: [586, 404], factory_oven: [602, 408],
         plot2_gate: [802, 212], east_top: [840, 246], plot3_gate: [852, 316], east_mid: [832, 368], east_south: [802, 412]
       },
       edges: [
+        ['plot0_gate', 'west_mid'], ['west_mid', 'plot1_gate'],
         ['plot1_gate', 'sw_road'], ['sw_road', 'south_mid'], ['south_mid', 'bakery_door'],
         ['bakery_door', 'factory_desk'], ['factory_desk', 'chef_station'], ['factory_desk', 'factory_oven'],
-        ['plot2_gate', 'east_top'], ['east_top', 'plot3_gate'], ['plot3_gate', 'east_mid'], ['east_mid', 'east_south']
+        ['bakery_door', 'east_south'], ['plot2_gate', 'east_top'], ['east_top', 'plot3_gate'], ['plot3_gate', 'east_mid'], ['east_mid', 'east_south']
       ],
       defaultNode: 'factory_desk',
       zoneNodes: { wheat_field: 'plot1_gate', bakery: 'chef_station', delivery_truck: 'south_mid' },
       plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
-      patrolCarrier: ['plot1_gate', 'sw_road', 'south_mid', 'bakery_door', 'factory_desk', 'factory_oven'],
-      patrolPlanter: ['plot2_gate', 'east_top', 'plot3_gate', 'east_mid', 'east_south']
+      patrolCarrier: ['plot0_gate', 'west_mid', 'plot1_gate', 'sw_road', 'south_mid', 'bakery_door', 'east_south', 'east_mid', 'plot3_gate', 'east_top', 'plot2_gate'],
+      patrolPlanter: ['plot2_gate', 'east_top', 'plot3_gate', 'east_mid', 'east_south', 'bakery_door', 'south_mid', 'sw_road', 'plot1_gate', 'west_mid', 'plot0_gate']
     }
   },
   dairy_cheese: {
     fieldZone: 'dairy_field',
     productKind: 'milk',
     harvestColor: '#f8fafc',
-    chefPos: [472, 488],
-    sellerPos: [644, 594],
-    truckHit: { x: 752, y: 468, w: 230, h: 150, bx: 866, by: 460 },
-    truckDrop: [908, 492],
+    chefPos: [388, 522],
+    sellerPos: [894, 594],
+    truckHit: { x: 704, y: 536, w: 204, h: 138, bx: 806, by: 532 },
+    truckDrop: [766, 578],
     plots: [
-      { poly: [[158, 318], [244, 368], [134, 434], [48, 384]], soilStyle: 'pasture', vineMask: null, bx: 146, by: 332 },
-      { poly: [[190, 405], [266, 449], [150, 518], [74, 474]], soilStyle: 'pasture', vineMask: null, bx: 174, by: 420 },
-      { poly: [[822, 36], [898, 82], [822, 128], [746, 82]], soilStyle: 'pasture', vineMask: null, bx: 822, by: 48 },
-      { poly: [[1036, 396], [1106, 436], [1036, 478], [966, 436]], soilStyle: 'pasture', vineMask: null, bx: 1036, by: 404 }
+      { poly: [[148, 212], [294, 304], [126, 408], [6, 300]], soilStyle: 'pasture', vineMask: null, bx: 148, by: 224 },
+      { poly: [[160, 488], [344, 588], [218, 674], [24, 578]], soilStyle: 'pasture', vineMask: null, bx: 176, by: 500 },
+      { poly: [[744, 128], [898, 210], [740, 314], [610, 214]], soilStyle: 'pasture', vineMask: null, bx: 748, by: 142 },
+      { poly: [[996, 266], [1114, 336], [1004, 486], [838, 376]], soilStyle: 'pasture', vineMask: null, bx: 992, by: 280 }
     ],
-    belts: [{ x1: 696, y1: 400, x2: 864, y2: 495, kind: 'cheese', facId: 'cheese_factory', fx: null, toTruck: true }],
-    factories: [{ id: 'cheese_factory', x: 382, y: 58, w: 316, h: 432, bx: 540, by: 78, product: 'cheese' }],
+    belts: [{ x1: 646, y1: 502, x2: 762, y2: 572, kind: 'cheese', facId: 'cheese_factory', fx: null, toTruck: true }],
+    factories: [{ id: 'cheese_factory', x: 422, y: 26, w: 262, h: 604, bx: 552, by: 46, product: 'cheese' }],
     graph: {
       nodes: {
-        plot0_gate: [232, 356], plot1_gate: [248, 536], south_west: [364, 594], south_mid: [560, 610],
-        truck_gate: [778, 566], east_low: [856, 492], plot3_gate: [928, 432], plot2_gate: [824, 180], factory_desk: [540, 514], chef_station: [472, 488]
+        plot0_gate: [272, 360], west_mid: [272, 424], plot1_gate: [324, 494], south_west: [390, 566], south_mid: [548, 636],
+        truck_gate: [694, 598], east_low: [824, 466], plot3_gate: [844, 384], east_mid: [818, 304], plot2_gate: [776, 280],
+        factory_desk: [400, 558], chef_station: [388, 522]
       },
       edges: [
-        ['plot0_gate', 'plot1_gate'], ['plot1_gate', 'south_west'], ['south_west', 'south_mid'], ['south_mid', 'truck_gate'],
-        ['truck_gate', 'east_low'], ['east_low', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk'], ['factory_desk', 'chef_station']
+        ['plot0_gate', 'west_mid'], ['west_mid', 'plot1_gate'], ['plot1_gate', 'south_west'], ['south_west', 'south_mid'],
+        ['south_mid', 'truck_gate'], ['truck_gate', 'east_low'], ['east_low', 'plot3_gate'], ['plot3_gate', 'east_mid'],
+        ['east_mid', 'plot2_gate'], ['south_west', 'factory_desk'], ['factory_desk', 'chef_station']
       ],
       defaultNode: 'factory_desk',
       zoneNodes: { dairy_field: 'plot1_gate', cheese_factory: 'chef_station', delivery_truck: 'truck_gate' },
       plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
-      patrolCarrier: ['plot1_gate', 'south_west', 'south_mid', 'truck_gate', 'east_low', 'plot3_gate', 'plot2_gate'],
-      patrolPlanter: ['plot2_gate', 'plot3_gate', 'east_low', 'truck_gate', 'south_mid', 'south_west', 'plot1_gate']
+      patrolCarrier: ['plot0_gate', 'west_mid', 'plot1_gate', 'south_west', 'south_mid', 'truck_gate', 'east_low', 'plot3_gate', 'east_mid', 'plot2_gate'],
+      patrolPlanter: ['plot2_gate', 'east_mid', 'plot3_gate', 'east_low', 'truck_gate', 'south_mid', 'south_west', 'plot1_gate', 'west_mid', 'plot0_gate']
     }
   },
   coffee_cafe: {
@@ -206,96 +209,102 @@ const REGION_VISUALS = {
     fieldZone: 'carrot_field',
     productKind: 'carrot',
     harvestColor: '#f97316',
-    chefPos: [446, 378],
-    sellerPos: [742, 596],
-    truckHit: { x: 716, y: 458, w: 230, h: 155, bx: 830, by: 448 },
-    truckDrop: [856, 520],
+    chefPos: [426, 536],
+    sellerPos: [942, 608],
+    truckHit: { x: 778, y: 514, w: 204, h: 148, bx: 882, by: 506 },
+    truckDrop: [792, 566],
     plots: [
-      { poly: [[214, 108], [352, 184], [210, 272], [72, 196]], vineMask: null, bx: 212, by: 120 },
-      { poly: [[212, 442], [358, 526], [206, 620], [62, 534]], vineMask: null, bx: 212, by: 456 },
-      { poly: [[856, 56], [1006, 136], [860, 218], [712, 138]], vineMask: null, bx: 856, by: 68 },
-      { poly: [[978, 246], [1106, 320], [966, 416], [838, 338]], vineMask: null, bx: 974, by: 258 }
+      { poly: [[254, 240], [398, 326], [234, 444], [88, 336]], vineMask: null, bx: 244, by: 254 },
+      { poly: [[240, 446], [394, 540], [238, 666], [62, 548]], vineMask: null, bx: 232, by: 460 },
+      { poly: [[796, 108], [964, 198], [826, 306], [684, 200]], vineMask: null, bx: 816, by: 122 },
+      { poly: [[918, 280], [1072, 368], [918, 490], [768, 382]], vineMask: null, bx: 918, by: 294 }
     ],
-    belts: [{ x1: 624, y1: 381, x2: 762, y2: 461, kind: 'carrot', facId: 'carrot_mill', fx: null, toTruck: true }],
-    factories: [{ id: 'carrot_mill', x: 362, y: 185, w: 344, h: 298, bx: 534, by: 192, product: 'juice' }],
+    belts: [{ x1: 638, y1: 478, x2: 768, y2: 556, kind: 'carrot', facId: 'carrot_mill', fx: null, toTruck: true }],
+    factories: [{ id: 'carrot_mill', x: 416, y: 112, w: 274, h: 424, bx: 552, by: 126, product: 'juice' }],
     graph: {
       nodes: {
-        plot0_gate: [232, 286], west_mid: [198, 356], plot1_gate: [264, 426], south_west: [398, 522],
-        south_mid: [562, 616], truck_gate: [748, 574], east_mid: [872, 472], plot3_gate: [808, 356], plot2_gate: [782, 256], factory_desk: [518, 412], chef_station: [446, 378]
+        plot0_gate: [324, 412], west_mid: [332, 476], plot1_gate: [374, 520], south_west: [454, 558],
+        south_mid: [612, 594], truck_gate: [736, 564], east_mid: [792, 466], plot3_gate: [754, 392], east_top: [722, 302], plot2_gate: [706, 250],
+        factory_desk: [460, 558], chef_station: [426, 536]
       },
       edges: [
         ['plot0_gate', 'west_mid'], ['west_mid', 'plot1_gate'], ['plot1_gate', 'south_west'], ['south_west', 'south_mid'],
-        ['south_mid', 'truck_gate'], ['truck_gate', 'east_mid'], ['east_mid', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk'], ['factory_desk', 'chef_station']
+        ['south_mid', 'truck_gate'], ['truck_gate', 'east_mid'], ['east_mid', 'plot3_gate'], ['plot3_gate', 'east_top'],
+        ['east_top', 'plot2_gate'], ['south_west', 'factory_desk'], ['factory_desk', 'chef_station']
       ],
       defaultNode: 'factory_desk',
       zoneNodes: { carrot_field: 'plot1_gate', carrot_mill: 'chef_station', delivery_truck: 'truck_gate' },
       plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
-      patrolCarrier: ['plot0_gate', 'west_mid', 'plot1_gate', 'south_west', 'south_mid', 'truck_gate', 'east_mid', 'plot3_gate', 'plot2_gate'],
-      patrolPlanter: ['plot2_gate', 'plot3_gate', 'east_mid', 'truck_gate', 'south_mid', 'south_west', 'plot1_gate', 'west_mid', 'plot0_gate']
+      patrolCarrier: ['plot0_gate', 'west_mid', 'plot1_gate', 'south_west', 'south_mid', 'truck_gate', 'east_mid', 'plot3_gate', 'east_top', 'plot2_gate'],
+      patrolPlanter: ['plot2_gate', 'east_top', 'plot3_gate', 'east_mid', 'truck_gate', 'south_mid', 'south_west', 'plot1_gate', 'west_mid', 'plot0_gate']
     }
   },
   mushroom_forest: {
     fieldZone: 'mushroom_field',
     productKind: 'mushroom',
     harvestColor: '#b45309',
-    chefPos: [468, 486],
-    sellerPos: [728, 578],
-    truckHit: { x: 750, y: 472, w: 228, h: 155, bx: 862, by: 462 },
-    truckDrop: [864, 536],
+    chefPos: [426, 588],
+    sellerPos: [942, 608],
+    truckHit: { x: 766, y: 522, w: 194, h: 138, bx: 862, by: 512 },
+    truckDrop: [786, 578],
     plots: [
-      { poly: [[228, 176], [344, 244], [230, 322], [108, 252]], vineMask: null, bx: 228, by: 188 },
-      { poly: [[248, 426], [378, 504], [246, 592], [122, 506]], vineMask: null, bx: 248, by: 440 },
-      { poly: [[856, 112], [998, 194], [854, 274], [714, 194]], vineMask: null, bx: 856, by: 124 },
-      { poly: [[946, 288], [1084, 368], [942, 444], [808, 366]], vineMask: null, bx: 944, by: 300 }
+      { poly: [[236, 178], [350, 246], [234, 362], [122, 256]], vineMask: null, bx: 236, by: 190 },
+      { poly: [[158, 376], [278, 444], [156, 548], [36, 464]], vineMask: null, bx: 158, by: 388 },
+      { poly: [[888, 178], [1004, 246], [890, 344], [782, 244]], vineMask: null, bx: 892, by: 192 },
+      { poly: [[996, 336], [1110, 404], [998, 500], [858, 408]], vineMask: null, bx: 988, by: 348 }
     ],
-    belts: [{ x1: 644, y1: 422, x2: 742, y2: 481, kind: 'mushroom', facId: 'mushroom_dryer', fx: null, toTruck: true }],
-    factories: [{ id: 'mushroom_dryer', x: 356, y: 54, w: 372, h: 440, bx: 542, by: 76, product: 'can' }],
+    belts: [{ x1: 674, y1: 514, x2: 784, y2: 578, kind: 'mushroom', facId: 'mushroom_dryer', fx: null, toTruck: true }],
+    factories: [{ id: 'mushroom_dryer', x: 356, y: 42, w: 388, h: 560, bx: 556, by: 58, product: 'can' }],
     graph: {
       nodes: {
-        plot0_gate: [312, 330], plot1_gate: [250, 398], south_west: [392, 510], south_mid: [512, 596],
-        truck_gate: [690, 540], east_mid: [812, 470], plot3_gate: [782, 364], plot2_gate: [748, 266], factory_desk: [534, 514], chef_station: [468, 486]
+        plot0_gate: [298, 336], west_mid: [292, 422], plot1_gate: [218, 526], south_west: [256, 616], south_mid: [480, 646],
+        truck_gate: [734, 628], east_low: [894, 532], plot3_gate: [866, 464], east_mid: [824, 368], plot2_gate: [792, 294],
+        factory_desk: [460, 618], chef_station: [426, 588]
       },
       edges: [
-        ['plot0_gate', 'plot1_gate'], ['plot1_gate', 'south_west'], ['south_west', 'south_mid'], ['south_mid', 'truck_gate'],
-        ['truck_gate', 'east_mid'], ['east_mid', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk'], ['factory_desk', 'chef_station']
+        ['plot0_gate', 'west_mid'], ['west_mid', 'plot1_gate'], ['plot1_gate', 'south_west'], ['south_west', 'south_mid'],
+        ['south_mid', 'truck_gate'], ['truck_gate', 'east_low'], ['east_low', 'plot3_gate'], ['plot3_gate', 'east_mid'],
+        ['east_mid', 'plot2_gate'], ['south_mid', 'factory_desk'], ['factory_desk', 'chef_station']
       ],
       defaultNode: 'factory_desk',
       zoneNodes: { mushroom_field: 'plot1_gate', mushroom_dryer: 'chef_station', delivery_truck: 'truck_gate' },
       plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
-      patrolCarrier: ['plot0_gate', 'plot1_gate', 'south_west', 'south_mid', 'truck_gate', 'east_mid', 'plot3_gate', 'plot2_gate'],
-      patrolPlanter: ['plot2_gate', 'plot3_gate', 'east_mid', 'truck_gate', 'south_mid', 'south_west', 'plot1_gate', 'plot0_gate']
+      patrolCarrier: ['plot0_gate', 'west_mid', 'plot1_gate', 'south_west', 'south_mid', 'truck_gate', 'east_low', 'plot3_gate', 'east_mid', 'plot2_gate'],
+      patrolPlanter: ['plot2_gate', 'east_mid', 'plot3_gate', 'east_low', 'truck_gate', 'south_mid', 'south_west', 'plot1_gate', 'west_mid', 'plot0_gate']
     }
   },
   vineyard_cellar: {
     fieldZone: 'vineyard_field',
     productKind: 'grape',
     harvestColor: '#9333ea',
-    chefPos: [470, 486],
-    sellerPos: [746, 594],
-    truckHit: { x: 782, y: 468, w: 235, h: 160, bx: 896, by: 458 },
-    truckDrop: [882, 536],
+    chefPos: [420, 616],
+    sellerPos: [942, 608],
+    truckHit: { x: 734, y: 526, w: 204, h: 142, bx: 836, by: 516 },
+    truckDrop: [754, 574],
     plots: [
-      { poly: [[198, 96], [386, 196], [206, 304], [44, 200]], vineMask: null, bx: 206, by: 108 },
-      { poly: [[224, 424], [410, 524], [236, 632], [42, 522]], vineMask: null, bx: 226, by: 438 },
-      { poly: [[850, 48], [1012, 138], [856, 246], [678, 148]], vineMask: null, bx: 846, by: 60 },
-      { poly: [[994, 252], [1116, 320], [980, 432], [846, 356]], vineMask: null, bx: 988, by: 266 }
+      { poly: [[146, 178], [344, 276], [156, 396], [8, 250]], vineMask: null, bx: 158, by: 192 },
+      { poly: [[156, 460], [344, 558], [174, 672], [4, 578]], vineMask: null, bx: 158, by: 472 },
+      { poly: [[918, 22], [1110, 128], [912, 240], [732, 134]], vineMask: null, bx: 914, by: 42 },
+      { poly: [[1024, 228], [1118, 278], [1006, 428], [866, 326]], vineMask: null, bx: 998, by: 244 }
     ],
-    belts: [{ x1: 678, y1: 412, x2: 800, y2: 481, kind: 'grape_bottle', facId: 'grape_press', fx: null, toTruck: true }],
-    factories: [{ id: 'grape_press', x: 392, y: 54, w: 318, h: 440, bx: 550, by: 76, product: 'juice' }],
+    belts: [{ x1: 666, y1: 512, x2: 762, y2: 572, kind: 'grape_bottle', facId: 'grape_press', fx: null, toTruck: true }],
+    factories: [{ id: 'grape_press', x: 378, y: 42, w: 356, h: 552, bx: 556, by: 62, product: 'juice' }],
     graph: {
       nodes: {
-        plot0_gate: [254, 322], plot1_gate: [214, 394], south_west: [396, 506], south_mid: [546, 594],
-        truck_gate: [738, 572], east_mid: [848, 476], plot3_gate: [826, 380], plot2_gate: [766, 278], factory_desk: [544, 514], chef_station: [470, 486]
+        plot0_gate: [262, 348], west_mid: [232, 434], plot1_gate: [298, 536], south_west: [398, 616], south_mid: [586, 636],
+        truck_gate: [704, 618], east_low: [906, 520], plot3_gate: [884, 422], east_mid: [828, 314], plot2_gate: [818, 222],
+        factory_desk: [524, 616], chef_station: [420, 616]
       },
       edges: [
-        ['plot0_gate', 'plot1_gate'], ['plot1_gate', 'south_west'], ['south_west', 'south_mid'], ['south_mid', 'truck_gate'],
-        ['truck_gate', 'east_mid'], ['east_mid', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk'], ['factory_desk', 'chef_station']
+        ['plot0_gate', 'west_mid'], ['west_mid', 'plot1_gate'], ['plot1_gate', 'south_west'], ['south_west', 'south_mid'],
+        ['south_mid', 'truck_gate'], ['truck_gate', 'east_low'], ['east_low', 'plot3_gate'], ['plot3_gate', 'east_mid'],
+        ['east_mid', 'plot2_gate'], ['south_mid', 'factory_desk'], ['factory_desk', 'chef_station']
       ],
       defaultNode: 'factory_desk',
       zoneNodes: { vineyard_field: 'plot1_gate', grape_press: 'chef_station', delivery_truck: 'truck_gate' },
       plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
-      patrolCarrier: ['plot0_gate', 'plot1_gate', 'south_west', 'south_mid', 'truck_gate', 'east_mid', 'plot3_gate', 'plot2_gate'],
-      patrolPlanter: ['plot2_gate', 'plot3_gate', 'east_mid', 'truck_gate', 'south_mid', 'south_west', 'plot1_gate', 'plot0_gate']
+      patrolCarrier: ['plot0_gate', 'west_mid', 'plot1_gate', 'south_west', 'south_mid', 'truck_gate', 'east_low', 'plot3_gate', 'east_mid', 'plot2_gate'],
+      patrolPlanter: ['plot2_gate', 'east_mid', 'plot3_gate', 'east_low', 'truck_gate', 'south_mid', 'south_west', 'plot1_gate', 'west_mid', 'plot0_gate']
     }
   }
 };
@@ -863,7 +872,7 @@ function AmbientWorldMotion({ regionId, factories = {}, nowMs = 0 }) {
   if (regionId === 'dairy_cheese') {
     return (
       <g style={{ pointerEvents: 'none' }}>
-        <g transform="translate(264, 52)">
+        <g transform="translate(336, 98)">
           <g className="et-spin" style={{ animationDuration: '11s' }}>
             {[0, 90, 180, 270].map(deg => (
               <rect key={deg} x="-3" y="-34" width="6" height="32" rx="1.5" fill="#f5e6c8" stroke={INK} strokeWidth="1.3" transform={`rotate(${deg})`} />
@@ -914,9 +923,9 @@ function AmbientWorldMotion({ regionId, factories = {}, nowMs = 0 }) {
   if (regionId === 'carrot_garden') {
     return (
       <g style={{ pointerEvents: 'none' }}>
-        <circle cx="460" cy="160" r="7.5" fill="#fff8e7" className="et-steam" />
-        <circle cx="646" cy="148" r="7.5" fill="#fff8e7" className="et-steam" style={{ animationDelay: '-1.2s' }} />
-        <line x1="454" y1="330" x2="454" y2="352" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" strokeDasharray="4 4" className="et-drop-fall" />
+        <line x1="490" y1="422" x2="490" y2="442" stroke="#38bdf8" strokeWidth="3.5" strokeLinecap="round" strokeDasharray="4 4" className="et-drop-fall" />
+        <circle cx="290" cy="140" r="3" fill="#e0f2fe" className="et-sparkle" />
+        <circle cx="140" cy="210" r="2.8" fill="#e0f2fe" className="et-sparkle" style={{ animationDelay: '-0.8s' }} />
       </g>
     );
   }
@@ -1417,6 +1426,9 @@ export default function EssayTownIsoMap({
 
   const heroGroupRef = useRef(null);
   const heroFlipRef = useRef(null);
+  const workBarGroupRef = useRef(null);
+  const workBarFillRef = useRef(null);
+  const workBarTextRef = useRef(null);
   const onHeroArriveRef = useRef(onHeroArrive);
   useEffect(() => { onHeroArriveRef.current = onHeroArrive; }, [onHeroArrive]);
   const heroStateRef = useRef({
@@ -1431,6 +1443,10 @@ export default function EssayTownIsoMap({
     segDist: 0,
     walkPhase: 0,
     isWalking: false,
+    isWorking: false,
+    workStartMs: 0,
+    workDurationMs: 0,
+    workTask: null,
     arrivalWork: 'idle_work',
     arrivedAtMs: 0,
     handledTaskId: 0,
@@ -1452,6 +1468,8 @@ export default function EssayTownIsoMap({
   const harvesterHired = harvesterLvl >= 1 && Boolean(helpers?.auto_harvester?.enabled);
   const chefHired = chefLvl >= 1 && Boolean(helpers?.auto_chef?.enabled);
   const sellerHired = sellerLvl >= 1 && Boolean(helpers?.auto_seller?.enabled);
+  const chefHiredRef = useRef(chefHired);
+  useEffect(() => { chefHiredRef.current = chefHired; }, [chefHired]);
 
   // Speeds scale directly with NPC upgrade tier!
   const planterSpeed = (ESSAY_TOWN_HELPERS.auto_planter.levels.find(l => l.level === planterLvl) || {}).walkSpeed || 58;
@@ -1493,11 +1511,16 @@ export default function EssayTownIsoMap({
       st.segDist = 0;
       st.walkPhase = 0;
       st.isWalking = false;
+      st.isWorking = false;
+      st.workStartMs = 0;
+      st.workDurationMs = 0;
+      st.workTask = null;
       st.arrivalWork = 'idle_work';
       st.arrivedAtMs = 0;
       st.handledTaskId = 0;
       st.pendingTask = null;
       npcStateRef.current = { carrierDist: 0, carrierDir: 1, planterDist: 0, planterDir: 1 };
+      if (workBarGroupRef.current) workBarGroupRef.current.style.display = 'none';
     }
     if (heroGroupRef.current) {
       heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
@@ -1522,25 +1545,63 @@ export default function EssayTownIsoMap({
     if (!graph) return;
     const st = heroStateRef.current;
 
+    const getWorkMeta = (arrivalWork) => {
+      if (arrivalWork === 'watering') return { durationMs: 1500, label: 'Đang tưới nước...', color: '#38bdf8' };
+      if (arrivalWork === 'planting') return { durationMs: 1300, label: 'Đang gieo hạt...', color: '#22c55e' };
+      if (arrivalWork === 'harvesting') return { durationMs: 1100, label: 'Đang thu hoạch...', color: '#facc15' };
+      if (arrivalWork === 'station_work') return { durationMs: 1200, label: 'Đang vận hành...', color: '#fb923c' };
+      return { durationMs: 1000, label: 'Đang thao tác...', color: '#facc15' };
+    };
+
+    const beginTimedWork = (targetNode, arrivalWork, taskObj) => {
+      const wm = getWorkMeta(arrivalWork);
+      st.node = targetNode;
+      st.targetNode = targetNode;
+      st.isWalking = false;
+      st.path = [];
+      st.pendingTask = null;
+      st.isWorking = true;
+      st.workStartMs = performance.now();
+      st.workDurationMs = wm.durationMs;
+      st.workTask = taskObj;
+      st.arrivalWork = arrivalWork;
+      if (workBarGroupRef.current) workBarGroupRef.current.style.display = 'inline';
+      if (workBarTextRef.current) workBarTextRef.current.textContent = wm.label;
+      if (workBarFillRef.current) {
+        workBarFillRef.current.setAttribute('fill', wm.color);
+        workBarFillRef.current.setAttribute('width', '2');
+      }
+      setHeroWorkMode(arrivalWork);
+    };
+
     const startWalkTo = (targetNode, arrivalWork, taskObj = null) => {
       const [tx, ty] = graph.nodes[targetNode] || [st.x, st.y];
-      // Anti-spam #1: if already walking to this exact target, update arrival payload without resetting path!
-      if (st.isWalking && st.targetNode === targetNode) {
-        st.arrivalWork = arrivalWork;
-        if (taskObj) st.pendingTask = taskObj;
+      // Anti-spam #1: if already walking to or working on this exact target, ignore duplicate reset!
+      if ((st.isWalking || st.isWorking) && st.targetNode === targetNode) {
+        if (!st.isWorking) {
+          st.arrivalWork = arrivalWork;
+          if (taskObj) st.pendingTask = taskObj;
+        }
         return;
       }
-      // Already standing at the target -> execute immediately with zero fake walk!
+      // Already standing at the target -> play realistic timed work right here (no fake walk, stay put!)
       if (!st.isWalking && Math.hypot(tx - st.x, ty - st.y) < 18) {
-        st.node = targetNode;
-        st.targetNode = targetNode;
-        st.arrivedAtMs = Date.now();
-        st.pendingTask = null;
-        st.arrivalWork = arrivalWork;
         if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
-        setHeroWorkMode(arrivalWork);
-        if (taskObj) onHeroArriveRef.current?.(taskObj);
+        if (taskObj) {
+          beginTimedWork(targetNode, arrivalWork, taskObj);
+        } else {
+          st.node = targetNode;
+          st.targetNode = targetNode;
+          st.arrivedAtMs = Date.now();
+          setHeroWorkMode(arrivalWork);
+        }
         return;
+      }
+      // Redirecting to a different target cancels any previous timed work pill cleanly
+      if (st.isWorking) {
+        st.isWorking = false;
+        st.workTask = null;
+        if (workBarGroupRef.current) workBarGroupRef.current.style.display = 'none';
       }
       const pts = buildSmoothPath(graph, st.x, st.y, targetNode);
       if (pts.length > 1) {
@@ -1556,15 +1617,15 @@ export default function EssayTownIsoMap({
       } else {
         st.x = tx;
         st.y = ty;
-        st.node = targetNode;
-        st.targetNode = targetNode;
-        st.isWalking = false;
-        st.path = [];
-        st.arrivedAtMs = Date.now();
-        st.pendingTask = null;
         if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${tx.toFixed(1)}, ${ty.toFixed(1)})`);
-        setHeroWorkMode(arrivalWork);
-        if (taskObj) onHeroArriveRef.current?.(taskObj);
+        if (taskObj) {
+          beginTimedWork(targetNode, arrivalWork, taskObj);
+        } else {
+          st.node = targetNode;
+          st.targetNode = targetNode;
+          st.arrivedAtMs = Date.now();
+          setHeroWorkMode(arrivalWork);
+        }
       }
     };
 
@@ -1580,22 +1641,17 @@ export default function EssayTownIsoMap({
         ? 'idle_work'
         : (pendingHeroTask.actionType || 'idle_work');
       startWalkTo(targetNode, arrivalWork, pendingHeroTask);
-      return;
+      return undefined;
     }
 
-    // Solo Hero returns to chef_station ONLY when completely idle & never mid-walk!
-    if (!chefHired && anyRegionFactoryProcessing && !isVisitMode && graph.nodes.chef_station) {
-      if (!st.isWalking && !st.pendingTask && !pendingHeroTask && st.node !== 'chef_station' && (Date.now() - st.arrivedAtMs >= 1800)) {
-        startWalkTo('chef_station', 'station_work', null);
-      }
-    } else if (!anyRegionFactoryProcessing && !st.isWalking && heroWorkMode === 'station_work') {
+    // Stay Put rule: NEVER auto-walk hero back to chef_station or factory_desk!
+    // Only calmly stop station_work animation if factory finished processing while hero is standing idle.
+    if (!anyRegionFactoryProcessing && !st.isWalking && !st.isWorking && heroWorkMode === 'station_work') {
       const id = setTimeout(() => setHeroWorkMode('idle_work'), 0);
       return () => clearTimeout(id);
-    } else if (chefHired && !st.isWalking && !st.pendingTask && !pendingHeroTask && st.node === 'chef_station' && graph.nodes.factory_desk) {
-      startWalkTo('factory_desk', 'idle_work', null);
     }
     return undefined;
-  }, [currentRegion, pendingHeroTask, visual.graph, chefHired, anyRegionFactoryProcessing, isVisitMode, nowMs, heroWorkMode]);
+  }, [currentRegion, pendingHeroTask, visual.graph, chefHired, anyRegionFactoryProcessing, heroWorkMode]);
 
   useEffect(() => {
     if (!isRegionUnlocked) return undefined;
@@ -1645,12 +1701,46 @@ export default function EssayTownIsoMap({
           st.node = st.targetNode;
           st.arrivedAtMs = Date.now();
           if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
-          setHeroWorkMode(st.arrivalWork || 'idle_work');
           if (st.pendingTask) {
-            const finishedTask = st.pendingTask;
+            const nextTask = st.pendingTask;
             st.pendingTask = null;
-            onHeroArriveRef.current?.(finishedTask);
+            const workMeta = st.arrivalWork === 'watering'
+              ? { durationMs: 1500, label: 'Đang tưới nước...', color: '#38bdf8' }
+              : st.arrivalWork === 'planting'
+                ? { durationMs: 1300, label: 'Đang gieo hạt...', color: '#22c55e' }
+                : st.arrivalWork === 'harvesting'
+                  ? { durationMs: 1100, label: 'Đang thu hoạch...', color: '#facc15' }
+                  : { durationMs: 1200, label: 'Đang vận hành...', color: '#fb923c' };
+            st.isWorking = true;
+            st.workStartMs = now;
+            st.workDurationMs = workMeta.durationMs;
+            st.workTask = nextTask;
+            if (workBarGroupRef.current) workBarGroupRef.current.style.display = 'inline';
+            if (workBarTextRef.current) workBarTextRef.current.textContent = workMeta.label;
+            if (workBarFillRef.current) {
+              workBarFillRef.current.setAttribute('fill', workMeta.color);
+              workBarFillRef.current.setAttribute('width', '2');
+            }
+            setHeroWorkMode(st.arrivalWork || 'planting');
+          } else {
+            setHeroWorkMode(st.arrivalWork || 'idle_work');
           }
+        }
+      } else if (st.isWorking) {
+        if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
+        const pct = Math.min(1, (now - st.workStartMs) / Math.max(1, st.workDurationMs));
+        if (workBarFillRef.current) {
+          workBarFillRef.current.setAttribute('width', Math.max(2, Math.round(pct * 68)).toString());
+        }
+        if (pct >= 1) {
+          st.isWorking = false;
+          const doneTask = st.workTask;
+          st.workTask = null;
+          st.arrivedAtMs = Date.now();
+          if (workBarGroupRef.current) workBarGroupRef.current.style.display = 'none';
+          // Stay right here calmly breathing at the exact plot/machine!
+          setHeroWorkMode(st.arrivalWork === 'station_work' && !chefHiredRef.current ? 'station_work' : 'idle_work');
+          if (doneTask) onHeroArriveRef.current?.(doneTask);
         }
       } else if (heroGroupRef.current) {
         heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
@@ -1981,6 +2071,13 @@ export default function EssayTownIsoMap({
               <g transform="translate(0, 24)">
                 <rect x="-20" y="-7.5" width="40" height="15" rx="7.5" fill="#fff8e7" stroke={INK} strokeWidth="1.5" opacity="0.92" />
                 <text x="0" y="3" textAnchor="middle" fontSize="8.8" fontWeight="800" fill={INK}>{isVisitMode ? 'Khách' : 'Bạn'}</text>
+              </g>
+              {/* Timed work progress pill updated smoothly at 60fps via DOM refs */}
+              <g ref={workBarGroupRef} transform="translate(0, -68)" style={{ display: 'none', pointerEvents: 'none' }} data-testid="hero-work-progress">
+                <rect x="-44" y="-14" width="88" height="26" rx="10" fill="#fff8e7" stroke={INK} strokeWidth="2" />
+                <text ref={workBarTextRef} x="0" y="-3" textAnchor="middle" fontSize="8.2" fontWeight="900" fill={INK}>Đang làm...</text>
+                <rect x="-34" y="2.5" width="68" height="5" rx="2.5" fill="#e2e8f0" stroke={INK} strokeWidth="0.6" />
+                <rect ref={workBarFillRef} x="-34" y="2.5" width="2" height="5" rx="2.5" fill="#38bdf8" />
               </g>
               {activeFxBadge && (
                 <g key={activeFxBadge.ts} className="et-fx-float" transform="translate(0, -68)">
