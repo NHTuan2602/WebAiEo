@@ -10,18 +10,27 @@
 
 import crypto from 'node:crypto';
 import {
+  createDefaultFactories,
+  createDefaultPlotsForRegion,
   ESSAY_TOWN_CHAINS,
+  ESSAY_TOWN_FACTORY_CONFIG,
+  ESSAY_TOWN_HARVEST_REWARDS,
   ESSAY_TOWN_HINT_COSTS,
   ESSAY_TOWN_MAX_VISIT_REWARDS_PER_DAY,
   ESSAY_TOWN_NPC_TOWNS,
+  ESSAY_TOWN_PLOT_COSTS,
   ESSAY_TOWN_PRODUCTS,
+  ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS,
   ESSAY_TOWN_RESCUE_FAIL_THRESHOLD,
+  ESSAY_TOWN_SEED_SHOP_COST,
+  ESSAY_TOWN_STUDY_SPEEDUP_MS,
   ESSAY_TOWN_TOURNAMENT_MIN_AVG,
   ESSAY_TOWN_VISIT_REWARD_COINS,
   ESSAY_TOWN_WARDROBE,
   findChainById,
   getAllEssayTownSentenceMap,
-  getDefaultEssayTownAvatar
+  getDefaultEssayTownAvatar,
+  getPlotGrowDurationMs
 } from './src/constants/essayTownData.js';
 
 const SENTENCE_MAP = getAllEssayTownSentenceMap();
@@ -149,12 +158,74 @@ export function normalizeEssayTownProfile(raw = {}, username = '') {
     }
   }
 
+  const normalizePlotList = (arr) => {
+    const base = createDefaultPlotsForRegion();
+    if (!Array.isArray(arr)) return base;
+    return base.map((def, idx) => {
+      const p = arr[idx];
+      if (!p || typeof p !== 'object') return def;
+      const state = ['empty', 'planted', 'growing'].includes(p.state) ? p.state : 'empty';
+      return {
+        index: idx,
+        unlocked: idx === 0 ? true : Boolean(p.unlocked),
+        state,
+        plantedAtMs: Math.max(0, Number(p.plantedAtMs) || 0),
+        readyAtMs: Math.max(0, Number(p.readyAtMs) || 0),
+        durationMs: Math.max(0, Number(p.durationMs) || 0)
+      };
+    });
+  };
+
+  const rawPlots = raw?.plots && typeof raw.plots === 'object' ? raw.plots : {};
+  const plots = {
+    tomato_education: normalizePlotList(rawPlots.tomato_education),
+    wheat_environment: normalizePlotList(rawPlots.wheat_environment)
+  };
+
+  const defFactories = createDefaultFactories();
+  const rawFactories = raw?.factories && typeof raw.factories === 'object' ? raw.factories : {};
+  const factories = {};
+  for (const fid of Object.keys(defFactories)) {
+    const f = rawFactories[fid];
+    if (!f || typeof f !== 'object') {
+      factories[fid] = defFactories[fid];
+    } else {
+      const lvl = Math.max(1, Math.min(3, Math.floor(Number(f.level) || 1)));
+      const state = f.state === 'processing' ? 'processing' : 'idle';
+      factories[fid] = {
+        level: lvl,
+        state,
+        startedAtMs: Math.max(0, Number(f.startedAtMs) || 0),
+        readyAtMs: Math.max(0, Number(f.readyAtMs) || 0),
+        durationMs: Math.max(0, Number(f.durationMs) || 0),
+        pendingOutputQty: Math.max(0, Math.floor(Number(f.pendingOutputQty) || 0))
+      };
+    }
+  }
+
+  const rawSeeds = raw?.seeds && typeof raw.seeds === 'object' ? raw.seeds : {};
+  const hasLegacyProgress = Object.keys(sentenceScores).length > 0 || (Number(raw?.totalCoinsEarned) || 0) > 0;
+  const onboardingDone = typeof raw?.onboardingDone === 'boolean' ? raw.onboardingDone : hasLegacyProgress;
+  const tutorialStep = Number.isFinite(Number(raw?.tutorialStep))
+    ? Math.max(0, Math.min(5, Math.floor(Number(raw.tutorialStep))))
+    : (onboardingDone && hasLegacyProgress ? 5 : 0);
+
   const visitedTodayRaw = raw?.visitLog && typeof raw.visitLog === 'object' ? raw.visitLog : {};
   return {
     username: String(raw?.username || username || '').trim(),
     friendCode: String(raw?.friendCode || '').trim().toUpperCase(),
     coins: Math.max(0, Math.floor(Number(raw?.coins ?? 0) || 0)),
     totalCoinsEarned: Math.max(0, Math.floor(Number(raw?.totalCoinsEarned ?? 0) || 0)),
+    onboardingDone,
+    tutorialStep,
+    seeds: {
+      tomato: Math.max(0, Math.floor(Number(rawSeeds.tomato ?? (hasLegacyProgress ? 1 : 0)) || 0)),
+      wheat: Math.max(0, Math.floor(Number(rawSeeds.wheat ?? 0) || 0))
+    },
+    totalHarvests: Math.max(0, Math.floor(Number(raw?.totalHarvests) || 0)),
+    regionLevelBonus: Math.max(0, Math.floor(Number(raw?.regionLevelBonus) || 0)),
+    plots,
+    factories,
     activeChainId: unlockedChains.includes(raw?.activeChainId) ? raw.activeChainId : unlockedChains[0],
     unlockedChains,
     inventory,
@@ -225,6 +296,33 @@ export function ensureUserEssayTownProfile(store, username) {
   return profile;
 }
 
+function computeRegionMastery(profile) {
+  const tomatoPlots = profile.plots?.tomato_education || [];
+  const wheatPlots = profile.plots?.wheat_environment || [];
+  const tomatoPlotsUnlocked = tomatoPlots.filter(p => p.unlocked).length;
+  const wheatPlotsUnlocked = wheatPlots.filter(p => p.unlocked).length;
+  const juiceLevel = Number(profile.factories?.juice_factory?.level || 1);
+  const canLevel = Number(profile.factories?.can_factory?.level || 1);
+  const bakeryLevel = Number(profile.factories?.bakery?.level || 1);
+  return {
+    tomato_education: {
+      plotsUnlocked: tomatoPlotsUnlocked,
+      plotsTotal: 4,
+      juiceLevel,
+      canLevel,
+      maxFactoryLevel: 3,
+      isMastered: tomatoPlotsUnlocked >= 4 && juiceLevel >= 3 && canLevel >= 3
+    },
+    wheat_environment: {
+      plotsUnlocked: wheatPlotsUnlocked,
+      plotsTotal: 4,
+      bakeryLevel,
+      maxFactoryLevel: 3,
+      isMastered: wheatPlotsUnlocked >= 4 && bakeryLevel >= 3
+    }
+  };
+}
+
 function computeProfileStats(profile) {
   const scores = Object.values(profile.sentenceScores || {}).filter(n => typeof n === 'number' && n > 0);
   const avgScore = scores.length > 0
@@ -240,9 +338,21 @@ function computeProfileStats(profile) {
   const completedEssays = ESSAY_TOWN_CHAINS.filter(ch =>
     ch.sentences.every(s => (profile.sentenceScores?.[s.id] || 0) >= 1)
   ).length;
-  const townLevel = Math.max(1, 1 + Math.floor(scores.length / 4) + completedEssays);
-  const factoriesCount = buildingsBuilt.filter(b => b.includes('factory') || b === 'bakery').length;
-  return { avgScore, buildingsBuilt, completedEssays, townLevel, factoriesCount };
+  const regionMastery = computeRegionMastery(profile);
+  const upgradeSum = Math.max(0, (regionMastery.tomato_education.juiceLevel - 1) +
+    (regionMastery.tomato_education.canLevel - 1) +
+    (regionMastery.wheat_environment.bakeryLevel - 1));
+  const townLevel = Math.max(
+    1,
+    1 +
+      Math.floor(scores.length / 4) +
+      Math.floor((profile.totalHarvests || 0) / 3) +
+      Math.floor(upgradeSum / 2) +
+      (profile.regionLevelBonus || 0) +
+      completedEssays
+  );
+  const factoriesCount = 2 + (profile.unlockedChains.includes('wheat_environment') ? 1 : 0);
+  return { avgScore, buildingsBuilt, completedEssays, townLevel, factoriesCount, regionMastery };
 }
 
 function buildPublicTownSnapshot(profile, displayName, isNpc = false) {
@@ -254,10 +364,14 @@ function buildPublicTownSnapshot(profile, displayName, isNpc = false) {
     isNpc,
     townLevel: stats.townLevel,
     totalCoins: profile.coins,
+    totalHarvests: profile.totalHarvests || 0,
     unlockedChains: profile.unlockedChains,
     avatar: profile.avatar,
     completedEssays: stats.completedEssays,
     buildingsBuilt: stats.buildingsBuilt,
+    plots: profile.plots,
+    factories: profile.factories,
+    regionMastery: stats.regionMastery,
     sentenceScores: profile.sentenceScores,
     sentenceTexts: profile.sentenceTexts,
     inventory: profile.inventory,
@@ -850,6 +964,9 @@ export async function handleEssayTownRequest({
       const prevBest = Number(profile.sentenceScores[sentenceId] || 0);
       let coinDelta = 0;
       let productAwarded = null;
+      let seedsAwarded = 0;
+      let speedupAppliedMs = 0;
+      const seedKey = sentence.chainId === 'wheat_environment' ? 'wheat' : 'tomato';
 
       if (graded.passed) {
         const nextBest = Math.min(10, Math.max(prevBest, graded.score));
@@ -859,6 +976,41 @@ export async function handleEssayTownRequest({
         profile.coins += coinDelta;
         profile.totalCoinsEarned += coinDelta;
         profile.sentenceFails[sentenceId] = 0;
+
+        // Seed rewards: +2 seeds first time passing, +1 when improving score
+        if (prevBest === 0) {
+          seedsAwarded = 2;
+        } else if (graded.score > prevBest) {
+          seedsAwarded = 1;
+        }
+        if (seedsAwarded > 0) {
+          profile.seeds[seedKey] = (profile.seeds[seedKey] || 0) + seedsAwarded;
+        }
+
+        // High quality IELTS translation (>= 8/10) accelerates active grow/factory timers by 30s
+        if (graded.score >= 8) {
+          const nowMs = Date.now();
+          let touched = false;
+          for (const regPlots of Object.values(profile.plots || {})) {
+            for (const plot of regPlots) {
+              if (plot.state === 'growing' && plot.readyAtMs > nowMs) {
+                plot.readyAtMs = Math.max(nowMs, plot.readyAtMs - ESSAY_TOWN_STUDY_SPEEDUP_MS);
+                touched = true;
+              }
+            }
+          }
+          for (const fac of Object.values(profile.factories || {})) {
+            if (fac.state === 'processing' && fac.readyAtMs > nowMs) {
+              fac.readyAtMs = Math.max(nowMs, fac.readyAtMs - ESSAY_TOWN_STUDY_SPEEDUP_MS);
+              touched = true;
+            }
+          }
+          if (touched) speedupAppliedMs = ESSAY_TOWN_STUDY_SPEEDUP_MS;
+        }
+
+        if (profile.tutorialStep <= 1) {
+          profile.tutorialStep = 2;
+        }
 
         // Product reward granted ONLY once when passing sentence for the very first time
         if (prevBest === 0 && sentence.productReward?.id && ESSAY_TOWN_PRODUCTS[sentence.productReward.id]) {
@@ -879,8 +1031,312 @@ export async function handleEssayTownRequest({
         prevBest,
         newBest: profile.sentenceScores[sentenceId] || 0,
         coinDelta,
+        seedsAwarded,
+        seedType: seedKey,
+        speedupAppliedMs,
         productAwarded,
         failCount: profile.sentenceFails[sentenceId] || 0,
+        profile,
+        stats: computeProfileStats(profile)
+      });
+      return true;
+    }
+
+    // 4B. POST /essaytown/onboarding/complete
+    if (req.method === 'POST' && reqUrl === '/essaytown/onboarding/complete') {
+      const body = await readJsonBody(req);
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      const next = body?.avatar || {};
+      const validPick = (list, val, fallback) =>
+        list.some(item => item.id === val && !item.cost) ? String(val) : fallback;
+      profile.avatar = {
+        gender: next.gender === 'male' ? 'male' : (next.gender === 'female' ? 'female' : profile.avatar.gender),
+        skin: validPick(ESSAY_TOWN_WARDROBE.skins, next.skin, profile.avatar.skin),
+        hairStyle: validPick(ESSAY_TOWN_WARDROBE.hairStyles, next.hairStyle, profile.avatar.hairStyle),
+        hairColor: validPick(ESSAY_TOWN_WARDROBE.hairColors, next.hairColor, profile.avatar.hairColor),
+        outfit: validPick(ESSAY_TOWN_WARDROBE.outfits, next.outfit, 'farmer'),
+        accessory: validPick(ESSAY_TOWN_WARDROBE.accessories, next.accessory, 'none')
+      };
+      profile.onboardingDone = true;
+      profile.tutorialStep = Math.max(1, profile.tutorialStep || 0);
+      if ((profile.seeds.tomato || 0) < 1) {
+        profile.seeds.tomato = 1;
+      }
+      profile.updatedAtMs = Date.now();
+      save();
+      sendJsonResponse(res, 200, { ok: true, profile, stats: computeProfileStats(profile) });
+      return true;
+    }
+
+    // 4C. POST /essaytown/seeds/buy
+    if (req.method === 'POST' && reqUrl === '/essaytown/seeds/buy') {
+      const body = await readJsonBody(req);
+      const seedType = body?.seedType === 'wheat' ? 'wheat' : 'tomato';
+      const qty = Math.max(1, Math.min(10, Math.floor(Number(body?.qty) || 1)));
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      if (seedType === 'wheat' && !profile.unlockedChains.includes('wheat_environment')) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chưa mở khóa Vùng 2 (Lúa mì).' });
+        return true;
+      }
+      const cost = qty * ESSAY_TOWN_SEED_SHOP_COST;
+      if (profile.coins < cost) {
+        sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu (${profile.coins}/${cost} Xu).` });
+        return true;
+      }
+      profile.coins -= cost;
+      profile.seeds[seedType] = (profile.seeds[seedType] || 0) + qty;
+      profile.updatedAtMs = Date.now();
+      save();
+      sendJsonResponse(res, 200, { ok: true, spentCoins: cost, profile, stats: computeProfileStats(profile) });
+      return true;
+    }
+
+    // 4D. POST /essaytown/plots/buy
+    if (req.method === 'POST' && reqUrl === '/essaytown/plots/buy') {
+      const body = await readJsonBody(req);
+      const regionId = body?.regionId === 'wheat_environment' ? 'wheat_environment' : 'tomato_education';
+      const plotIndex = Math.floor(Number(body?.plotIndex));
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      if (!profile.unlockedChains.includes(regionId)) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Vùng đất này chưa được mở khóa.' });
+        return true;
+      }
+      const plot = profile.plots?.[regionId]?.[plotIndex];
+      if (!plot) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Ô ruộng không hợp lệ.' });
+        return true;
+      }
+      if (plot.unlocked) {
+        sendJsonResponse(res, 200, { ok: true, alreadyUnlocked: true, profile, stats: computeProfileStats(profile) });
+        return true;
+      }
+      const cost = ESSAY_TOWN_PLOT_COSTS[plotIndex] ?? 100;
+      if (profile.coins < cost) {
+        sendJsonResponse(res, 400, { ok: false, error: `Cần ${cost} Xu để mua ô ruộng #${plotIndex + 1} (hiện có ${profile.coins} Xu).` });
+        return true;
+      }
+      profile.coins -= cost;
+      plot.unlocked = true;
+      profile.updatedAtMs = Date.now();
+      save();
+      sendJsonResponse(res, 200, { ok: true, spentCoins: cost, plot, profile, stats: computeProfileStats(profile) });
+      return true;
+    }
+
+    // 4E. POST /essaytown/plots/plant
+    if (req.method === 'POST' && reqUrl === '/essaytown/plots/plant') {
+      const body = await readJsonBody(req);
+      const regionId = body?.regionId === 'wheat_environment' ? 'wheat_environment' : 'tomato_education';
+      const plotIndex = Math.floor(Number(body?.plotIndex));
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      const plot = profile.plots?.[regionId]?.[plotIndex];
+      if (!plot || !plot.unlocked) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Ô ruộng chưa được mở khóa.' });
+        return true;
+      }
+      if (plot.state !== 'empty') {
+        sendJsonResponse(res, 400, { ok: false, error: 'Ô ruộng đang có cây trồng.' });
+        return true;
+      }
+      const seedKey = regionId === 'wheat_environment' ? 'wheat' : 'tomato';
+      if ((profile.seeds[seedKey] || 0) < 1) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Hết hạt giống! Hãy dịch câu IELTS (+2 hạt) hoặc mua thêm (5 Xu/hạt).' });
+        return true;
+      }
+      profile.seeds[seedKey] -= 1;
+      plot.state = 'planted';
+      plot.plantedAtMs = Date.now();
+      plot.readyAtMs = 0;
+      plot.durationMs = 0;
+      if (profile.tutorialStep <= 2) profile.tutorialStep = 3;
+      profile.updatedAtMs = Date.now();
+      save();
+      sendJsonResponse(res, 200, { ok: true, plot, profile, stats: computeProfileStats(profile) });
+      return true;
+    }
+
+    // 4F. POST /essaytown/plots/water
+    if (req.method === 'POST' && reqUrl === '/essaytown/plots/water') {
+      const body = await readJsonBody(req);
+      const regionId = body?.regionId === 'wheat_environment' ? 'wheat_environment' : 'tomato_education';
+      const plotIndex = Math.floor(Number(body?.plotIndex));
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      const plot = profile.plots?.[regionId]?.[plotIndex];
+      if (!plot || !plot.unlocked || plot.state !== 'planted') {
+        sendJsonResponse(res, 400, { ok: false, error: 'Hãy gieo hạt vào ô ruộng này trước khi tưới nước.' });
+        return true;
+      }
+      const nowMs = Date.now();
+      const durationMs = getPlotGrowDurationMs(profile.totalHarvests, regionId);
+      plot.state = 'growing';
+      plot.plantedAtMs = nowMs;
+      plot.durationMs = durationMs;
+      plot.readyAtMs = nowMs + durationMs;
+      if (profile.tutorialStep <= 3) profile.tutorialStep = 4;
+      profile.updatedAtMs = nowMs;
+      save();
+      sendJsonResponse(res, 200, { ok: true, plot, durationMs, profile, stats: computeProfileStats(profile) });
+      return true;
+    }
+
+    // 4G. POST /essaytown/plots/harvest
+    if (req.method === 'POST' && reqUrl === '/essaytown/plots/harvest') {
+      const body = await readJsonBody(req);
+      const regionId = body?.regionId === 'wheat_environment' ? 'wheat_environment' : 'tomato_education';
+      const plotIndex = Math.floor(Number(body?.plotIndex));
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      const plot = profile.plots?.[regionId]?.[plotIndex];
+      if (!plot || !plot.unlocked || plot.state !== 'growing') {
+        sendJsonResponse(res, 400, { ok: false, error: 'Ô ruộng này chưa có cây đang lớn để thu hoạch.' });
+        return true;
+      }
+      const nowMs = Date.now();
+      if (nowMs < plot.readyAtMs) {
+        const remainSec = Math.ceil((plot.readyAtMs - nowMs) / 1000);
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'CROP_NOT_READY',
+          remainingSeconds: remainSec,
+          error: `Cây chưa chín! Vui lòng chờ thêm ${remainSec}s (hoặc dịch câu đạt 8-10 Xu để giảm -30s).`
+        });
+        return true;
+      }
+      const reward = ESSAY_TOWN_HARVEST_REWARDS[regionId] || ESSAY_TOWN_HARVEST_REWARDS.tomato_education;
+      plot.state = 'empty';
+      plot.plantedAtMs = 0;
+      plot.readyAtMs = 0;
+      plot.durationMs = 0;
+      profile.inventory[reward.productId] = (profile.inventory[reward.productId] || 0) + reward.qty;
+      profile.coins += reward.bonusCoins;
+      profile.totalCoinsEarned += reward.bonusCoins;
+      profile.totalHarvests = (profile.totalHarvests || 0) + 1;
+      profile.tutorialStep = 5;
+      profile.updatedAtMs = nowMs;
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        harvested: reward,
+        nextGrowMs: getPlotGrowDurationMs(profile.totalHarvests, regionId),
+        profile,
+        stats: computeProfileStats(profile)
+      });
+      return true;
+    }
+
+    // 4H. POST /essaytown/factory/upgrade
+    if (req.method === 'POST' && reqUrl === '/essaytown/factory/upgrade') {
+      const body = await readJsonBody(req);
+      const factoryId = String(body?.factoryId || '').trim();
+      const cfg = ESSAY_TOWN_FACTORY_CONFIG[factoryId];
+      if (!cfg) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Nhà máy không hợp lệ.' });
+        return true;
+      }
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      if (!profile.unlockedChains.includes(cfg.regionId)) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chưa mở khóa vùng đất chứa nhà máy này.' });
+        return true;
+      }
+      const fac = profile.factories[factoryId];
+      if (fac.level >= 3) {
+        sendJsonResponse(res, 400, { ok: false, error: `${cfg.name} đã đạt cấp tối đa (Lv.3).` });
+        return true;
+      }
+      const nextCfg = cfg.levels.find(l => l.level === fac.level + 1);
+      if (!nextCfg) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Không tìm thấy cấp nâng cấp tiếp theo.' });
+        return true;
+      }
+      if (profile.coins < nextCfg.upgradeCost) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          error: `Cần ${nextCfg.upgradeCost} Xu để nâng cấp ${cfg.name} lên Lv.${nextCfg.level} (hiện có ${profile.coins} Xu).`
+        });
+        return true;
+      }
+      profile.coins -= nextCfg.upgradeCost;
+      fac.level = nextCfg.level;
+      profile.updatedAtMs = Date.now();
+      save();
+      sendJsonResponse(res, 200, { ok: true, spentCoins: nextCfg.upgradeCost, factory: fac, profile, stats: computeProfileStats(profile) });
+      return true;
+    }
+
+    // 4I. POST /essaytown/factory/process
+    if (req.method === 'POST' && reqUrl === '/essaytown/factory/process') {
+      const body = await readJsonBody(req);
+      const factoryId = String(body?.factoryId || '').trim();
+      const cfg = ESSAY_TOWN_FACTORY_CONFIG[factoryId];
+      if (!cfg) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Nhà máy không hợp lệ.' });
+        return true;
+      }
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      if (!profile.unlockedChains.includes(cfg.regionId)) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chưa mở khóa vùng đất này.' });
+        return true;
+      }
+      const fac = profile.factories[factoryId];
+      if (fac.state === 'processing') {
+        sendJsonResponse(res, 400, { ok: false, error: `${cfg.name} đang chế biến mẻ hiện tại.` });
+        return true;
+      }
+      const haveInput = Number(profile.inventory[cfg.inputId] || 0);
+      if (haveInput < 1) {
+        const inputLabel = ESSAY_TOWN_PRODUCTS[cfg.inputId]?.label || cfg.inputId;
+        sendJsonResponse(res, 400, { ok: false, error: `Cần ít nhất 1 ${inputLabel} để chạy ${cfg.name}.` });
+        return true;
+      }
+      const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
+      const nowMs = Date.now();
+      profile.inventory[cfg.inputId] = haveInput - 1;
+      fac.state = 'processing';
+      fac.startedAtMs = nowMs;
+      fac.durationMs = lvlCfg.durationMs;
+      fac.readyAtMs = nowMs + lvlCfg.durationMs;
+      fac.pendingOutputQty = lvlCfg.outputQty;
+      profile.updatedAtMs = nowMs;
+      save();
+      sendJsonResponse(res, 200, { ok: true, factory: fac, profile, stats: computeProfileStats(profile) });
+      return true;
+    }
+
+    // 4J. POST /essaytown/factory/collect
+    if (req.method === 'POST' && reqUrl === '/essaytown/factory/collect') {
+      const body = await readJsonBody(req);
+      const factoryId = String(body?.factoryId || '').trim();
+      const cfg = ESSAY_TOWN_FACTORY_CONFIG[factoryId];
+      if (!cfg) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Nhà máy không hợp lệ.' });
+        return true;
+      }
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      const fac = profile.factories[factoryId];
+      if (fac.state !== 'processing') {
+        sendJsonResponse(res, 400, { ok: false, error: 'Nhà máy hiện không có mẻ hàng đang chạy.' });
+        return true;
+      }
+      const nowMs = Date.now();
+      if (nowMs < fac.readyAtMs) {
+        const remainSec = Math.ceil((fac.readyAtMs - nowMs) / 1000);
+        sendJsonResponse(res, 400, { ok: false, remainingSeconds: remainSec, error: `Thành phẩm chưa xong! Chờ thêm ${remainSec}s.` });
+        return true;
+      }
+      const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
+      const qty = Math.max(1, fac.pendingOutputQty || lvlCfg.outputQty);
+      profile.inventory[cfg.outputId] = (profile.inventory[cfg.outputId] || 0) + qty;
+      profile.coins += lvlCfg.bonusCoins;
+      profile.totalCoinsEarned += lvlCfg.bonusCoins;
+      fac.state = 'idle';
+      fac.startedAtMs = 0;
+      fac.readyAtMs = 0;
+      fac.durationMs = 0;
+      fac.pendingOutputQty = 0;
+      profile.updatedAtMs = nowMs;
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        collected: { productId: cfg.outputId, qty, bonusCoins: lvlCfg.bonusCoins },
         profile,
         stats: computeProfileStats(profile)
       });
@@ -960,25 +1416,52 @@ export async function handleEssayTownRequest({
       return true;
     }
 
-    // 7. POST /essaytown/chains/unlock (unlock Chain #2 Wheat/Bakery etc.)
+    // 7. POST /essaytown/chains/unlock (Region Mastery Gate -> Level Up to Region 2!)
     if (req.method === 'POST' && reqUrl === '/essaytown/chains/unlock') {
       const body = await readJsonBody(req);
       const chain = findChainById(String(body?.chainId || '').trim());
       if (!chain) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy chuỗi nhà máy.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vùng đất này.' });
         return true;
       }
       const profile = ensureUserEssayTownProfile(store, viewer.username);
       if (profile.unlockedChains.includes(chain.id)) {
         profile.activeChainId = chain.id;
         save();
-        sendJsonResponse(res, 200, { ok: true, alreadyUnlocked: true, profile });
+        sendJsonResponse(res, 200, { ok: true, alreadyUnlocked: true, profile, stats: computeProfileStats(profile) });
+        return true;
+      }
+      if (chain.id === 'wheat_environment') {
+        const mastery = computeRegionMastery(profile).tomato_education;
+        if (!mastery.isMastered) {
+          sendJsonResponse(res, 400, {
+            ok: false,
+            code: 'REGION_NOT_MASTERED',
+            error: `Chưa đủ điều kiện thăng cấp Vùng 2! Cần mua đủ 4/4 ruộng (${mastery.plotsUnlocked}/4), Xưởng Nước ép Lv.3 (${mastery.juiceLevel}/3) và Xưởng Đóng lon Lv.3 (${mastery.canLevel}/3).`
+          });
+          return true;
+        }
+        profile.unlockedChains = [...profile.unlockedChains, chain.id];
+        profile.activeChainId = chain.id;
+        profile.regionLevelBonus = (profile.regionLevelBonus || 0) + 1;
+        profile.coins += ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS;
+        profile.totalCoinsEarned += ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS;
+        profile.seeds.wheat = (profile.seeds.wheat || 0) + 2;
+        profile.updatedAtMs = Date.now();
+        save();
+        sendJsonResponse(res, 200, {
+          ok: true,
+          leveledUp: true,
+          rewardCoins: ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS,
+          profile,
+          stats: computeProfileStats(profile)
+        });
         return true;
       }
       if (profile.coins < chain.unlockCost) {
         sendJsonResponse(res, 400, {
           ok: false,
-          error: `Cần ${chain.unlockCost} Xu để mở ${chain.shortTitle} (hiện có ${profile.coins} Xu). Hãy viết lại các câu chưa đạt 10/10 hoặc bán nông sản!`
+          error: `Cần ${chain.unlockCost} Xu để mở ${chain.shortTitle} (hiện có ${profile.coins} Xu).`
         });
         return true;
       }
@@ -1018,8 +1501,8 @@ export async function handleEssayTownRequest({
       return true;
     }
 
-    // 9. GET /essaytown/visit/:friendCode (read-only friend/NPC town)
-    const visitMatch = reqUrl.match(/^\/essaytown\/visit\/([A-Za-z0-9-]+)$/);
+    // 9. GET /essaytown/visit/:friendCode (read-only friend/NPC town with complete normalized plots/factories)
+    const visitMatch = reqUrl.match(/^\/essaytown\/visit\/([A-Za-z0-9-]+)\/?$/);
     if (req.method === 'GET' && visitMatch) {
       const code = visitMatch[1].toUpperCase();
       const found = resolveFriendByCode(store, code);
@@ -1033,7 +1516,15 @@ export async function handleEssayTownRequest({
         viewerProfile.visitLog?.dateKey === todayKey &&
         (viewerProfile.visitLog?.codes || []).includes(code);
       const town = found.type === 'npc'
-        ? found.town
+        ? {
+            ...found.town,
+            plots: found.town.plots || {
+              tomato_education: createDefaultPlotsForRegion(),
+              wheat_environment: createDefaultPlotsForRegion()
+            },
+            factories: found.town.factories || createDefaultFactories(),
+            regionMastery: computeRegionMastery(found.town)
+          }
         : buildPublicTownSnapshot(found.profile, found.displayName, false);
       sendJsonResponse(res, 200, {
         ok: true,

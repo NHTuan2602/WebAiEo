@@ -1,7 +1,66 @@
-import { useMemo, useRef, useState } from 'react';
-import { ArrowRight, Lock, Maximize2, Minus, Plus } from 'lucide-react';
-import { ESSAY_TOWN_WARDROBE } from '../../constants/essayTownData';
+import { useMemo, useState } from 'react';
+import { ArrowRight, Lock } from 'lucide-react';
+import { ESSAY_TOWN_PLOT_COSTS, ESSAY_TOWN_WARDROBE } from '../../constants/essayTownData';
 import { ESSAY_TOWN_PALETTE as P, IsoSpriteOrFallback } from './essayTownSprites';
+
+function formatTimerShort(ms) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function FarmPlotBadge({ x, y, plot, index, nowMs, productKind = 'tomato', showCost = true }) {
+  if (!plot || !plot.unlocked) {
+    const cost = ESSAY_TOWN_PLOT_COSTS[index] ?? 85;
+    return (
+      <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
+        <rect x="-34" y="-12" width="68" height="24" rx="8" fill="#b87d4b" stroke={P.outline} strokeWidth="2.2" />
+        <text x="0" y="4" textAnchor="middle" fontSize="10.5" fontWeight="900" fill="#fff8e7">
+          {showCost ? `Mở · ${cost} Xu` : 'Chưa mở'}
+        </text>
+      </g>
+    );
+  }
+  if (plot.state === 'empty') {
+    return <CozyStatusBubble x={x} y={y - 6} type="task" />;
+  }
+  if (plot.state === 'planted') {
+    return (
+      <g transform={`translate(${x}, ${y - 6})`} style={{ pointerEvents: 'none' }}>
+        <g className="et-bob">
+          <polygon points="-4,10 4,10 0,18" fill="#38bdf8" stroke={P.outline} strokeWidth="2" strokeLinejoin="round" />
+          <circle cx="0" cy="0" r="13.5" fill="#38bdf8" stroke={P.outline} strokeWidth="2.2" />
+          <path d="M0 -7 Q6 1 0 7 Q-6 1 0 -7 Z" fill="#e0f2fe" stroke={P.outline} strokeWidth="1.6" />
+        </g>
+      </g>
+    );
+  }
+  const remainMs = Math.max(0, (plot.readyAtMs || 0) - nowMs);
+  if (remainMs > 0) {
+    return (
+      <g transform={`translate(${x}, ${y - 4})`} style={{ pointerEvents: 'none' }}>
+        <rect x="-30" y="-12" width="60" height="24" rx="10" fill="#14532d" stroke="#fff8e7" strokeWidth="2" />
+        <rect x="-31" y="-13" width="62" height="26" rx="11" fill="none" stroke={P.outline} strokeWidth="1.8" />
+        <text x="0" y="4" textAnchor="middle" fontSize="10.5" fontWeight="900" fill="#dcfce7">
+          {formatTimerShort(remainMs)}
+        </text>
+      </g>
+    );
+  }
+  return <CozyStatusBubble x={x} y={y - 6} type="harvest" product={productKind} />;
+}
+
+function FactoryLevelBadge({ x, y, level = 1 }) {
+  return (
+    <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
+      <rect x="-22" y="-10" width="44" height="20" rx="8" fill={level >= 3 ? '#fde047' : '#fff8e7'} stroke={P.outline} strokeWidth="2" />
+      <text x="0" y="4" textAnchor="middle" fontSize="10" fontWeight="900" fill={P.outline}>
+        Lv.{level}
+      </text>
+    </g>
+  );
+}
 
 // ==========================================
 // REGION DEFINITIONS & ROAD GRAPH
@@ -423,18 +482,42 @@ function CuteCow({ x, y, flip = false }) {
 // REGION 1: GIANT CUTAWAY TOMATO FACTORY DIORAMA
 // ==========================================
 function TomatoRegionDiorama({
-  tomatoProgress,
-  juiceBuilt,
-  juiceRunning,
-  canBuilt,
-  canRunning,
+  tomatoPlots = [],
+  juiceFactory = { level: 1, state: 'idle' },
+  canFactory = { level: 1, state: 'idle' },
+  nowMs = 0,
   inventory,
+  onPlotClick,
   onSelectZone,
   setHoveredZone,
   onClickLockedNext,
-  showNextRegionCta
+  showNextRegionCta,
+  isVisitMode = false
 }) {
-  const plotSprite = tomatoProgress < 3 ? 'plot_weeds' : tomatoProgress < 5 ? 'plot_tomato_growing' : 'plot_tomato_ready';
+  const juiceLvl = Number(juiceFactory?.level || 1);
+  const canLvl = Number(canFactory?.level || 1);
+  const juiceBusy = juiceFactory?.state === 'processing' && (juiceFactory?.readyAtMs || 0) > nowMs;
+  const juiceReady = juiceFactory?.state === 'processing' && (juiceFactory?.readyAtMs || 0) <= nowMs;
+  const canBusy = canFactory?.state === 'processing' && (canFactory?.readyAtMs || 0) > nowMs;
+  const canReady = canFactory?.state === 'processing' && (canFactory?.readyAtMs || 0) <= nowMs;
+
+  const plotPositions = [
+    { x: 64, y: 158, w: 224, h: 164, bx: 176, by: 166 },
+    { x: 80, y: 398, w: 224, h: 164, bx: 192, by: 406 },
+    { x: 774, y: 156, w: 218, h: 160, bx: 883, by: 164 },
+    { x: 742, y: 342, w: 192, h: 142, bx: 838, by: 348 }
+  ];
+
+  const getPlotSprite = (plot) => {
+    if (!plot || !plot.unlocked) return 'plot_weeds';
+    if (plot.state === 'empty') return 'plot_weeds';
+    if (plot.state === 'planted') return 'plot_tomato_growing';
+    if ((plot.readyAtMs || 0) > nowMs) return 'plot_tomato_growing';
+    return 'plot_tomato_ready';
+  };
+
+  const beltSpeedJuice = juiceLvl >= 3 ? 1.5 : juiceLvl === 2 ? 2.1 : 2.9;
+  const beltSpeedCan = canLvl >= 3 ? 1.6 : canLvl === 2 ? 2.2 : 3.0;
 
   return (
     <g>
@@ -466,34 +549,29 @@ function TomatoRegionDiorama({
         ))}
       </g>
 
-      {/* Surrounding wooden-fenced Tomato Plots (using real .webp sprites!) */}
-      <g
-        data-et-interactive="true"
-        className="cursor-pointer"
-        onClick={() => onSelectZone?.('tomato_field')}
-        onMouseEnter={() => setHoveredZone('tomato_field')}
-        onMouseLeave={() => setHoveredZone(null)}
-      >
-        <IsoSpriteOrFallback spriteKey={plotSprite} x={72} y={175} width={235} height={174} fallback={null} />
-        <IsoSpriteOrFallback spriteKey={plotSprite} x={770} y={168} width={225} height={166} fallback={null} />
-        <IsoSpriteOrFallback spriteKey={plotSprite} x={102} y={405} width={228} height={170} fallback={null} />
-        {tomatoProgress < 6 ? (
-          <CozyStatusBubble x={190} y={182} type="task" />
-        ) : (
-          <CozyStatusBubble x={190} y={182} type="harvest" product="tomato" />
-        )}
-      </g>
+      {/* 4 REAL CLICKABLE TOMATO PLOTS (Using .webp sprites + Live Timers) */}
+      {plotPositions.map((pos, idx) => {
+        const plot = tomatoPlots[idx] || { index: idx, unlocked: idx === 0, state: 'empty' };
+        return (
+          <g
+            key={idx}
+            data-et-interactive="true"
+            className="cursor-pointer"
+            opacity={plot.unlocked ? 1 : 0.72}
+            onClick={() => (onPlotClick ? onPlotClick('tomato_education', idx) : onSelectZone?.('tomato_field'))}
+            onMouseEnter={() => setHoveredZone('tomato_field')}
+            onMouseLeave={() => setHoveredZone(null)}
+          >
+            <IsoSpriteOrFallback spriteKey={getPlotSprite(plot)} x={pos.x} y={pos.y} width={pos.w} height={pos.h} fallback={null} />
+            <FarmPlotBadge x={pos.bx} y={pos.by} plot={plot} index={idx} nowMs={nowMs} productKind="tomato" showCost={!isVisitMode} />
+          </g>
+        );
+      })}
 
       {/* Stacked wooden crates beside the tomato entrance */}
       <g transform="translate(342, 336)">
         <rect x="0" y="0" width="24" height="20" rx="3" fill="#c9935d" stroke={P.outline} strokeWidth="2" />
         <rect x="26" y="4" width="22" height="18" rx="3" fill="#b87d4b" stroke={P.outline} strokeWidth="2" />
-        {tomatoProgress >= 5 && (
-          <>
-            <circle cx="8" cy="0" r="4" fill="#ef4444" stroke={P.outline} strokeWidth="1.2" />
-            <circle cx="16" cy="0" r="4" fill="#dc2626" stroke={P.outline} strokeWidth="1.2" />
-          </>
-        )}
       </g>
 
       {/* ================================================== */}
@@ -543,68 +621,69 @@ function TomatoRegionDiorama({
           ))}
         </g>
 
-        {/* ---- STATION 1 & 2: JUICE WASH & PRESS (Alive from Day 1, boosts on upgrade) ---- */}
+        {/* ---- STATION 1 & 2: JUICE WASH & PRESS (Level-scaled animated conveyors) ---- */}
         <g
           data-et-interactive="true"
-          className={`cursor-pointer ${juiceRunning ? 'et-vibrate' : ''}`}
+          className={`cursor-pointer ${juiceBusy ? 'et-vibrate' : ''}`}
           onClick={() => onSelectZone?.('juice_factory')}
           onMouseEnter={() => setHoveredZone('juice_factory')}
           onMouseLeave={() => setHoveredZone(null)}
         >
-          {/* Exterior input conveyor chute coming in from left tomato plots */}
           <ConveyorTrack x1={-222} y1={42} x2={-118} y2={24} width={18} active legs />
           <AnimatedBeltItems
             x1={-222}
             y1={42}
             x2={-118}
             y2={24}
-            count={juiceBuilt ? 4 : 2}
-            duration={juiceBuilt ? 2.1 : 3.4}
+            count={Math.min(4, 1 + juiceLvl)}
+            duration={beltSpeedJuice}
             kind="tomato"
             active
           />
 
-          {/* Stainless washing sink */}
           <rect x="-118" y="4" width="46" height="32" rx="5" fill="#d9e4ec" stroke={P.outline} strokeWidth="2.4" />
           <rect x="-110" y="10" width="30" height="18" rx="3" fill="#7dd3fc" stroke={P.outline} strokeWidth="1.6" />
           <path d="M-95 4 L-95 -8 Q-95 -14 -86 -10" fill="none" stroke={P.outline} strokeWidth="3.5" strokeLinecap="round" />
 
-          {/* Conveyor #1: Sink -> Central Juicer */}
           <ConveyorTrack x1={-72} y1={22} x2={-18} y2={4} width={16} active />
           <AnimatedBeltItems
             x1={-72}
             y1={22}
             x2={-18}
             y2={4}
-            count={juiceRunning ? 3 : 2}
-            duration={juiceRunning ? 1.9 : 3.2}
+            count={Math.min(3, juiceLvl + 1)}
+            duration={Math.max(1.4, beltSpeedJuice - 0.3)}
             kind="tomato"
             active
           />
 
-          {/* Central Juicer Press Machine with rotating gear cogs */}
           <rect x="-22" y="-34" width="52" height="58" rx="7" fill="#f7f2e7" stroke={P.outline} strokeWidth="2.8" />
           <rect x="-14" y="-24" width="36" height="22" rx="4" fill="#fb923c" stroke={P.outline} strokeWidth="2" />
-          <circle cx="-4" cy="10" r="3.2" fill={juiceRunning ? '#22c55e' : '#facc15'} stroke={P.outline} strokeWidth="1.2" />
+          <circle cx="-4" cy="10" r="3.2" fill={juiceBusy ? '#22c55e' : '#facc15'} stroke={P.outline} strokeWidth="1.2" />
           <circle cx="8" cy="10" r="3.2" fill="#ef4444" stroke={P.outline} strokeWidth="1.2" />
-          <GearCog cx={-28} cy={-16} r={9.5} fill="#cbd5e1" speed={juiceRunning ? '2.8s' : '5.5s'} />
-          <GearCog cx={35} cy={-20} r={8} fill="#fde08a" speed={juiceRunning ? '2.4s' : '4.8s'} reverse />
+          <GearCog cx={-28} cy={-16} r={9.5} fill="#cbd5e1" speed={juiceBusy ? '2.2s' : '4.5s'} />
+          <GearCog cx={35} cy={-20} r={8} fill="#fde08a" speed={juiceBusy ? '2.0s' : '4.0s'} reverse />
+          <FactoryLevelBadge x={4} y={-44} level={juiceLvl} />
 
-          {/* Steam puffs when juice factory is running */}
-          {juiceRunning && (
+          {juiceBusy && (
             <g>
-              <circle cx="14" cy="-42" r="7" fill="#fff8e7" className="et-steam" />
-              <circle cx="22" cy="-46" r="5.5" fill="#fff8e7" className="et-steam" style={{ animationDelay: '-1.1s' }} />
+              <circle cx="14" cy="-58" r="6" fill="#fff8e7" className="et-steam" />
+              <g transform="translate(4, -68)">
+                <rect x="-26" y="-10" width="52" height="20" rx="8" fill="#14532d" stroke="#fff8e7" strokeWidth="1.8" />
+                <text x="0" y="4" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#dcfce7">
+                  {formatTimerShort((juiceFactory?.readyAtMs || 0) - nowMs)}
+                </text>
+              </g>
             </g>
           )}
+          {juiceReady && <CozyStatusBubble x={4} y={-68} type="harvest" product="juice" />}
 
-          {/* Cute sorting table + bobbing Mystery-Farm bean-chibi worker */}
           <rect x="-76" y="48" width="60" height="28" rx="4" fill="#c9935d" stroke={P.outline} strokeWidth="2.3" />
           <circle cx="-58" cy="56" r="4.5" fill="#ef4444" stroke={P.outline} strokeWidth="1.3" />
           <circle cx="-46" cy="58" r="4.5" fill="#dc2626" stroke={P.outline} strokeWidth="1.3" />
           <circle cx="-32" cy="56" r="4.5" fill="#ef4444" stroke={P.outline} strokeWidth="1.3" />
           <g transform="translate(-44, 62)">
-            <g className="et-bob" style={{ animationDuration: juiceRunning ? '0.8s' : '1.35s' }}>
+            <g className="et-bob" style={{ animationDuration: juiceBusy ? '0.75s' : '1.35s' }}>
               <ChibiAvatarSvg
                 avatar={{ skin: 'light', hairStyle: 'short', hairColor: 'brown', outfit: 'farmer', accessory: 'none' }}
                 pose="work"
@@ -612,52 +691,40 @@ function TomatoRegionDiorama({
               />
             </g>
           </g>
-
-          {juiceRunning ? (
-            <CozyPieProgress x={4} y={-48} pct={0.78} />
-          ) : (
-            <CozyStatusBubble x={4} y={-50} type="task" />
-          )}
-          {(inventory?.tomato_juice || 0) > 0 && (
-            <CozyStatusBubble x={-48} y={-28} type="harvest" product="juice" />
-          )}
         </g>
 
-        {/* ---- STATION 3: CANNING, BOXING & EXTERIOR EXIT CONVEYOR (Alive from Day 1, boosts on upgrade) ---- */}
+        {/* ---- STATION 3: CANNING, BOXING & EXTERIOR EXIT CONVEYOR ---- */}
         <g
           data-et-interactive="true"
-          className={`cursor-pointer ${canRunning ? 'et-vibrate' : ''}`}
+          className={`cursor-pointer ${canBusy ? 'et-vibrate' : ''}`}
           onClick={() => onSelectZone?.('can_factory')}
           onMouseEnter={() => setHoveredZone('can_factory')}
           onMouseLeave={() => setHoveredZone(null)}
         >
-          {/* Conveyor #2: Juicer -> Canning Machine */}
           <ConveyorTrack x1={30} y1={10} x2={82} y2={24} width={16} active />
           <AnimatedBeltItems
             x1={30}
             y1={10}
             x2={82}
             y2={24}
-            count={canBuilt ? 3 : 2}
-            duration={canBuilt ? 2.0 : 3.2}
+            count={Math.min(3, canLvl + 1)}
+            duration={Math.max(1.5, beltSpeedCan - 0.3)}
             kind="juice"
             active
           />
 
-          {/* Canning Machine */}
           <rect x="64" y="-12" width="48" height="46" rx="6" fill="#fff8e7" stroke={P.outline} strokeWidth="2.6" />
           <rect x="72" y="-2" width="32" height="16" rx="3" fill="#ef4444" stroke={P.outline} strokeWidth="1.8" />
           <rect x="72" y="18" width="32" height="6" rx="2" fill="#94a3b8" />
+          <FactoryLevelBadge x={88} y={-24} level={canLvl} />
 
-          {/* Jar shelf */}
           <rect x="26" y="48" width="54" height="26" rx="4" fill="#b87d4b" stroke={P.outline} strokeWidth="2.2" />
           {[34, 46, 58, 70].map(jx => (
             <rect key={jx} x={jx} y="38" width="9" height="13" rx="2" fill="#ef4444" stroke={P.outline} strokeWidth="1.4" />
           ))}
 
-          {/* Second bobbing bean-chibi worker packing crates */}
           <g transform="translate(88, 42)">
-            <g className="et-bob" style={{ animationDuration: canRunning ? '0.9s' : '1.4s' }}>
+            <g className="et-bob" style={{ animationDuration: canBusy ? '0.85s' : '1.4s' }}>
               <ChibiAvatarSvg
                 avatar={{ skin: 'fair', hairStyle: 'bob', hairColor: 'blonde', outfit: 'chef', accessory: 'chef_hat' }}
                 pose="work"
@@ -666,27 +733,27 @@ function TomatoRegionDiorama({
             </g>
           </g>
 
-          {/* Exterior Exit Conveyor #3 pushing sealed shipping boxes out of the Giant Tomato */}
           <ConveyorTrack x1={110} y1={38} x2={228} y2={88} width={18} active legs />
           <AnimatedBeltItems
             x1={110}
             y1={38}
             x2={228}
             y2={88}
-            count={canRunning ? 4 : 2}
-            duration={canRunning ? 2.2 : 3.6}
+            count={Math.min(4, 1 + canLvl)}
+            duration={beltSpeedCan}
             kind="crate"
             active
           />
 
-          {canRunning ? (
-            <CozyPieProgress x={88} y={-28} pct={0.86} />
-          ) : (
-            <CozyStatusBubble x={88} y={-30} type="task" />
+          {canBusy && (
+            <g transform="translate(88, -48)">
+              <rect x="-26" y="-10" width="52" height="20" rx="8" fill="#14532d" stroke="#fff8e7" strokeWidth="1.8" />
+              <text x="0" y="4" textAnchor="middle" fontSize="9.5" fontWeight="900" fill="#dcfce7">
+                {formatTimerShort((canFactory?.readyAtMs || 0) - nowMs)}
+              </text>
+            </g>
           )}
-          {(inventory?.tomato_can || 0) > 0 && (
-            <CozyStatusBubble x={116} y={-6} type="harvest" product="can" />
-          )}
+          {canReady && <CozyStatusBubble x={88} y={-48} type="harvest" product="can" />}
         </g>
 
         {/* Exit ramp crates ready for the cream truck */}
@@ -735,7 +802,7 @@ function TomatoRegionDiorama({
         >
           <rect x="-86" y="-20" width="172" height="40" rx="14" fill="#fde047" stroke={P.outline} strokeWidth="2.8" />
           <text x="0" y="4" textAnchor="middle" fontSize="11.5" fontWeight="900" fill={P.outline}>
-            Sang Vùng 2: Bánh mì (85 Xu)
+            Thăng Cấp Vùng 2 (+30 Xu)
           </text>
         </g>
       )}
@@ -1000,34 +1067,32 @@ export default function EssayTownIsoMap({
   activeZone = 'tomato_field',
   avatar = {},
   buildingsBuilt = ['tomato_field'],
+  factories = {},
   inventory = {},
   isVisitMode = false,
   lastGradeScore = null,
+  nowMs = 0,
   onClickLockedZone = null,
+  onPlotClick = null,
   onSelectRegion = null,
   onSelectZone = null,
+  plots = {},
+  regionMastery = null,
   sentenceScores = {},
   topHud = null,
   unlockedChains = ['tomato_education']
 }) {
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [hoveredZone, setHoveredZone] = useState(null);
   const [regionOverride, setRegionOverride] = useState(null);
-  const dragRef = useRef({ active: false, startX: 0, startY: 0, originX: 0, originY: 0 });
 
   const currentRegion = onSelectRegion ? activeRegionId : (regionOverride || activeRegionId || 'tomato_education');
 
   const tomatoDone = useMemo(() => TOMATO_IDS.filter(id => (sentenceScores?.[id] || 0) >= 1).length, [sentenceScores]);
-  const tomatoProgress = useMemo(() => ['t1', 't2', 't3', 't4', 't5', 't6'].filter(id => (sentenceScores?.[id] || 0) >= 1).length, [sentenceScores]);
   const wheatDone = useMemo(() => WHEAT_IDS.filter(id => (sentenceScores?.[id] || 0) >= 1).length, [sentenceScores]);
 
-  const juiceBuilt = buildingsBuilt.includes('juice_factory') || (sentenceScores?.t7 || 0) >= 1;
-  const juiceRunning = (sentenceScores?.t8 || 0) >= 1 || (sentenceScores?.t9 || 0) >= 1;
-  const canBuilt = buildingsBuilt.includes('can_factory') || (sentenceScores?.t10 || 0) >= 1;
-  const canRunning = (sentenceScores?.t11 || 0) >= 1 || (sentenceScores?.t12 || 0) >= 1;
   const wheatUnlocked = unlockedChains.includes('wheat_environment');
   const bakeryBuilt = buildingsBuilt.includes('bakery') || (sentenceScores?.w4 || 0) >= 1;
+  const tomatoMastered = Boolean(regionMastery?.tomato_education?.isMastered);
 
   const targetNodeKey = currentRegion === 'wheat_environment'
     ? (WHEAT_ZONE_TO_NODE[activeZone] || 'plots_top')
@@ -1037,53 +1102,22 @@ export default function EssayTownIsoMap({
 
   const switchRegion = (rid) => {
     if (!onSelectRegion) setRegionOverride(rid);
-    setPan({ x: 0, y: 0 });
-    setZoom(1);
     onSelectRegion?.(rid);
-  };
-
-  const handlePointerDown = (e) => {
-    if (e.target.closest?.('[data-et-interactive="true"]')) return;
-    dragRef.current = { active: true, startX: e.clientX, startY: e.clientY, originX: pan.x, originY: pan.y };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-
-  const handlePointerMove = (e) => {
-    if (!dragRef.current.active) return;
-    setPan({
-      x: Math.max(-240, Math.min(240, dragRef.current.originX + (e.clientX - dragRef.current.startX))),
-      y: Math.max(-160, Math.min(160, dragRef.current.originY + (e.clientY - dragRef.current.startY)))
-    });
-  };
-
-  const handlePointerUp = () => { dragRef.current.active = false; };
-
-  const handleWheel = (e) => {
-    e.preventDefault();
-    setZoom(prev => Math.max(0.75, Math.min(1.75, Math.round((prev + (e.deltaY > 0 ? -0.1 : 0.1)) * 100) / 100)));
   };
 
   const tooltipContent = useMemo(() => {
     if (!hoveredZone || !ZONE_META[hoveredZone]) return null;
     const meta = ZONE_META[hoveredZone];
     let badge = '';
-    if (hoveredZone === 'tomato_field') badge = `${tomatoProgress}/6 câu`;
-    else if (hoveredZone === 'juice_factory') badge = `${['t7', 't8', 't9'].filter(id => (sentenceScores?.[id] || 0) >= 1).length}/3 câu`;
-    else if (hoveredZone === 'can_factory') badge = `${['t10', 't11', 't12'].filter(id => (sentenceScores?.[id] || 0) >= 1).length}/3 câu`;
-    else if (hoveredZone === 'wheat_field' || hoveredZone === 'bakery') badge = wheatUnlocked ? `${wheatDone}/8 câu` : 'Chưa mở · 85 Xu';
+    if (hoveredZone === 'tomato_field') badge = `${regionMastery?.tomato_education?.plotsUnlocked || 1}/4 ô ruộng`;
+    else if (hoveredZone === 'juice_factory') badge = `Lv.${factories?.juice_factory?.level || 1}/3`;
+    else if (hoveredZone === 'can_factory') badge = `Lv.${factories?.can_factory?.level || 1}/3`;
+    else if (hoveredZone === 'wheat_field' || hoveredZone === 'bakery') badge = wheatUnlocked ? `${wheatDone}/8 câu` : 'Cần Max Vùng 1';
     return { ...meta, badge };
-  }, [hoveredZone, tomatoProgress, wheatDone, wheatUnlocked, sentenceScores]);
+  }, [hoveredZone, regionMastery, factories, wheatDone, wheatUnlocked]);
 
   return (
-    <div
-      className="et-map relative w-full h-[470px] sm:h-[550px] lg:h-[610px] rounded-2xl border-2 border-[#4e342e]/35 overflow-hidden select-none cursor-grab active:cursor-grabbing bg-[#a9d674] shadow-[0_6px_0_rgba(78,52,46,0.18)]"
-      onPointerDown={handlePointerDown}
-      onPointerMove={handlePointerMove}
-      onPointerUp={handlePointerUp}
-      onPointerCancel={handlePointerUp}
-      onWheel={handleWheel}
-      style={{ touchAction: 'none' }}
-    >
+    <div className="et-map relative w-full h-[460px] sm:h-[540px] lg:h-[590px] rounded-2xl border-2 border-[#4e342e]/35 overflow-hidden select-none bg-[#a9d674] shadow-[0_6px_0_rgba(78,52,46,0.18)]">
       <style>{`
         @keyframes et-bob {
           0%, 100% { transform: translateY(0px); }
@@ -1144,9 +1178,9 @@ export default function EssayTownIsoMap({
       {/* Top Floating Cozy Game HUD Slot */}
       {topHud && <div className="absolute top-3 left-3 right-3 z-30 pointer-events-none">{topHud}</div>}
 
-      {/* Bottom-Left Region Progression Bar */}
+      {/* Bottom-Left Region Progression Bar (Zoom removed per request) */}
       <div
-        className="absolute bottom-3 left-3 z-30 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-150px)]"
+        className="absolute bottom-3 left-3 right-3 z-30 flex flex-wrap items-center gap-1.5"
         data-et-interactive="true"
       >
         {REGIONS.map(reg => {
@@ -1155,7 +1189,7 @@ export default function EssayTownIsoMap({
           const countLabel = reg.id === 'tomato_education'
             ? `${tomatoDone}/12`
             : reg.id === 'wheat_environment'
-              ? (wheatUnlocked ? `${wheatDone}/8` : `${reg.unlockCost} Xu`)
+              ? (wheatUnlocked ? `${wheatDone}/8` : (tomatoMastered ? 'Thăng cấp!' : 'Max V1'))
               : `${reg.unlockCost} Xu`;
           return (
             <button
@@ -1171,7 +1205,7 @@ export default function EssayTownIsoMap({
               {!isUnlocked && <Lock className="w-3 h-3 shrink-0" />}
               <span>{reg.shortLabel}</span>
               <span className="text-[11px] opacity-80">{countLabel}</span>
-              {isCurrent && reg.id === 'tomato_education' && tomatoDone >= 12 && !wheatUnlocked && (
+              {isCurrent && reg.id === 'tomato_education' && tomatoMastered && !wheatUnlocked && (
                 <ArrowRight className="w-3 h-3 text-[#b45309]" />
               )}
             </button>
@@ -1192,29 +1226,9 @@ export default function EssayTownIsoMap({
         </div>
       )}
 
-      {/* Camera Zoom Controls */}
-      <div
-        className="absolute bottom-3 right-3 z-30 flex items-center gap-1 bg-[#fff8e7]/95 border-2 border-[#4e342e] rounded-full px-1.5 py-1 shadow-[0_3px_0_#4e342e]"
-        data-et-interactive="true"
-      >
-        <button type="button" onClick={() => setZoom(z => Math.max(0.75, Math.round((z - 0.15) * 100) / 100))} className="p-1 rounded-full hover:bg-[#f4e2b8] text-[#4e342e]" aria-label="Thu nhỏ bản đồ">
-          <Minus className="w-3.5 h-3.5" />
-        </button>
-        <span className="text-xs font-extrabold tabular-nums px-1 text-[#4e342e]">{Math.round(zoom * 100)}%</span>
-        <button type="button" onClick={() => setZoom(z => Math.min(1.75, Math.round((z + 0.15) * 100) / 100))} className="p-1 rounded-full hover:bg-[#f4e2b8] text-[#4e342e]" aria-label="Phóng to bản đồ">
-          <Plus className="w-3.5 h-3.5" />
-        </button>
-        <button type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} className="p-1 rounded-full hover:bg-[#f4e2b8] text-[#4e342e]" aria-label="Đặt lại góc nhìn">
-          <Maximize2 className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {/* Full-Bleed Diorama SVG Viewport */}
-      <div
-        className="w-full h-full flex items-center justify-center transition-transform duration-150 ease-out"
-        style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
-      >
-        <svg viewBox="0 0 1120 680" preserveAspectRatio="xMidYMid slice" className="w-full h-full">
+      {/* Full-Bleed Static Diorama SVG Viewport (no zoom/pan) */}
+      <div className="w-full h-full flex items-center justify-center">
+        <svg viewBox="0 0 1120 680" preserveAspectRatio="xMidYMid meet" className="w-full h-full">
           {/* Oversized warm pastel grass background */}
           <rect x="-700" y="-450" width="2520" height="1600" fill={P.grassBase} />
           <g opacity="0.42" fill={P.grassShade}>
@@ -1243,16 +1257,17 @@ export default function EssayTownIsoMap({
           {/* Active Region Diorama */}
           {currentRegion === 'tomato_education' && (
             <TomatoRegionDiorama
-              canBuilt={canBuilt}
-              canRunning={canRunning}
+              canFactory={factories?.can_factory}
               inventory={inventory}
-              juiceBuilt={juiceBuilt}
-              juiceRunning={juiceRunning}
+              isVisitMode={isVisitMode}
+              juiceFactory={factories?.juice_factory}
+              nowMs={nowMs}
               onClickLockedNext={onClickLockedZone}
+              onPlotClick={isVisitMode ? null : onPlotClick}
               onSelectZone={onSelectZone}
               setHoveredZone={setHoveredZone}
-              showNextRegionCta={!isVisitMode && tomatoDone >= 12 && !wheatUnlocked}
-              tomatoProgress={tomatoProgress}
+              showNextRegionCta={!isVisitMode && tomatoMastered && !wheatUnlocked}
+              tomatoPlots={plots?.tomato_education || []}
             />
           )}
           {currentRegion === 'wheat_environment' && (

@@ -221,7 +221,7 @@ test('EssayTown E2E: RBAC lock, SSE isolation, delta Xu cap, hints, friends/NPC 
     const visitDemo = await httpJson(baseUrl, '/api/sync/essaytown/visit/ET-DEMO2', { cookie: adminCookie });
     assert.equal(visitDemo.status, 200);
     assert.equal(visitDemo.json?.town?.friendCode, 'ET-DEMO2');
-    assert.equal(visitDemo.json?.town?.factoriesCount, 5);
+    assert.equal(visitDemo.json?.town?.factoriesCount, 3);
 
     const rew1 = await httpJson(baseUrl, '/api/sync/essaytown/visit/ET-DEMO2/reward', {
       method: 'POST',
@@ -341,15 +341,138 @@ test('EssayTown E2E: RBAC lock, SSE isolation, delta Xu cap, hints, friends/NPC 
   }
 });
 
-test('Static contracts: EssayTown lazy-loaded & no em-dash inside EssayTown modules', () => {
+test('Farm loop, escalating timers, mastery gate, NPC visit completeness & static contracts', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webaieo-essaytown-farm-'));
+  const stateFile = path.join(tmpDir, 'sync-state.json');
+  const seedState = {
+    version: 1,
+    seeded: true,
+    essayTownConfig: { studentAccess: false },
+    essayTownProfiles: {},
+    essayTownTournaments: [],
+    users: {
+      admin_farm: {
+        username: 'admin_farm',
+        name: 'Admin Farm',
+        role: 'teacher',
+        isSuperAdmin: true,
+        passwordHash: makeScryptHash('admin12345')
+      }
+    }
+  };
+  fs.writeFileSync(stateFile, JSON.stringify(seedState), 'utf8');
+  const server = createProductionServer({ host: '127.0.0.1', port: 0, persistFile: stateFile });
+  await new Promise(resolve => (server.listening ? resolve() : server.once('listening', resolve)));
+  const addr = server.address();
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  try {
+    const login = await httpJson(baseUrl, '/api/sync/auth/login', {
+      method: 'POST',
+      body: { username: 'admin_farm', password: 'admin12345' }
+    });
+    const cookie = extractSessionCookie(login.headers);
+
+    // 1. Fresh profile starts with onboardingDone === false
+    const st0 = await httpJson(baseUrl, '/api/sync/essaytown/state', { cookie });
+    assert.equal(st0.status, 200);
+    assert.equal(st0.json.profile.onboardingDone, false);
+
+    // 2. Complete onboarding -> grants starter tomato seed
+    const ob = await httpJson(baseUrl, '/api/sync/essaytown/onboarding/complete', {
+      method: 'POST',
+      cookie,
+      body: { avatar: { gender: 'male', skin: 'light', hairStyle: 'short', hairColor: 'brown' } }
+    });
+    assert.equal(ob.status, 200);
+    assert.equal(ob.json.profile.onboardingDone, true);
+    assert.ok(ob.json.profile.seeds.tomato >= 1);
+
+    // 3. Plant -> water -> verify 15s initial grow timer -> early harvest blocked
+    const pl = await httpJson(baseUrl, '/api/sync/essaytown/plots/plant', {
+      method: 'POST',
+      cookie,
+      body: { regionId: 'tomato_education', plotIndex: 0 }
+    });
+    assert.equal(pl.status, 200);
+    assert.equal(pl.json.plot.state, 'planted');
+
+    const wt = await httpJson(baseUrl, '/api/sync/essaytown/plots/water', {
+      method: 'POST',
+      cookie,
+      body: { regionId: 'tomato_education', plotIndex: 0 }
+    });
+    assert.equal(wt.status, 200);
+    assert.equal(wt.json.durationMs, 15000);
+
+    const earlyH = await httpJson(baseUrl, '/api/sync/essaytown/plots/harvest', {
+      method: 'POST',
+      cookie,
+      body: { regionId: 'tomato_education', plotIndex: 0 }
+    });
+    assert.equal(earlyH.status, 400);
+    assert.equal(earlyH.json.code, 'CROP_NOT_READY');
+
+    // 4. Translating Band 9 sentence awards +2 seeds AND reduces growing timer (-30s -> ready!)
+    const s1 = ESSAY_TOWN_CHAINS[0].sentences[0];
+    const gr = await httpJson(baseUrl, '/api/sync/essaytown/grade-sentence', {
+      method: 'POST',
+      cookie,
+      body: { sentenceId: s1.id, text: s1.modelEn }
+    });
+    assert.equal(gr.status, 200);
+    assert.equal(gr.json.seedsAwarded, 2);
+    assert.equal(gr.json.speedupAppliedMs, 30000);
+
+    // Now plot is ready to harvest immediately because -30s beat the 15s timer
+    const hv = await httpJson(baseUrl, '/api/sync/essaytown/plots/harvest', {
+      method: 'POST',
+      cookie,
+      body: { regionId: 'tomato_education', plotIndex: 0 }
+    });
+    assert.equal(hv.status, 200);
+    assert.equal(hv.json.nextGrowMs, 45000);
+
+    // 5. Region 2 unlock is BLOCKED until Region 1 plots (4/4) & factories (Lv.3/3) are maxed
+    const earlyR2 = await httpJson(baseUrl, '/api/sync/essaytown/chains/unlock', {
+      method: 'POST',
+      cookie,
+      body: { chainId: 'wheat_environment' }
+    });
+    assert.equal(earlyR2.status, 400);
+    assert.equal(earlyR2.json.code, 'REGION_NOT_MASTERED');
+
+    // 6. NPC visit endpoints return full normalized plots/factories/regionMastery
+    for (const npcCode of ['ET-DEMO1', 'ET-DEMO2']) {
+      const npcRes = await httpJson(baseUrl, `/api/sync/essaytown/visit/${npcCode}`, { cookie });
+      assert.equal(npcRes.status, 200);
+      assert.ok(Array.isArray(npcRes.json.town.plots.tomato_education));
+      assert.equal(npcRes.json.town.plots.tomato_education.length, 4);
+      assert.ok(npcRes.json.town.factories.juice_factory);
+      assert.ok(npcRes.json.town.regionMastery);
+    }
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zero em-dash', () => {
   const root = process.cwd();
   const appSrc = fs.readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
   assert.match(appSrc, /const\s+EssayTown\s*=\s*lazyWithRetry\(/);
+  assert.match(appSrc, /const\s+IeltsWorldHub\s*=\s*lazyWithRetry\(/);
+  const arenaSrc = fs.readFileSync(path.join(root, 'src/pages/GameArena.jsx'), 'utf8');
+  assert.equal(arenaSrc.includes('open-essaytown-btn'), false);
+  const mapSrc = fs.readFileSync(path.join(root, 'src/components/essaytown/EssayTownIsoMap.jsx'), 'utf8');
+  assert.equal(mapSrc.includes('Phóng to bản đồ'), false);
   for (const rel of [
     'src/constants/essayTownData.js',
+    'src/components/essaytown/essayTownSprites.js',
     'src/components/essaytown/EssayTownIsoMap.jsx',
     'src/components/essaytown/EssayTownTranslationPanel.jsx',
     'src/components/essaytown/EssayTownSocialAndEvents.jsx',
+    'src/pages/IeltsWorldHub.jsx',
     'src/pages/EssayTown.jsx'
   ]) {
     const content = fs.readFileSync(path.join(root, rel), 'utf8');

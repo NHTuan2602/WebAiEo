@@ -142,6 +142,7 @@ const StudentProfile = lazyWithRetry(() => import('./pages/StudentProfile'), 'st
 const SpeakingExamRoom = lazyWithRetry(() => import('./pages/SpeakingExamRoom'), 'speaking-room');
 const TeacherDashboard = lazyWithRetry(() => import('./pages/TeacherDashboard'), 'teacher-dashboard');
 const GameArena = lazyWithRetry(() => import('./pages/GameArena'), 'game-arena');
+const IeltsWorldHub = lazyWithRetry(() => import('./pages/IeltsWorldHub'), 'ielts-world-hub');
 const EssayTown = lazyWithRetry(() => import('./pages/EssayTown'), 'essay-town');
 const ExamBuilder = lazyWithRetry(() => import('./pages/ExamBuilder'), 'exam-builder');
 const AccountSecurityModal = lazyWithRetry(() => import('./components/modals/AccountSecurityModal'), 'account-security-modal');
@@ -10590,7 +10591,7 @@ export default function App() {
           essayTownStudentAccess={essayTownStudentAccess}
           onOpenEssayTown={() => {
             setPreviousView('HOME');
-            setView('ESSAY_TOWN');
+            setView('IELTS_WORLD_HUB');
           }}
           openStudentGamePortal={openStudentGamePortal}
           paymentConfig={paymentConfig}
@@ -10941,11 +10942,6 @@ export default function App() {
                 }
               : undefined
           }
-          essayTownStudentAccess={essayTownStudentAccess}
-          onOpenEssayTown={() => {
-            setPreviousView('GAME_ARENA');
-            setView('ESSAY_TOWN');
-          }}
           paymentConfig={paymentConfig}
           previousView={previousView}
           roomJoinError={roomJoinError}
@@ -10978,14 +10974,33 @@ export default function App() {
         </Suspense>
       )}
 
+      {view === 'IELTS_WORLD_HUB' && currentUser && (
+        <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải Thế Giới Mô Phỏng IELTS...</div>}>
+          <IeltsWorldHub
+            currentUser={currentUser}
+            essayTownStudentAccess={essayTownStudentAccess}
+            onBack={() => {
+              const targetBack = ['TEACHER_DASHBOARD', 'HOME'].includes(previousView)
+                ? previousView
+                : (currentUser?.role === 'teacher' ? 'TEACHER_DASHBOARD' : 'HOME');
+              setView(targetBack);
+            }}
+            onOpenEssayTown={() => {
+              setPreviousView('IELTS_WORLD_HUB');
+              setView('ESSAY_TOWN');
+            }}
+          />
+        </Suspense>
+      )}
+
       {view === 'ESSAY_TOWN' && currentUser && (
         <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải EssayTown...</div>}>
           <EssayTown
             currentUser={currentUser}
             onBack={() => {
-              const targetBack = ['TEACHER_DASHBOARD', 'GAME_ARENA', 'HOME'].includes(previousView)
+              const targetBack = ['IELTS_WORLD_HUB', 'TEACHER_DASHBOARD', 'HOME'].includes(previousView)
                 ? previousView
-                : (currentUser?.role === 'teacher' ? 'TEACHER_DASHBOARD' : 'HOME');
+                : 'IELTS_WORLD_HUB';
               setView(targetBack);
             }}
             onStudentAccessChanged={val => setEssayTownStudentAccess(Boolean(val))}
@@ -11167,7 +11182,7 @@ export default function App() {
           essayTownStudentAccess={essayTownStudentAccess}
           onOpenEssayTown={() => {
             setPreviousView('TEACHER_DASHBOARD');
-            setView('ESSAY_TOWN');
+            setView('IELTS_WORLD_HUB');
           }}
           onOpenMailConfig={() => setShowMailConfigModal(true)}
           onOpenPaymentConfig={currentUser?.isSuperAdmin ? () => setShowPaymentConfigModal(true) : undefined}

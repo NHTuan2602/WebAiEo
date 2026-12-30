@@ -9,6 +9,93 @@ export const ESSAY_TOWN_HINT_COSTS = {
   model: 45
 };
 
+export const ESSAY_TOWN_PLOT_COSTS = [0, 40, 85, 140];
+export const ESSAY_TOWN_SEED_SHOP_COST = 5;
+export const ESSAY_TOWN_GROW_SCHEDULE_MS = [
+  15000,
+  45000,
+  90000,
+  180000,
+  300000,
+  480000,
+  660000,
+  840000,
+  1020000,
+  1200000
+];
+export const ESSAY_TOWN_STUDY_SPEEDUP_MS = 30000;
+export const ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS = 30;
+
+export const ESSAY_TOWN_HARVEST_REWARDS = {
+  tomato_education: { productId: 'tomato', qty: 2, bonusCoins: 12 },
+  wheat_environment: { productId: 'wheat', qty: 2, bonusCoins: 18 }
+};
+
+export const ESSAY_TOWN_FACTORY_CONFIG = {
+  juice_factory: {
+    id: 'juice_factory',
+    regionId: 'tomato_education',
+    name: 'Xưởng Nước ép Cà chua',
+    inputId: 'tomato',
+    outputId: 'tomato_juice',
+    levels: [
+      { level: 1, upgradeCost: 0, durationMs: 40000, outputQty: 1, bonusCoins: 6 },
+      { level: 2, upgradeCost: 60, durationMs: 26000, outputQty: 2, bonusCoins: 12 },
+      { level: 3, upgradeCost: 120, durationMs: 15000, outputQty: 3, bonusCoins: 18 }
+    ]
+  },
+  can_factory: {
+    id: 'can_factory',
+    regionId: 'tomato_education',
+    name: 'Xưởng Đóng lon Cà chua',
+    inputId: 'tomato_juice',
+    outputId: 'tomato_can',
+    levels: [
+      { level: 1, upgradeCost: 0, durationMs: 50000, outputQty: 1, bonusCoins: 8 },
+      { level: 2, upgradeCost: 80, durationMs: 32000, outputQty: 2, bonusCoins: 16 },
+      { level: 3, upgradeCost: 150, durationMs: 18000, outputQty: 3, bonusCoins: 24 }
+    ]
+  },
+  bakery: {
+    id: 'bakery',
+    regionId: 'wheat_environment',
+    name: 'Lò Bánh mì Lúa mì',
+    inputId: 'wheat',
+    outputId: 'bread',
+    levels: [
+      { level: 1, upgradeCost: 0, durationMs: 45000, outputQty: 1, bonusCoins: 10 },
+      { level: 2, upgradeCost: 90, durationMs: 28000, outputQty: 2, bonusCoins: 20 },
+      { level: 3, upgradeCost: 160, durationMs: 16000, outputQty: 3, bonusCoins: 30 }
+    ]
+  }
+};
+
+export function getPlotGrowDurationMs(totalHarvests = 0, regionId = 'tomato_education') {
+  const idx = Math.max(0, Math.min(ESSAY_TOWN_GROW_SCHEDULE_MS.length - 1, Math.floor(Number(totalHarvests) || 0)));
+  const base = ESSAY_TOWN_GROW_SCHEDULE_MS[idx];
+  const regionExtra = regionId === 'wheat_environment' && idx >= 1 ? 60000 : 0;
+  return base + regionExtra;
+}
+
+export function createDefaultPlotsForRegion() {
+  return ESSAY_TOWN_PLOT_COSTS.map((_, index) => ({
+    index,
+    unlocked: index === 0,
+    state: 'empty',
+    plantedAtMs: 0,
+    readyAtMs: 0,
+    durationMs: 0
+  }));
+}
+
+export function createDefaultFactories() {
+  return {
+    juice_factory: { level: 1, state: 'idle', startedAtMs: 0, readyAtMs: 0, durationMs: 0, pendingOutputQty: 0 },
+    can_factory: { level: 1, state: 'idle', startedAtMs: 0, readyAtMs: 0, durationMs: 0, pendingOutputQty: 0 },
+    bakery: { level: 1, state: 'idle', startedAtMs: 0, readyAtMs: 0, durationMs: 0, pendingOutputQty: 0 }
+  };
+}
+
 export const ESSAY_TOWN_VISIT_REWARD_COINS = 5;
 export const ESSAY_TOWN_MAX_VISIT_REWARDS_PER_DAY = 5;
 export const ESSAY_TOWN_TOURNAMENT_MIN_AVG = 7.0;
@@ -355,11 +442,23 @@ export const ESSAY_TOWN_NPC_TOWNS = [
     username: 'npc_demo_starter',
     displayName: 'An Nhiên (NPC Sơ Cấp)',
     isNpc: true,
-    townLevel: 1,
+    townLevel: 2,
     totalCoins: 42,
     unlockedChains: ['tomato_education'],
     avatar: { gender: 'female', skin: 'fair', hairStyle: 'bob', hairColor: 'brown', outfit: 'farmer', accessory: 'straw_hat' },
     completedEssays: 0,
+    totalHarvests: 3,
+    seeds: { tomato: 3, wheat: 0 },
+    plots: {
+      tomato_education: [
+        { index: 0, unlocked: true, state: 'growing', plantedAtMs: 1, readyAtMs: 1, durationMs: 15000 },
+        { index: 1, unlocked: true, state: 'empty', plantedAtMs: 0, readyAtMs: 0, durationMs: 0 },
+        { index: 2, unlocked: false, state: 'empty', plantedAtMs: 0, readyAtMs: 0, durationMs: 0 },
+        { index: 3, unlocked: false, state: 'empty', plantedAtMs: 0, readyAtMs: 0, durationMs: 0 }
+      ],
+      wheat_environment: createDefaultPlotsForRegion()
+    },
+    factories: createDefaultFactories(),
     buildingsBuilt: ['tomato_field'],
     sentenceScores: { t1: 6, t2: 5, t3: 4, t4: 6 },
     sentenceTexts: {
@@ -368,9 +467,9 @@ export const ESSAY_TOWN_NPC_TOWNS = [
       t3: 'On one hand, tuition fees make students study harder because they pay money.',
       t4: 'Moreover, fees help universities improve facilities and hire good teachers.'
     },
-    inventory: { tomato: 1, tomato_juice: 0, tomato_can: 0, wheat: 0, bread: 0 },
+    inventory: { tomato: 2, tomato_juice: 1, tomato_can: 0, wheat: 0, bread: 0 },
     avgScore: 5.3,
-    factoriesCount: 1,
+    factoriesCount: 2,
     bio: 'Nông trại mẫu sơ cấp đang học viết Mở bài và Thân bài 1.'
   },
   {
@@ -378,11 +477,26 @@ export const ESSAY_TOWN_NPC_TOWNS = [
     username: 'npc_demo_band9',
     displayName: 'Minh Khôi (NPC Full Nhà Máy)',
     isNpc: true,
-    townLevel: 5,
+    townLevel: 8,
     totalCoins: 486,
     unlockedChains: ['tomato_education', 'wheat_environment'],
     avatar: { gender: 'male', skin: 'light', hairStyle: 'short', hairColor: 'teal', outfit: 'professor', accessory: 'crown' },
     completedEssays: 2,
+    totalHarvests: 28,
+    seeds: { tomato: 6, wheat: 6 },
+    plots: {
+      tomato_education: [0, 1, 2, 3].map(index => ({
+        index, unlocked: true, state: 'growing', plantedAtMs: 1, readyAtMs: 1, durationMs: 45000
+      })),
+      wheat_environment: [0, 1, 2, 3].map(index => ({
+        index, unlocked: true, state: 'growing', plantedAtMs: 1, readyAtMs: 1, durationMs: 60000
+      }))
+    },
+    factories: {
+      juice_factory: { level: 3, state: 'idle', startedAtMs: 0, readyAtMs: 0, durationMs: 15000, pendingOutputQty: 0 },
+      can_factory: { level: 3, state: 'idle', startedAtMs: 0, readyAtMs: 0, durationMs: 18000, pendingOutputQty: 0 },
+      bakery: { level: 3, state: 'idle', startedAtMs: 0, readyAtMs: 0, durationMs: 16000, pendingOutputQty: 0 }
+    },
     buildingsBuilt: ['tomato_field', 'juice_factory', 'can_factory', 'wheat_field', 'bakery', 'delivery_truck'],
     sentenceScores: {
       t1: 10, t2: 9, t3: 10, t4: 9, t5: 10, t6: 9, t7: 10, t8: 9, t9: 10, t10: 9, t11: 10, t12: 9,
@@ -393,8 +507,8 @@ export const ESSAY_TOWN_NPC_TOWNS = [
     ),
     inventory: { tomato: 4, tomato_juice: 5, tomato_can: 6, wheat: 4, bread: 5 },
     avgScore: 9.5,
-    factoriesCount: 5,
-    bio: 'Thị trấn mẫu Band 9 full băng chuyền Cà chua + Tiệm Bánh mì.'
+    factoriesCount: 3,
+    bio: 'Thị trấn mẫu Band 9 full 4/4 ruộng & nhà máy Lv.3 ở cả 2 vùng.'
   }
 ];
 
