@@ -16,7 +16,7 @@ import {
   ESSAY_TOWN_REGIONS_META,
   ESSAY_TOWN_SHOP_BOOSTERS
 } from '../../constants/essayTownData';
-import { ESSAY_TOWN_SPRITES } from './essayTownSprites';
+import { NpcRoleIcon } from './EssayTownIsoMap';
 
 // ==========================================
 // ESSAYTOWN UNIFIED SHOP & 4 AFK NPC HELPERS PANEL
@@ -97,11 +97,7 @@ export default function EssayTownShopPanel({
                 <div className="space-y-2">
                   <div className="flex items-start gap-2.5">
                     <div className="w-14 h-14 rounded-xl bg-[#fef3d6] border-2 border-[#4e342e]/30 flex items-center justify-center shrink-0 overflow-hidden">
-                      <img
-                        src={ESSAY_TOWN_SPRITES[helper.spriteKey]}
-                        alt={helper.name}
-                        className="w-12 h-12 object-contain"
-                      />
+                      <NpcRoleIcon roleId={helper.id} size={50} />
                     </div>
                     <div className="min-w-0 space-y-1">
                       <p className="text-xs font-extrabold text-[#4e342e] dark:text-[#FAFAFA] leading-snug">
@@ -124,11 +120,30 @@ export default function EssayTownShopPanel({
                   <p className="text-[11px] text-[#6d4c41] dark:text-[#A1A1AA] leading-relaxed">
                     {curCfg ? curCfg.desc : helper.levels[0].desc}
                   </p>
-                  {nextCfg && curLevel >= 1 && (
-                    <p className="text-[11px] text-[#b45309] dark:text-amber-300 font-semibold">
-                      Cấp tiếp theo (Lv.{nextCfg.level}): {nextCfg.desc}
+                  <div className="space-y-1 pt-1" data-testid={`helper-roadmap-${helper.id}`}>
+                    <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#78350f] dark:text-amber-200/80">
+                      Lộ trình nâng cấp (Lv.1 / Lv.2 / Lv.3)
                     </p>
-                  )}
+                    {helper.levels.map(lvl => {
+                      const unlocked = curLevel >= lvl.level;
+                      const isNext = curLevel + 1 === lvl.level;
+                      return (
+                        <div
+                          key={lvl.level}
+                          className={`rounded-lg px-2 py-1 border text-[11px] leading-snug flex items-start gap-1.5 ${
+                            unlocked
+                              ? 'bg-[#dcfce7] border-[#166534]/50 text-[#14532d] font-bold'
+                              : isNext
+                                ? 'bg-[#fef3c7] border-[#d97706]/60 text-[#92400e] font-semibold'
+                                : 'bg-[#f8fafc] dark:bg-[#18181B] border-[#cbd5e1]/70 dark:border-[#27272A] text-[#64748b] dark:text-[#94a3b8]'
+                          }`}
+                        >
+                          <span className="shrink-0 font-extrabold">Lv.{lvl.level}:</span>
+                          <span>{lvl.perkSummary || lvl.desc}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div className="flex flex-col gap-1.5">

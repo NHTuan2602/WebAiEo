@@ -383,6 +383,7 @@ function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
     harvested: 0,
     planted: 0,
     watered: 0,
+    refundedSeeds: 0,
     factoryCollected: 0,
     factoryStarted: 0,
     soldQty: 0,
@@ -391,54 +392,72 @@ function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
   let mutated = false;
   const helpers = profile?.helpers || {};
   const unlockedRegions = Array.isArray(profile?.unlockedChains) ? profile.unlockedChains : ['tomato_education'];
+  const elapsedOfflineMs = Math.max(0, nowMs - (Number(profile?.lastHelperTickMs) || 0));
+  const isOfflineCatchup = elapsedOfflineMs > 30000;
 
-  // 1. Auto-Harvester (harvests ripe crops across all unlocked regions)
+  // 1. Auto-Harvester (tier batchLimit, bonusYield, coinBonusPct + regional harvestCoinMult)
   const harvester = helpers.auto_harvester;
   if (harvester && harvester.level >= 1 && harvester.enabled) {
+    const hCfg = ESSAY_TOWN_HELPERS.auto_harvester.levels.find(l => l.level === harvester.level) || ESSAY_TOWN_HELPERS.auto_harvester.levels[0];
+    const hBatch = isOfflineCatchup ? 4 : (hCfg.batchLimit || 1);
+    const hBonusYield = Number(hCfg.bonusYield || 0);
+    const hCoinMult = 1 + (Number(hCfg.coinBonusPct || 0) / 100);
     for (const regionId of unlockedRegions) {
       const plotList = profile.plots?.[regionId];
+      const meta = ESSAY_TOWN_REGIONS_META[regionId];
       if (!Array.isArray(plotList)) continue;
       const reward = ESSAY_TOWN_HARVEST_REWARDS[regionId] || ESSAY_TOWN_HARVEST_REWARDS.tomato_education;
+      const regCoinMult = Number(meta?.harvestCoinMult || 1);
+      let harvestedHere = 0;
       for (const plot of plotList) {
+        if (harvestedHere >= hBatch) break;
         if (plot && plot.unlocked && plot.state === 'growing' && (plot.readyAtMs || 0) <= nowMs) {
+          const totalQty = reward.qty + hBonusYield;
+          const totalCoins = Math.round(reward.bonusCoins * hCoinMult * regCoinMult);
           plot.state = 'empty';
           plot.plantedAtMs = 0;
           plot.readyAtMs = 0;
           plot.durationMs = 0;
-          profile.inventory[reward.productId] = (profile.inventory[reward.productId] || 0) + reward.qty;
-          profile.coins += reward.bonusCoins;
-          profile.totalCoinsEarned += reward.bonusCoins;
+          profile.inventory[reward.productId] = (profile.inventory[reward.productId] || 0) + totalQty;
+          profile.coins += totalCoins;
+          profile.totalCoinsEarned += totalCoins;
           profile.totalHarvests = (profile.totalHarvests || 0) + 1;
           profile.tutorialStep = 5;
           summary.harvested += 1;
-          summary.coinsEarned += reward.bonusCoins;
+          summary.coinsEarned += totalCoins;
+          harvestedHere += 1;
           mutated = true;
         }
       }
     }
   }
 
-  // 2. Auto-Chef (collects finished factories & starts idle factories with raw input)
+  // 2. Auto-Chef (speedReductionPct, bonusOutput, coinBonusPct + regional factoryCoinMult)
   const chef = helpers.auto_chef;
   if (chef && chef.level >= 1 && chef.enabled) {
-    const cSpeedMult = chef.level >= 3 ? 0.8 : (chef.level === 2 ? 0.9 : 1);
+    const cCfg = ESSAY_TOWN_HELPERS.auto_chef.levels.find(l => l.level === chef.level) || ESSAY_TOWN_HELPERS.auto_chef.levels[0];
+    const cSpeedMult = 1 - (Number(cCfg.speedReductionPct || 0) / 100);
+    const cBonusOut = Number(cCfg.bonusOutput || 0);
+    const cCoinMult = 1 + (Number(cCfg.coinBonusPct || 0) / 100);
     for (const [fid, cfg] of Object.entries(ESSAY_TOWN_FACTORY_CONFIG)) {
       if (!unlockedRegions.includes(cfg.regionId)) continue;
       const fac = profile.factories?.[fid];
       if (!fac) continue;
       if (fac.state === 'processing' && (fac.readyAtMs || 0) <= nowMs) {
         const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
-        const qty = Math.max(1, fac.pendingOutputQty || lvlCfg.outputQty);
+        const regFacMult = Number(ESSAY_TOWN_REGIONS_META[cfg.regionId]?.factoryCoinMult || 1);
+        const qty = Math.max(1, fac.pendingOutputQty || lvlCfg.outputQty) + cBonusOut;
+        const coins = Math.round(lvlCfg.bonusCoins * cCoinMult * regFacMult);
         profile.inventory[cfg.outputId] = (profile.inventory[cfg.outputId] || 0) + qty;
-        profile.coins += lvlCfg.bonusCoins;
-        profile.totalCoinsEarned += lvlCfg.bonusCoins;
+        profile.coins += coins;
+        profile.totalCoinsEarned += coins;
         fac.state = 'idle';
         fac.startedAtMs = 0;
         fac.readyAtMs = 0;
         fac.durationMs = 0;
         fac.pendingOutputQty = 0;
         summary.factoryCollected += 1;
-        summary.coinsEarned += lvlCfg.bonusCoins;
+        summary.coinsEarned += coins;
         mutated = true;
       }
     }
@@ -462,16 +481,21 @@ function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
     }
   }
 
-  // 3. Auto-Planter & Waterer
+  // 3. Auto-Planter & Waterer (tier batchLimit, speedReductionPct, seedSaveEvery refund)
   const planter = helpers.auto_planter;
   if (planter && planter.level >= 1 && planter.enabled) {
-    const pSpeedMult = planter.level >= 3 ? 0.8 : (planter.level === 2 ? 0.9 : 1);
+    const pCfg = ESSAY_TOWN_HELPERS.auto_planter.levels.find(l => l.level === planter.level) || ESSAY_TOWN_HELPERS.auto_planter.levels[0];
+    const pBatch = isOfflineCatchup ? 4 : (pCfg.batchLimit || 1);
+    const pSpeedMult = 1 - (Number(pCfg.speedReductionPct || 0) / 100);
+    const seedSaveEvery = Number(pCfg.seedSaveEvery || 0);
     for (const regionId of unlockedRegions) {
       const plotList = profile.plots?.[regionId];
       const meta = ESSAY_TOWN_REGIONS_META[regionId];
       if (!Array.isArray(plotList) || !meta) continue;
       const seedKey = meta.seedKey;
+      let actionsHere = 0;
       for (const plot of plotList) {
+        if (actionsHere >= pBatch) break;
         if (plot && plot.unlocked && plot.state === 'planted') {
           const rawDur = getPlotGrowDurationMs(profile.totalPlanted || 0, regionId);
           const dur = Math.max(10000, Math.round(rawDur * pSpeedMult));
@@ -481,39 +505,48 @@ function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
           plot.durationMs = dur;
           plot.readyAtMs = nowMs + dur;
           summary.watered += 1;
+          actionsHere += 1;
           mutated = true;
         }
       }
       for (const plot of plotList) {
+        if (actionsHere >= pBatch) break;
         if (plot && plot.unlocked && plot.state === 'empty' && (profile.seeds[seedKey] || 0) >= 1) {
           profile.seeds[seedKey] -= 1;
           const rawDur = getPlotGrowDurationMs(profile.totalPlanted || 0, regionId);
           const dur = Math.max(10000, Math.round(rawDur * pSpeedMult));
           profile.totalPlanted = (profile.totalPlanted || 0) + 1;
+          if (seedSaveEvery > 0 && profile.totalPlanted % seedSaveEvery === 0) {
+            profile.seeds[seedKey] += 1;
+            summary.refundedSeeds += 1;
+          }
           plot.state = 'growing';
           plot.plantedAtMs = nowMs;
           plot.durationMs = dur;
           plot.readyAtMs = nowMs + dur;
           summary.planted += 1;
           summary.watered += 1;
+          actionsHere += 1;
           mutated = true;
         }
       }
     }
   }
 
-  // 4. Auto-Seller (keeps buffer of 2 per finished product)
+  // 4. Auto-Seller (tier keepBuffer & priceBonusPct)
   const seller = helpers.auto_seller;
   if (seller && seller.level >= 1 && seller.enabled) {
-    const bonusMult = seller.level >= 2 ? 1.15 : 1.0;
+    const sCfg = ESSAY_TOWN_HELPERS.auto_seller.levels.find(l => l.level === seller.level) || ESSAY_TOWN_HELPERS.auto_seller.levels[0];
+    const keepBuffer = Number.isFinite(Number(sCfg.keepBuffer)) ? Number(sCfg.keepBuffer) : 2;
+    const bonusMult = 1 + (Number(sCfg.priceBonusPct || 0) / 100);
     for (const pid of ESSAY_TOWN_AUTO_SELL_PRODUCTS) {
       const prod = ESSAY_TOWN_PRODUCTS[pid];
       if (!prod) continue;
       const have = Number(profile.inventory[pid] || 0);
-      if (have > 2) {
-        const excess = have - 2;
+      if (have > keepBuffer) {
+        const excess = have - keepBuffer;
         const earned = Math.round(excess * prod.sellPrice * bonusMult);
-        profile.inventory[pid] = 2;
+        profile.inventory[pid] = keepBuffer;
         profile.coins += earned;
         profile.totalCoinsEarned += earned;
         summary.soldQty += excess;
@@ -1282,25 +1315,26 @@ export async function handleEssayTownRequest({
           profile.seeds[seedKey] = (profile.seeds[seedKey] || 0) + seedsAwarded;
         }
 
-        // High quality IELTS translation (>= 8/10) accelerates active grow/factory timers by 30s
+        // High quality IELTS translation (>= 8/10) accelerates active grow/factory timers (-30s default, -45s in coffee_cafe)
         if (graded.score >= 8) {
           const nowMs = Date.now();
+          const cutMs = Number(ESSAY_TOWN_REGIONS_META[sentence.chainId]?.studySpeedupMs || ESSAY_TOWN_STUDY_SPEEDUP_MS);
           let touched = false;
           for (const regPlots of Object.values(profile.plots || {})) {
             for (const plot of regPlots) {
               if (plot.state === 'growing' && plot.readyAtMs > nowMs) {
-                plot.readyAtMs = Math.max(nowMs, plot.readyAtMs - ESSAY_TOWN_STUDY_SPEEDUP_MS);
+                plot.readyAtMs = Math.max(nowMs, plot.readyAtMs - cutMs);
                 touched = true;
               }
             }
           }
           for (const fac of Object.values(profile.factories || {})) {
             if (fac.state === 'processing' && fac.readyAtMs > nowMs) {
-              fac.readyAtMs = Math.max(nowMs, fac.readyAtMs - ESSAY_TOWN_STUDY_SPEEDUP_MS);
+              fac.readyAtMs = Math.max(nowMs, fac.readyAtMs - cutMs);
               touched = true;
             }
           }
-          if (touched) speedupAppliedMs = ESSAY_TOWN_STUDY_SPEEDUP_MS;
+          if (touched) speedupAppliedMs = cutMs;
         }
 
         if (profile.tutorialStep <= 1) {
@@ -1414,7 +1448,13 @@ export async function handleEssayTownRequest({
       }
       const cost = ESSAY_TOWN_PLOT_COSTS[plotIndex] ?? 100;
       if (profile.coins < cost) {
-        sendJsonResponse(res, 400, { ok: false, error: `Cần ${cost} Xu để mua ô ruộng #${plotIndex + 1} (hiện có ${profile.coins} Xu).` });
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'NOT_ENOUGH_COINS',
+          requiredCoins: cost,
+          currentCoins: profile.coins,
+          error: `Cần ${cost} Xu để mua ô ruộng #${plotIndex + 1} (hiện có ${profile.coins} Xu).`
+        });
         return true;
       }
       profile.coins -= cost;
@@ -1451,7 +1491,13 @@ export async function handleEssayTownRequest({
       }
       const seedKey = ESSAY_TOWN_REGIONS_META[regionId].seedKey;
       if ((profile.seeds[seedKey] || 0) < 1) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Hết hạt giống! Hãy dịch câu IELTS (+2 hạt) hoặc mua thêm (5 Xu/hạt).' });
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'NO_SEEDS',
+          regionId,
+          seedKey,
+          error: 'Hết hạt giống! Hãy dịch câu IELTS (+2 hạt) hoặc mua thêm trong Cửa hàng.'
+        });
         return true;
       }
       profile.seeds[seedKey] -= 1;
@@ -1522,7 +1568,12 @@ export async function handleEssayTownRequest({
         });
         return true;
       }
-      const reward = ESSAY_TOWN_HARVEST_REWARDS[regionId] || ESSAY_TOWN_HARVEST_REWARDS.tomato_education;
+      const baseReward = ESSAY_TOWN_HARVEST_REWARDS[regionId] || ESSAY_TOWN_HARVEST_REWARDS.tomato_education;
+      const harvestCoinMult = Number(ESSAY_TOWN_REGIONS_META[regionId]?.harvestCoinMult || 1);
+      const reward = {
+        ...baseReward,
+        bonusCoins: Math.round(baseReward.bonusCoins * harvestCoinMult)
+      };
       plot.state = 'empty';
       plot.plantedAtMs = 0;
       plot.readyAtMs = 0;
@@ -1571,6 +1622,9 @@ export async function handleEssayTownRequest({
       if (profile.coins < nextCfg.upgradeCost) {
         sendJsonResponse(res, 400, {
           ok: false,
+          code: 'NOT_ENOUGH_COINS',
+          requiredCoins: nextCfg.upgradeCost,
+          currentCoins: profile.coins,
           error: `Cần ${nextCfg.upgradeCost} Xu để nâng cấp ${cfg.name} lên Lv.${nextCfg.level} (hiện có ${profile.coins} Xu).`
         });
         return true;
@@ -1613,7 +1667,13 @@ export async function handleEssayTownRequest({
       const haveInput = Number(profile.inventory[cfg.inputId] || 0);
       if (haveInput < 1) {
         const inputLabel = ESSAY_TOWN_PRODUCTS[cfg.inputId]?.label || cfg.inputId;
-        sendJsonResponse(res, 400, { ok: false, error: `Cần ít nhất 1 ${inputLabel} để chạy ${cfg.name}.` });
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'NO_RAW_MATERIAL',
+          inputId: cfg.inputId,
+          regionId: cfg.regionId,
+          error: `Cần ít nhất 1 ${inputLabel} để chạy ${cfg.name}.`
+        });
         return true;
       }
       const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
@@ -1652,10 +1712,12 @@ export async function handleEssayTownRequest({
         return true;
       }
       const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
+      const facCoinMult = Number(ESSAY_TOWN_REGIONS_META[cfg.regionId]?.factoryCoinMult || 1);
       const qty = Math.max(1, fac.pendingOutputQty || lvlCfg.outputQty);
+      const bonusCoins = Math.round(lvlCfg.bonusCoins * facCoinMult);
       profile.inventory[cfg.outputId] = (profile.inventory[cfg.outputId] || 0) + qty;
-      profile.coins += lvlCfg.bonusCoins;
-      profile.totalCoinsEarned += lvlCfg.bonusCoins;
+      profile.coins += bonusCoins;
+      profile.totalCoinsEarned += bonusCoins;
       fac.state = 'idle';
       fac.startedAtMs = 0;
       fac.readyAtMs = 0;
@@ -1665,7 +1727,7 @@ export async function handleEssayTownRequest({
       save();
       sendJsonResponse(res, 200, {
         ok: true,
-        collected: { productId: cfg.outputId, qty, bonusCoins: lvlCfg.bonusCoins },
+        collected: { productId: cfg.outputId, qty, bonusCoins },
         profile,
         stats: computeProfileStats(profile)
       });

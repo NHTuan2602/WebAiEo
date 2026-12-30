@@ -780,7 +780,7 @@ test('Admin Sandbox RBAC & 7-region unlock/reset flow', async () => {
     assert.equal(hh.json.profile.helpers.auto_planter.level, 3);
     assert.equal(hh.json.profile.helpers.auto_harvester.level, 3);
     assert.equal(hh.json.profile.helpers.auto_chef.level, 3);
-    assert.equal(hh.json.profile.helpers.auto_seller.level, 2);
+    assert.equal(hh.json.profile.helpers.auto_seller.level, 3);
 
     // Super Admin reset_profile (back to solo starter: 0 NPCs, 1 region)
     const rp = await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', { method: 'POST', cookie: adminCookie, body: { action: 'reset_profile' } });
@@ -792,6 +792,150 @@ test('Admin Sandbox RBAC & 7-region unlock/reset flow', async () => {
     assert.equal(rp.json.profile.helpers.auto_seller.level, 0);
     assert.equal(rp.json.profile.coins, 0);
     assert.equal(rp.json.profile.seeds.tomato, 1);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Tier-3 NPC perks, regional perks (dairy qty 3, coffee -45s) & structured shortage error codes', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webaieo-essaytown-perks-'));
+  const stateFile = path.join(tmpDir, 'sync-state.json');
+  const seedState = {
+    version: 1,
+    seeded: true,
+    essayTownConfig: { studentAccess: false },
+    essayTownProfiles: {
+      tuanpro123s: {
+        username: 'tuanpro123s',
+        friendCode: 'ET-PERK',
+        coins: 5,
+        totalCoinsEarned: 5,
+        onboardingDone: true,
+        tutorialStep: 5,
+        seeds: { tomato: 0, wheat: 0, milk: 0, pumpkin: 0, carrot: 0, mushroom: 0, grape: 0 },
+        inventory: { tomato: 0, tomato_juice: 0, tomato_can: 4, milk: 0, pumpkin: 0 },
+        unlockedChains: ['tomato_education', 'wheat_environment', 'dairy_cheese', 'coffee_cafe'],
+        helpers: {
+          auto_planter: { level: 3, enabled: true },
+          auto_harvester: { level: 3, enabled: true },
+          auto_chef: { level: 3, enabled: true },
+          auto_seller: { level: 3, enabled: true }
+        }
+      }
+    },
+    essayTownTournaments: [],
+    users: {
+      tuanpro123s: {
+        username: 'tuanpro123s',
+        name: 'Admin Perk',
+        role: 'teacher',
+        isSuperAdmin: true,
+        passwordHash: makeScryptHash('admin12345')
+      }
+    }
+  };
+  fs.writeFileSync(stateFile, JSON.stringify(seedState), 'utf8');
+  const server = createProductionServer({ host: '127.0.0.1', port: 0, persistFile: stateFile });
+  await new Promise(resolve => (server.listening ? resolve() : server.once('listening', resolve)));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const cookie = extractSessionCookie((await httpJson(baseUrl, '/api/sync/auth/login', {
+      method: 'POST',
+      body: { username: 'tuanpro123s', password: 'admin12345' }
+    })).headers);
+
+    // 1. Structured error codes: NO_SEEDS, NOT_ENOUGH_COINS, NO_RAW_MATERIAL
+    const noSeed = await httpJson(baseUrl, '/api/sync/essaytown/plots/plant', {
+      method: 'POST',
+      cookie,
+      body: { regionId: 'tomato_education', plotIndex: 0 }
+    });
+    assert.equal(noSeed.status, 400);
+    assert.equal(noSeed.json.code, 'NO_SEEDS');
+
+    const noCoinsPlot = await httpJson(baseUrl, '/api/sync/essaytown/plots/buy', {
+      method: 'POST',
+      cookie,
+      body: { regionId: 'tomato_education', plotIndex: 1 }
+    });
+    assert.equal(noCoinsPlot.status, 400);
+    assert.equal(noCoinsPlot.json.code, 'NOT_ENOUGH_COINS');
+
+    const noCoinsFac = await httpJson(baseUrl, '/api/sync/essaytown/factory/upgrade', {
+      method: 'POST',
+      cookie,
+      body: { factoryId: 'juice_factory' }
+    });
+    assert.equal(noCoinsFac.status, 400);
+    assert.equal(noCoinsFac.json.code, 'NOT_ENOUGH_COINS');
+
+    const noRaw = await httpJson(baseUrl, '/api/sync/essaytown/factory/process', {
+      method: 'POST',
+      cookie,
+      body: { factoryId: 'juice_factory' }
+    });
+    assert.equal(noRaw.status, 400);
+    assert.equal(noRaw.json.code, 'NO_RAW_MATERIAL');
+
+    // 2. Grant resources via sandbox to test Lv.3 NPC seller (+40% & keepBuffer 1), dairy qty 3, coffee -45s
+    // First trigger helpers/tick directly with tomato_can = 4 -> Lv.3 seller keeps 1, sells 3 at +40% (round(3*28*1.4) = 118 Xu)
+    const tickSell = await httpJson(baseUrl, '/api/sync/essaytown/helpers/tick', { method: 'POST', cookie });
+    assert.equal(tickSell.status, 200);
+    assert.equal(tickSell.json.acted, true);
+    assert.equal(tickSell.json.profile.inventory.tomato_can, 1);
+    assert.equal(tickSell.json.summary.soldQty, 3);
+    assert.equal(tickSell.json.summary.coinsEarned, Math.round(3 * 28 * 1.4));
+
+    // Unlock all plots & grant seeds via sandbox -> verify dairy harvest qty + coffee -45s speedup
+    await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', { method: 'POST', cookie, body: { action: 'grant_all' } });
+    await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', { method: 'POST', cookie, body: { action: 'unlock_all_regions' } });
+
+    // Disable auto_harvester & auto_planter so manual actions are isolated
+    await httpJson(baseUrl, '/api/sync/essaytown/helpers/toggle', { method: 'POST', cookie, body: { helperId: 'auto_harvester', enabled: false } });
+    await httpJson(baseUrl, '/api/sync/essaytown/helpers/toggle', { method: 'POST', cookie, body: { helperId: 'auto_planter', enabled: false } });
+    await httpJson(baseUrl, '/api/sync/essaytown/helpers/toggle', { method: 'POST', cookie, body: { helperId: 'auto_chef', enabled: false } });
+    await httpJson(baseUrl, '/api/sync/essaytown/helpers/toggle', { method: 'POST', cookie, body: { helperId: 'auto_seller', enabled: false } });
+
+    // Dairy: plant, water, instant finish, harvest -> MUST grant qty = 3
+    await httpJson(baseUrl, '/api/sync/essaytown/plots/plant', { method: 'POST', cookie, body: { regionId: 'dairy_cheese', plotIndex: 0 } });
+    await httpJson(baseUrl, '/api/sync/essaytown/plots/water', { method: 'POST', cookie, body: { regionId: 'dairy_cheese', plotIndex: 0 } });
+    await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', { method: 'POST', cookie, body: { action: 'instant_finish' } });
+    const dairyH = await httpJson(baseUrl, '/api/sync/essaytown/plots/harvest', { method: 'POST', cookie, body: { regionId: 'dairy_cheese', plotIndex: 0 } });
+    assert.equal(dairyH.status, 200);
+    assert.equal(dairyH.json.harvested.qty, 3);
+
+    // Coffee: plant, water, translate coffee sentence -> MUST apply -45000ms speedup
+    await httpJson(baseUrl, '/api/sync/essaytown/plots/plant', { method: 'POST', cookie, body: { regionId: 'coffee_cafe', plotIndex: 0 } });
+    await httpJson(baseUrl, '/api/sync/essaytown/plots/water', { method: 'POST', cookie, body: { regionId: 'coffee_cafe', plotIndex: 0 } });
+    const coffeeChain = ESSAY_TOWN_CHAINS.find(c => c.id === 'coffee_cafe');
+    const c1 = coffeeChain.sentences[0];
+    const cGrade = await httpJson(baseUrl, '/api/sync/essaytown/grade-sentence', {
+      method: 'POST',
+      cookie,
+      body: { sentenceId: c1.id, text: c1.modelEn }
+    });
+    assert.equal(cGrade.status, 200);
+    assert.equal(cGrade.json.speedupAppliedMs, 45000);
+
+    // Lv.3 auto_planter: seedSaveEvery === 4 refund & batch planting 4 plots on tick
+    const stBefore = await httpJson(baseUrl, '/api/sync/essaytown/state', { cookie });
+    const plantedBefore = stBefore.json.profile.totalPlanted;
+    const seedsBefore = stBefore.json.profile.seeds.tomato;
+    await httpJson(baseUrl, '/api/sync/essaytown/helpers/toggle', { method: 'POST', cookie, body: { helperId: 'auto_planter', enabled: true } });
+    const batchTick = await httpJson(baseUrl, '/api/sync/essaytown/helpers/tick', { method: 'POST', cookie });
+    assert.equal(batchTick.status, 200);
+    assert.ok(batchTick.json.summary.planted >= 4, 'Lv.3 auto_planter should plant up to 4 empty plots per tick');
+    // Verify at least 1 seed refund when crossing multiple of 4 planted
+    const plantedTomato = batchTick.json.profile.plots.tomato_education.filter(p => p.state === 'growing').length;
+    assert.equal(plantedTomato, 4);
+    const totalAfter = batchTick.json.profile.totalPlanted;
+    const expectedRefunds = Math.floor(totalAfter / 4) - Math.floor(plantedBefore / 4);
+    assert.ok(expectedRefunds >= 1);
+    const tomatoUsed = Math.max(0, seedsBefore - batchTick.json.profile.seeds.tomato);
+    assert.ok(tomatoUsed <= 4, 'Lv.3 seedSaveEvery must not consume more than 4 tomato seeds');
   } finally {
     await new Promise(resolve => server.close(resolve));
     fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -821,6 +965,18 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(mapSrc.includes('HarvesterNpcArtwork'), true);
   assert.equal(mapSrc.includes('blur(6px)'), true);
   assert.equal(mapSrc.includes('vùng bí ẩn'), true);
+  assert.equal(mapSrc.includes('AmbientWorldMotion'), true);
+  assert.equal(mapSrc.includes('et-spin'), true);
+  assert.equal(mapSrc.includes('PlanterNpcArtwork'), true);
+  assert.equal(mapSrc.includes('SellerNpcArtwork'), true);
+  assert.equal(mapSrc.includes('NpcRoleIcon'), true);
+  const shopSrc = fs.readFileSync(path.join(root, 'src/components/essaytown/EssayTownShopPanel.jsx'), 'utf8');
+  assert.equal(shopSrc.includes('NpcRoleIcon'), true);
+  assert.equal(shopSrc.includes('helper-roadmap-'), true);
+  const pageSrc = fs.readFileSync(path.join(root, 'src/pages/EssayTown.jsx'), 'utf8');
+  assert.equal(pageSrc.includes('shortage-ielts-modal'), true);
+  assert.equal(pageSrc.includes('fixed inset-0 z-50'), true);
+  assert.equal(pageSrc.includes('floatingNotice='), true);
   const hubSrc = fs.readFileSync(path.join(root, 'src/pages/IeltsWorldHub.jsx'), 'utf8');
   assert.equal(hubSrc.includes('world-hub-coming-soon'), true);
   for (const rel of [

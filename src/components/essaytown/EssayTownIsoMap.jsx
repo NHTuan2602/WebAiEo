@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import {
+  ESSAY_TOWN_HELPERS,
   ESSAY_TOWN_PLOT_COSTS,
   ESSAY_TOWN_REGION_ORDER,
   ESSAY_TOWN_REGIONS_META,
@@ -10,10 +11,17 @@ import { ESSAY_TOWN_PALETTE as P, ESSAY_TOWN_SPRITES } from './essayTownSprites'
 
 // ==========================================
 // 7-REGION CALIBRATED DIORAMA CONFIGS (1120x680)
-// Visually derived from grid_*.png & verify_*.png
-// ZERO NPCs shown by default - every NPC requires hiring!
-// Zero em-dash policy in UI strings.
+// - 100% Unified Mystery-Farm Storybook Chibi Vector Style across ALL 5 characters!
+// - Unmistakable Female vs Male differentiation
+// - Realistic Conveyor Belts & Chef (ONLY move when factories are actively processing!)
+// - Living Ambient World Motion (rotating windmills, spinning gears, chimney smoke, water flow, fireflies, leaves)
+// - Cozy wooden fences drawn cleanly on plots without painted fences (V3/V4)
+// - Zero NPCs shown until hired!
+// - Zero-CLS floatingNotice slot over the map
+// - Zero em-dash policy in UI strings.
 // ==========================================
+const INK = '#5a392c';
+
 const CHAIN_SENTENCE_IDS = {
   tomato_education: ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't10', 't11', 't12'],
   wheat_environment: ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8'],
@@ -48,8 +56,8 @@ const REGION_VISUALS = {
     fieldZone: 'tomato_field',
     productKind: 'tomato',
     harvestColor: '#ef4444',
-    chefPos: [388, 376],
-    sellerPos: [872, 596],
+    chefPos: [396, 364],
+    sellerPos: [884, 608],
     truckHit: { x: 832, y: 462, w: 265, h: 170, bx: 962, by: 456 },
     plots: [
       { poly: [[176, 68], [304, 152], [160, 224], [24, 150]], vineMask: { cx: 165, cy: 112, rx: 122, ry: 72, fill: '#b4c572' }, bx: 168, by: 76 },
@@ -91,7 +99,7 @@ const REGION_VISUALS = {
     productKind: 'wheat',
     harvestColor: '#eab308',
     chefPos: [586, 404],
-    sellerPos: [766, 566],
+    sellerPos: [744, 594],
     truckHit: { x: 760, y: 400, w: 280, h: 170, bx: 880, by: 392 },
     plots: [
       { poly: [[266, 72], [384, 132], [256, 204], [132, 138]], vineMask: null, bx: 260, by: 82 },
@@ -128,20 +136,20 @@ const REGION_VISUALS = {
     productKind: 'milk',
     harvestColor: '#f8fafc',
     chefPos: [548, 412],
-    sellerPos: [846, 564],
+    sellerPos: [656, 586],
     truckHit: { x: 752, y: 468, w: 230, h: 150, bx: 866, by: 460 },
     plots: [
-      { poly: [[214, 68], [318, 122], [214, 178], [110, 124]], vineMask: null, bx: 214, by: 78 },
-      { poly: [[158, 368], [296, 456], [154, 548], [36, 460]], vineMask: null, bx: 156, by: 382 },
-      { poly: [[972, 188], [1092, 262], [956, 348], [842, 268]], vineMask: null, bx: 966, by: 202 },
-      { poly: [[996, 342], [1112, 418], [984, 518], [868, 434]], vineMask: null, bx: 988, by: 356 }
+      { poly: [[178, 250], [272, 304], [174, 362], [80, 308]], drawOwnFence: true, vineMask: null, bx: 176, by: 262 },
+      { poly: [[156, 412], [262, 474], [154, 538], [48, 476]], drawOwnFence: true, vineMask: null, bx: 156, by: 426 },
+      { poly: [[934, 180], [1028, 234], [932, 290], [838, 236]], drawOwnFence: true, vineMask: null, bx: 934, by: 194 },
+      { poly: [[972, 366], [1082, 430], [970, 496], [860, 432]], drawOwnFence: true, vineMask: null, bx: 970, by: 380 }
     ],
-    belts: [{ x1: 682, y1: 422, x2: 830, y2: 506, kind: 'cheese', facId: 'cheese_factory' }],
+    belts: [{ x1: 676, y1: 406, x2: 818, y2: 488, kind: 'cheese', facId: 'cheese_factory' }],
     factories: [{ id: 'cheese_factory', x: 332, y: 182, w: 368, h: 292, bx: 516, by: 204, product: 'cheese' }],
     graph: {
       nodes: {
-        plot0_gate: [232, 214], plot1_gate: [248, 536], south_west: [364, 594], south_mid: [560, 610],
-        truck_gate: [778, 566], east_low: [870, 486], plot3_gate: [856, 418], plot2_gate: [844, 282], factory_desk: [518, 432]
+        plot0_gate: [232, 356], plot1_gate: [248, 536], south_west: [364, 594], south_mid: [560, 610],
+        truck_gate: [778, 566], east_low: [856, 492], plot3_gate: [846, 430], plot2_gate: [824, 276], factory_desk: [518, 432]
       },
       edges: [
         ['plot1_gate', 'south_west'], ['south_west', 'south_mid'], ['south_mid', 'truck_gate'],
@@ -159,33 +167,33 @@ const REGION_VISUALS = {
     productKind: 'pumpkin',
     harvestColor: '#f97316',
     chefPos: [548, 396],
-    sellerPos: [846, 540],
+    sellerPos: [656, 578],
     truckHit: { x: 780, y: 452, w: 230, h: 150, bx: 892, by: 444 },
     plots: [
-      { poly: [[160, 126], [250, 174], [164, 226], [74, 176]], vineMask: null, bx: 162, by: 136 },
-      { poly: [[118, 292], [226, 356], [106, 432], [22, 366]], vineMask: null, bx: 118, by: 306 },
-      { poly: [[842, 140], [944, 196], [844, 254], [746, 198]], vineMask: null, bx: 844, by: 152 },
-      { poly: [[994, 256], [1108, 322], [996, 406], [886, 336]], vineMask: null, bx: 994, by: 268 }
+      { poly: [[122, 286], [216, 340], [116, 404], [24, 346]], drawOwnFence: false, vineMask: null, bx: 120, by: 300 },
+      { poly: [[304, 88], [386, 134], [302, 180], [220, 134]], drawOwnFence: true, vineMask: null, bx: 304, by: 100 },
+      { poly: [[804, 118], [892, 168], [802, 218], [714, 168]], drawOwnFence: true, vineMask: null, bx: 804, by: 130 },
+      { poly: [[994, 260], [1106, 326], [992, 402], [886, 336]], drawOwnFence: false, vineMask: null, bx: 992, by: 274 }
     ],
     belts: [
-      { x1: 236, y1: 526, x2: 374, y2: 454, kind: 'pumpkin', facId: 'cafe_roastery' },
-      { x1: 698, y1: 456, x2: 868, y2: 548, kind: 'crate', facId: 'cafe_roastery' }
+      { x1: 232, y1: 502, x2: 366, y2: 434, kind: 'pumpkin', facId: 'cafe_roastery' },
+      { x1: 698, y1: 448, x2: 864, y2: 536, kind: 'crate', facId: 'cafe_roastery' }
     ],
     factories: [{ id: 'cafe_roastery', x: 350, y: 196, w: 365, h: 318, bx: 532, by: 208, product: 'coffee' }],
     graph: {
       nodes: {
-        plot0_gate: [232, 236], plot1_gate: [238, 434], south_west: [396, 612], south_mid: [586, 618],
-        truck_gate: [758, 578], east_mid: [882, 488], plot3_gate: [876, 358], plot2_gate: [834, 254], factory_desk: [524, 428]
+        plot0_gate: [238, 434], plot1_gate: [298, 224], south_west: [396, 612], south_mid: [586, 618],
+        truck_gate: [740, 580], east_mid: [882, 488], plot3_gate: [876, 358], plot2_gate: [824, 248], factory_desk: [524, 428]
       },
       edges: [
-        ['plot1_gate', 'south_west'], ['south_west', 'south_mid'], ['south_mid', 'truck_gate'],
+        ['plot0_gate', 'south_west'], ['south_west', 'south_mid'], ['south_mid', 'truck_gate'],
         ['truck_gate', 'east_mid'], ['east_mid', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk']
       ],
       defaultNode: 'factory_desk',
-      zoneNodes: { coffee_field: 'plot1_gate', cafe_roastery: 'factory_desk', delivery_truck: 'truck_gate' },
+      zoneNodes: { coffee_field: 'plot0_gate', cafe_roastery: 'factory_desk', delivery_truck: 'truck_gate' },
       plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
-      patrolCarrier: ['plot1_gate', 'south_west', 'south_mid', 'truck_gate', 'east_mid', 'plot3_gate', 'plot2_gate'],
-      patrolPlanter: ['plot2_gate', 'plot3_gate', 'east_mid', 'truck_gate', 'south_mid', 'south_west', 'plot1_gate']
+      patrolCarrier: ['plot0_gate', 'south_west', 'south_mid', 'truck_gate', 'east_mid', 'plot3_gate', 'plot2_gate'],
+      patrolPlanter: ['plot2_gate', 'plot3_gate', 'east_mid', 'truck_gate', 'south_mid', 'south_west', 'plot0_gate']
     }
   },
   carrot_garden: {
@@ -193,7 +201,7 @@ const REGION_VISUALS = {
     productKind: 'carrot',
     harvestColor: '#f97316',
     chefPos: [446, 378],
-    sellerPos: [792, 574],
+    sellerPos: [742, 596],
     truckHit: { x: 716, y: 458, w: 230, h: 155, bx: 830, by: 448 },
     plots: [
       { poly: [[214, 108], [352, 184], [210, 272], [72, 196]], vineMask: null, bx: 212, by: 120 },
@@ -224,7 +232,7 @@ const REGION_VISUALS = {
     productKind: 'mushroom',
     harvestColor: '#b45309',
     chefPos: [544, 346],
-    sellerPos: [824, 572],
+    sellerPos: [728, 578],
     truckHit: { x: 750, y: 472, w: 228, h: 155, bx: 862, by: 462 },
     plots: [
       { poly: [[228, 176], [344, 244], [230, 322], [108, 252]], vineMask: null, bx: 228, by: 188 },
@@ -255,7 +263,7 @@ const REGION_VISUALS = {
     productKind: 'grape',
     harvestColor: '#9333ea',
     chefPos: [462, 344],
-    sellerPos: [842, 588],
+    sellerPos: [746, 594],
     truckHit: { x: 782, y: 468, w: 235, h: 160, bx: 896, by: 458 },
     plots: [
       { poly: [[198, 96], [386, 196], [206, 304], [44, 200]], vineMask: null, bx: 206, by: 108 },
@@ -354,8 +362,37 @@ function bilerpDiamond(poly, u, v) {
   return [x, y];
 }
 
+// Shared soft storybook eyes with specular dot & optional eyelashes/brows
+function StorybookFace({ skinHex, isFemale = false, animated = false }) {
+  return (
+    <g>
+      <rect x="13" y="13" width="38" height="26.5" rx="13.5" fill={skinHex} stroke={INK} strokeWidth="1.9" />
+      <g className={animated ? 'et-eye-blink' : undefined}>
+        <circle cx="24" cy="27.5" r="2.5" fill={INK} />
+        <circle cx="40" cy="27.5" r="2.5" fill={INK} />
+        <circle cx="23.2" cy="26.6" r="0.85" fill="#ffffff" />
+        <circle cx="39.2" cy="26.6" r="0.85" fill="#ffffff" />
+        {isFemale ? (
+          <g stroke={INK} strokeWidth="1.25" strokeLinecap="round">
+            <line x1="21.8" y1="25.6" x2="20.2" y2="24.2" />
+            <line x1="42.2" y1="25.6" x2="43.8" y2="24.2" />
+          </g>
+        ) : (
+          <g stroke={INK} strokeWidth="1.35" strokeLinecap="round" opacity="0.8">
+            <line x1="21.5" y1="23.5" x2="26.5" y2="23.8" />
+            <line x1="37.5" y1="23.8" x2="42.5" y2="23.5" />
+          </g>
+        )}
+      </g>
+      <ellipse cx="19.2" cy="31.2" rx="3.4" ry="1.8" fill="#fca5a5" opacity="0.82" />
+      <ellipse cx="44.8" cy="31.2" rx="3.4" ry="1.8" fill="#fca5a5" opacity="0.82" />
+      <path d="M29.4 32.2 Q32 34.8 34.6 32.2" fill="none" stroke={INK} strokeWidth="1.75" strokeLinecap="round" />
+    </g>
+  );
+}
+
 // ==========================================
-// 1. PLAYER CUSTOM BEAN-CHIBI AVATAR (WITH CONTEXTUAL WORK ANIMATIONS)
+// 1. UNIFIED PLAYER HERO AVATAR (UNMISTAKABLE FEMALE VS MALE!)
 // ==========================================
 function ChibiAvatarArtwork({ avatar = {}, animated = false, workMode = 'idle_work', cropKind = 'tomato' }) {
   const skinHex = (ESSAY_TOWN_WARDROBE.skins.find(s => s.id === avatar?.skin) || ESSAY_TOWN_WARDROBE.skins[0]).hex;
@@ -363,7 +400,7 @@ function ChibiAvatarArtwork({ avatar = {}, animated = false, workMode = 'idle_wo
   const outfit = ESSAY_TOWN_WARDROBE.outfits.find(o => o.id === avatar?.outfit) || ESSAY_TOWN_WARDROBE.outfits[0];
   const hairStyle = avatar?.hairStyle || 'bob';
   const acc = avatar?.accessory || 'none';
-  const ink = P.outline;
+  const isFemale = avatar?.gender !== 'male';
   const isFarmerPlaid = outfit.id === 'farmer';
 
   const bodyAnimClass = !animated
@@ -381,103 +418,120 @@ function ChibiAvatarArtwork({ avatar = {}, animated = false, workMode = 'idle_wo
 
   return (
     <g className={bodyAnimClass}>
-      <ellipse cx="32" cy="61" rx="15" ry="5" fill={ink} opacity="0.24" />
-      <g className={stepLClass}><ellipse cx="24" cy="56" rx="5.2" ry="4" fill="#7a5030" stroke={ink} strokeWidth="2.1" /></g>
-      <g className={stepRClass}><ellipse cx="40" cy="56" rx="5.2" ry="4" fill="#7a5030" stroke={ink} strokeWidth="2.1" /></g>
-      <path d="M17 41 C17 34, 47 34, 47 41 L48 52 C48 56, 16 56, 16 52 Z" fill={isFarmerPlaid ? '#d96b52' : outfit.color} stroke={ink} strokeWidth="2.4" strokeLinejoin="round" />
-      {isFarmerPlaid ? (
-        <g opacity="0.65">
-          <line x1="25" y1="36" x2="25" y2="55" stroke="#fff8e7" strokeWidth="1.6" />
-          <line x1="39" y1="36" x2="39" y2="55" stroke="#fff8e7" strokeWidth="1.6" />
-          <line x1="17" y1="45" x2="47" y2="45" stroke="#7f1d1d" strokeWidth="1.6" />
-          <circle cx="25" cy="40" r="1.6" fill="#fde047" />
-          <circle cx="39" cy="40" r="1.6" fill="#fde047" />
+      <ellipse cx="32" cy="61" rx="15" ry="5" fill={INK} opacity="0.22" />
+      <g className={stepLClass}><ellipse cx="24" cy="56" rx="5" ry="3.8" fill="#7a5030" stroke={INK} strokeWidth="1.85" /></g>
+      <g className={stepRClass}><ellipse cx="40" cy="56" rx="5" ry="3.8" fill="#7a5030" stroke={INK} strokeWidth="1.85" /></g>
+
+      {/* Distinct Female A-line Dress vs Male Overalls/Pants */}
+      {isFemale ? (
+        <g>
+          <path d="M18 40 C18 35, 46 35, 46 40 L51 54 C42 57, 22 57, 13 54 Z" fill={isFarmerPlaid ? '#f472b6' : outfit.color} stroke={INK} strokeWidth="1.9" strokeLinejoin="round" />
+          <path d="M13 53 Q22 56.5 32 54.5 Q42 56.5 51 53" fill="none" stroke="#fff8e7" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M24 39 L40 39 L43 52 L21 52 Z" fill="#fff8e7" opacity="0.88" stroke={INK} strokeWidth="1.1" />
         </g>
       ) : (
-        <path d="M23 39 L41 39 L42 54 L22 54 Z" fill={outfit.accent} opacity="0.88" />
+        <g>
+          <path d="M17 40 C17 34.5, 47 34.5, 47 40 L48 53 C48 56, 16 56, 16 53 Z" fill={isFarmerPlaid ? '#d96b52' : outfit.color} stroke={INK} strokeWidth="1.9" strokeLinejoin="round" />
+          <path d="M17 46 L47 46 L48 54 L16 54 Z" fill={isFarmerPlaid ? '#3b82f6' : outfit.accent} stroke={INK} strokeWidth="1.2" />
+          <line x1="25" y1="38" x2="25" y2="46" stroke={INK} strokeWidth="2" />
+          <line x1="39" y1="38" x2="39" y2="46" stroke={INK} strokeWidth="2" />
+          <rect x="29.5" y="45" width="5" height="3.5" rx="1" fill="#fde047" stroke={INK} strokeWidth="1.1" />
+        </g>
       )}
-      <g className={armLClass}><ellipse cx="14.5" cy="46" rx="4.5" ry="4" fill={skinHex} stroke={ink} strokeWidth="2" /></g>
+
+      <g className={armLClass}><ellipse cx="14.5" cy="46" rx="4.4" ry="3.8" fill={skinHex} stroke={INK} strokeWidth="1.75" /></g>
       <g className={armRClass}>
-        <ellipse cx="49.5" cy="46" rx="4.5" ry="4" fill={skinHex} stroke={ink} strokeWidth="2" />
+        <ellipse cx="49.5" cy="46" rx="4.4" ry="3.8" fill={skinHex} stroke={INK} strokeWidth="1.75" />
         {animated && workMode === 'watering' && (
           <g transform="translate(53, 44) rotate(26)">
-            <rect x="-5" y="-5" width="12" height="9" rx="2.5" fill="#38bdf8" stroke={ink} strokeWidth="1.6" />
-            <line x1="7" y1="-2" x2="14" y2="-5" stroke="#0284c7" strokeWidth="2.4" strokeLinecap="round" />
-            <circle cx="15" cy="-5" r="2" fill="#7dd3fc" stroke={ink} strokeWidth="1" />
-            <circle cx="17" cy="2" r="1.9" fill="#38bdf8" className="et-drop-fall" />
-            <circle cx="19" cy="4" r="1.7" fill="#7dd3fc" className="et-drop-fall" style={{ animationDelay: '-0.25s' }} />
-            <circle cx="15" cy="5" r="1.5" fill="#38bdf8" className="et-drop-fall" style={{ animationDelay: '-0.48s' }} />
+            <rect x="-5" y="-5" width="12" height="9" rx="2.5" fill="#38bdf8" stroke={INK} strokeWidth="1.5" />
+            <line x1="7" y1="-2" x2="14" y2="-5" stroke="#0284c7" strokeWidth="2.3" strokeLinecap="round" />
+            <circle cx="17" cy="2" r="1.8" fill="#38bdf8" className="et-drop-fall" />
+            <circle cx="19" cy="4" r="1.6" fill="#7dd3fc" className="et-drop-fall" style={{ animationDelay: '-0.25s' }} />
           </g>
         )}
         {animated && workMode === 'planting' && (
           <g transform="translate(52, 46)">
-            <circle cx="2" cy="1" r="2.2" fill="#fde047" stroke={ink} strokeWidth="1" className="et-seed-drop" />
-            <circle cx="6" cy="0" r="2" fill="#eab308" stroke={ink} strokeWidth="1" className="et-seed-drop" style={{ animationDelay: '-0.28s' }} />
-            <circle cx="4" cy="3" r="1.9" fill="#facc15" stroke={ink} strokeWidth="1" className="et-seed-drop" style={{ animationDelay: '-0.52s' }} />
+            <circle cx="2" cy="1" r="2.1" fill="#fde047" stroke={INK} strokeWidth="0.9" className="et-seed-drop" />
+            <circle cx="6" cy="0" r="1.9" fill="#eab308" stroke={INK} strokeWidth="0.9" className="et-seed-drop" style={{ animationDelay: '-0.28s' }} />
           </g>
         )}
         {animated && workMode === 'crafting' && (
           <g transform="translate(53, 40) rotate(-18)">
-            <rect x="-1.8" y="-8" width="3.6" height="14" rx="1.4" fill="#94a3b8" stroke={ink} strokeWidth="1.4" />
-            <circle cx="0" cy="-9" r="3.6" fill="#cbd5e1" stroke={ink} strokeWidth="1.4" />
+            <rect x="-1.8" y="-8" width="3.6" height="14" rx="1.4" fill="#94a3b8" stroke={INK} strokeWidth="1.3" />
+            <circle cx="0" cy="-9" r="3.4" fill="#cbd5e1" stroke={INK} strokeWidth="1.3" />
             <circle cx="4" cy="-12" r="2" fill="#fde047" className="et-sparkle" />
           </g>
         )}
         {animated && workMode === 'idle_work' && (
           <g transform="translate(52, 41) rotate(-14)">
-            <rect x="-4" y="-6" width="8" height="10" rx="1.5" fill="#fff8e7" stroke={ink} strokeWidth="1.4" />
-            <line x1="-2" y1="-2" x2="2" y2="-2" stroke="#0284c7" strokeWidth="1.3" />
-            <line x1="-2" y1="1" x2="2" y2="1" stroke="#0284c7" strokeWidth="1.3" />
+            <rect x="-4" y="-6" width="8" height="10" rx="1.5" fill="#fff8e7" stroke={INK} strokeWidth="1.35" />
+            <line x1="-2" y1="-2" x2="2" y2="-2" stroke="#0284c7" strokeWidth="1.25" />
+            <line x1="-2" y1="1" x2="2" y2="1" stroke="#0284c7" strokeWidth="1.25" />
           </g>
         )}
         {animated && workMode === 'selling' && (
           <g transform="translate(56, 36)">
-            <circle cx="0" cy="0" r="4.8" fill="#facc15" stroke={ink} strokeWidth="1.3" className="et-sparkle" />
-            <text x="0" y="2.6" textAnchor="middle" fontSize="6.5" fontWeight="900" fill={ink}>$</text>
+            <circle cx="0" cy="0" r="4.8" fill="#facc15" stroke={INK} strokeWidth="1.3" className="et-sparkle" />
+            <text x="0" y="2.6" textAnchor="middle" fontSize="6.5" fontWeight="900" fill={INK}>$</text>
           </g>
         )}
       </g>
+
       {animated && workMode === 'harvesting' && (
         <g transform="translate(32, -2)">
-          <circle cx="0" cy="0" r="6.8" fill={cropKind === 'grape' ? '#9333ea' : (cropKind === 'wheat' ? '#eab308' : (cropKind === 'carrot' || cropKind === 'pumpkin' ? '#f97316' : '#ef4444'))} stroke={ink} strokeWidth="1.7" />
+          <circle cx="0" cy="0" r="6.8" fill={cropKind === 'grape' ? '#9333ea' : (cropKind === 'wheat' ? '#eab308' : (cropKind === 'carrot' || cropKind === 'pumpkin' ? '#f97316' : '#ef4444'))} stroke={INK} strokeWidth="1.6" />
           <circle cx="-11" cy="-3" r="2.2" fill="#fde047" className="et-sparkle" />
           <circle cx="11" cy="-4" r="2" fill="#fff8e7" className="et-sparkle" style={{ animationDelay: '-0.4s' }} />
         </g>
       )}
-      {hairStyle === 'ponytail' && <ellipse cx="50" cy="24" rx="6.5" ry="9" fill={hairHex} stroke={ink} strokeWidth="2.1" transform="rotate(20 50 24)" />}
-      {hairStyle === 'bob' && <rect x="11" y="13" width="42" height="25" rx="14" fill={hairHex} stroke={ink} strokeWidth="2.3" />}
-      {hairStyle === 'bun' && <circle cx="32" cy="8.5" r="7.5" fill={hairHex} stroke={ink} strokeWidth="2.1" />}
-      <rect x="13" y="12" width="38" height="27.5" rx="14" fill={skinHex} stroke={ink} strokeWidth="2.5" />
-      <path d="M13 24 C13 10, 51 10, 51 24 C47 17.5, 42 18, 38 20 C34 15.5, 29 16, 25 20 C21 17.5, 16.5 18, 13 24 Z" fill={hairHex} stroke={ink} strokeWidth="2.1" strokeLinejoin="round" />
-      <g className={animated ? 'et-eye-blink' : undefined}>
-        <circle cx="24" cy="27.5" r="2.3" fill={ink} />
-        <circle cx="40" cy="27.5" r="2.3" fill={ink} />
-      </g>
-      <ellipse cx="19.5" cy="31" rx="3" ry="1.6" fill="#fca5a5" opacity="0.85" />
-      <ellipse cx="44.5" cy="31" rx="3" ry="1.6" fill="#fca5a5" opacity="0.85" />
-      <path d="M29.5 32 Q32 34.5 34.5 32" fill="none" stroke={ink} strokeWidth="1.9" strokeLinecap="round" />
+
+      {/* Back Hair Layer */}
+      {isFemale && <rect x="10" y="15" width="44" height="24" rx="12" fill={hairHex} stroke={INK} strokeWidth="1.85" />}
+      {hairStyle === 'ponytail' && <ellipse cx="51" cy="25" rx="6.2" ry="8.8" fill={hairHex} stroke={INK} strokeWidth="1.85" transform="rotate(20 51 25)" />}
+      {hairStyle === 'bun' && <circle cx="32" cy="8.5" r="7.2" fill={hairHex} stroke={INK} strokeWidth="1.85" />}
+
+      {/* Storybook Face */}
+      <StorybookFace skinHex={skinHex} isFemale={isFemale} animated={animated} />
+
+      {/* Front Fringe (softer for female, textured boyish crop for male) */}
+      {isFemale ? (
+        <path d="M13 24 C13 10.5, 51 10.5, 51 24 C46 17, 40 19, 32 18.5 C24 19, 18 17, 13 24 Z" fill={hairHex} stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+      ) : (
+        <path d="M13 23 C13 9.5, 51 9.5, 51 23 L46 18 L41 21 L35 16.5 L28 21 L22 17 L13 23 Z" fill={hairHex} stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+      )}
+
+      {/* Cute Female Ribbon Bow Clip */}
+      {isFemale && acc === 'none' && (
+        <g transform="translate(46, 15) rotate(18)">
+          <ellipse cx="-4.5" cy="0" rx="4.5" ry="2.8" fill="#fb7185" stroke={INK} strokeWidth="1.2" />
+          <ellipse cx="4.5" cy="0" rx="4.5" ry="2.8" fill="#fb7185" stroke={INK} strokeWidth="1.2" />
+          <circle cx="0" cy="0" r="2.2" fill="#fda4af" stroke={INK} strokeWidth="1.1" />
+        </g>
+      )}
+
       {acc === 'glasses' && (
-        <g fill="none" stroke={ink} strokeWidth="1.9">
+        <g fill="none" stroke={INK} strokeWidth="1.8">
           <circle cx="24" cy="27.5" r="5" /><circle cx="40" cy="27.5" r="5" /><line x1="29" y1="27.5" x2="35" y2="27.5" />
         </g>
       )}
       {acc === 'straw_hat' && (
         <g>
-          <ellipse cx="32" cy="14" rx="22" ry="6.2" fill="#f5c967" stroke={ink} strokeWidth="2.2" />
-          <path d="M19 14 C19 3, 45 3, 45 14 Z" fill="#f2b84b" stroke={ink} strokeWidth="2.2" />
-          <rect x="19" y="10.2" width="26" height="3.6" fill={P.roofRed} stroke={ink} strokeWidth="1.2" />
+          <ellipse cx="32" cy="14" rx="22" ry="6" fill="#f5c967" stroke={INK} strokeWidth="1.9" />
+          <path d="M19 14 C19 3, 45 3, 45 14 Z" fill="#f2b84b" stroke={INK} strokeWidth="1.9" />
+          <rect x="19" y="10.2" width="26" height="3.5" fill={P.roofRed} stroke={INK} strokeWidth="1.1" />
         </g>
       )}
       {acc === 'chef_hat' && (
         <g>
-          <rect x="20" y="9" width="24" height="7" rx="2.5" fill="#fff8e7" stroke={ink} strokeWidth="2" />
-          <circle cx="24" cy="7" r="5.5" fill="#fff8e7" stroke={ink} strokeWidth="2" />
-          <circle cx="32" cy="5.5" r="6" fill="#fff8e7" stroke={ink} strokeWidth="2" />
-          <circle cx="40" cy="7" r="5.5" fill="#fff8e7" stroke={ink} strokeWidth="2" />
+          <rect x="20" y="9" width="24" height="7" rx="2.5" fill="#fff8e7" stroke={INK} strokeWidth="1.8" />
+          <circle cx="24" cy="7" r="5.5" fill="#fff8e7" stroke={INK} strokeWidth="1.8" />
+          <circle cx="32" cy="5.5" r="6" fill="#fff8e7" stroke={INK} strokeWidth="1.8" />
+          <circle cx="40" cy="7" r="5.5" fill="#fff8e7" stroke={INK} strokeWidth="1.8" />
         </g>
       )}
       {acc === 'crown' && (
-        <path d="M19 14 L21 4 L28 10 L32 2 L36 10 L43 4 L45 14 Z" fill="#facc15" stroke={ink} strokeWidth="2" strokeLinejoin="round" />
+        <path d="M19 14 L21 4 L28 10 L32 2 L36 10 L43 4 L45 14 Z" fill="#facc15" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
       )}
     </g>
   );
@@ -492,144 +546,348 @@ export function ChibiAvatarSvg({ avatar = {}, size = 50, animated = false, workM
 }
 
 // ==========================================
-// 2. DYNAMIC HARVESTER NPC (EMPTY BASKET GOING OUT, FULL BASKET RETURNING!)
+// 2. UNIFIED STORYBOOK NPC CHARACTERS (100% SAME ARTIST STYLE!)
 // ==========================================
-function HarvesterNpcArtwork({ cropColor = '#ef4444', fillRef = null }) {
-  const ink = P.outline;
+function PlanterNpcArtwork() {
   return (
-    <g transform="translate(-28, -42) scale(0.9)">
-      <ellipse cx="32" cy="60" rx="16" ry="5" fill={ink} opacity="0.22" />
-      <ellipse cx="24" cy="55" rx="5" ry="3.8" fill="#7a5030" stroke={ink} strokeWidth="2" />
-      <ellipse cx="40" cy="55" rx="5" ry="3.8" fill="#7a5030" stroke={ink} strokeWidth="2" />
-      <path d="M17 40 C17 34, 47 34, 47 40 L48 52 C48 55, 16 55, 16 52 Z" fill="#f472b6" stroke={ink} strokeWidth="2.3" />
-      <path d="M23 39 L41 39 L42 53 L22 53 Z" fill="#fff8e7" opacity="0.92" />
-      <rect x="13" y="13" width="38" height="26" rx="13" fill="#fde2cc" stroke={ink} strokeWidth="2.4" />
-      <path d="M13 24 C13 10, 51 10, 51 24 C46 17, 41 18, 36 20 C32 16, 27 16, 22 20 C18 17, 15 19, 13 24 Z" fill="#7c2d12" stroke={ink} strokeWidth="2" />
-      <circle cx="24" cy="27" r="2.2" fill={ink} />
-      <circle cx="40" cy="27" r="2.2" fill={ink} />
-      <ellipse cx="19.5" cy="30.5" rx="2.8" ry="1.5" fill="#fca5a5" />
-      <ellipse cx="44.5" cy="30.5" rx="2.8" ry="1.5" fill="#fca5a5" />
-      <path d="M29.5 31.5 Q32 34 34.5 31.5" fill="none" stroke={ink} strokeWidth="1.8" strokeLinecap="round" />
-      {/* Woven Basket held in front */}
+    <g transform="translate(-28, -44) scale(0.9)">
+      <ellipse cx="32" cy="60" rx="15" ry="5" fill={INK} opacity="0.22" />
+      <ellipse cx="24" cy="55" rx="5" ry="3.8" fill="#7a5030" stroke={INK} strokeWidth="1.85" />
+      <ellipse cx="40" cy="55" rx="5" ry="3.8" fill="#7a5030" stroke={INK} strokeWidth="1.85" />
+      <path d="M17 40 C17 34.5, 47 34.5, 47 40 L48 53 C48 56, 16 56, 16 53 Z" fill="#16a34a" stroke={INK} strokeWidth="1.85" />
+      <path d="M17 46 L47 46 L48 54 L16 54 Z" fill="#92400e" stroke={INK} strokeWidth="1.2" />
+      <ellipse cx="14.5" cy="46" rx="4.2" ry="3.6" fill="#fcd9b6" stroke={INK} strokeWidth="1.7" />
+      <ellipse cx="49.5" cy="46" rx="4.2" ry="3.6" fill="#fcd9b6" stroke={INK} strokeWidth="1.7" />
+      <rect x="50" y="38" width="3.2" height="14" rx="1" fill="#78350f" stroke={INK} strokeWidth="1.1" />
+      <ellipse cx="51.6" cy="36" rx="4.2" ry="2.8" fill="#94a3b8" stroke={INK} strokeWidth="1.2" />
+      <StorybookFace skinHex="#fcd9b6" isFemale={false} />
+      <path d="M13 22 C13 10, 51 10, 51 22 Z" fill="#78350f" stroke={INK} strokeWidth="1.6" />
+      <ellipse cx="32" cy="14" rx="22" ry="5.8" fill="#f5c967" stroke={INK} strokeWidth="1.9" />
+      <path d="M19 14 C19 4, 45 4, 45 14 Z" fill="#f2b84b" stroke={INK} strokeWidth="1.9" />
+      <rect x="19" y="10.2" width="26" height="3.2" fill="#16a34a" stroke={INK} strokeWidth="1" />
+    </g>
+  );
+}
+
+function HarvesterNpcArtwork({ cropColor = '#ef4444', fillRef = null }) {
+  return (
+    <g transform="translate(-28, -44) scale(0.9)">
+      <ellipse cx="32" cy="60" rx="16" ry="5" fill={INK} opacity="0.22" />
+      <ellipse cx="24" cy="55" rx="5" ry="3.8" fill="#7a5030" stroke={INK} strokeWidth="1.85" />
+      <ellipse cx="40" cy="55" rx="5" ry="3.8" fill="#7a5030" stroke={INK} strokeWidth="1.85" />
+      <path d="M18 40 C18 35, 46 35, 46 40 L51 54 C42 57, 22 57, 13 54 Z" fill="#f472b6" stroke={INK} strokeWidth="1.85" />
+      <path d="M23 39 L41 39 L43 52 L21 52 Z" fill="#fff8e7" opacity="0.9" stroke={INK} strokeWidth="1" />
+      <rect x="10" y="15" width="44" height="23" rx="11.5" fill="#7c2d12" stroke={INK} strokeWidth="1.85" />
+      <StorybookFace skinHex="#fde2cc" isFemale />
+      <path d="M13 24 C13 10.5, 51 10.5, 51 24 C46 17, 40 19, 32 18.5 C24 19, 18 17, 13 24 Z" fill="#7c2d12" stroke={INK} strokeWidth="1.8" />
       <g transform="translate(36, 40)">
-        {/* Dynamic Crop Pile (toggled empty/full by RAF loop without re-render!) */}
         <g ref={fillRef} style={{ display: 'none' }}>
-          <circle cx="6" cy="2" r="5" fill={cropColor} stroke={ink} strokeWidth="1.3" />
-          <circle cx="13" cy="1" r="5.2" fill={cropColor} stroke={ink} strokeWidth="1.3" />
-          <circle cx="19" cy="3" r="4.8" fill={cropColor} stroke={ink} strokeWidth="1.3" />
+          <circle cx="6" cy="2" r="5" fill={cropColor} stroke={INK} strokeWidth="1.25" />
+          <circle cx="13" cy="1" r="5.2" fill={cropColor} stroke={INK} strokeWidth="1.25" />
+          <circle cx="19" cy="3" r="4.8" fill={cropColor} stroke={INK} strokeWidth="1.25" />
           <circle cx="10" cy="-2" r="4" fill="#fde047" opacity="0.45" />
         </g>
-        <path d="M0 4 L25 4 L21 15 L4 15 Z" fill="#d49a68" stroke={ink} strokeWidth="1.9" strokeLinejoin="round" />
-        <line x1="3" y1="8.5" x2="22" y2="8.5" stroke="#9c6b43" strokeWidth="1.4" />
-        <line x1="9" y1="4" x2="9" y2="15" stroke="#9c6b43" strokeWidth="1.2" />
-        <line x1="16" y1="4" x2="16" y2="15" stroke="#9c6b43" strokeWidth="1.2" />
-        <path d="M3 4 Q12.5 -8 22 4" fill="none" stroke="#9c6b43" strokeWidth="1.8" />
+        <path d="M0 4 L25 4 L21 15 L4 15 Z" fill="#d49a68" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+        <line x1="3" y1="8.5" x2="22" y2="8.5" stroke="#9c6b43" strokeWidth="1.3" />
+        <path d="M3 4 Q12.5 -8 22 4" fill="none" stroke="#9c6b43" strokeWidth="1.7" />
+      </g>
+    </g>
+  );
+}
+
+function SellerNpcArtwork() {
+  return (
+    <g transform="translate(-28, -44) scale(0.9)">
+      <ellipse cx="32" cy="60" rx="15" ry="5" fill={INK} opacity="0.22" />
+      <ellipse cx="24" cy="55" rx="5" ry="3.8" fill="#334155" stroke={INK} strokeWidth="1.85" />
+      <ellipse cx="40" cy="55" rx="5" ry="3.8" fill="#334155" stroke={INK} strokeWidth="1.85" />
+      <path d="M17 40 C17 34.5, 47 34.5, 47 40 L48 53 C48 56, 16 56, 16 53 Z" fill="#0284c7" stroke={INK} strokeWidth="1.85" />
+      <path d="M23 40 L41 40 L41 53 L23 53 Z" fill="#f59e0b" opacity="0.9" stroke={INK} strokeWidth="1.1" />
+      <StorybookFace skinHex="#fcd9b6" isFemale={false} />
+      <path d="M12 20 C12 9, 52 9, 52 20 Z" fill="#0369a1" stroke={INK} strokeWidth="1.85" />
+      <ellipse cx="38" cy="20" rx="15" ry="3.2" fill="#0284c7" stroke={INK} strokeWidth="1.5" />
+      <g transform="translate(38, 41)">
+        <rect x="0" y="0" width="18" height="14" rx="2.5" fill="#d49a68" stroke={INK} strokeWidth="1.6" />
+        <line x1="0" y1="6.5" x2="18" y2="6.5" stroke="#9c6b43" strokeWidth="1.3" />
       </g>
     </g>
   );
 }
 
 // ==========================================
-// 3. REGION-SPECIFIC ANIMATED CHEF (UNIQUE WORK ANIMATION PER REGION!)
+// 3. REGION-SPECIFIC ANIMATED CHEF (PAUSES CALMLY WHEN FACTORIES ARE IDLE!)
 // ==========================================
-function RegionChefArtwork({ regionId = 'tomato_education', x = 388, y = 376, level = 1 }) {
-  const ink = P.outline;
+function RegionChefArtwork({ regionId = 'tomato_education', x = 396, y = 364, level = 1, isWorking = false }) {
   return (
     <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
-      <g className="et-hero-waddle" style={{ animationDuration: '0.9s' }}>
+      <g className="et-hero-waddle" style={{ animationDuration: isWorking ? '0.88s' : '2.2s' }}>
         <g transform="translate(-28, -46) scale(0.92)">
-          <ellipse cx="32" cy="60" rx="15" ry="5" fill={ink} opacity="0.24" />
-          <ellipse cx="24" cy="55" rx="5" ry="3.8" fill="#475569" stroke={ink} strokeWidth="2" />
-          <ellipse cx="40" cy="55" rx="5" ry="3.8" fill="#475569" stroke={ink} strokeWidth="2" />
-          <path d="M17 40 C17 34, 47 34, 47 40 L48 52 C48 55, 16 55, 16 52 Z" fill="#fff8e7" stroke={ink} strokeWidth="2.3" />
+          <ellipse cx="32" cy="60" rx="15" ry="5" fill={INK} opacity="0.24" />
+          <ellipse cx="24" cy="55" rx="5" ry="3.8" fill="#475569" stroke={INK} strokeWidth="1.85" />
+          <ellipse cx="40" cy="55" rx="5" ry="3.8" fill="#475569" stroke={INK} strokeWidth="1.85" />
+          <path d="M17 40 C17 34, 47 34, 47 40 L48 52 C48 55, 16 55, 16 52 Z" fill="#fff8e7" stroke={INK} strokeWidth="1.85" />
           <path d="M23 41 L41 41 L42 53 L22 53 Z" fill="#dc2626" opacity="0.88" />
-          <rect x="13" y="14" width="38" height="25" rx="13" fill="#fcd9b6" stroke={ink} strokeWidth="2.4" />
-          <g className="et-eye-blink">
-            <circle cx="24" cy="27.5" r="2.2" fill={ink} />
-            <circle cx="40" cy="27.5" r="2.2" fill={ink} />
-          </g>
-          <path d="M29.5 32 Q32 34.5 34.5 32" fill="none" stroke={ink} strokeWidth="1.9" strokeLinecap="round" />
-          {/* Tall Chef Hat */}
-          <rect x="19" y="10" width="26" height="7" rx="2.5" fill="#ffffff" stroke={ink} strokeWidth="2" />
-          <circle cx="24" cy="7" r="5.8" fill="#ffffff" stroke={ink} strokeWidth="2" />
-          <circle cx="32" cy="5" r="6.4" fill="#ffffff" stroke={ink} strokeWidth="2" />
-          <circle cx="40" cy="7" r="5.8" fill="#ffffff" stroke={ink} strokeWidth="2" />
+          <StorybookFace skinHex="#fcd9b6" isFemale={false} animated />
+          <rect x="19" y="10" width="26" height="7" rx="2.5" fill="#ffffff" stroke={INK} strokeWidth="1.8" />
+          <circle cx="24" cy="7" r="5.8" fill="#ffffff" stroke={INK} strokeWidth="1.8" />
+          <circle cx="32" cy="5" r="6.4" fill="#ffffff" stroke={INK} strokeWidth="1.8" />
+          <circle cx="40" cy="7" r="5.8" fill="#ffffff" stroke={INK} strokeWidth="1.8" />
 
-          {/* Unique animated workstation prop per region */}
-          <g className="et-arm-work">
+          <g className={isWorking ? 'et-arm-work' : undefined}>
             {regionId === 'tomato_education' && (
               <g transform="translate(50, 44)">
-                <circle cx="0" cy="0" r="6.2" fill="#ef4444" stroke={ink} strokeWidth="1.5" />
-                <circle cx="-5" cy="-6" r="2.3" fill="#7dd3fc" stroke="#0284c7" strokeWidth="1" className="et-drop-fall" />
-                <circle cx="5" cy="-5" r="2" fill="#bae6fd" stroke="#0284c7" strokeWidth="0.9" className="et-drop-fall" style={{ animationDelay: '-0.3s' }} />
-                <circle cx="0" cy="-10" r="2.6" fill="#e0f2fe" opacity="0.9" className="et-steam" />
+                <circle cx="0" cy="0" r="6.2" fill="#ef4444" stroke={INK} strokeWidth="1.5" />
+                {isWorking && (
+                  <>
+                    <circle cx="-5" cy="-6" r="2.3" fill="#7dd3fc" stroke="#0284c7" strokeWidth="1" className="et-drop-fall" />
+                    <circle cx="5" cy="-5" r="2" fill="#bae6fd" stroke="#0284c7" strokeWidth="0.9" className="et-drop-fall" style={{ animationDelay: '-0.3s' }} />
+                    <circle cx="0" cy="-10" r="2.6" fill="#e0f2fe" opacity="0.9" className="et-steam" />
+                  </>
+                )}
               </g>
             )}
             {regionId === 'wheat_environment' && (
               <g transform="translate(50, 45)">
-                <ellipse cx="0" cy="1" rx="8" ry="5" fill="#fef3c7" stroke={ink} strokeWidth="1.6" />
-                <circle cx="-4" cy="-6" r="3" fill="#ffffff" opacity="0.85" className="et-steam" />
-                <circle cx="5" cy="-8" r="2.2" fill="#fb923c" className="et-sparkle" />
+                <ellipse cx="0" cy="1" rx="8" ry="5" fill="#fef3c7" stroke={INK} strokeWidth="1.5" />
+                {isWorking && (
+                  <>
+                    <circle cx="-4" cy="-6" r="3" fill="#ffffff" opacity="0.85" className="et-steam" />
+                    <circle cx="5" cy="-8" r="2.2" fill="#fb923c" className="et-sparkle" />
+                  </>
+                )}
               </g>
             )}
             {regionId === 'dairy_cheese' && (
               <g transform="translate(50, 43)">
-                <rect x="-5" y="-4" width="10" height="9" rx="2" fill="#facc15" stroke={ink} strokeWidth="1.5" />
+                <rect x="-5" y="-4" width="10" height="9" rx="2" fill="#facc15" stroke={INK} strokeWidth="1.5" />
                 <line x1="0" y1="-11" x2="0" y2="-4" stroke="#7a5030" strokeWidth="2.5" />
-                <circle cx="6" cy="-6" r="2" fill="#fef9c3" className="et-drop-fall" />
+                {isWorking && <circle cx="6" cy="-6" r="2" fill="#fef9c3" className="et-drop-fall" />}
               </g>
             )}
             {regionId === 'coffee_cafe' && (
               <g transform="translate(50, 42)">
-                <rect x="-5" y="-4" width="10" height="10" rx="2" fill="#78350f" stroke={ink} strokeWidth="1.5" />
-                <path d="M5 -2 Q9 0 5 4" fill="none" stroke={ink} strokeWidth="1.5" />
-                <circle cx="0" cy="-10" r="3" fill="#fff8e7" opacity="0.85" className="et-steam" />
-                <circle cx="3" cy="-15" r="2.4" fill="#fff8e7" opacity="0.7" className="et-steam" style={{ animationDelay: '-0.8s' }} />
+                <rect x="-5" y="-4" width="10" height="10" rx="2" fill="#78350f" stroke={INK} strokeWidth="1.5" />
+                <path d="M5 -2 Q9 0 5 4" fill="none" stroke={INK} strokeWidth="1.5" />
+                {isWorking && (
+                  <>
+                    <circle cx="0" cy="-10" r="3" fill="#fff8e7" opacity="0.85" className="et-steam" />
+                    <circle cx="3" cy="-15" r="2.4" fill="#fff8e7" opacity="0.7" className="et-steam" style={{ animationDelay: '-0.8s' }} />
+                  </>
+                )}
               </g>
             )}
             {regionId === 'carrot_garden' && (
               <g transform="translate(50, 44)">
-                <ellipse cx="0" cy="0" rx="7" ry="3.2" fill="#f97316" stroke={ink} strokeWidth="1.4" />
-                <circle cx="6" cy="-4" r="2.2" fill="#fb923c" stroke={ink} strokeWidth="0.9" className="et-seed-drop" />
-                <circle cx="-4" cy="-6" r="2" fill="#7dd3fc" className="et-drop-fall" />
+                <ellipse cx="0" cy="0" rx="7" ry="3.2" fill="#f97316" stroke={INK} strokeWidth="1.4" />
+                {isWorking && (
+                  <>
+                    <circle cx="6" cy="-4" r="2.2" fill="#fb923c" stroke={INK} strokeWidth="0.9" className="et-seed-drop" />
+                    <circle cx="-4" cy="-6" r="2" fill="#7dd3fc" className="et-drop-fall" />
+                  </>
+                )}
               </g>
             )}
             {regionId === 'mushroom_forest' && (
               <g transform="translate(50, 44)">
-                <path d="M-6 2 Q0 -8 6 2 Z" fill="#b45309" stroke={ink} strokeWidth="1.4" />
-                <rect x="-2" y="2" width="4" height="5" fill="#fef3c7" stroke={ink} strokeWidth="1.2" />
-                <circle cx="0" cy="-9" r="2.2" fill="#fde047" className="et-sparkle" />
+                <path d="M-6 2 Q0 -8 6 2 Z" fill="#b45309" stroke={INK} strokeWidth="1.4" />
+                <rect x="-2" y="2" width="4" height="5" fill="#fef3c7" stroke={INK} strokeWidth="1.2" />
+                {isWorking && <circle cx="0" cy="-9" r="2.2" fill="#fde047" className="et-sparkle" />}
               </g>
             )}
             {regionId === 'vineyard_cellar' && (
               <g transform="translate(50, 44)">
-                <circle cx="-2" cy="-2" r="3.4" fill="#9333ea" stroke={ink} strokeWidth="1.1" />
-                <circle cx="3" cy="-2" r="3.4" fill="#7e22ce" stroke={ink} strokeWidth="1.1" />
-                <circle cx="0.5" cy="2" r="3.4" fill="#a855f7" stroke={ink} strokeWidth="1.1" />
-                <circle cx="4" cy="6" r="2" fill="#a855f7" className="et-drop-fall" />
+                <circle cx="-2" cy="-2" r="3.4" fill="#9333ea" stroke={INK} strokeWidth="1.1" />
+                <circle cx="3" cy="-2" r="3.4" fill="#7e22ce" stroke={INK} strokeWidth="1.1" />
+                <circle cx="0.5" cy="2" r="3.4" fill="#a855f7" stroke={INK} strokeWidth="1.1" />
+                {isWorking && <circle cx="4" cy="6" r="2" fill="#a855f7" className="et-drop-fall" />}
               </g>
             )}
           </g>
         </g>
       </g>
-      <AutoBadge label={`Bếp Lv.${level}`} color="#d97706" y={-58} />
+      <AutoBadge label={isWorking ? `Bếp Lv.${level}` : `Chờ NL Lv.${level}`} color={isWorking ? '#d97706' : '#64748b'} y={-58} />
     </g>
   );
 }
 
+// Exported matching Shop portrait component so Shop & Map characters look 100% unified!
+export function NpcRoleIcon({ roleId = 'auto_planter', size = 50 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 64 68" aria-hidden="true">
+      {roleId === 'auto_planter' && <g transform="translate(29, 44)"><PlanterNpcArtwork /></g>}
+      {roleId === 'auto_harvester' && <g transform="translate(28, 44)"><HarvesterNpcArtwork cropColor="#ef4444" /></g>}
+      {roleId === 'auto_chef' && (
+        <g>
+          <ellipse cx="32" cy="60" rx="15" ry="5" fill={INK} opacity="0.22" />
+          <path d="M17 40 C17 34, 47 34, 47 40 L48 53 C48 56, 16 56, 16 53 Z" fill="#fff8e7" stroke={INK} strokeWidth="1.85" />
+          <path d="M23 41 L41 41 L42 53 L22 53 Z" fill="#dc2626" opacity="0.88" />
+          <StorybookFace skinHex="#fcd9b6" isFemale={false} />
+          <rect x="19" y="10" width="26" height="7" rx="2.5" fill="#ffffff" stroke={INK} strokeWidth="1.8" />
+          <circle cx="24" cy="7" r="5.8" fill="#ffffff" stroke={INK} strokeWidth="1.8" />
+          <circle cx="32" cy="5" r="6.4" fill="#ffffff" stroke={INK} strokeWidth="1.8" />
+          <circle cx="40" cy="7" r="5.8" fill="#ffffff" stroke={INK} strokeWidth="1.8" />
+        </g>
+      )}
+      {roleId === 'auto_seller' && <g transform="translate(28, 44)"><SellerNpcArtwork /></g>}
+    </svg>
+  );
+}
+
 // ==========================================
-// 5-STAGE PROGRESSIVE CROP GROWTH OVERLAY
+// 4. LIVING AMBIENT WORLD MOTION (WINDMILLS, GEARS, SMOKE, WATER, FIREFLIES, LEAVES)
+// ==========================================
+function AmbientWorldMotion({ regionId, factories = {}, nowMs = 0 }) {
+  const anyProcessing = Object.values(factories || {}).some(f => f?.state === 'processing' && (f?.readyAtMs || 0) > nowMs);
+  const juiceRunning = factories?.juice_factory?.state === 'processing' && (factories?.juice_factory?.readyAtMs || 0) > nowMs;
+  const cheeseRunning = factories?.cheese_factory?.state === 'processing' && (factories?.cheese_factory?.readyAtMs || 0) > nowMs;
+  const cafeRunning = factories?.cafe_roastery?.state === 'processing' && (factories?.cafe_roastery?.readyAtMs || 0) > nowMs;
+
+  if (regionId === 'wheat_environment') {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        {/* Rotating Windmill Blades right over painted hub */}
+        <g transform="translate(946, 134)">
+          <g className="et-spin" style={{ animationDuration: '9s' }}>
+            {[0, 90, 180, 270].map(deg => (
+              <g key={deg} transform={`rotate(${deg})`}>
+                <rect x="-4" y="-56" width="8" height="54" rx="2" fill="#f5e6c8" stroke={INK} strokeWidth="1.6" />
+                <rect x="4" y="-52" width="12" height="36" rx="1.5" fill="#fff8e7" stroke={INK} strokeWidth="1.2" opacity="0.92" />
+              </g>
+            ))}
+            <circle cx="0" cy="0" r="8" fill="#7a5030" stroke={INK} strokeWidth="2" />
+          </g>
+        </g>
+        {/* Bakery chimney smoke */}
+        <circle cx="624" cy="88" r="8" fill="#fff8e7" className="et-steam" />
+        <circle cx="634" cy="76" r="10" fill="#fff8e7" className="et-steam" style={{ animationDelay: '-1.1s' }} />
+      </g>
+    );
+  }
+
+  if (regionId === 'dairy_cheese') {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        <g transform="translate(258, 70)">
+          <g className="et-spin" style={{ animationDuration: '11s' }}>
+            {[0, 90, 180, 270].map(deg => (
+              <rect key={deg} x="-3" y="-34" width="6" height="32" rx="1.5" fill="#f5e6c8" stroke={INK} strokeWidth="1.3" transform={`rotate(${deg})`} />
+            ))}
+            <circle cx="0" cy="0" r="5" fill="#7a5030" stroke={INK} strokeWidth="1.5" />
+          </g>
+        </g>
+        {cheeseRunning && (
+          <g transform="translate(598, 352)">
+            <g className="et-spin" style={{ animationDuration: '3.2s' }}>
+              <circle cx="0" cy="0" r="14" fill="none" stroke="#f59e0b" strokeWidth="4" strokeDasharray="6 4" />
+            </g>
+          </g>
+        )}
+        <circle cx="424" cy="92" r="8" fill="#fff8e7" className="et-steam" />
+      </g>
+    );
+  }
+
+  if (regionId === 'tomato_education') {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        {juiceRunning && (
+          <>
+            <g transform="translate(548, 366)">
+              <g className="et-spin" style={{ animationDuration: '2.8s' }}>
+                <circle cx="0" cy="0" r="12" fill="none" stroke="#f59e0b" strokeWidth="3.5" strokeDasharray="5 4" />
+              </g>
+            </g>
+            <circle cx="526" cy="272" r="8" fill="#fff8e7" className="et-steam" />
+            <circle cx="536" cy="262" r="6.5" fill="#fff8e7" className="et-steam" style={{ animationDelay: '-1.1s' }} />
+          </>
+        )}
+      </g>
+    );
+  }
+
+  if (regionId === 'coffee_cafe') {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        <circle cx="575" cy="224" r="12" fill="#fde047" opacity="0.32" className="et-hero-ring" />
+        <circle cx="578" cy="354" r="10" fill="#fde047" opacity="0.28" className="et-hero-ring" />
+        {cafeRunning && (
+          <g transform="translate(638, 256)">
+            <g className="et-spin" style={{ animationDuration: '3.2s' }}>
+              <circle cx="0" cy="0" r="11" fill="none" stroke="#eab308" strokeWidth="3.5" strokeDasharray="5 4" />
+            </g>
+          </g>
+        )}
+        <ellipse cx="180" cy="110" rx="6" ry="3.5" fill="#ea580c" className="et-leaf-drift" />
+        <ellipse cx="920" cy="140" rx="5.5" ry="3.2" fill="#d97706" className="et-leaf-drift" style={{ animationDelay: '-2.1s' }} />
+      </g>
+    );
+  }
+
+  if (regionId === 'carrot_garden') {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        <circle cx="460" cy="160" r="7.5" fill="#fff8e7" className="et-steam" />
+        <circle cx="646" cy="148" r="7.5" fill="#fff8e7" className="et-steam" style={{ animationDelay: '-1.2s' }} />
+        <line x1="454" y1="330" x2="454" y2="352" stroke="#38bdf8" strokeWidth="4" strokeLinecap="round" strokeDasharray="4 4" className="et-drop-fall" />
+      </g>
+    );
+  }
+
+  if (regionId === 'mushroom_forest') {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        {[[180, 140], [340, 290], [740, 180], [920, 420], [520, 560]].map(([fx, fy], i) => (
+          <circle key={i} cx={fx} cy={fy} r="4.5" fill="#fef08a" className="et-firefly" style={{ animationDelay: `${-i * 0.7}s` }} />
+        ))}
+      </g>
+    );
+  }
+
+  if (regionId === 'vineyard_cellar') {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        <ellipse cx="260" cy="95" rx="5.5" ry="3" fill="#65a30d" className="et-leaf-drift" />
+        <ellipse cx="910" cy="120" rx="5" ry="3" fill="#84cc16" className="et-leaf-drift" style={{ animationDelay: '-1.8s' }} />
+        {anyProcessing && <circle cx="470" cy="318" r="14" fill="#c084fc" opacity="0.28" className="et-hero-ring" />}
+      </g>
+    );
+  }
+
+  return null;
+}
+
+// ==========================================
+// 5. PROGRESSIVE 5-STAGE CROP OVERLAY (+ OPTIONAL WOODEN FENCE!)
 // ==========================================
 function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
-  const { poly, vineMask } = zone;
+  const { poly, vineMask, drawOwnFence } = zone;
   const cx = poly.reduce((s, p) => s + p[0], 0) / 4;
   const cy = poly.reduce((s, p) => s + p[1], 0) / 4;
+
+  const renderFenceBorder = () => {
+    if (!drawOwnFence) return null;
+    return (
+      <g stroke={INK} strokeWidth="1.8" strokeLinejoin="round">
+        <polygon points={polyStr(poly)} fill="none" stroke="#9c6b43" strokeWidth="6.5" />
+        <polygon points={polyStr(poly)} fill="none" stroke={INK} strokeWidth="1.4" />
+        {poly.map(([px, py], i) => (
+          <rect key={i} x={px - 4} y={py - 10} width="8" height="14" rx="2" fill="#b47b4c" stroke={INK} strokeWidth="1.5" />
+        ))}
+      </g>
+    );
+  };
 
   if (plot && plot.unlocked && plot.state === 'growing') {
     const remainMs = Math.max(0, (plot.readyAtMs || 0) - nowMs);
     if (remainMs <= 0) {
       return (
         <g style={{ pointerEvents: 'none' }}>
+          {drawOwnFence && (
+            <>
+              <polygon points={polyStr(poly)} fill="#8b5c34" opacity="0.88" />
+              {renderFenceBorder()}
+            </>
+          )}
           <circle cx={cx - 32} cy={cy - 18} r="4.5" fill="#fde047" className="et-sparkle" />
           <circle cx={cx + 28} cy={cy - 10} r="3.5" fill="#fff8e7" className="et-sparkle" style={{ animationDelay: '-0.6s' }} />
           <circle cx={cx} cy={cy + 8} r="4" fill="#fde047" className="et-sparkle" style={{ animationDelay: '-1.1s' }} />
@@ -640,24 +898,19 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
 
   const spots = [];
   for (let r = 0; r < 3; r += 1) {
-    for (let c = 0; c < 3; c += 1) {
-      spots.push(bilerpDiamond(poly, 0.22 + c * 0.28, 0.22 + r * 0.28));
-    }
+    for (let c = 0; c < 3; c += 1) spots.push(bilerpDiamond(poly, 0.22 + c * 0.28, 0.22 + r * 0.28));
   }
 
-  const renderMask = () => vineMask ? (
-    <ellipse cx={vineMask.cx} cy={vineMask.cy} rx={vineMask.rx} ry={vineMask.ry} fill={vineMask.fill} opacity="0.96" />
-  ) : null;
-
+  const renderMask = () => vineMask ? <ellipse cx={vineMask.cx} cy={vineMask.cy} rx={vineMask.rx} ry={vineMask.ry} fill={vineMask.fill} opacity="0.96" /> : null;
   const renderBackFence = () => {
     if (!vineMask) return null;
     const [N, E, , W] = poly;
     return (
-      <g stroke={P.outline} strokeWidth="2" strokeLinecap="round">
+      <g stroke={INK} strokeWidth="2" strokeLinecap="round">
         <line x1={W[0] + 6} y1={W[1] - 10} x2={N[0]} y2={N[1] - 10} stroke={P.fenceWood} strokeWidth="6" />
         <line x1={N[0]} y1={N[1] - 10} x2={E[0] - 6} y2={E[1] - 10} stroke={P.fenceWood} strokeWidth="6" />
-        <line x1={W[0] + 6} y1={W[1] - 10} x2={N[0]} y2={N[1] - 10} stroke={P.outline} strokeWidth="1.5" />
-        <line x1={N[0]} y1={N[1] - 10} x2={E[0] - 6} y2={E[1] - 10} stroke={P.outline} strokeWidth="1.5" />
+        <line x1={W[0] + 6} y1={W[1] - 10} x2={N[0]} y2={N[1] - 10} stroke={INK} strokeWidth="1.5" />
+        <line x1={N[0]} y1={N[1] - 10} x2={E[0] - 6} y2={E[1] - 10} stroke={INK} strokeWidth="1.5" />
       </g>
     );
   };
@@ -665,19 +918,16 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
   if (!plot || !plot.unlocked) {
     return (
       <g style={{ pointerEvents: 'none' }}>
-        {renderMask()}
-        {renderBackFence()}
+        {renderMask()}{renderBackFence()}
         <polygon points={polyStr(poly)} fill="#8aa856" stroke="#5f7836" strokeWidth="2.5" opacity="0.96" />
         {spots.slice(0, 6).map(([sx, sy], idx) => (
-          <g key={idx} transform={`translate(${sx}, ${sy})`}>
-            <path d="M-8 4 Q-4 -8 0 4 Q4 -10 9 4 Z" fill="#6d8d3d" stroke="#4e342e" strokeWidth="1.2" opacity="0.9" />
-          </g>
+          <path key={idx} transform={`translate(${sx}, ${sy})`} d="M-8 4 Q-4 -8 0 4 Q4 -10 9 4 Z" fill="#6d8d3d" stroke={INK} strokeWidth="1.2" opacity="0.9" />
         ))}
         <g transform={`translate(${cx}, ${cy + 4})`}>
-          <ellipse cx="0" cy="4" rx="14" ry="8" fill="#7a5030" stroke={P.outline} strokeWidth="2" />
-          <ellipse cx="0" cy="0" rx="12" ry="6" fill="#c79563" stroke={P.outline} strokeWidth="1.8" />
-          <ellipse cx="0" cy="0" rx="6" ry="3" fill="none" stroke="#8a5a32" strokeWidth="1.2" />
+          <ellipse cx="0" cy="4" rx="14" ry="8" fill="#7a5030" stroke={INK} strokeWidth="1.8" />
+          <ellipse cx="0" cy="0" rx="12" ry="6" fill="#c79563" stroke={INK} strokeWidth="1.6" />
         </g>
+        {renderFenceBorder()}
       </g>
     );
   }
@@ -685,14 +935,14 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
   if (plot.state === 'empty') {
     return (
       <g style={{ pointerEvents: 'none' }}>
-        {renderMask()}
-        {renderBackFence()}
+        {renderMask()}{renderBackFence()}
         <polygon points={polyStr(poly)} fill="#c29563" stroke="#8c6239" strokeWidth="2.5" />
         {[0.22, 0.41, 0.60, 0.79].map((v, i) => {
           const [ax, ay] = bilerpDiamond(poly, 0.08, v);
           const [bx, by] = bilerpDiamond(poly, 0.92, v);
           return <line key={i} x1={ax} y1={ay} x2={bx} y2={by} stroke="#9c6b43" strokeWidth="4.5" strokeLinecap="round" opacity="0.72" />;
         })}
+        {renderFenceBorder()}
       </g>
     );
   }
@@ -700,17 +950,16 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
   if (plot.state === 'planted') {
     return (
       <g style={{ pointerEvents: 'none' }}>
-        {renderMask()}
-        {renderBackFence()}
+        {renderMask()}{renderBackFence()}
         <polygon points={polyStr(poly)} fill="#b1804f" stroke="#7d532d" strokeWidth="2.5" />
         {spots.map(([sx, sy], idx) => (
           <g key={idx} transform={`translate(${sx}, ${sy})`}>
             <ellipse cx="0" cy="2" rx="10" ry="5.5" fill="#825329" stroke="#5d3818" strokeWidth="1.2" />
-            <circle cx="-2.5" cy="0" r="2.2" fill="#f3d28f" stroke={P.outline} strokeWidth="0.9" />
-            <circle cx="2.5" cy="1" r="2" fill="#f3d28f" stroke={P.outline} strokeWidth="0.9" />
-            <circle cx="0" cy="-2" r="2" fill="#e6b85c" stroke={P.outline} strokeWidth="0.9" />
+            <circle cx="-2.5" cy="0" r="2.2" fill="#f3d28f" stroke={INK} strokeWidth="0.9" />
+            <circle cx="2.5" cy="1" r="2" fill="#f3d28f" stroke={INK} strokeWidth="0.9" />
           </g>
         ))}
+        {renderFenceBorder()}
       </g>
     );
   }
@@ -722,8 +971,7 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
 
   return (
     <g style={{ pointerEvents: 'none' }}>
-      {renderMask()}
-      {renderBackFence()}
+      {renderMask()}{renderBackFence()}
       <polygon points={polyStr(poly)} fill="#8b5c34" stroke="#5c3a1e" strokeWidth="2.5" />
       {spots.map(([sx, sy], idx) => {
         if (pct < 0.35) {
@@ -740,29 +988,30 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
           return (
             <g key={idx} transform={`translate(${sx}, ${sy})`}>
               <ellipse cx="0" cy="4" rx="10" ry="5" fill="#5e3a1c" opacity="0.7" />
-              <circle cx="-5" cy="-8" r="6.8" fill="#22c55e" stroke="#14532d" strokeWidth="1.4" />
-              <circle cx="5" cy="-10" r="6.5" fill="#4ade80" stroke="#14532d" strokeWidth="1.4" />
-              <circle cx="0" cy="-16" r="7" fill="#16a34a" stroke="#14532d" strokeWidth="1.4" />
+              <circle cx="-5" cy="-8" r="6.8" fill="#22c55e" stroke="#14532d" strokeWidth="1.3" />
+              <circle cx="5" cy="-10" r="6.5" fill="#4ade80" stroke="#14532d" strokeWidth="1.3" />
+              <circle cx="0" cy="-16" r="7" fill="#16a34a" stroke="#14532d" strokeWidth="1.3" />
             </g>
           );
         }
         return (
           <g key={idx} transform={`translate(${sx}, ${sy})`}>
             <ellipse cx="0" cy="4" rx="10" ry="5" fill="#5e3a1c" opacity="0.65" />
-            <circle cx="-6" cy="-10" r="7.2" fill="#16a34a" stroke="#14532d" strokeWidth="1.4" />
-            <circle cx="6" cy="-12" r="6.8" fill="#22c55e" stroke="#14532d" strokeWidth="1.4" />
-            <circle cx="0" cy="-20" r="7.8" fill="#15803d" stroke="#14532d" strokeWidth="1.4" />
-            <circle cx="-3" cy="-14" r="3.4" fill={ripeColor} stroke={P.outline} strokeWidth="1.1" />
-            <circle cx="4" cy="-9" r="3" fill={ripeColor} stroke={P.outline} strokeWidth="1.1" />
+            <circle cx="-6" cy="-10" r="7.2" fill="#16a34a" stroke="#14532d" strokeWidth="1.3" />
+            <circle cx="6" cy="-12" r="6.8" fill="#22c55e" stroke="#14532d" strokeWidth="1.3" />
+            <circle cx="0" cy="-20" r="7.8" fill="#15803d" stroke="#14532d" strokeWidth="1.3" />
+            <circle cx="-3" cy="-14" r="3.4" fill={ripeColor} stroke={INK} strokeWidth="1" />
+            <circle cx="4" cy="-9" r="3" fill={ripeColor} stroke={INK} strokeWidth="1" />
           </g>
         );
       })}
+      {renderFenceBorder()}
     </g>
   );
 }
 
 // ==========================================
-// BUBBLES, TIMERS, BELT ITEMS & HELPERS
+// 6. STATUS BUBBLES, BADGES & REALISTIC CONVEYOR BELTS
 // ==========================================
 function CozyStatusBubble({ x, y, type = 'task', product = 'tomato', className = 'et-bob' }) {
   const bgMap = { task: '#fde047', harvest: '#fff8e7', happy: '#34d399', happy_blue: '#38bdf8', effort: '#fb923c', water: '#38bdf8' };
@@ -771,21 +1020,21 @@ function CozyStatusBubble({ x, y, type = 'task', product = 'tomato', className =
   return (
     <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
       <g className={className}>
-        <polygon points="-4,10 4,10 0,18" fill={bg} stroke={P.outline} strokeWidth="2" strokeLinejoin="round" />
-        <circle cx="0" cy="0" r="14" fill={bg} stroke={P.outline} strokeWidth="2.3" />
-        {type === 'task' && <g><rect x="-2.2" y="-7.5" width="4.4" height="9.5" rx="2" fill={P.outline} /><circle cx="0" cy="5.8" r="2.2" fill={P.outline} /></g>}
-        {type === 'water' && <path d="M0 -7.5 Q6.5 1 0 7.5 Q-6.5 1 0 -7.5 Z" fill="#e0f2fe" stroke={P.outline} strokeWidth="1.7" />}
+        <polygon points="-4,10 4,10 0,18" fill={bg} stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+        <circle cx="0" cy="0" r="14" fill={bg} stroke={INK} strokeWidth="2.1" />
+        {type === 'task' && <g><rect x="-2.2" y="-7.5" width="4.4" height="9.5" rx="2" fill={INK} /><circle cx="0" cy="5.8" r="2.2" fill={INK} /></g>}
+        {type === 'water' && <path d="M0 -7.5 Q6.5 1 0 7.5 Q-6.5 1 0 -7.5 Z" fill="#e0f2fe" stroke={INK} strokeWidth="1.6" />}
         {(type === 'happy' || type === 'happy_blue') && (
-          <g><circle cx="-4" cy="-2" r="1.7" fill={P.outline} /><circle cx="4" cy="-2" r="1.7" fill={P.outline} /><path d="M-5.5 2.5 Q0 7.5 5.5 2.5" fill="none" stroke={P.outline} strokeWidth="2" strokeLinecap="round" /></g>
+          <g><circle cx="-4" cy="-2" r="1.7" fill={INK} /><circle cx="4" cy="-2" r="1.7" fill={INK} /><path d="M-5.5 2.5 Q0 7.5 5.5 2.5" fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round" /></g>
         )}
         {type === 'effort' && (
-          <g><circle cx="-4" cy="-2" r="1.6" fill={P.outline} /><circle cx="4" cy="-2" r="1.6" fill={P.outline} /><path d="M-4 4 Q0 2 4 4" fill="none" stroke={P.outline} strokeWidth="1.8" strokeLinecap="round" /><path d="M8 -8 Q11 -4 8 -2 Q5 -4 8 -8 Z" fill="#38bdf8" stroke={P.outline} strokeWidth="1" /></g>
+          <g><circle cx="-4" cy="-2" r="1.6" fill={INK} /><circle cx="4" cy="-2" r="1.6" fill={INK} /><path d="M-4 4 Q0 2 4 4" fill="none" stroke={INK} strokeWidth="1.8" strokeLinecap="round" /></g>
         )}
         {type === 'harvest' && product === 'coin' && (
-          <g><circle cx="0" cy="0" r="6.8" fill="#facc15" stroke={P.outline} strokeWidth="1.7" /><text x="0" y="3.5" textAnchor="middle" fontSize="9.5" fontWeight="900" fill={P.outline}>$</text></g>
+          <g><circle cx="0" cy="0" r="6.8" fill="#facc15" stroke={INK} strokeWidth="1.6" /><text x="0" y="3.5" textAnchor="middle" fontSize="9.5" fontWeight="900" fill={INK}>$</text></g>
         )}
         {type === 'harvest' && product !== 'coin' && (
-          <circle cx="0" cy="0.5" r="6.4" fill={colorMap[product] || '#ef4444'} stroke={P.outline} strokeWidth="1.7" />
+          <circle cx="0" cy="0.5" r="6.4" fill={colorMap[product] || '#ef4444'} stroke={INK} strokeWidth="1.6" />
         )}
       </g>
     </g>
@@ -798,18 +1047,16 @@ function FarmPlotBadge({ x, y, plot, index, nowMs, productKind = 'tomato', showC
     return (
       <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
         <rect x="-42" y="-13" width="84" height="26" rx="10" fill="#9c6b43" stroke="#fff8e7" strokeWidth="2" />
-        <rect x="-43" y="-14" width="86" height="28" rx="11" fill="none" stroke={P.outline} strokeWidth="2" />
-        <text x="0" y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#fff8e7">
-          {showCost ? `Mở · ${cost} Xu` : 'Chưa mở'}
-        </text>
+        <rect x="-43" y="-14" width="86" height="28" rx="11" fill="none" stroke={INK} strokeWidth="2" />
+        <text x="0" y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#fff8e7">{showCost ? `Mở · ${cost} Xu` : 'Chưa mở'}</text>
       </g>
     );
   }
   if (plot.state === 'empty') {
     return (
       <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
-        <rect x="-36" y="-11" width="72" height="20" rx="8" fill="#fff8e7" stroke={P.outline} strokeWidth="1.8" opacity="0.94" />
-        <text x="0" y="2.5" textAnchor="middle" fontSize="10" fontWeight="800" fill={P.outline}>Đất trống</text>
+        <rect x="-36" y="-11" width="72" height="20" rx="8" fill="#fff8e7" stroke={INK} strokeWidth="1.7" opacity="0.94" />
+        <text x="0" y="2.5" textAnchor="middle" fontSize="10" fontWeight="800" fill={INK}>Đất trống</text>
         <CozyStatusBubble x={0} y={-28} type="task" />
       </g>
     );
@@ -817,7 +1064,7 @@ function FarmPlotBadge({ x, y, plot, index, nowMs, productKind = 'tomato', showC
   if (plot.state === 'planted') {
     return (
       <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
-        <rect x="-36" y="-11" width="72" height="20" rx="8" fill="#e0f2fe" stroke={P.outline} strokeWidth="1.8" opacity="0.96" />
+        <rect x="-36" y="-11" width="72" height="20" rx="8" fill="#e0f2fe" stroke={INK} strokeWidth="1.7" opacity="0.96" />
         <text x="0" y="2.5" textAnchor="middle" fontSize="10" fontWeight="800" fill="#0369a1">Cần tưới</text>
         <CozyStatusBubble x={0} y={-28} type="water" />
       </g>
@@ -829,8 +1076,8 @@ function FarmPlotBadge({ x, y, plot, index, nowMs, productKind = 'tomato', showC
     const pct = Math.max(0, Math.min(1, 1 - remainMs / totalDur));
     return (
       <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
-        <rect x="-38" y="-15" width="76" height="30" rx="11" fill="#14532d" stroke="#fff8e7" strokeWidth="2.2" />
-        <rect x="-39" y="-16" width="78" height="32" rx="12" fill="none" stroke={P.outline} strokeWidth="1.9" />
+        <rect x="-38" y="-15" width="76" height="30" rx="11" fill="#14532d" stroke="#fff8e7" strokeWidth="2.1" />
+        <rect x="-39" y="-16" width="78" height="32" rx="12" fill="none" stroke={INK} strokeWidth="1.8" />
         <text x="0" y="0" textAnchor="middle" fontSize="11" fontWeight="900" fill="#dcfce7">{formatTimerShort(remainMs)}</text>
         <rect x="-28" y="6" width="56" height="5" rx="2.5" fill="#052e16" />
         <rect x="-28" y="6" width={Math.max(4, Math.round(56 * pct))} height="5" rx="2.5" fill="#4ade80" />
@@ -844,8 +1091,8 @@ function FactoryBadgePill({ x, y, level = 1, busy = false, ready = false, remain
   return (
     <g style={{ pointerEvents: 'none' }}>
       <g transform={`translate(${x}, ${y})`}>
-        <rect x="-24" y="-11" width="48" height="22" rx="9" fill={level >= 3 ? '#fde047' : '#fff8e7'} stroke={P.outline} strokeWidth="2.2" />
-        <text x="0" y="4" textAnchor="middle" fontSize="10.5" fontWeight="900" fill={P.outline}>Lv.{level}</text>
+        <rect x="-24" y="-11" width="48" height="22" rx="9" fill={level >= 3 ? '#fde047' : '#fff8e7'} stroke={INK} strokeWidth="2" />
+        <text x="0" y="4" textAnchor="middle" fontSize="10.5" fontWeight="900" fill={INK}>Lv.{level}</text>
       </g>
       {busy && (
         <g transform={`translate(${x}, ${y - 28})`}>
@@ -872,19 +1119,19 @@ function AnimatedBeltItems({ x1, y1, x2, y2, count = 3, duration = 2.6, kind = '
           <g key={i} className="et-conveyor-item" style={style}>
             {kind === 'crate' ? (
               <g transform="translate(0, -1)">
-                <ellipse cx="0" cy="8.5" rx="10.5" ry="3.8" fill={P.outline} opacity="0.3" />
-                <rect x="-10" y="-8.5" width="20" height="17" rx="2.8" fill="#d49a68" stroke={P.outline} strokeWidth="2" />
+                <ellipse cx="0" cy="8.5" rx="10.5" ry="3.8" fill={INK} opacity="0.3" />
+                <rect x="-10" y="-8.5" width="20" height="17" rx="2.8" fill="#d49a68" stroke={INK} strokeWidth="1.9" />
                 <rect x="-6.5" y="-6.5" width="13" height="3.8" rx="1" fill="#ef4444" opacity="0.9" />
               </g>
             ) : kind === 'juice' ? (
               <g transform="translate(0, -1)">
-                <rect x="-5.5" y="-6.5" width="11" height="14" rx="2.8" fill="#fb923c" stroke={P.outline} strokeWidth="1.8" />
-                <rect x="-3" y="-10" width="6" height="4.2" rx="1.2" fill="#fde047" stroke={P.outline} strokeWidth="1.3" />
+                <rect x="-5.5" y="-6.5" width="11" height="14" rx="2.8" fill="#fb923c" stroke={INK} strokeWidth="1.7" />
+                <rect x="-3" y="-10" width="6" height="4.2" rx="1.2" fill="#fde047" stroke={INK} strokeWidth="1.2" />
               </g>
             ) : (
               <g transform="translate(0, -1)">
-                <ellipse cx="0" cy="6" rx="7.5" ry="2.8" fill={P.outline} opacity="0.28" />
-                <circle cx="0" cy="-1" r="8" fill={fillMap[kind] || '#ef4444'} stroke={P.outline} strokeWidth="2" />
+                <ellipse cx="0" cy="6" rx="7.5" ry="2.8" fill={INK} opacity="0.28" />
+                <circle cx="0" cy="-1" r="8" fill={fillMap[kind] || '#ef4444'} stroke={INK} strokeWidth="1.9" />
                 <circle cx="-2.4" cy="-3.2" r="2" fill="#ffffff" opacity="0.55" />
               </g>
             )}
@@ -898,24 +1145,20 @@ function AnimatedBeltItems({ x1, y1, x2, y2, count = 3, duration = 2.6, kind = '
 function AutoBadge({ label, color = '#16a34a', y = -52 }) {
   return (
     <g transform={`translate(0, ${y})`} style={{ pointerEvents: 'none' }}>
-      <rect x="-27" y="-9" width="54" height="17" rx="8" fill={color} stroke="#fff8e7" strokeWidth="1.8" />
-      <text x="0" y="3" textAnchor="middle" fontSize="9" fontWeight="900" fill="#ffffff">{label}</text>
+      <rect x="-33" y="-9" width="66" height="17" rx="8" fill={color} stroke="#fff8e7" strokeWidth="1.7" />
+      <text x="0" y="3" textAnchor="middle" fontSize="8.8" fontWeight="900" fill="#ffffff">{label}</text>
     </g>
   );
 }
 
 // ==========================================
-// MAIN 7-REGION ILLUSTRATED DIORAMA MAP
-// - ZERO default NPCs (only appear when hired!)
-// - Dynamic empty/full basket on Harvester
-// - Unique animated Chef per region
-// - Blurred locked scenes
-// - Student fog-of-war (only shows unlocked + 1 next region + "+N vùng bí ẩn")
+// MAIN 7-REGION DIORAMA MAP
 // ==========================================
 export default function EssayTownIsoMap({
   activeRegionId = 'tomato_education',
   avatar = {},
   factories = {},
+  floatingNotice = null,
   helpers = {},
   inventory = {},
   isStaff = false,
@@ -948,7 +1191,6 @@ export default function EssayTownIsoMap({
   const prevMeta = prevId ? ESSAY_TOWN_REGIONS_META[prevId] : null;
   const prevMastery = prevId ? regionMastery?.[prevId] : null;
 
-  // Refs for zero-rerender 60 FPS RAF movement & dynamic harvester basket
   const heroGroupRef = useRef(null);
   const heroFlipRef = useRef(null);
   const heroStateRef = useRef({
@@ -962,33 +1204,38 @@ export default function EssayTownIsoMap({
   const npcPlanterFlipRef = useRef(null);
   const npcStateRef = useRef({ carrierDist: 0, carrierDir: 1, planterDist: 0, planterDir: 1 });
 
-  // Strict hired checks: ZERO NPCs until player hires them!
-  const planterHired = Number(helpers?.auto_planter?.level || 0) >= 1 && Boolean(helpers?.auto_planter?.enabled);
-  const harvesterHired = Number(helpers?.auto_harvester?.level || 0) >= 1 && Boolean(helpers?.auto_harvester?.enabled);
-  const chefHired = Number(helpers?.auto_chef?.level || 0) >= 1 && Boolean(helpers?.auto_chef?.enabled);
-  const sellerHired = Number(helpers?.auto_seller?.level || 0) >= 1 && Boolean(helpers?.auto_seller?.enabled);
+  const planterLvl = Number(helpers?.auto_planter?.level || 0);
+  const harvesterLvl = Number(helpers?.auto_harvester?.level || 0);
+  const chefLvl = Number(helpers?.auto_chef?.level || 0);
+  const sellerLvl = Number(helpers?.auto_seller?.level || 0);
 
-  // Determine whether Harvester can carry produce on return trip
+  const planterHired = planterLvl >= 1 && Boolean(helpers?.auto_planter?.enabled);
+  const harvesterHired = harvesterLvl >= 1 && Boolean(helpers?.auto_harvester?.enabled);
+  const chefHired = chefLvl >= 1 && Boolean(helpers?.auto_chef?.enabled);
+  const sellerHired = sellerLvl >= 1 && Boolean(helpers?.auto_seller?.enabled);
+
+  // Speeds scale directly with NPC upgrade tier!
+  const planterSpeed = (ESSAY_TOWN_HELPERS.auto_planter.levels.find(l => l.level === planterLvl) || {}).walkSpeed || 58;
+  const harvesterSpeed = (ESSAY_TOWN_HELPERS.auto_harvester.levels.find(l => l.level === harvesterLvl) || {}).walkSpeed || 66;
+
+  // Check if any factory in THIS region is actively processing
+  const anyRegionFactoryProcessing = (meta.factoryIds || []).some(
+    fid => factories?.[fid]?.state === 'processing' && (factories?.[fid]?.readyAtMs || 0) > nowMs
+  );
+
   const regionPlots = plots?.[currentRegion] || [];
   const hasRipeOrRaw =
     Number(inventory?.[meta.rawProductId] || 0) > 0 ||
     regionPlots.some(p => p?.unlocked && p.state === 'growing' && (p.readyAtMs || 0) <= nowMs);
   const hasRipeOrRawRef = useRef(hasRipeOrRaw);
-  useEffect(() => {
-    hasRipeOrRawRef.current = hasRipeOrRaw;
-  }, [hasRipeOrRaw]);
+  useEffect(() => { hasRipeOrRawRef.current = hasRipeOrRaw; }, [hasRipeOrRaw]);
 
-  // Student Fog-of-War on bottom region bar
-  const highestUnlockedIdx = ESSAY_TOWN_REGION_ORDER.reduce(
-    (acc, rid, idx) => (unlockedChains.includes(rid) ? Math.max(acc, idx) : acc),
-    0
-  );
+  const highestUnlockedIdx = ESSAY_TOWN_REGION_ORDER.reduce((acc, rid, idx) => (unlockedChains.includes(rid) ? Math.max(acc, idx) : acc), 0);
   const visibleRegionIds = isStaff
     ? ESSAY_TOWN_REGION_ORDER
     : ESSAY_TOWN_REGION_ORDER.slice(0, Math.min(ESSAY_TOWN_REGION_ORDER.length, highestUnlockedIdx + 2));
   const hiddenRegionCount = isStaff ? 0 : Math.max(0, ESSAY_TOWN_REGION_ORDER.length - visibleRegionIds.length);
 
-  // Trigger Hero BFS road-path walk
   useEffect(() => {
     const graph = visual.graph;
     if (!graph) return;
@@ -1009,11 +1256,8 @@ export default function EssayTownIsoMap({
     if (lastAction && lastAction.regionId === currentRegion && lastAction.ts !== st.lastActionTs) {
       st.lastActionTs = lastAction.ts;
       let targetNode = graph.defaultNode;
-      if (typeof lastAction.plotIndex === 'number' && graph.plotNodes[lastAction.plotIndex]) {
-        targetNode = graph.plotNodes[lastAction.plotIndex];
-      } else if (lastAction.zone && graph.zoneNodes[lastAction.zone]) {
-        targetNode = graph.zoneNodes[lastAction.zone];
-      }
+      if (typeof lastAction.plotIndex === 'number' && graph.plotNodes[lastAction.plotIndex]) targetNode = graph.plotNodes[lastAction.plotIndex];
+      else if (lastAction.zone && graph.zoneNodes[lastAction.zone]) targetNode = graph.zoneNodes[lastAction.zone];
       const pts = findRoadPath(graph, st.node, targetNode);
       st.arrivalWork = lastAction.actionType || 'idle_work';
       st.node = targetNode;
@@ -1030,7 +1274,6 @@ export default function EssayTownIsoMap({
     }
   }, [currentRegion, lastAction, visual.graph]);
 
-  // Unified 60 FPS RAF loop for Hero & hired NPC road patrols + dynamic basket fill
   useEffect(() => {
     if (!isRegionUnlocked) return undefined;
     const graph = visual.graph;
@@ -1044,7 +1287,6 @@ export default function EssayTownIsoMap({
       const dt = Math.min(0.05, Math.max(0.001, (now - prevTs) / 1000));
       prevTs = now;
 
-      // Hero walk
       const st = heroStateRef.current;
       if (st.isWalking && st.path.length > 1) {
         let step = 255 * dt;
@@ -1084,10 +1326,9 @@ export default function EssayTownIsoMap({
         heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
       }
 
-      // Hired Harvester patrol + dynamic empty/full basket!
       const nSt = npcStateRef.current;
       if (carrierMetrics.total > 1 && npcCarrierGroupRef.current) {
-        nSt.carrierDist += 66 * dt * nSt.carrierDir;
+        nSt.carrierDist += harvesterSpeed * dt * nSt.carrierDir;
         if (nSt.carrierDist >= carrierMetrics.total) { nSt.carrierDist = carrierMetrics.total; nSt.carrierDir = -1; }
         else if (nSt.carrierDist <= 0) { nSt.carrierDist = 0; nSt.carrierDir = 1; }
         const p = samplePolyline(carrierMetrics, nSt.carrierDist);
@@ -1096,15 +1337,11 @@ export default function EssayTownIsoMap({
         const dir = (p.dx * nSt.carrierDir) >= 0 ? 1 : -1;
         npcCarrierGroupRef.current.setAttribute('transform', `translate(${p.x.toFixed(1)}, ${(p.y + hop).toFixed(1)})`);
         if (npcCarrierFlipRef.current) npcCarrierFlipRef.current.setAttribute('transform', `rotate(${tilt.toFixed(1)}) scale(${dir}, 1)`);
-        // Empty basket going OUT to fields (dir===1), FULL basket returning when crops/raw stock exist!
-        if (harvesterFillRef.current) {
-          harvesterFillRef.current.style.display = (nSt.carrierDir === -1 && hasRipeOrRawRef.current) ? 'inline' : 'none';
-        }
+        if (harvesterFillRef.current) harvesterFillRef.current.style.display = (nSt.carrierDir === -1 && hasRipeOrRawRef.current) ? 'inline' : 'none';
       }
 
-      // Hired Planter patrol
       if (planterMetrics.total > 1 && npcPlanterGroupRef.current) {
-        nSt.planterDist += 58 * dt * nSt.planterDir;
+        nSt.planterDist += planterSpeed * dt * nSt.planterDir;
         if (nSt.planterDist >= planterMetrics.total) { nSt.planterDist = planterMetrics.total; nSt.planterDir = -1; }
         else if (nSt.planterDist <= 0) { nSt.planterDist = 0; nSt.planterDir = 1; }
         const p = samplePolyline(planterMetrics, nSt.planterDist);
@@ -1119,7 +1356,7 @@ export default function EssayTownIsoMap({
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [currentRegion, isRegionUnlocked, visual.graph, harvesterHired, planterHired]);
+  }, [currentRegion, isRegionUnlocked, visual.graph, harvesterHired, planterHired, harvesterSpeed, planterSpeed]);
 
   const activeFxBadge = lastAction && (nowMs - (lastAction.ts || 0) < 2600) && lastAction.text ? lastAction : null;
   const hasSellableStock = Object.values(inventory || {}).some(v => (Number(v) || 0) > 0);
@@ -1134,13 +1371,18 @@ export default function EssayTownIsoMap({
 
   const tooltipContent = useMemo(() => {
     if (!hoveredZone || !ZONE_META[hoveredZone]) return null;
-    return { ...ZONE_META[hoveredZone], badge: '' };
-  }, [hoveredZone]);
+    const fac = factories?.[hoveredZone];
+    const idleNote = fac && fac.state === 'idle' ? ' · Đang nghỉ (cần NL)' : '';
+    return { ...ZONE_META[hoveredZone], idleNote };
+  }, [hoveredZone, factories]);
 
   return (
     <div className="et-map relative w-full aspect-[1120/680] max-h-[640px] mx-auto rounded-2xl border-2 border-[#4e342e]/40 overflow-hidden select-none bg-[#b3c572] shadow-[0_6px_0_rgba(78,52,46,0.2)]">
       <style>{`
         @keyframes et-bob { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-4.5px); } }
+        @keyframes et-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        @keyframes et-leaf-drift { 0% { transform: translate(0, 0) rotate(0deg); opacity: 0.9; } 50% { transform: translate(-22px, 38px) rotate(110deg); opacity: 0.8; } 100% { transform: translate(12px, 76px) rotate(220deg); opacity: 0; } }
+        @keyframes et-firefly { 0%, 100% { transform: translate(0, 0) scale(0.7); opacity: 0.25; } 50% { transform: translate(12px, -16px) scale(1.25); opacity: 0.95; } }
         @keyframes et-waddle { 0%, 100% { transform: translateY(0px) rotate(-3deg); } 50% { transform: translateY(-4px) rotate(3deg); } }
         @keyframes et-hero-waddle { 0%, 100% { transform: translateY(0px) rotate(-2deg) scale(1, 1); } 50% { transform: translateY(-2.5px) rotate(2deg) scale(1.02, 0.98); } }
         @keyframes et-hero-walking { 0%, 100% { transform: rotate(-4deg) scale(0.98, 1.03); } 50% { transform: rotate(4deg) scale(1.03, 0.97); } }
@@ -1164,6 +1406,9 @@ export default function EssayTownIsoMap({
         @keyframes et-fx-float { 0% { transform: translate(0px, -64px) scale(0.8); opacity: 0; } 15% { transform: translate(0px, -78px) scale(1.06); opacity: 1; } 85% { transform: translate(0px, -96px) scale(1); opacity: 1; } 100% { transform: translate(0px, -110px) scale(0.9); opacity: 0; } }
         @keyframes et-conveyor-slide { 0% { transform: translate(var(--et-x1), var(--et-y1)); opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { transform: translate(var(--et-x2), var(--et-y2)); opacity: 0; } }
         .et-bob { animation: et-bob 1.3s ease-in-out infinite; }
+        .et-spin { animation: et-spin linear infinite; transform-box: fill-box; transform-origin: center; }
+        .et-leaf-drift { animation: et-leaf-drift 4.8s ease-in-out infinite; }
+        .et-firefly { animation: et-firefly 3.2s ease-in-out infinite; }
         .et-waddle { animation: et-waddle 0.95s ease-in-out infinite; transform-origin: center bottom; }
         .et-hero-waddle { animation: et-hero-waddle 1.3s ease-in-out infinite; transform-origin: 32px 58px; }
         .et-hero-walking { animation: et-hero-walking 0.3s ease-in-out infinite; transform-origin: 32px 58px; }
@@ -1193,6 +1438,23 @@ export default function EssayTownIsoMap({
       {/* Top Floating Cozy Game HUD Slot */}
       {topHud && <div className="absolute top-2.5 left-2.5 right-2.5 z-30 pointer-events-none">{topHud}</div>}
 
+      {/* Regional Trait Pill (Unique Perk per Region!) */}
+      {isRegionUnlocked && meta.perkTitle && (
+        <div
+          title={meta.perkDesc}
+          className="hidden sm:inline-flex items-center gap-1.5 absolute top-14 left-3 z-20 px-2.5 py-1 rounded-full bg-[#fff8e7]/90 border border-[#5a392c] text-[11px] font-extrabold text-[#5a392c] shadow-sm pointer-events-auto"
+        >
+          <span>Đặc trưng: {meta.perkTitle}</span>
+        </div>
+      )}
+
+      {/* Zero-CLS Floating Notice Slot (Replaces above-map banner so screen NEVER jumps!) */}
+      {floatingNotice && (
+        <div className="absolute top-14 right-3 z-30 max-w-xs sm:max-w-sm pointer-events-auto">
+          {floatingNotice}
+        </div>
+      )}
+
       {/* Uniform Bottom Region Progression Bar + Student Fog-of-War */}
       <div className="absolute bottom-2.5 left-2.5 right-2.5 z-30 flex items-center gap-1.5 overflow-x-auto pb-0.5" data-et-interactive="true">
         {visibleRegionIds.map(rid => {
@@ -1201,20 +1463,14 @@ export default function EssayTownIsoMap({
           const isUnlocked = unlockedChains.includes(rid);
           const sIds = CHAIN_SENTENCE_IDS[rid] || [];
           const doneCount = sIds.filter(id => (sentenceScores?.[id] || 0) >= 1).length;
-          const statusLabel = isUnlocked
-            ? `${doneCount}/${sIds.length}`
-            : `Max V${rMeta.order - 1}`;
+          const statusLabel = isUnlocked ? `${doneCount}/${sIds.length}` : `Max V${rMeta.order - 1}`;
           return (
             <button
               key={rid}
               type="button"
               onClick={() => switchRegion(rid)}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-extrabold border-2 border-[#4e342e] shadow-[0_2px_0_#4e342e] whitespace-nowrap shrink-0 transition-all ${
-                isCurrent
-                  ? 'bg-[#fde047] text-[#4e342e] -translate-y-0.5'
-                  : isUnlocked
-                    ? 'bg-[#fff8e7]/95 hover:bg-[#fef3d6] text-[#4e342e]'
-                    : 'bg-[#e7e5e4]/90 text-[#57534e] opacity-90'
+                isCurrent ? 'bg-[#fde047] text-[#4e342e] -translate-y-0.5' : isUnlocked ? 'bg-[#fff8e7]/95 hover:bg-[#fef3d6] text-[#4e342e]' : 'bg-[#e7e5e4]/90 text-[#57534e] opacity-90'
               }`}
             >
               {!isUnlocked && <Lock className="w-3 h-3 shrink-0" />}
@@ -1238,13 +1494,11 @@ export default function EssayTownIsoMap({
       {tooltipContent && isRegionUnlocked && (
         <div className="absolute bottom-12 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-[#fff8e7]/95 border-2 border-[#4e342e] shadow-[0_3px_0_#4e342e] text-xs text-[#4e342e] flex items-center gap-2 whitespace-nowrap">
           <span className="font-extrabold">{tooltipContent.title}</span>
-          <span className="hidden sm:inline opacity-80">{tooltipContent.hint}</span>
+          <span className="hidden sm:inline opacity-80">{tooltipContent.hint}{tooltipContent.idleNote}</span>
         </div>
       )}
 
-      {/* 1:1 Aspect-Matched Illustrated Diorama Scene */}
       <svg viewBox="0 0 1120 680" preserveAspectRatio="xMidYMid meet" className="w-full h-full block">
-        {/* Background scene blurred & dimmed when region is locked! */}
         <g style={!isRegionUnlocked ? { filter: 'blur(6px) saturate(0.55) brightness(0.75)' } : undefined}>
           <image href={activeSceneHref} x="0" y="0" width="1120" height="680" preserveAspectRatio="xMidYMid meet" />
         </g>
@@ -1253,16 +1507,14 @@ export default function EssayTownIsoMap({
           <g>
             <rect width="1120" height="680" fill="#2b1d18" opacity="0.22" />
             <g data-et-interactive="true" className="cursor-pointer" transform="translate(560, 340)" onClick={() => onClickLockedZone?.(currentRegion)}>
-              <rect x="-215" y="-66" width="430" height="132" rx="22" fill="#fff8e7" opacity="0.96" stroke={P.outline} strokeWidth="3.5" />
-              <text x="0" y="-22" textAnchor="middle" fontSize="17" fontWeight="900" fill={P.outline}>
-                {meta.title}
-              </text>
+              <rect x="-215" y="-66" width="430" height="132" rx="22" fill="#fff8e7" opacity="0.96" stroke={INK} strokeWidth="3.5" />
+              <text x="0" y="-22" textAnchor="middle" fontSize="17" fontWeight="900" fill={INK}>{meta.title}</text>
               <text x="0" y="6" textAnchor="middle" fontSize="12.5" fontWeight="700" fill="#6d4c41">
                 {prevMeta ? `Tự động mở ngay khi Max ${prevMeta.shortLabel} (4/4 ruộng + xưởng Lv.3)` : 'Khu vực đang bị khóa'}
               </text>
               <text x="0" y="34" textAnchor="middle" fontSize="12" fontWeight="800" fill={prevMastery?.isMastered ? '#15803d' : '#b45309'}>
                 {prevMastery?.isMastered
-                  ? `Đã đủ điều kiện! Bấm để mở (+30 Xu)`
+                  ? 'Đã đủ điều kiện! Bấm để mở (+30 Xu)'
                   : prevMastery
                     ? `Tiến độ ${prevMeta.shortLabel}: Ruộng ${prevMastery.plotsUnlocked}/4 · Xưởng ${(prevMastery.factories || []).map(f => `Lv.${f.level}/3`).join(' · ')}`
                     : 'Hoàn thành vùng trước để khám phá!'}
@@ -1271,15 +1523,17 @@ export default function EssayTownIsoMap({
           </g>
         ) : (
           <g>
-            {/* 4 Progressive 5-Stage Crop Overlays */}
             {visual.plots.map((z, idx) => {
               const plot = plots?.[currentRegion]?.[idx] || { index: idx, unlocked: idx === 0, state: 'empty' };
               return <PlotSoilStageOverlay key={`${currentRegion}-soil-${idx}`} zone={z} plot={plot} nowMs={nowMs} kind={visual.productKind} />;
             })}
 
-            {/* Calibrated Animated Conveyor Belts */}
+            {/* REALISTIC CONVEYOR BELTS: ONLY animate when that factory is actively processing! */}
             {visual.belts.map((b, idx) => {
-              const facLvl = Number(factories?.[b.facId]?.level || 1);
+              const fac = factories?.[b.facId];
+              const isRunning = fac?.state === 'processing' && (fac?.readyAtMs || 0) > nowMs;
+              if (!isRunning) return null;
+              const facLvl = Number(fac?.level || 1);
               return (
                 <AnimatedBeltItems
                   key={`belt-${idx}`}
@@ -1291,48 +1545,39 @@ export default function EssayTownIsoMap({
               );
             })}
 
-            {/* Hired NPC #3: Region-Specific Animated Chef (ONLY shown when hired!) */}
+            {/* Living Ambient Scenery (Windmills, Gears, Smoke, Water, Fireflies, Leaves) */}
+            <AmbientWorldMotion regionId={currentRegion} factories={factories} nowMs={nowMs} />
+
+            {/* Hired NPC #3: Region-Specific Animated Chef */}
             {chefHired && (
-              <RegionChefArtwork
-                regionId={currentRegion}
-                x={visual.chefPos[0]}
-                y={visual.chefPos[1]}
-                level={helpers.auto_chef.level}
-              />
+              <RegionChefArtwork regionId={currentRegion} x={visual.chefPos[0]} y={visual.chefPos[1]} level={chefLvl} isWorking={anyRegionFactoryProcessing} />
             )}
 
-            {/* Hired NPC #4: Auto-Seller Engineer next to Truck (ONLY shown when hired!) */}
+            {/* Hired NPC #4: Unified Vector Seller NPC on clear ground */}
             {sellerHired && (
               <g transform={`translate(${visual.sellerPos[0]}, ${visual.sellerPos[1]})`} style={{ pointerEvents: 'none' }}>
-                <g className="et-waddle">
-                  <image href={ESSAY_TOWN_SPRITES.worker_engineer} x="-29" y="-34" width="58" height="58" preserveAspectRatio="xMidYMid meet" />
-                </g>
-                <AutoBadge label={`Bán Lv.${helpers.auto_seller.level}`} color="#0284c7" y={-40} />
+                <g className="et-waddle"><SellerNpcArtwork /></g>
+                <AutoBadge label={`Bán Lv.${sellerLvl}`} color="#0284c7" y={-54} />
               </g>
             )}
 
-            {/* Hired NPC #2: Dynamic Empty/Full Basket Harvester (ONLY shown when hired!) */}
+            {/* Hired NPC #2: Dynamic Empty/Full Basket Harvester */}
             {harvesterHired && (
               <g ref={npcCarrierGroupRef} transform={`translate(${visual.graph.nodes[visual.graph.patrolCarrier[0]][0]}, ${visual.graph.nodes[visual.graph.patrolCarrier[0]][1]})`} style={{ pointerEvents: 'none' }}>
-                <g ref={npcCarrierFlipRef}>
-                  <HarvesterNpcArtwork cropColor={visual.harvestColor} fillRef={harvesterFillRef} />
-                </g>
-                <AutoBadge label={`Hái Lv.${helpers.auto_harvester.level}`} color="#d97706" y={-48} />
+                <g ref={npcCarrierFlipRef}><HarvesterNpcArtwork cropColor={visual.harvestColor} fillRef={harvesterFillRef} /></g>
+                <AutoBadge label={`Hái Lv.${harvesterLvl}`} color="#d97706" y={-54} />
               </g>
             )}
 
-            {/* Hired NPC #1: Auto-Planter Patrol (ONLY shown when hired!) */}
+            {/* Hired NPC #1: Unified Vector Planter NPC */}
             {planterHired && (
               <g ref={npcPlanterGroupRef} transform={`translate(${visual.graph.nodes[visual.graph.patrolPlanter[0]][0]}, ${visual.graph.nodes[visual.graph.patrolPlanter[0]][1]})`} style={{ pointerEvents: 'none' }}>
-                <g ref={npcPlanterFlipRef}>
-                  <ellipse cx="0" cy="24" rx="18" ry="6" fill={P.outline} opacity="0.22" />
-                  <image href={ESSAY_TOWN_SPRITES.worker_farmer} x="-30" y="-34" width="60" height="60" preserveAspectRatio="xMidYMid meet" />
-                </g>
-                <AutoBadge label={`Gieo Lv.${helpers.auto_planter.level}`} color="#16a34a" y={-40} />
+                <g ref={npcPlanterFlipRef}><PlanterNpcArtwork /></g>
+                <AutoBadge label={`Gieo Lv.${planterLvl}`} color="#16a34a" y={-54} />
               </g>
             )}
 
-            {/* LIVE Customized Player Hero (always present!) */}
+            {/* LIVE Customized Player Hero */}
             <g ref={heroGroupRef} transform={`translate(${heroInitPos[0]}, ${heroInitPos[1]})`} style={{ pointerEvents: 'none' }}>
               <ellipse cx="0" cy="14" rx="24" ry="8.5" fill="#fde047" opacity="0.45" className="et-hero-ring" />
               <ellipse cx="0" cy="14" rx="19" ry="6.5" fill="none" stroke="#f59e0b" strokeWidth="2.2" />
@@ -1342,10 +1587,8 @@ export default function EssayTownIsoMap({
                 </g>
               </g>
               <g transform="translate(0, 26)">
-                <rect x="-24" y="-9" width="48" height="17" rx="8" fill="#fde047" stroke={P.outline} strokeWidth="1.9" />
-                <text x="0" y="3" textAnchor="middle" fontSize="9.5" fontWeight="900" fill={P.outline}>
-                  {isVisitMode ? 'Khách' : 'Bạn'}
-                </text>
+                <rect x="-24" y="-9" width="48" height="17" rx="8" fill="#fde047" stroke={INK} strokeWidth="1.8" />
+                <text x="0" y="3" textAnchor="middle" fontSize="9.5" fontWeight="900" fill={INK}>{isVisitMode ? 'Khách' : 'Bạn'}</text>
               </g>
               <CozyStatusBubble x={24} y={-50} type={playerBubbleType} className="et-bob" />
               {activeFxBadge && (
@@ -1356,7 +1599,6 @@ export default function EssayTownIsoMap({
               )}
             </g>
 
-            {/* 4 Clickable Plot Hotspots + Badges */}
             {visual.plots.map((z, idx) => {
               const plot = plots?.[currentRegion]?.[idx] || { index: idx, unlocked: idx === 0, state: 'empty' };
               return (
@@ -1374,7 +1616,6 @@ export default function EssayTownIsoMap({
               );
             })}
 
-            {/* Factory Hotspots + Badges */}
             {visual.factories.map(f => {
               const fac = factories?.[f.id] || { level: 1, state: 'idle' };
               const busy = fac.state === 'processing' && (fac.readyAtMs || 0) > nowMs;
@@ -1394,7 +1635,6 @@ export default function EssayTownIsoMap({
               );
             })}
 
-            {/* Delivery Truck Hotspot */}
             <rect
               x={visual.truckHit.x} y={visual.truckHit.y} width={visual.truckHit.w} height={visual.truckHit.h} rx="20"
               className="et-hotspot cursor-pointer"
@@ -1405,13 +1645,10 @@ export default function EssayTownIsoMap({
             />
             {hasSellableStock && !isVisitMode && <CozyStatusBubble x={visual.truckHit.bx} y={visual.truckHit.by} type="harvest" product="coin" />}
 
-            {/* Quick upgrade CTA if current region mastered & next locked */}
             {!isVisitMode && regionMastery?.[currentRegion]?.isMastered && curIdx < ESSAY_TOWN_REGION_ORDER.length - 1 && !unlockedChains.includes(ESSAY_TOWN_REGION_ORDER[curIdx + 1]) && (
               <g className="cursor-pointer et-bob" data-et-interactive="true" transform="translate(560, 128)" onClick={() => onClickLockedZone?.(ESSAY_TOWN_REGION_ORDER[curIdx + 1])}>
-                <rect x="-126" y="-22" width="252" height="44" rx="16" fill="#fde047" stroke={P.outline} strokeWidth="3" />
-                <text x="0" y="5" textAnchor="middle" fontSize="13" fontWeight="900" fill={P.outline}>
-                  Mở Vùng {curIdx + 2} ngay (+30 Xu)
-                </text>
+                <rect x="-126" y="-22" width="252" height="44" rx="16" fill="#fde047" stroke={INK} strokeWidth="3" />
+                <text x="0" y="5" textAnchor="middle" fontSize="13" fontWeight="900" fill={INK}>Mở Vùng {curIdx + 2} ngay (+30 Xu)</text>
               </g>
             )}
           </g>

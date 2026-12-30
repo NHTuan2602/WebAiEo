@@ -17,7 +17,8 @@ import {
   Star,
   Trophy,
   Unlock,
-  Users
+  Users,
+  X
 } from 'lucide-react';
 import {
   ESSAY_TOWN_CHAINS,
@@ -77,7 +78,11 @@ export default function EssayTown({
   const [errorMsg, setErrorMsg] = useState('');
   const [lockedForUser, setLockedForUser] = useState(false);
   const [state, setState] = useState(null);
-  const [activeTab, setActiveTab] = useState('play'); // 'play' | 'book' | 'market' | 'wardrobe' | 'friends' | 'event'
+  const [activeTab, setActiveTab] = useState('play'); // 'play' | 'book'
+  const [activeModal, setActiveModal] = useState(null); // null | 'shop' | 'wardrobe' | 'friends' | 'event'
+  const [shortagePrompt, setShortagePrompt] = useState(null); // null | { title, message, type: 'seeds' | 'coins' | 'raw', regionId }
+  const [shortageAnswer, setShortageAnswer] = useState('');
+  const [shortageResult, setShortageResult] = useState(null);
   const [selectedChainId, setSelectedChainId] = useState('tomato_education');
   const [viewedRegionId, setViewedRegionId] = useState('tomato_education');
   const [selectedSentenceId, setSelectedSentenceId] = useState('');
@@ -99,6 +104,47 @@ export default function EssayTown({
   });
   const translationBoxRef = useRef(null);
   const fxTimerRef = useRef(null);
+  const afkDismissTimerRef = useRef(null);
+
+  const openShortageModal = useCallback((promptObj) => {
+    setShortageAnswer('');
+    setShortageResult(null);
+    setShortagePrompt(promptObj);
+  }, []);
+
+  const pushAfkReport = useCallback((summary, isOffline = false) => {
+    if (afkDismissTimerRef.current) {
+      clearTimeout(afkDismissTimerRef.current);
+      afkDismissTimerRef.current = null;
+    }
+    if (!summary) {
+      setAfkReport(null);
+      return;
+    }
+    setAfkReport({ ...summary, isOffline });
+    if (!isOffline) {
+      afkDismissTimerRef.current = setTimeout(() => {
+        setAfkReport(null);
+        afkDismissTimerRef.current = null;
+      }, 5500);
+    }
+  }, []);
+
+  useEffect(() => () => {
+    if (afkDismissTimerRef.current) clearTimeout(afkDismissTimerRef.current);
+  }, []);
+
+  useEffect(() => {
+    if (!activeModal && !shortagePrompt) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (shortagePrompt) setShortagePrompt(null);
+        else setActiveModal(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeModal, shortagePrompt]);
 
   const triggerAction = useCallback((regionId, zone, plotIndex, text, actionType = 'idle_work') => {
     const ts = Date.now();
@@ -140,10 +186,10 @@ export default function EssayTown({
     }
     setLockedForUser(false);
     setState(data);
-    if (data.afkReport) setAfkReport(data.afkReport);
+    if (data.afkReport) pushAfkReport(data.afkReport, true);
     onStudentAccessChanged?.(Boolean(data.studentAccess));
     setLoading(false);
-  }, [fetchJson, onStudentAccessChanged]);
+  }, [fetchJson, onStudentAccessChanged, pushAfkReport]);
 
   useEffect(() => {
     loadState();
@@ -234,12 +280,12 @@ export default function EssayTown({
       if (ok && data?.acted) {
         setState(prev => (prev ? { ...prev, profile: data.profile, stats: data.stats || prev.stats } : prev));
         setNowMs(Date.now());
-        if (data.summary) setAfkReport(data.summary);
+        if (data.summary) pushAfkReport(data.summary, false);
         showToast?.('NPC Trợ Lý vừa tự động chăm sóc nông trại!', 'success');
       }
     }, 12000);
     return () => clearInterval(timer);
-  }, [fetchJson, profile, showToast, visitingTown]);
+  }, [fetchJson, profile, pushAfkReport, showToast, visitingTown]);
 
   const handleAdminSandbox = async (action) => {
     if (!isSuperAdmin || busy) return;
@@ -258,8 +304,10 @@ export default function EssayTown({
       setViewedRegionId('tomato_education');
       setSelectedChainId('tomato_education');
       setSelectedSentenceId('');
-      setAfkReport(null);
+      pushAfkReport(null);
       setAutoUnlockedBanner(null);
+      setActiveModal(null);
+      setShortagePrompt(null);
       showToast?.('Đã reset nông trại về Tân thủ (0 NPC, 1 hạt Cà chua).', 'info');
     } else if (action === 'grant_all') {
       showToast?.('Đã cấp 999,999 Xu, 99 hạt giống & 50 vật phẩm mỗi loại!', 'success');
@@ -345,10 +393,35 @@ export default function EssayTown({
     const plot = profile.plots?.[regionId]?.[plotIndex];
     if (!plot) return;
 
+    const rMeta = ESSAY_TOWN_REGIONS_META[regionId] || ESSAY_TOWN_REGIONS_META.tomato_education;
+    const sKey = rMeta.seedKey;
+    const availSeeds = Number(profile.seeds?.[sKey] || 0);
+    const plotCost = ESSAY_TOWN_PLOT_COSTS[plotIndex] || 85;
+
     let endpoint = '';
-    if (!plot.unlocked) endpoint = '/api/sync/essaytown/plots/buy';
-    else if (plot.state === 'empty') endpoint = '/api/sync/essaytown/plots/plant';
-    else if (plot.state === 'planted') endpoint = '/api/sync/essaytown/plots/water';
+    if (!plot.unlocked) {
+      if (Number(profile.coins || 0) < plotCost) {
+        openShortageModal({
+          type: 'coins',
+          regionId,
+          title: `Chưa đủ Xu mua Ô ruộng #${plotIndex + 1}`,
+          message: `Bạn cần ${plotCost} Xu để mở ô đất này (hiện có ${Number(profile.coins || 0)} Xu). Dịch 1 câu IELTS bên dưới để nhận thêm Xu và hạt giống ngay!`
+        });
+        return;
+      }
+      endpoint = '/api/sync/essaytown/plots/buy';
+    } else if (plot.state === 'empty') {
+      if (availSeeds < 1) {
+        openShortageModal({
+          type: 'seeds',
+          regionId,
+          title: `Hết hạt giống ${rMeta.shortLabel}!`,
+          message: `Bạn cần ít nhất 1 hạt giống ${rMeta.shortLabel} để gieo vào Ô #${plotIndex + 1}. Hãy mua thêm ở Cửa Hàng hoặc trả lời câu IELTS bên dưới để nhận miễn phí +2 hạt & Xu ngay!`
+        });
+        return;
+      }
+      endpoint = '/api/sync/essaytown/plots/plant';
+    } else if (plot.state === 'planted') endpoint = '/api/sync/essaytown/plots/water';
     else if (plot.state === 'growing') {
       if (nowMs < (plot.readyAtMs || 0)) {
         const remain = formatDuration((plot.readyAtMs || 0) - nowMs);
@@ -366,6 +439,24 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
+      if (data?.code === 'NO_SEEDS') {
+        openShortageModal({
+          type: 'seeds',
+          regionId,
+          title: `Hết hạt giống ${rMeta.shortLabel}!`,
+          message: data?.error || 'Bạn đã hết hạt giống. Mua thêm ở Cửa Hàng hoặc dịch câu IELTS bên dưới để nhận ngay +2 hạt!'
+        });
+        return;
+      }
+      if (data?.code === 'NOT_ENOUGH_COINS') {
+        openShortageModal({
+          type: 'coins',
+          regionId,
+          title: 'Chưa đủ Xu mở rộng ruộng',
+          message: data?.error || 'Hãy dịch thêm câu IELTS để kiếm Xu nhanh!'
+        });
+        return;
+      }
       showToast?.(data?.error || 'Không thao tác được ô ruộng.', 'error');
       return;
     }
@@ -406,6 +497,30 @@ export default function EssayTown({
   };
 
   const handleFactoryAction = async (factoryId, action) => {
+    const fCfg = ESSAY_TOWN_FACTORY_CONFIG[factoryId];
+    const fRegion = fCfg?.regionId || 'tomato_education';
+    const facState = profile?.factories?.[factoryId] || { level: 1, state: 'idle' };
+    if (fCfg && action === 'process' && Number(profile?.inventory?.[fCfg.inputId] || 0) < 1) {
+      openShortageModal({
+        type: 'raw',
+        regionId: fRegion,
+        title: `Thiếu nguyên liệu cho ${fCfg.name}`,
+        message: 'Xưởng cần nguyên liệu thật từ thu hoạch để chạy băng chuyền! Hãy thu hoạch ruộng hoặc dịch câu IELTS bên dưới để nhận hạt giống & tăng tốc cây chín (-30s).'
+      });
+      return;
+    }
+    if (fCfg && action === 'upgrade') {
+      const nextCfg = fCfg.levels.find(l => l.level === facState.level + 1);
+      if (nextCfg && Number(profile?.coins || 0) < nextCfg.upgradeCost) {
+        openShortageModal({
+          type: 'coins',
+          regionId: fRegion,
+          title: `Chưa đủ Xu nâng cấp ${fCfg.name}`,
+          message: `Cần ${nextCfg.upgradeCost} Xu để nâng lên Lv.${nextCfg.level} (hiện có ${Number(profile?.coins || 0)} Xu). Dịch câu IELTS bên dưới để kiếm thêm Xu ngay!`
+        });
+        return;
+      }
+    }
     setBusy(true);
     const { ok, data } = await fetchJson(`/api/sync/essaytown/factory/${action}`, {
       method: 'POST',
@@ -413,6 +528,24 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
+      if (data?.code === 'NO_RAW_MATERIAL') {
+        openShortageModal({
+          type: 'raw',
+          regionId: fRegion,
+          title: `Thiếu nguyên liệu cho ${fCfg?.name || 'nhà máy'}`,
+          message: data?.error || 'Xưởng cần có nguyên liệu thật trong kho mới chạy được băng chuyền.'
+        });
+        return;
+      }
+      if (data?.code === 'NOT_ENOUGH_COINS') {
+        openShortageModal({
+          type: 'coins',
+          regionId: fRegion,
+          title: 'Chưa đủ Xu nâng cấp nhà máy',
+          message: data?.error || 'Hãy dịch thêm câu IELTS để nhận Xu nhanh!'
+        });
+        return;
+      }
       showToast?.(data?.error || 'Thao tác nhà máy thất bại.', 'error');
       return;
     }
@@ -474,7 +607,7 @@ export default function EssayTown({
     setBusy(false);
     if (ok) {
       applyProfileUpdate(data);
-      if (data.afkReport) setAfkReport(data.afkReport);
+      if (data.afkReport) pushAfkReport(data.afkReport, false);
       triggerAction(activeFarmRegion, activeFarmRegion === 'wheat_environment' ? 'wheat_field' : 'tomato_field', null, 'Thuê NPC!', 'planting');
       showToast?.(`Đã thuê/nâng cấp NPC Trợ Lý Lv.${data.level} (-${data.spentCoins} Xu)!`, 'success');
     } else {
@@ -586,6 +719,7 @@ export default function EssayTown({
       rewardsUsedToday: data.rewardsUsedToday,
       maxRewardsPerDay: data.maxRewardsPerDay
     });
+    setActiveModal(null);
     setViewedRegionId('tomato_education');
     setNowMs(Date.now());
     window.scrollTo?.({ top: 0, behavior: 'smooth' });
@@ -804,19 +938,19 @@ export default function EssayTown({
 
       {!visitingTown && (
         <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto" data-et-interactive="true">
-          <button type="button" onClick={() => setActiveTab('market')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#bbf7d0]/95 hover:bg-[#86efac] border-2 border-[#4e342e] text-xs font-extrabold text-[#14532d] shadow-[0_2px_0_#4e342e]">
+          <button type="button" data-testid="hud-open-shop" onClick={() => setActiveModal('shop')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#bbf7d0]/95 hover:bg-[#86efac] border-2 border-[#4e342e] text-xs font-extrabold text-[#14532d] shadow-[0_2px_0_#4e342e]">
             <ShoppingBag className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Cửa hàng</span>
           </button>
-          <button type="button" onClick={() => setActiveTab('wardrobe')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fff8e7]/95 hover:bg-[#fef3d6] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]">
+          <button type="button" data-testid="hud-open-wardrobe" onClick={() => setActiveModal('wardrobe')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fff8e7]/95 hover:bg-[#fef3d6] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]">
             <Shirt className="w-3.5 h-3.5 text-[#d96b52]" />
             <span className="hidden sm:inline">Tủ đồ</span>
           </button>
-          <button type="button" onClick={() => setActiveTab('friends')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fff8e7]/95 hover:bg-[#fef3d6] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]">
+          <button type="button" data-testid="hud-open-friends" onClick={() => setActiveModal('friends')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fff8e7]/95 hover:bg-[#fef3d6] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]">
             <Users className="w-3.5 h-3.5 text-[#0284c7]" />
             <span className="hidden sm:inline">Bạn bè</span>
           </button>
-          <button type="button" onClick={() => setActiveTab('event')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fde047]/95 hover:bg-[#facc15] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]">
+          <button type="button" data-testid="hud-open-event" onClick={() => setActiveModal('event')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fde047]/95 hover:bg-[#facc15] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]">
             <Trophy className="w-3.5 h-3.5 text-[#b45309]" />
             <span className="hidden sm:inline">Đấu giải</span>
           </button>
@@ -845,7 +979,7 @@ export default function EssayTown({
 
             <div className="flex flex-col sm:flex-row items-center gap-5 bg-[#fef3d6] border-2 border-[#4e342e]/30 rounded-xl p-4">
               <div className="flex flex-col items-center gap-2 shrink-0">
-                <ChibiAvatarSvg avatar={onboardingAvatar} size={112} />
+                <ChibiAvatarSvg avatar={onboardingAvatar} size={112} animated />
                 <div className="flex gap-1.5">
                   {['female', 'male'].map(g => (
                     <button
@@ -1003,38 +1137,6 @@ export default function EssayTown({
         </div>
       )}
 
-      {/* AFK Helper Summary Banner */}
-      {afkReport && !visitingTown && (
-        <div
-          data-testid="afk-helper-banner"
-          className="rounded-2xl bg-[#dcfce7] border-2 border-[#166534] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-[#14532d] shadow-[0_3px_0_rgba(22,101,52,0.2)]"
-        >
-          <div className="space-y-0.5">
-            <p className="font-extrabold text-sm">
-              Báo cáo NPC Trợ Lý (tự động chăm nông trại)
-            </p>
-            <p className="font-semibold">
-              {[
-                afkReport.harvested > 0 ? `Thu hoạch ${afkReport.harvested} ô` : null,
-                afkReport.planted > 0 ? `Gieo ${afkReport.planted} ô` : null,
-                afkReport.watered > 0 ? `Tưới ${afkReport.watered} ô` : null,
-                afkReport.factoryCollected > 0 ? `Gom xưởng ${afkReport.factoryCollected} mẻ` : null,
-                afkReport.factoryStarted > 0 ? `Chạy xưởng ${afkReport.factoryStarted} mẻ` : null,
-                afkReport.soldQty > 0 ? `Tự bán ${afkReport.soldQty} món` : null,
-                afkReport.coinsEarned > 0 ? `Thu về +${afkReport.coinsEarned} Xu` : null
-              ].filter(Boolean).join(' · ') || 'Đội NPC đã kiểm tra nông trại của bạn.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setAfkReport(null)}
-            className="px-3 py-1 rounded-full bg-white border border-[#166534] text-[#166534] font-bold shrink-0"
-          >
-            Đóng
-          </button>
-        </div>
-      )}
-
       {/* Admin Unlimited Sandbox Toolbar (isSuperAdmin ONLY) */}
       {isSuperAdmin && !visitingTown && (
         <div
@@ -1061,6 +1163,37 @@ export default function EssayTown({
         avatar={mapSource.avatar}
         buildingsBuilt={mapSource.buildingsBuilt}
         factories={mapSource.factories}
+        floatingNotice={afkReport && !visitingTown ? (
+          <div
+            data-testid="afk-helper-banner"
+            className="rounded-xl bg-[#dcfce7]/95 border-2 border-[#166534] px-3 py-2 text-[11px] text-[#14532d] shadow-[0_3px_0_rgba(22,101,52,0.25)] flex items-start justify-between gap-2"
+          >
+            <div className="space-y-0.5 min-w-0">
+              <p className="font-extrabold leading-tight">
+                {afkReport.isOffline ? 'Báo cáo NPC (khi vắng mặt)' : 'NPC vừa tự chăm nông trại'}
+              </p>
+              <p className="font-semibold leading-snug">
+                {[
+                  afkReport.harvested > 0 ? `Thu ${afkReport.harvested}` : null,
+                  afkReport.planted > 0 ? `Gieo ${afkReport.planted}` : null,
+                  afkReport.watered > 0 ? `Tưới ${afkReport.watered}` : null,
+                  afkReport.factoryCollected > 0 ? `Gom ${afkReport.factoryCollected} mẻ` : null,
+                  afkReport.factoryStarted > 0 ? `Ép ${afkReport.factoryStarted} mẻ` : null,
+                  afkReport.soldQty > 0 ? `Bán ${afkReport.soldQty}` : null,
+                  afkReport.coinsEarned > 0 ? `+${afkReport.coinsEarned} Xu` : null
+                ].filter(Boolean).join(' · ') || 'Đã kiểm tra nông trại.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => pushAfkReport(null)}
+              aria-label="Đóng thông báo NPC"
+              className="p-0.5 rounded-full hover:bg-[#bbf7d0] text-[#166534] shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        ) : null}
         helpers={mapSource.helpers || {}}
         inventory={mapSource.inventory || {}}
         isStaff={isStaff}
@@ -1084,7 +1217,7 @@ export default function EssayTown({
         onSelectZone={zone => {
           if (visitingTown) return;
           if (zone === 'delivery_truck') {
-            setActiveTab('market');
+            setActiveModal('shop');
             return;
           }
           const cid = ZONE_TO_CHAIN[zone];
@@ -1163,24 +1296,25 @@ export default function EssayTown({
             </div>
           )}
 
-          {/* Navigation Tabs */}
+          {/* Navigation Tabs (Overlays open centered modals over the game!) */}
           <div className="flex flex-wrap gap-1.5 bg-[#fef3d6] dark:bg-[#18181B] p-1.5 rounded-2xl border-2 border-[#4e342e]/30 dark:border-[#27272A]">
             {[
-              { id: 'play', label: 'Ruộng, Nhà máy & Dịch câu', icon: Factory },
-              { id: 'book', label: 'Sổ Bài Luận', icon: BookOpen },
-              { id: 'market', label: 'Cửa Hàng & Thuê NPC', icon: ShoppingBag },
-              { id: 'wardrobe', label: 'Nhân Vật & Tủ Đồ', icon: Shirt },
-              { id: 'friends', label: 'Bạn Bè & Đi Thăm', icon: Users },
-              { id: 'event', label: 'Event Đấu Giải', icon: Trophy }
+              { id: 'play', label: 'Ruộng, Nhà máy & Dịch câu', icon: Factory, isModal: false },
+              { id: 'book', label: 'Sổ Bài Luận', icon: BookOpen, isModal: false },
+              { id: 'shop', label: 'Cửa Hàng & Thuê NPC', icon: ShoppingBag, isModal: true },
+              { id: 'wardrobe', label: 'Nhân Vật & Tủ Đồ', icon: Shirt, isModal: true },
+              { id: 'friends', label: 'Bạn Bè & Đi Thăm', icon: Users, isModal: true },
+              { id: 'event', label: 'Event Đấu Giải', icon: Trophy, isModal: true }
             ].map(tab => {
               const Icon = tab.icon;
+              const isSelected = tab.isModal ? activeModal === tab.id : activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => (tab.isModal ? setActiveModal(tab.id) : setActiveTab(tab.id))}
                   className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold transition-all ${
-                    activeTab === tab.id
+                    isSelected
                       ? 'bg-[#fff8e7] dark:bg-[#27272A] text-[#4e342e] dark:text-[#fde68a] border-2 border-[#4e342e] shadow-[0_2px_0_#4e342e]'
                       : 'text-[#6d4c41] dark:text-[#A1A1AA] border-2 border-transparent hover:bg-[#fff8e7]/60'
                   }`}
@@ -1255,20 +1389,27 @@ export default function EssayTown({
                             {!plot.unlocked ? (
                               <button
                                 type="button"
-                                disabled={busy || profile.coins < (ESSAY_TOWN_PLOT_COSTS[idx] || 85)}
                                 onClick={() => handlePlotAction(activeFarmRegion, idx)}
-                                className="w-full py-1.5 px-2 rounded-lg bg-[#b87d4b] hover:bg-[#9c6b43] disabled:opacity-45 text-white font-bold"
+                                className={`w-full py-1.5 px-2 rounded-lg text-white font-bold ${
+                                  profile.coins < (ESSAY_TOWN_PLOT_COSTS[idx] || 85)
+                                    ? 'bg-[#b87d4b]/75 hover:bg-[#9c6b43]'
+                                    : 'bg-[#b87d4b] hover:bg-[#9c6b43]'
+                                }`}
                               >
                                 Mua ({ESSAY_TOWN_PLOT_COSTS[idx]} Xu)
                               </button>
                             ) : plot.state === 'empty' ? (
                               <button
                                 type="button"
-                                disabled={busy || regionSeedCount < 1}
+                                disabled={busy}
                                 onClick={() => handlePlotAction(activeFarmRegion, idx)}
-                                className="w-full py-1.5 px-2 rounded-lg bg-[#22c55e] hover:bg-[#16a34a] disabled:opacity-45 text-white font-bold inline-flex items-center justify-center gap-1"
+                                className={`w-full py-1.5 px-2 rounded-lg text-white font-bold inline-flex items-center justify-center gap-1 ${
+                                  regionSeedCount < 1
+                                    ? 'bg-emerald-600/70 hover:bg-emerald-600'
+                                    : 'bg-[#22c55e] hover:bg-[#16a34a]'
+                                }`}
                               >
-                                <Sprout className="w-3.5 h-3.5" /> Gieo
+                                <Sprout className="w-3.5 h-3.5" /> {regionSeedCount < 1 ? 'Cần hạt' : 'Gieo'}
                               </button>
                             ) : plot.state === 'planted' ? (
                               <button
@@ -1326,11 +1467,15 @@ export default function EssayTown({
                             {fac.state === 'idle' ? (
                               <button
                                 type="button"
-                                disabled={busy || inputQty < 1}
+                                disabled={busy}
                                 onClick={() => handleFactoryAction(fid, 'process')}
-                                className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#0369A1] hover:bg-[#075985] disabled:opacity-45 text-white font-bold"
+                                className={`flex-1 py-1.5 px-2.5 rounded-lg text-white font-bold ${
+                                  inputQty < 1
+                                    ? 'bg-slate-500 hover:bg-slate-600'
+                                    : 'bg-[#0369A1] hover:bg-[#075985]'
+                                }`}
                               >
-                                Chế biến (có {inputQty} NL)
+                                {inputQty < 1 ? 'Thiếu NL (0)' : `Chế biến (có ${inputQty} NL)`}
                               </button>
                             ) : isReady ? (
                               <button
@@ -1350,9 +1495,13 @@ export default function EssayTown({
                             {nextCfg ? (
                               <button
                                 type="button"
-                                disabled={busy || profile.coins < nextCfg.upgradeCost}
+                                disabled={busy}
                                 onClick={() => handleFactoryAction(fid, 'upgrade')}
-                                className="inline-flex items-center gap-1 py-1.5 px-2.5 rounded-lg bg-[#d96b52] hover:bg-[#b8513b] disabled:opacity-45 text-white font-bold shrink-0"
+                                className={`inline-flex items-center gap-1 py-1.5 px-2.5 rounded-lg text-white font-bold shrink-0 ${
+                                  profile.coins < nextCfg.upgradeCost
+                                    ? 'bg-[#d96b52]/75 hover:bg-[#b8513b]'
+                                    : 'bg-[#d96b52] hover:bg-[#b8513b]'
+                                }`}
                               >
                                 <ArrowUpCircle className="w-3.5 h-3.5" /> Lv.{nextCfg.level} ({nextCfg.upgradeCost} Xu)
                               </button>
@@ -1415,55 +1564,207 @@ export default function EssayTown({
               }}
             />
           )}
-
-          {activeTab === 'market' && (
-            <EssayTownShopPanel
-              busy={busy}
-              onBuyShopItem={handleBuyShopItem}
-              onHireHelper={handleHireHelper}
-              onOpenWardrobe={() => setActiveTab('wardrobe')}
-              onSellProduct={handleSellProduct}
-              onToggleHelper={handleToggleHelper}
-              profile={profile}
-            />
-          )}
-
-          {activeTab === 'wardrobe' && (
-            <EssayTownWardrobePanel
-              busy={busy}
-              onSaveAvatar={handleSaveAvatar}
-              profile={profile}
-            />
-          )}
-
-          {activeTab === 'friends' && (
-            <EssayTownFriendsPanel
-              busy={busy}
-              friends={state.friends || []}
-              onAddFriend={handleAddFriend}
-              onCopyCode={code => {
-                navigator.clipboard?.writeText(code).catch(() => {});
-                showToast?.(`Đã sao chép mã ${code}!`, 'success');
-              }}
-              onVisitTown={handleVisitTown}
-              profile={profile}
-            />
-          )}
-
-          {activeTab === 'event' && (
-            <EssayTownTournamentPanel
-              busy={busy}
-              isStaff={isStaff}
-              onCreateTournament={handleCreateTournament}
-              onFinalizeTournament={handleFinalizeTournament}
-              onSetStatus={handleSetTournamentStatus}
-              onStartTournament={handleStartTournament}
-              onSubmitTournamentSentence={handleSubmitTournamentSentence}
-              tournaments={state.tournaments || []}
-            />
-          )}
         </>
       )}
+
+      {/* CENTERED OVERLAY MODALS (Shop / Wardrobe / Friends / Tournament) */}
+      {activeModal && !visitingTown && (
+        <div
+          data-testid={`essaytown-modal-${activeModal}`}
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setActiveModal(null);
+          }}
+        >
+          <div className="w-full max-w-5xl max-h-[88vh] rounded-2xl bg-[#fff8e7] dark:bg-[#09090B] border-4 border-[#4e342e] dark:border-[#3f3f46] shadow-[0_10px_0_rgba(78,52,46,0.45)] flex flex-col overflow-hidden">
+            <div className="sticky top-0 z-10 px-4 py-3 bg-[#fef3d6] dark:bg-[#18181B] border-b-2 border-[#4e342e]/30 dark:border-[#27272A] flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <h2 className="text-sm sm:text-base font-extrabold text-[#4e342e] dark:text-[#FAFAFA] truncate">
+                  {activeModal === 'shop' && 'Cửa Hàng, Thuê NPC & Xe Tải Bán Hàng'}
+                  {activeModal === 'wardrobe' && 'Nhân Vật & Tủ Đồ Phụ Kiện'}
+                  {activeModal === 'friends' && 'Bạn Bè & Đi Thăm Nông Trại'}
+                  {activeModal === 'event' && 'Event Đấu Giải Nông Trại'}
+                </h2>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#fff8e7] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] tabular-nums">
+                  <Coins className="w-3.5 h-3.5 text-[#b45309]" />
+                  <span>{Number(profile.coins || 0).toLocaleString('vi-VN')} Xu</span>
+                </span>
+                <button
+                  type="button"
+                  data-testid="essaytown-modal-close"
+                  onClick={() => setActiveModal(null)}
+                  aria-label="Đóng cửa sổ"
+                  className="p-1.5 rounded-full bg-white hover:bg-[#fde68a] border-2 border-[#4e342e] text-[#4e342e]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+            <div className="p-4 overflow-y-auto flex-1">
+              {activeModal === 'shop' && (
+                <EssayTownShopPanel
+                  busy={busy}
+                  onBuyShopItem={handleBuyShopItem}
+                  onHireHelper={handleHireHelper}
+                  onOpenWardrobe={() => setActiveModal('wardrobe')}
+                  onSellProduct={handleSellProduct}
+                  onToggleHelper={handleToggleHelper}
+                  profile={profile}
+                />
+              )}
+              {activeModal === 'wardrobe' && (
+                <EssayTownWardrobePanel
+                  busy={busy}
+                  onSaveAvatar={handleSaveAvatar}
+                  profile={profile}
+                />
+              )}
+              {activeModal === 'friends' && (
+                <EssayTownFriendsPanel
+                  busy={busy}
+                  friends={state.friends || []}
+                  onAddFriend={handleAddFriend}
+                  onCopyCode={code => {
+                    navigator.clipboard?.writeText(code).catch(() => {});
+                    showToast?.(`Đã sao chép mã ${code}!`, 'success');
+                  }}
+                  onVisitTown={handleVisitTown}
+                  profile={profile}
+                />
+              )}
+              {activeModal === 'event' && (
+                <EssayTownTournamentPanel
+                  busy={busy}
+                  isStaff={isStaff}
+                  onCreateTournament={handleCreateTournament}
+                  onFinalizeTournament={handleFinalizeTournament}
+                  onSetStatus={handleSetTournamentStatus}
+                  onStartTournament={handleStartTournament}
+                  onSubmitTournamentSentence={handleSubmitTournamentSentence}
+                  tournaments={state.tournaments || []}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* IN-GAME SHORTAGE + QUICK IELTS QUESTION MODAL */}
+      {shortagePrompt && !visitingTown && (() => {
+        const sChain = findChainById(shortagePrompt.regionId) || activeChain;
+        const quickSentence =
+          sChain?.sentences.find(s => !(profile.sentenceScores?.[s.id] >= 1)) ||
+          sChain?.sentences.find(s => (profile.sentenceScores?.[s.id] || 0) < 10) ||
+          sChain?.sentences[0];
+        return (
+          <div
+            data-testid="shortage-ielts-modal"
+            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setShortagePrompt(null);
+            }}
+          >
+            <div className="w-full max-w-xl max-h-[88vh] rounded-2xl bg-[#fff8e7] border-4 border-[#4e342e] shadow-[0_10px_0_rgba(78,52,46,0.45)] overflow-hidden flex flex-col">
+              <div className="px-4 py-3 bg-[#fde68a] border-b-2 border-[#4e342e]/40 flex items-center justify-between gap-2">
+                <h3 className="text-sm sm:text-base font-extrabold text-[#4e342e]">
+                  {shortagePrompt.title}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShortagePrompt(null)}
+                  aria-label="Đóng thông báo"
+                  className="p-1 rounded-full bg-white hover:bg-[#fef3d6] border-2 border-[#4e342e] text-[#4e342e]"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-4 space-y-3 overflow-y-auto text-xs text-[#4e342e]">
+                <p className="font-semibold leading-relaxed bg-[#fef3d6] border border-[#4e342e]/25 rounded-xl p-3">
+                  {shortagePrompt.message}
+                </p>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShortagePrompt(null);
+                      setActiveModal('shop');
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#86efac] hover:bg-[#4ade80] border-2 border-[#4e342e] font-extrabold text-[#14532d]"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5" />
+                    <span>Mở Cửa Hàng ngay</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShortagePrompt(null)}
+                    className="px-3.5 py-2 rounded-xl bg-white hover:bg-[#fef3d6] border-2 border-[#4e342e]/40 font-bold text-[#6d4c41]"
+                  >
+                    Để sau
+                  </button>
+                </div>
+
+                {quickSentence && (
+                  <div className="rounded-xl bg-white border-2 border-[#4e342e]/30 p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-extrabold text-[#15803d]">
+                        Câu IELTS nhanh ({sChain.shortTitle} · #{quickSentence.order})
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-[#fef3c7] border border-[#d97706] text-[11px] font-bold text-[#92400e]">
+                        +2 hạt &amp; tối đa 10 Xu
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-[#0F172A] leading-relaxed">
+                      {quickSentence.vi}
+                    </p>
+                    <textarea
+                      rows={3}
+                      value={shortageAnswer}
+                      onChange={e => setShortageAnswer(e.target.value)}
+                      placeholder="Nhập câu dịch tiếng Anh của bạn tại đây..."
+                      className="w-full rounded-xl border-2 border-[#4e342e]/30 focus:border-[#0369A1] focus:outline-none p-2.5 text-xs text-[#0F172A] bg-[#fffdf7]"
+                    />
+                    {shortageResult && (
+                      <div className={`rounded-xl p-2.5 border text-[11px] space-y-1 ${
+                        shortageResult.grade?.passed
+                          ? 'bg-[#dcfce7] border-[#166534] text-[#14532d]'
+                          : 'bg-[#fee2e2] border-[#b91c1c] text-[#7f1d1d]'
+                      }`}>
+                        <p className="font-extrabold">
+                          Điểm: {shortageResult.grade?.score ?? 0}/10 · +{shortageResult.coinDelta || 0} Xu
+                          {shortageResult.seedsAwarded > 0 ? ` · +${shortageResult.seedsAwarded} hạt giống` : ''}
+                          {shortageResult.speedupAppliedMs > 0 ? ' · Tăng tốc cây chín!' : ''}
+                        </p>
+                        {(shortageResult.grade?.errors || []).length > 0 && (
+                          <ul className="list-disc pl-4 space-y-0.5">
+                            {shortageResult.grade.errors.map((err, i) => <li key={i}>{err}</li>)}
+                          </ul>
+                        )}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      disabled={busy || !shortageAnswer.trim()}
+                      onClick={async () => {
+                        const res = await handleSubmitSentence(quickSentence.id, shortageAnswer.trim());
+                        if (res && res.ok !== false) {
+                          setShortageResult(res);
+                          if (res.grade?.passed) setShortageAnswer('');
+                        }
+                      }}
+                      className="w-full py-2.5 rounded-xl bg-[#fde047] hover:bg-[#facc15] disabled:opacity-45 border-2 border-[#4e342e] text-[#4e342e] font-extrabold shadow-[0_2px_0_#4e342e]"
+                    >
+                      {busy ? 'Đang chấm câu...' : 'Nộp câu nhận +2 hạt & Xu ngay!'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

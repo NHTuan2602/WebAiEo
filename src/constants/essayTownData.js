@@ -49,7 +49,9 @@ export const ESSAY_TOWN_REGIONS_META = {
     factoryIds: ['juice_factory', 'can_factory'],
     spriteKey: 'scene_tomato_farm',
     chefStationLabel: 'Rửa cà chua',
-    extraGrowMs: 0
+    extraGrowMs: 0,
+    perkTitle: 'Dây chuyền Kép',
+    perkDesc: 'Gồm 2 xưởng liên hoàn (Ép nước -> Đóng lon) tối ưu hóa lợi nhuận.'
   },
   wheat_environment: {
     id: 'wheat_environment',
@@ -63,7 +65,10 @@ export const ESSAY_TOWN_REGIONS_META = {
     factoryIds: ['bakery'],
     spriteKey: 'scene_bakery_valley',
     chefStationLabel: 'Nhào bột & Nướng bánh',
-    extraGrowMs: 60000
+    extraGrowMs: 60000,
+    growSpeedMult: 0.9,
+    perkTitle: 'Gió Cối Xay (-10%)',
+    perkDesc: 'Cối xoay gió quay liên tục giúp cây lúa mì lớn nhanh hơn 10%.'
   },
   dairy_cheese: {
     id: 'dairy_cheese',
@@ -77,7 +82,9 @@ export const ESSAY_TOWN_REGIONS_META = {
     factoryIds: ['cheese_factory'],
     spriteKey: 'scene_dairy_farm',
     chefStationLabel: 'Khuấy sữa & Ép phô mai',
-    extraGrowMs: 90000
+    extraGrowMs: 90000,
+    perkTitle: 'Đồng Cỏ Trù Phú (+1 Sữa)',
+    perkDesc: 'Mỗi vụ thu hoạch cho 3 bình Sữa tươi thay vì 2.'
   },
   coffee_cafe: {
     id: 'coffee_cafe',
@@ -91,7 +98,10 @@ export const ESSAY_TOWN_REGIONS_META = {
     factoryIds: ['cafe_roastery'],
     spriteKey: 'scene_pumpkin_cafe',
     chefStationLabel: 'Pha chế Cà phê Bí ngô',
-    extraGrowMs: 120000
+    extraGrowMs: 120000,
+    studySpeedupMs: 45000,
+    perkTitle: 'Hương Cà Phê (-45s)',
+    perkDesc: 'Dịch câu đạt 8-10 Xu giảm tới 45 giây chờ (thay vì 30 giây).'
   },
   carrot_garden: {
     id: 'carrot_garden',
@@ -105,7 +115,10 @@ export const ESSAY_TOWN_REGIONS_META = {
     factoryIds: ['carrot_mill'],
     spriteKey: 'scene_carrot_farm',
     chefStationLabel: 'Rửa & Thái Cà rốt',
-    extraGrowMs: 150000
+    extraGrowMs: 150000,
+    growSpeedMult: 0.85,
+    perkTitle: 'Suối Tưới Tự Nhiên (-15%)',
+    perkDesc: 'Mạch nước trong lành giúp cà rốt lớn nhanh hơn 15%.'
   },
   mushroom_forest: {
     id: 'mushroom_forest',
@@ -119,7 +132,10 @@ export const ESSAY_TOWN_REGIONS_META = {
     factoryIds: ['mushroom_dryer'],
     spriteKey: 'scene_mushroom_forest',
     chefStationLabel: 'Sấy & Đóng hũ Nấm',
-    extraGrowMs: 180000
+    extraGrowMs: 180000,
+    factoryCoinMult: 1.25,
+    perkTitle: 'Rừng Đom Đóm (+25% Xu Xưởng)',
+    perkDesc: 'Thu thành phẩm xưởng sấy nấm được cộng thêm 25% Xu thưởng.'
   },
   vineyard_cellar: {
     id: 'vineyard_cellar',
@@ -133,14 +149,17 @@ export const ESSAY_TOWN_REGIONS_META = {
     factoryIds: ['grape_press'],
     spriteKey: 'scene_vineyard_cellar',
     chefStationLabel: 'Ép Nho & Đóng chai',
-    extraGrowMs: 210000
+    extraGrowMs: 210000,
+    harvestCoinMult: 1.2,
+    perkTitle: 'Nắng Địa Trung Hải (+20% Thu Hoạch)',
+    perkDesc: 'Vùng đỉnh cao: thưởng thêm 20% Xu mỗi vụ thu hoạch nho.'
   }
 };
 
 export const ESSAY_TOWN_HARVEST_REWARDS = {
   tomato_education: { productId: 'tomato', qty: 2, bonusCoins: 12 },
   wheat_environment: { productId: 'wheat', qty: 2, bonusCoins: 18 },
-  dairy_cheese: { productId: 'milk', qty: 2, bonusCoins: 22 },
+  dairy_cheese: { productId: 'milk', qty: 3, bonusCoins: 22 },
   coffee_cafe: { productId: 'pumpkin', qty: 2, bonusCoins: 26 },
   carrot_garden: { productId: 'carrot', qty: 2, bonusCoins: 30 },
   mushroom_forest: { productId: 'mushroom', qty: 2, bonusCoins: 35 },
@@ -251,7 +270,8 @@ export function getPlotGrowDurationMs(totalPlanted = 0, regionId = 'tomato_educa
   const base = ESSAY_TOWN_GROW_SCHEDULE_MS[idx];
   const meta = ESSAY_TOWN_REGIONS_META[regionId];
   const regionExtra = meta && idx >= 1 ? (meta.extraGrowMs || 0) : 0;
-  return base + regionExtra;
+  const speedMult = meta?.growSpeedMult || 1;
+  return Math.max(10000, Math.round((base + regionExtra) * speedMult));
 }
 
 export function createDefaultPlotsForRegion() {
@@ -281,9 +301,9 @@ export const ESSAY_TOWN_HELPERS = {
     spriteKey: 'worker_farmer',
     roleLabel: 'Tự gieo hạt & tưới nước khi AFK',
     levels: [
-      { level: 1, cost: 45, speedReductionPct: 0, desc: 'Tự động gieo hạt có sẵn trong kho & tưới nước mọi ô trống khi bạn AFK hoặc đang dịch bài.' },
-      { level: 2, cost: 95, speedReductionPct: 10, desc: 'Tưới chăm kỹ hơn: cây trồng tự động nhanh chín hơn 10%.' },
-      { level: 3, cost: 160, speedReductionPct: 20, desc: 'Bậc thầy làm vườn: cây trồng tự động nhanh chín hơn 20%.' }
+      { level: 1, cost: 45, batchLimit: 1, speedReductionPct: 0, walkSpeed: 58, perkSummary: 'Gieo & tưới 1 ô/lượt · Tốc độ chuẩn', desc: 'Tự động gieo hạt có sẵn trong kho & tưới nước 1 ô trống mỗi lượt khi bạn AFK hoặc đang dịch bài.' },
+      { level: 2, cost: 95, batchLimit: 2, speedReductionPct: 15, walkSpeed: 78, perkSummary: 'Gieo & tưới 2 ô/lượt · Cây chín nhanh -15% · Đi nhanh hơn', desc: 'Chăm đồng thời 2 ô mỗi lượt, cây lớn nhanh hơn 15% và di chuyển nhanh hơn.' },
+      { level: 3, cost: 160, batchLimit: 4, speedReductionPct: 30, seedSaveEvery: 4, walkSpeed: 102, perkSummary: 'Gieo & tưới cả 4 ô · Chín nhanh -30% · Hoàn 1 hạt mỗi 4 lần gieo', desc: 'Bậc thầy làm vườn: xử lý cả 4 ô cùng lúc, cây chín nhanh 30% và hoàn lại 1 hạt mỗi 4 lần gieo.' }
     ]
   },
   auto_harvester: {
@@ -292,9 +312,9 @@ export const ESSAY_TOWN_HELPERS = {
     spriteKey: 'worker_basket',
     roleLabel: 'Tự thu hoạch cây chín về kho',
     levels: [
-      { level: 1, cost: 65, desc: 'Đi ra ruộng bằng giỏ rỗng, thu hoạch mọi ô cây đã chín và mang đầy nông sản về kho.' },
-      { level: 2, cost: 125, desc: 'Di chuyển nhanh hơn, kiểm tra thu hoạch gọn gàng trên tất cả vùng đã mở.' },
-      { level: 3, cost: 190, desc: 'Siêu tốc thu hoạch mọi vùng đất đã mở khóa ngay khi cây chín.' }
+      { level: 1, cost: 65, batchLimit: 1, bonusYield: 0, coinBonusPct: 0, walkSpeed: 66, perkSummary: 'Thu hoạch 1 ô/lượt · Sản lượng chuẩn', desc: 'Đi ra ruộng bằng giỏ rỗng, thu hoạch 1 ô cây chín mỗi lượt và mang đầy nông sản về kho.' },
+      { level: 2, cost: 125, batchLimit: 2, bonusYield: 0, coinBonusPct: 25, walkSpeed: 88, perkSummary: 'Thu hoạch 2 ô/lượt · +25% Xu thu hoạch · Đi nhanh hơn', desc: 'Thu hoạch 2 ô mỗi lượt, cộng thêm +25% Xu thưởng thu hoạch và chạy nhanh hơn.' },
+      { level: 3, cost: 190, batchLimit: 4, bonusYield: 1, coinBonusPct: 50, walkSpeed: 112, perkSummary: 'Thu hoạch cả 4 ô · +1 nông sản mỗi vụ · +50% Xu thu hoạch', desc: 'Siêu tốc thu cả 4 ô, tặng thêm +1 nông sản mỗi vụ và +50% Xu thu hoạch.' }
     ]
   },
   auto_chef: {
@@ -303,9 +323,9 @@ export const ESSAY_TOWN_HELPERS = {
     spriteKey: 'worker_chef',
     roleLabel: 'Tự gom thành phẩm & vận hành xưởng',
     levels: [
-      { level: 1, cost: 80, speedReductionPct: 0, desc: 'Xuất hiện trong xưởng với animation riêng từng vùng (rửa cà chua, nhào bột, ép phô mai...), tự gom thành phẩm & nạp nguyên liệu.' },
-      { level: 2, cost: 145, speedReductionPct: 10, desc: 'Tay nghề cao: mọi nhà máy chạy tự động nhanh hơn 10%.' },
-      { level: 3, cost: 220, speedReductionPct: 20, desc: 'Siêu đầu bếp: mọi nhà máy chạy tự động nhanh hơn 20%.' }
+      { level: 1, cost: 80, speedReductionPct: 0, bonusOutput: 0, coinBonusPct: 0, perkSummary: 'Tự gom & nạp xưởng · Tốc độ chuẩn', desc: 'Xuất hiện trong xưởng với animation riêng từng vùng, tự gom thành phẩm & nạp nguyên liệu.' },
+      { level: 2, cost: 145, speedReductionPct: 15, bonusOutput: 0, coinBonusPct: 20, perkSummary: 'Xưởng tự động nhanh -15% · +20% Xu thưởng mẻ', desc: 'Tay nghề cao: mọi nhà máy chạy tự động nhanh hơn 15% và +20% Xu thưởng mẻ.' },
+      { level: 3, cost: 220, speedReductionPct: 30, bonusOutput: 1, coinBonusPct: 40, perkSummary: 'Xưởng nhanh -30% · +1 thành phẩm mỗi mẻ · +40% Xu thưởng', desc: 'Siêu đầu bếp: chạy nhanh hơn 30%, tặng thêm +1 thành phẩm mỗi mẻ và +40% Xu thưởng.' }
     ]
   },
   auto_seller: {
@@ -314,8 +334,9 @@ export const ESSAY_TOWN_HELPERS = {
     spriteKey: 'worker_engineer',
     roleLabel: 'Tự bán thành phẩm dư kiếm Xu thụ động',
     levels: [
-      { level: 1, cost: 110, priceBonusPct: 0, desc: 'Khi thành phẩm đạt từ 3 món trở lên, tự bán phần dư (giữ lại 2 món) để sinh Xu kể cả khi offline.' },
-      { level: 2, cost: 190, priceBonusPct: 15, desc: 'Khách quen trả giá cao: tự động bán được thưởng thêm +15% Xu.' }
+      { level: 1, cost: 110, keepBuffer: 2, priceBonusPct: 0, perkSummary: 'Tự bán thành phẩm dư (giữ 2 món) · Giá chuẩn', desc: 'Khi thành phẩm đạt từ 3 món trở lên, tự bán phần dư (giữ lại 2 món) để sinh Xu kể cả khi offline.' },
+      { level: 2, cost: 190, keepBuffer: 1, priceBonusPct: 20, perkSummary: 'Giữ lại 1 món · +20% giá bán Xu tự động', desc: 'Khách quen trả giá cao: chỉ giữ 1 món dự phòng và thưởng +20% giá bán Xu.' },
+      { level: 3, cost: 280, keepBuffer: 1, priceBonusPct: 40, perkSummary: 'Khách VIP xuất khẩu · +40% giá bán Xu tự động', desc: 'Đối tác VIP: bán tự động nhận thêm +40% Xu cho mọi thành phẩm.' }
     ]
   }
 };
