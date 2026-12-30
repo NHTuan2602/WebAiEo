@@ -51,11 +51,13 @@ const ESSAY_TOWN_MAP_CSS = `
   @keyframes et-dough-puff { 0%, 100% { transform: scale(0.92); } 50% { transform: scale(1.18); } }
   @keyframes et-autumn-wobble { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
   @keyframes et-coin-burst { 0% { transform: translateY(0px) scale(0.75); opacity: 0; } 18% { transform: translateY(-16px) scale(1.12); opacity: 1; } 82% { transform: translateY(-42px) scale(1); opacity: 1; } 100% { transform: translateY(-60px) scale(0.9); opacity: 0; } }
+  @keyframes et-coin-pop-stream { 0% { transform: translateY(0px) scale(0.68); opacity: 0; } 16% { transform: translateY(-14px) scale(1.14); opacity: 1; } 78% { transform: translateY(-46px) scale(1); opacity: 1; } 100% { transform: translateY(-66px) scale(0.92); opacity: 0; } }
   @keyframes et-guide-bounce { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-10px); } }
   .et-belt-flow { animation: et-belt-flow 0.7s linear infinite; }
   .et-dough-puff { animation: et-dough-puff 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
   .et-autumn-wobble { animation: et-autumn-wobble 0.9s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
   .et-coin-burst { animation: et-coin-burst 2.6s ease-out forwards; }
+  .et-coin-pop-stream { animation: et-coin-pop-stream 2.1s ease-out forwards; }
   .et-guide-bounce { animation: et-guide-bounce 0.85s ease-in-out infinite; }
   .et-bob { animation: et-bob 1.3s ease-in-out infinite; }
   .et-spin { animation: et-spin linear infinite; transform-box: fill-box; transform-origin: center; }
@@ -144,14 +146,14 @@ const REGION_VISUALS = {
     truckHit: { x: 832, y: 462, w: 265, h: 170, bx: 962, by: 456 },
     truckDrop: [962, 534],
     plots: [
-      { poly: [[176, 68], [304, 152], [160, 224], [24, 150]], vineMask: { cx: 165, cy: 112, rx: 122, ry: 72, fill: '#b4c572' }, bx: 168, by: 76 },
-      { poly: [[202, 464], [328, 532], [176, 622], [16, 540]], vineMask: { cx: 172, cy: 500, rx: 126, ry: 68, fill: '#b5c673' }, bx: 176, by: 468 },
-      { poly: [[880, 62], [1036, 146], [910, 212], [762, 132]], vineMask: { cx: 898, cy: 100, rx: 118, ry: 66, fill: '#b3c470' }, bx: 898, by: 66 },
-      { poly: [[1052, 240], [1118, 278], [1016, 418], [886, 336]], vineMask: { cx: 1020, cy: 286, rx: 104, ry: 70, fill: '#b4c572' }, bx: 998, by: 256 }
+      { poly: [[176, 74], [298, 152], [160, 224], [30, 150]], vineMask: { cx: 165, cy: 112, rx: 122, ry: 72, fill: '#b4c572' }, bx: 168, by: 76 },
+      { poly: [[200, 464], [322, 534], [176, 620], [22, 540]], vineMask: { cx: 172, cy: 500, rx: 126, ry: 68, fill: '#b5c673' }, bx: 176, by: 468 },
+      { poly: [[880, 66], [1030, 144], [910, 210], [768, 132]], vineMask: { cx: 898, cy: 100, rx: 118, ry: 66, fill: '#b3c470' }, bx: 896, by: 68 },
+      { poly: [[1050, 240], [1118, 282], [1016, 412], [890, 336]], vineMask: { cx: 1020, cy: 286, rx: 104, ry: 70, fill: '#b4c572' }, bx: 998, by: 256 }
     ],
     belts: [
       { x1: 250, y1: 314, x2: 318, y2: 350, kind: 'tomato', facId: 'juice_factory', fx: 'rinse_spin' },
-      { x1: 578, y1: 358, x2: 630, y2: 329, kind: 'juice', facId: 'can_factory', fx: 'cap_stamp' },
+      { x1: 576, y1: 356, x2: 632, y2: 326, kind: 'juice', facId: 'can_factory', fx: 'cap_stamp' },
       { x1: 696, y1: 449, x2: 820, y2: 514, kind: 'crate', facId: 'can_factory', fx: 'qa_scan', toTruck: true }
     ],
     factories: [
@@ -187,14 +189,14 @@ const REGION_VISUALS = {
     truckHit: { x: 760, y: 400, w: 280, h: 170, bx: 880, by: 392 },
     truckDrop: [894, 512],
     plots: [
-      { poly: [[266, 72], [384, 132], [256, 204], [132, 138]], vineMask: null, bx: 260, by: 82 },
+      { poly: [[266, 72], [384, 132], [256, 204], [134, 138]], vineMask: null, bx: 260, by: 82 },
       { poly: [[136, 434], [254, 502], [134, 578], [22, 502]], vineMask: null, bx: 138, by: 444 },
       { poly: [[792, 62], [898, 120], [788, 186], [682, 126]], vineMask: null, bx: 790, by: 72 },
       { poly: [[1012, 272], [1118, 328], [992, 412], [878, 348]], vineMask: null, bx: 998, by: 280 }
     ],
     belts: [
-      { x1: 158, y1: 255, x2: 320, y2: 344, kind: 'wheat', facId: 'bakery', fx: 'chaff_bob' },
-      { x1: 474, y1: 360, x2: 576, y2: 304, kind: 'dough', facId: 'bakery', fx: 'dough_rise' },
+      { x1: 158, y1: 257, x2: 320, y2: 346, kind: 'wheat', facId: 'bakery', fx: 'chaff_bob' },
+      { x1: 478, y1: 364, x2: 574, y2: 306, kind: 'dough', facId: 'bakery', fx: 'dough_rise' },
       { x1: 636, y1: 462, x2: 774, y2: 539, kind: 'bread', facId: 'bakery', fx: 'hot_steam', toTruck: true }
     ],
     factories: [{ id: 'bakery', x: 405, y: 235, w: 335, h: 205, bx: 590, by: 248, product: 'bread' }],
@@ -226,12 +228,12 @@ const REGION_VISUALS = {
     truckHit: { x: 704, y: 536, w: 204, h: 138, bx: 806, by: 532 },
     truckDrop: [766, 578],
     plots: [
-      { poly: [[148, 212], [294, 304], [126, 408], [6, 300]], soilStyle: 'pasture', vineMask: null, bx: 148, by: 224 },
-      { poly: [[160, 488], [344, 588], [218, 674], [24, 578]], soilStyle: 'pasture', vineMask: null, bx: 176, by: 500 },
-      { poly: [[744, 128], [898, 210], [740, 314], [610, 214]], soilStyle: 'pasture', vineMask: null, bx: 748, by: 142 },
-      { poly: [[996, 266], [1114, 336], [1004, 486], [838, 376]], soilStyle: 'pasture', vineMask: null, bx: 992, by: 280 }
+      { poly: [[148, 212], [294, 304], [126, 408], [12, 300]], soilStyle: 'pasture', vineMask: null, bx: 148, by: 224 },
+      { poly: [[160, 490], [340, 588], [218, 672], [24, 576]], soilStyle: 'pasture', vineMask: null, bx: 176, by: 500 },
+      { poly: [[742, 130], [894, 210], [742, 306], [654, 224]], soilStyle: 'pasture', vineMask: null, bx: 748, by: 142 },
+      { poly: [[998, 268], [1114, 338], [1008, 482], [842, 376]], soilStyle: 'pasture', vineMask: null, bx: 992, by: 280 }
     ],
-    belts: [{ x1: 646, y1: 502, x2: 762, y2: 572, kind: 'cheese', facId: 'cheese_factory', fx: null, toTruck: true }],
+    belts: [{ x1: 646, y1: 498, x2: 752, y2: 564, kind: 'cheese', facId: 'cheese_factory', fx: null, toTruck: true }],
     factories: [{ id: 'cheese_factory', x: 422, y: 26, w: 262, h: 604, bx: 552, by: 46, product: 'cheese' }],
     graph: {
       nodes: {
@@ -267,7 +269,7 @@ const REGION_VISUALS = {
     ],
     belts: [
       { x1: 226, y1: 519, x2: 396, y2: 425, kind: 'pumpkin', facId: 'cafe_roastery', fx: 'autumn_roll' },
-      { x1: 544, y1: 355, x2: 678, y2: 428, kind: 'coffee', facId: 'cafe_roastery', fx: 'latte_aroma' },
+      { x1: 548, y1: 358, x2: 678, y2: 430, kind: 'coffee', facId: 'cafe_roastery', fx: 'latte_aroma' },
       { x1: 716, y1: 434, x2: 886, y2: 515, kind: 'crate', facId: 'cafe_roastery', fx: 'lantern_glow', toTruck: true }
     ],
     factories: [{ id: 'cafe_roastery', x: 350, y: 196, w: 365, h: 318, bx: 532, by: 208, product: 'coffee' }],
@@ -301,7 +303,7 @@ const REGION_VISUALS = {
       { poly: [[796, 108], [964, 198], [826, 306], [684, 200]], vineMask: null, bx: 816, by: 122 },
       { poly: [[918, 280], [1072, 368], [918, 490], [768, 382]], vineMask: null, bx: 918, by: 294 }
     ],
-    belts: [{ x1: 638, y1: 478, x2: 768, y2: 556, kind: 'carrot', facId: 'carrot_mill', fx: null, toTruck: true }],
+    belts: [{ x1: 636, y1: 486, x2: 760, y2: 562, kind: 'carrot', facId: 'carrot_mill', fx: null, toTruck: true }],
     factories: [{ id: 'carrot_mill', x: 416, y: 112, w: 274, h: 424, bx: 552, by: 126, product: 'juice' }],
     graph: {
       nodes: {
@@ -335,7 +337,7 @@ const REGION_VISUALS = {
       { poly: [[888, 178], [1004, 246], [890, 344], [782, 244]], vineMask: null, bx: 892, by: 192 },
       { poly: [[996, 336], [1110, 404], [998, 500], [858, 408]], vineMask: null, bx: 988, by: 348 }
     ],
-    belts: [{ x1: 674, y1: 514, x2: 784, y2: 578, kind: 'mushroom', facId: 'mushroom_dryer', fx: null, toTruck: true }],
+    belts: [{ x1: 672, y1: 520, x2: 778, y2: 582, kind: 'mushroom', facId: 'mushroom_dryer', fx: null, toTruck: true }],
     factories: [{ id: 'mushroom_dryer', x: 356, y: 42, w: 388, h: 560, bx: 556, by: 58, product: 'can' }],
     graph: {
       nodes: {
@@ -367,9 +369,9 @@ const REGION_VISUALS = {
       { poly: [[146, 178], [344, 276], [156, 396], [8, 250]], vineMask: null, bx: 158, by: 192 },
       { poly: [[156, 460], [344, 558], [174, 672], [4, 578]], vineMask: null, bx: 158, by: 472 },
       { poly: [[918, 22], [1110, 128], [912, 240], [732, 134]], vineMask: null, bx: 914, by: 42 },
-      { poly: [[1024, 228], [1118, 278], [1006, 428], [866, 326]], vineMask: null, bx: 998, by: 244 }
+      { poly: [[1026, 234], [1114, 284], [1006, 408], [884, 328]], vineMask: null, bx: 1008, by: 256 }
     ],
-    belts: [{ x1: 666, y1: 512, x2: 762, y2: 572, kind: 'grape_bottle', facId: 'grape_press', fx: null, toTruck: true }],
+    belts: [{ x1: 672, y1: 508, x2: 766, y2: 568, kind: 'grape_bottle', facId: 'grape_press', fx: null, toTruck: true }],
     factories: [{ id: 'grape_press', x: 378, y: 42, w: 356, h: 552, bx: 556, by: 62, product: 'juice' }],
     graph: {
       nodes: {
@@ -992,7 +994,7 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
     return (
       <g style={{ pointerEvents: 'none' }}>
         {renderMask()}{renderBackFence()}
-        <polygon points={polyStr(poly)} fill={isPasture ? '#96bc62' : '#8aa856'} stroke="#5f7836" strokeWidth={isPasture ? 1.8 : 2.5} fillOpacity={isPasture ? 0.56 : 0.94} />
+        <polygon points={polyStr(poly)} fill={isPasture ? '#96bc62' : '#8aa856'} stroke="#5f7836" strokeWidth={isPasture ? 1.6 : 1.8} fillOpacity={isPasture ? 0.56 : 0.94} />
         {spots.slice(0, 5).map(([sx, sy], idx) => (
           <path key={idx} transform={`translate(${sx}, ${sy})`} d="M-7 3 Q-3 -7 0 3 Q3 -8 7 3 Z" fill="#6d8d3d" stroke={INK} strokeWidth="1.1" opacity="0.85" />
         ))}
@@ -1023,7 +1025,7 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
           </>
         ) : (
           <>
-            <polygon points={polyStr(poly)} fill="#c29563" stroke="#8c6239" strokeWidth="2.2" />
+            <polygon points={polyStr(poly)} fill="#c29563" stroke="#8c6239" strokeWidth="1.6" />
             {[0.24, 0.44, 0.64, 0.82].map((v, i) => {
               const [ax, ay] = bilerpDiamond(poly, 0.1, v);
               const [bx, by] = bilerpDiamond(poly, 0.9, v);
@@ -1336,12 +1338,12 @@ function CreativeBeltTrack({ x1, y1, x2, y2, count = 3, duration = 2.6, kind = '
     <g style={{ pointerEvents: 'none' }}>
       {/* Clean rolling track dashes along exact belt centerline */}
       <line
-        x1={x1} y1={y1 + 2} x2={x2} y2={y2 + 2}
+        x1={x1} y1={y1} x2={x2} y2={y2}
         stroke="#e2e8f0" strokeWidth="2.4" strokeDasharray="6 10" strokeLinecap="round"
         opacity="0.72" className="et-belt-flow"
       />
-      <circle cx={x1} cy={y1 + 2} r="3" fill="#cbd5e1" stroke={INK} strokeWidth="1" opacity="0.75" />
-      <circle cx={x2} cy={y2 + 2} r="3" fill="#cbd5e1" stroke={INK} strokeWidth="1" opacity="0.75" />
+      <circle cx={x1} cy={y1} r="3" fill="#cbd5e1" stroke={INK} strokeWidth="1" opacity="0.75" />
+      <circle cx={x2} cy={y2} r="3" fill="#cbd5e1" stroke={INK} strokeWidth="1" opacity="0.75" />
 
       {/* Moving bespoke mini-sprites with subtle natural steam on hot items */}
       {Array.from({ length: count }).map((_, i) => {
@@ -1400,6 +1402,7 @@ export default function EssayTownIsoMap({
   regionMastery = null,
   sentenceScores = {},
   topHud = null,
+  truckCoinPops = [],
   truckDeliveryFx = null,
   tutorialTarget = null,
   unlockedChains = ['tomato_education']
@@ -1944,17 +1947,35 @@ export default function EssayTownIsoMap({
               const sy = exitBelt ? exitBelt.y2 : ty - 20;
               const cx = (sx + tx) / 2;
               const cy = Math.min(sy, ty) - 34;
+              const showSummaryPill = !truckDeliveryFx.alreadyStreamed && !(truckCoinPops || []).some(p => p.regionId === currentRegion && nowMs - p.ts < 2200);
               return (
                 <g key={`td-${truckDeliveryFx.ts}`} style={{ pointerEvents: 'none' }}>
                   <path d={`M ${sx} ${sy} Q ${cx} ${cy} ${tx} ${ty}`} fill="none" stroke="#facc15" strokeWidth="3.5" strokeDasharray="6 6" className="et-belt-flow" />
                   <circle cx={tx} cy={ty} r="18" fill="#fde047" opacity="0.45" className="et-hero-ring" />
-                  <g className="et-coin-burst" transform={`translate(${visual.truckHit.bx}, ${visual.truckHit.by - 8})`}>
-                    <rect x="-46" y="-15" width="92" height="30" rx="14" fill="#fde047" stroke={INK} strokeWidth="2.4" />
-                    <text x="0" y="5" textAnchor="middle" fontSize="13" fontWeight="900" fill={INK}>+{truckDeliveryFx.totalCoins} Xu!</text>
-                  </g>
+                  {showSummaryPill && (
+                    <g className="et-coin-burst" transform={`translate(${visual.truckHit.bx}, ${visual.truckHit.by - 8})`}>
+                      <rect x="-46" y="-15" width="92" height="30" rx="14" fill="#fde047" stroke={INK} strokeWidth="2.4" />
+                      <text x="0" y="5" textAnchor="middle" fontSize="13" fontWeight="900" fill={INK}>+{truckDeliveryFx.totalCoins} Xu!</text>
+                    </g>
+                  )}
                 </g>
               );
             })()}
+
+            {/* Live Per-Item Streaming +Xu Coin Pops Rising Out of Truck Bed */}
+            {(truckCoinPops || []).filter(p => p.regionId === currentRegion && nowMs - p.ts < 2250).map(pop => {
+              const [tx, ty] = visual.truckDrop || [visual.truckHit.bx, visual.truckHit.by];
+              return (
+                <g key={`pop-${pop.id}`} transform={`translate(${tx + (pop.offsetX || 0)}, ${ty - 14})`} style={{ pointerEvents: 'none' }} data-testid="truck-coin-pop">
+                  <g className="et-coin-pop-stream">
+                    <rect x="-36" y="-13" width="72" height="26" rx="13" fill="#fef08a" stroke={INK} strokeWidth="2.2" />
+                    <circle cx="-21" cy="0" r="7.5" fill="#facc15" stroke={INK} strokeWidth="1.5" />
+                    <text x="-21" y="3.5" textAnchor="middle" fontSize="9.5" fontWeight="900" fill={INK}>$</text>
+                    <text x="8" y="4.5" textAnchor="middle" fontSize="12" fontWeight="900" fill={INK}>+{pop.deltaCoins}</text>
+                  </g>
+                </g>
+              );
+            })}
 
             {/* Living Ambient Scenery (Windmills, Gears, Smoke, Water, Fireflies, Leaves) */}
             <AmbientWorldMotion regionId={currentRegion} factories={factories} nowMs={nowMs} />

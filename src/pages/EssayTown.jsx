@@ -92,6 +92,8 @@ export default function EssayTown({
   const [draftGuideSteps, setDraftGuideSteps] = useState([]);
   const [previewGuideTarget, setPreviewGuideTarget] = useState(null);
   const [truckDeliveryFx, setTruckDeliveryFx] = useState(null);
+  const [truckCoinPops, setTruckCoinPops] = useState([]);
+  const [coinPulseTs, setCoinPulseTs] = useState(0);
   const [shortagePrompt, setShortagePrompt] = useState(null); // null | { title, message, type: 'seeds' | 'coins' | 'raw', regionId }
   const [shortageAnswer, setShortageAnswer] = useState('');
   const [shortageResult, setShortageResult] = useState(null);
@@ -121,6 +123,22 @@ export default function EssayTown({
   const pendingTaskRef = useRef(null);
   const taskIdSeqRef = useRef(1);
   const autoDeliverInFlightRef = useRef(false);
+  const popSeqRef = useRef(1);
+  const coinPulseTimerRef = useRef(null);
+
+  const pushTruckCoinPop = useCallback((regionId, deltaCoins) => {
+    const amount = Math.floor(Number(deltaCoins) || 0);
+    if (amount < 1) return;
+    const id = popSeqRef.current++;
+    const ts = Date.now();
+    const offsetX = ((id % 3) - 1) * 20;
+    setTruckCoinPops(prev => [...prev.filter(p => ts - p.ts < 2200).slice(-7), { id, regionId, deltaCoins: amount, ts, offsetX }]);
+    setCoinPulseTs(ts);
+    if (coinPulseTimerRef.current) clearTimeout(coinPulseTimerRef.current);
+    coinPulseTimerRef.current = setTimeout(() => {
+      setTruckCoinPops(prev => prev.filter(p => Date.now() - p.ts < 2200));
+    }, 2350);
+  }, []);
 
   const openShortageModal = useCallback((promptObj) => {
     setShortageAnswer('');
@@ -197,6 +215,7 @@ export default function EssayTown({
 
   useEffect(() => () => {
     if (fxTimerRef.current) clearTimeout(fxTimerRef.current);
+    if (coinPulseTimerRef.current) clearTimeout(coinPulseTimerRef.current);
   }, []);
 
   const fetchJson = useCallback(async (url, opts = {}) => {
@@ -256,7 +275,46 @@ export default function EssayTown({
     return () => clearInterval(id);
   }, [hasActiveTimers]);
 
-  // Automatic Truck Delivery: when ANY factory finishes processing, auto-chain or auto-sell at truck & credit Xu!
+  // Live Per-Item Coin Streaming: every ~2.4s while a final-product factory is running,
+  // credit real incremental +Xu chunks from the server straight into HUD Xu & float "+X Xu" out of the truck bed!
+  const hasProcessingFinalFactory = useMemo(() => {
+    if (visitingTown || !profile) return false;
+    return Object.entries(profile.factories || {}).some(
+      ([fid, f]) => fid !== 'juice_factory' && f && f.state === 'processing' && (f.readyAtMs || 0) > nowMs
+    );
+  }, [nowMs, profile, visitingTown]);
+
+  useEffect(() => {
+    if (!hasProcessingFinalFactory) return undefined;
+    const id = setInterval(async () => {
+      if (autoDeliverInFlightRef.current) return;
+      autoDeliverInFlightRef.current = true;
+      try {
+        const { ok, data } = await fetchJson('/api/sync/essaytown/factory/auto-deliver', {
+          method: 'POST',
+          body: JSON.stringify({ streaming: true })
+        });
+        if (ok && (data?.streamed || data?.delivered)) {
+          setState(prev => (prev ? { ...prev, profile: data.profile, stats: data.stats || prev.stats } : prev));
+          const ts = Date.now();
+          setNowMs(ts);
+          for (const p of data.streamingPayouts || []) {
+            pushTruckCoinPop(p.regionId, p.deltaCoins);
+          }
+          for (const d of data.deliveries || []) {
+            if (d.soldAtTruck && d.totalCoins > 0) {
+              pushTruckCoinPop(d.regionId, d.totalCoins);
+            }
+          }
+        }
+      } finally {
+        autoDeliverInFlightRef.current = false;
+      }
+    }, 2400);
+    return () => clearInterval(id);
+  }, [fetchJson, hasProcessingFinalFactory, pushTruckCoinPop]);
+
+  // Automatic Truck Delivery: when ANY factory finishes processing, auto-chain or settle final remainder at truck!
   useEffect(() => {
     if (visitingTown || !profile || autoDeliverInFlightRef.current) return;
     const hasReadyFactory = Object.values(profile.factories || {}).some(
@@ -275,13 +333,28 @@ export default function EssayTown({
           const ts = Date.now();
           setNowMs(ts);
           const deliveries = Array.isArray(data.deliveries) ? data.deliveries : [];
+          for (const d of deliveries) {
+            if (d.soldAtTruck && d.totalCoins > 0) {
+              pushTruckCoinPop(d.regionId, d.totalCoins);
+            }
+          }
           const pick = deliveries.find(d => d.regionId === viewedRegionId && d.soldAtTruck)
             || deliveries.find(d => d.soldAtTruck)
             || deliveries[0];
           if (pick) {
             if (pick.soldAtTruck) {
-              setTruckDeliveryFx({ ts, regionId: pick.regionId, totalCoins: data.totalCoinsEarned, label: pick.productLabel });
-              showToast?.(`Xe tải tự giao ${pick.qty} ${pick.productLabel}: +${data.totalCoinsEarned} Xu vào ví!`, 'success');
+              setTruckDeliveryFx({
+                ts,
+                regionId: pick.regionId,
+                totalCoins: pick.totalCoins,
+                fullBatchCoins: pick.fullBatchCoins || pick.totalCoins,
+                alreadyStreamed: Boolean(pick.alreadyStreamedCoins > 0),
+                label: pick.productLabel
+              });
+              const msg = pick.alreadyStreamedCoins > 0
+                ? `Hoàn tất lô ${pick.qty} ${pick.productLabel}: tổng +${pick.fullBatchCoins} Xu (đã cộng trực tiếp)!`
+                : `Xe tải tự giao ${pick.qty} ${pick.productLabel}: +${data.totalCoinsEarned} Xu vào ví!`;
+              showToast?.(msg, 'success');
             } else {
               showToast?.(`Xong ${pick.qty} ${pick.productLabel} (+${pick.bonusCoins} Xu) & tự chuyển sang xưởng kế tiếp!`, 'success');
             }
@@ -292,7 +365,7 @@ export default function EssayTown({
         autoDeliverInFlightRef.current = false;
       }
     })();
-  }, [fetchJson, nowMs, profile, showToast, viewedRegionId, visitingTown]);
+  }, [fetchJson, nowMs, profile, pushTruckCoinPop, showToast, viewedRegionId, visitingTown]);
 
   const isStaff = Boolean(state?.isStaff || currentUser?.role === 'teacher' || currentUser?.isSuperAdmin);
   const isSuperAdmin = Boolean(state?.isSuperAdmin || currentUser?.isSuperAdmin || currentUser?.username === 'tuanpro123s');
@@ -1109,7 +1182,11 @@ export default function EssayTown({
           <span>Lv.{mapSource.townLevel || 1}</span>
         </div>
 
-        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#fff8e7]/95 border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] tabular-nums shadow-[0_2px_0_#4e342e]">
+        <div
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#fff8e7]/95 border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] tabular-nums shadow-[0_2px_0_#4e342e] transition-transform duration-200 ${
+            nowMs - coinPulseTs < 650 ? 'scale-105 ring-2 ring-[#facc15]' : ''
+          }`}
+        >
           <span className="w-5 h-5 rounded-full bg-[#facc15] border border-[#4e342e] flex items-center justify-center shrink-0">
             <Coins className="w-3 h-3 text-[#4e342e]" />
           </span>
@@ -1482,6 +1559,7 @@ export default function EssayTown({
         regionMastery={mapSource.regionMastery}
         sentenceScores={mapSource.sentenceScores}
         topHud={floatingHud}
+        truckCoinPops={truckCoinPops}
         truckDeliveryFx={truckDeliveryFx}
         tutorialTarget={
           previewGuideTarget ||

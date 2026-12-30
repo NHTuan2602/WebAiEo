@@ -374,7 +374,9 @@ export function normalizeEssayTownProfile(raw = {}, username = '') {
         startedAtMs: Math.max(0, Number(f.startedAtMs) || 0),
         readyAtMs: Math.max(0, Number(f.readyAtMs) || 0),
         durationMs: Math.max(0, Number(f.durationMs) || 0),
-        pendingOutputQty: Math.max(0, Math.floor(Number(f.pendingOutputQty) || 0))
+        pendingOutputQty: Math.max(0, Math.floor(Number(f.pendingOutputQty) || 0)),
+        creditedCoins: Math.max(0, Math.floor(Number(f.creditedCoins) || 0)),
+        totalBatchCoins: Math.max(0, Math.floor(Number(f.totalBatchCoins) || 0))
       };
     }
   }
@@ -548,6 +550,31 @@ function checkAndAutoUnlockNextRegion(profile) {
   return null;
 }
 
+const DOWNSTREAM_FACTORY_INPUTS = new Set(Object.values(ESSAY_TOWN_FACTORY_CONFIG).map(c => c.inputId));
+
+function computeFinalFactoryBatchPayout(profile, fid, fac) {
+  const cfg = ESSAY_TOWN_FACTORY_CONFIG[fid];
+  if (!cfg) return { qty: 0, bonusCoins: 0, sellCoins: 0, total: 0, productLabel: '', isFinal: false };
+  const isFinal = !DOWNSTREAM_FACTORY_INPUTS.has(cfg.outputId);
+  const lvlCfg = cfg.levels.find(l => l.level === fac?.level) || cfg.levels[0];
+  const facCoinMult = Number(ESSAY_TOWN_REGIONS_META[cfg.regionId]?.factoryCoinMult || 1);
+  const qty = Math.max(1, fac?.pendingOutputQty || lvlCfg.outputQty);
+  const bonusCoins = Math.round(lvlCfg.bonusCoins * facCoinMult);
+  const prod = ESSAY_TOWN_PRODUCTS[cfg.outputId];
+  const productLabel = prod?.label || cfg.outputId;
+  if (!isFinal) {
+    return { qty, bonusCoins, sellCoins: 0, total: bonusCoins, productLabel, isFinal: false };
+  }
+  const seller = profile?.helpers?.auto_seller;
+  const sellerLvlCfg = seller && seller.level >= 1 && seller.enabled
+    ? (ESSAY_TOWN_HELPERS.auto_seller.levels.find(l => l.level === seller.level) || ESSAY_TOWN_HELPERS.auto_seller.levels[0])
+    : null;
+  const sellerMult = sellerLvlCfg ? (1 + Number(sellerLvlCfg.priceBonusPct || 0) / 100) : 1;
+  const sellPrice = Number(prod?.sellPrice || 0);
+  const sellCoins = Math.round(qty * sellPrice * sellerMult);
+  return { qty, bonusCoins, sellCoins, total: bonusCoins + sellCoins, productLabel, isFinal: true };
+}
+
 function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
   const summary = {
     harvested: 0,
@@ -616,19 +643,40 @@ function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
       if (fac.state === 'processing' && (fac.readyAtMs || 0) <= nowMs) {
         const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
         const regFacMult = Number(ESSAY_TOWN_REGIONS_META[cfg.regionId]?.factoryCoinMult || 1);
-        const qty = Math.max(1, fac.pendingOutputQty || lvlCfg.outputQty) + cBonusOut;
-        const coins = Math.round(lvlCfg.bonusCoins * cCoinMult * regFacMult);
-        profile.inventory[cfg.outputId] = (profile.inventory[cfg.outputId] || 0) + qty;
-        profile.coins += coins;
-        profile.totalCoinsEarned += coins;
-        fac.state = 'idle';
-        fac.startedAtMs = 0;
-        fac.readyAtMs = 0;
-        fac.durationMs = 0;
-        fac.pendingOutputQty = 0;
-        summary.factoryCollected += 1;
-        summary.coinsEarned += coins;
-        mutated = true;
+        const alreadyCredited = Math.max(0, Math.floor(Number(fac.creditedCoins) || 0));
+        if (!DOWNSTREAM_FACTORY_INPUTS.has(cfg.outputId) && alreadyCredited > 0) {
+          const calc = computeFinalFactoryBatchPayout(profile, fid, fac);
+          const batchTotal = Math.max(alreadyCredited, Number(fac.totalBatchCoins) || calc.total);
+          const remaining = Math.max(0, batchTotal - alreadyCredited);
+          profile.coins += remaining;
+          profile.totalCoinsEarned += remaining;
+          fac.state = 'idle';
+          fac.startedAtMs = 0;
+          fac.readyAtMs = 0;
+          fac.durationMs = 0;
+          fac.pendingOutputQty = 0;
+          fac.creditedCoins = 0;
+          fac.totalBatchCoins = 0;
+          summary.factoryCollected += 1;
+          summary.coinsEarned += remaining;
+          mutated = true;
+        } else {
+          const qty = Math.max(1, fac.pendingOutputQty || lvlCfg.outputQty) + cBonusOut;
+          const coins = Math.round(lvlCfg.bonusCoins * cCoinMult * regFacMult);
+          profile.inventory[cfg.outputId] = (profile.inventory[cfg.outputId] || 0) + qty;
+          profile.coins += coins;
+          profile.totalCoinsEarned += coins;
+          fac.state = 'idle';
+          fac.startedAtMs = 0;
+          fac.readyAtMs = 0;
+          fac.durationMs = 0;
+          fac.pendingOutputQty = 0;
+          fac.creditedCoins = 0;
+          fac.totalBatchCoins = 0;
+          summary.factoryCollected += 1;
+          summary.coinsEarned += coins;
+          mutated = true;
+        }
       }
     }
     for (const [fid, cfg] of Object.entries(ESSAY_TOWN_FACTORY_CONFIG)) {
@@ -645,6 +693,10 @@ function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
         fac.durationMs = dur;
         fac.readyAtMs = nowMs + dur;
         fac.pendingOutputQty = lvlCfg.outputQty;
+        fac.creditedCoins = 0;
+        fac.totalBatchCoins = DOWNSTREAM_FACTORY_INPUTS.has(cfg.outputId)
+          ? 0
+          : computeFinalFactoryBatchPayout(profile, fid, fac).total;
         summary.factoryStarted += 1;
         mutated = true;
       }
@@ -2008,6 +2060,10 @@ export async function handleEssayTownRequest({
       fac.durationMs = lvlCfg.durationMs;
       fac.readyAtMs = nowMs + lvlCfg.durationMs;
       fac.pendingOutputQty = lvlCfg.outputQty;
+      fac.creditedCoins = 0;
+      fac.totalBatchCoins = DOWNSTREAM_FACTORY_INPUTS.has(cfg.outputId)
+        ? 0
+        : computeFinalFactoryBatchPayout(profile, factoryId, fac).total;
       profile.updatedAtMs = nowMs;
       save();
       sendJsonResponse(res, 200, { ok: true, factory: fac, profile, stats: computeProfileStats(profile) });
@@ -2038,15 +2094,27 @@ export async function handleEssayTownRequest({
       const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
       const facCoinMult = Number(ESSAY_TOWN_REGIONS_META[cfg.regionId]?.factoryCoinMult || 1);
       const qty = Math.max(1, fac.pendingOutputQty || lvlCfg.outputQty);
-      const bonusCoins = Math.round(lvlCfg.bonusCoins * facCoinMult);
-      profile.inventory[cfg.outputId] = (profile.inventory[cfg.outputId] || 0) + qty;
-      profile.coins += bonusCoins;
-      profile.totalCoinsEarned += bonusCoins;
+      const alreadyCredited = Math.max(0, Math.floor(Number(fac.creditedCoins) || 0));
+      let bonusCoins;
+      if (!DOWNSTREAM_FACTORY_INPUTS.has(cfg.outputId) && alreadyCredited > 0) {
+        const calc = computeFinalFactoryBatchPayout(profile, factoryId, fac);
+        const batchTotal = Math.max(alreadyCredited, Number(fac.totalBatchCoins) || calc.total);
+        bonusCoins = Math.max(0, batchTotal - alreadyCredited);
+        profile.coins += bonusCoins;
+        profile.totalCoinsEarned += bonusCoins;
+      } else {
+        bonusCoins = Math.round(lvlCfg.bonusCoins * facCoinMult);
+        profile.inventory[cfg.outputId] = (profile.inventory[cfg.outputId] || 0) + qty;
+        profile.coins += bonusCoins;
+        profile.totalCoinsEarned += bonusCoins;
+      }
       fac.state = 'idle';
       fac.startedAtMs = 0;
       fac.readyAtMs = 0;
       fac.durationMs = 0;
       fac.pendingOutputQty = 0;
+      fac.creditedCoins = 0;
+      fac.totalBatchCoins = 0;
       profile.updatedAtMs = nowMs;
       save();
       sendJsonResponse(res, 200, {
@@ -2058,51 +2126,78 @@ export async function handleEssayTownRequest({
       return true;
     }
 
-    // 4K. POST /essaytown/factory/auto-deliver (auto-chain intermediate products or auto-sell at truck straight into coins!)
+    // 4K. POST /essaytown/factory/auto-deliver (auto-chain intermediate products, stream incremental +Xu, or auto-sell at truck)
     if (req.method === 'POST' && reqUrl === '/essaytown/factory/auto-deliver') {
       const body = await readJsonBody(req);
       const onlyFactoryId = body?.factoryId ? String(body.factoryId).trim() : '';
+      const streaming = Boolean(body?.streaming);
       const profile = ensureUserEssayTownProfile(store, viewer.username);
       const nowMs = Date.now();
-      const downstreamInputs = new Set(Object.values(ESSAY_TOWN_FACTORY_CONFIG).map(c => c.inputId));
-      const seller = profile.helpers?.auto_seller;
-      const sellerLvlCfg = seller && seller.level >= 1 && seller.enabled
-        ? (ESSAY_TOWN_HELPERS.auto_seller.levels.find(l => l.level === seller.level) || ESSAY_TOWN_HELPERS.auto_seller.levels[0])
-        : null;
-      const sellerMult = sellerLvlCfg ? (1 + Number(sellerLvlCfg.priceBonusPct || 0) / 100) : 1;
 
       const targetIds = onlyFactoryId && ESSAY_TOWN_FACTORY_CONFIG[onlyFactoryId]
         ? [onlyFactoryId]
         : Object.keys(ESSAY_TOWN_FACTORY_CONFIG);
 
       const deliveries = [];
+      const streamingPayouts = [];
       let totalCoinsEarned = 0;
 
       for (const fid of targetIds) {
         const cfg = ESSAY_TOWN_FACTORY_CONFIG[fid];
         if (!cfg || !(profile.unlockedChains || []).includes(cfg.regionId)) continue;
         const fac = profile.factories?.[fid];
-        if (!fac || fac.state !== 'processing' || (fac.readyAtMs || 0) > nowMs) continue;
+        if (!fac || fac.state !== 'processing') continue;
 
-        const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
-        const facCoinMult = Number(ESSAY_TOWN_REGIONS_META[cfg.regionId]?.factoryCoinMult || 1);
-        const qty = Math.max(1, fac.pendingOutputQty || lvlCfg.outputQty);
-        const bonusCoins = Math.round(lvlCfg.bonusCoins * facCoinMult);
-        const prod = ESSAY_TOWN_PRODUCTS[cfg.outputId];
-        const productLabel = prod?.label || cfg.outputId;
+        const isFinal = !DOWNSTREAM_FACTORY_INPUTS.has(cfg.outputId);
+
+        // In-flight incremental +Xu streaming for final-product factories delivering to truck
+        if ((fac.readyAtMs || 0) > nowMs) {
+          if (!streaming || !isFinal) continue;
+          const calc = computeFinalFactoryBatchPayout(profile, fid, fac);
+          const batchTotal = fac.totalBatchCoins > 0 ? fac.totalBatchCoins : calc.total;
+          if (fac.totalBatchCoins <= 0) fac.totalBatchCoins = batchTotal;
+          const duration = Math.max(1000, Number(fac.durationMs) || 15000);
+          const elapsed = Math.max(0, nowMs - (Number(fac.startedAtMs) || 0));
+          const frac = Math.min(0.94, elapsed / duration);
+          const targetCredited = Math.min(Math.max(0, batchTotal - 1), Math.floor(batchTotal * frac));
+          const already = Math.max(0, Math.floor(Number(fac.creditedCoins) || 0));
+          const delta = targetCredited - already;
+          if (delta >= 1) {
+            profile.coins += delta;
+            profile.totalCoinsEarned += delta;
+            fac.creditedCoins = already + delta;
+            totalCoinsEarned += delta;
+            streamingPayouts.push({
+              factoryId: fid,
+              regionId: cfg.regionId,
+              productId: cfg.outputId,
+              productLabel: calc.productLabel,
+              deltaCoins: delta,
+              creditedCoins: fac.creditedCoins,
+              totalBatchCoins: batchTotal
+            });
+          }
+          continue;
+        }
+
+        const calc = computeFinalFactoryBatchPayout(profile, fid, fac);
+        const already = Math.max(0, Math.floor(Number(fac.creditedCoins) || 0));
+        const savedBatchTotal = Math.max(0, Math.floor(Number(fac.totalBatchCoins) || 0));
 
         fac.state = 'idle';
         fac.startedAtMs = 0;
         fac.readyAtMs = 0;
         fac.durationMs = 0;
         fac.pendingOutputQty = 0;
+        fac.creditedCoins = 0;
+        fac.totalBatchCoins = 0;
 
-        if (downstreamInputs.has(cfg.outputId)) {
+        if (!isFinal) {
           // Intermediate product (e.g. tomato_juice) -> add to inventory and auto-chain into downstream factory if idle
-          profile.inventory[cfg.outputId] = (profile.inventory[cfg.outputId] || 0) + qty;
-          profile.coins += bonusCoins;
-          profile.totalCoinsEarned += bonusCoins;
-          totalCoinsEarned += bonusCoins;
+          profile.inventory[cfg.outputId] = (profile.inventory[cfg.outputId] || 0) + calc.qty;
+          profile.coins += calc.bonusCoins;
+          profile.totalCoinsEarned += calc.bonusCoins;
+          totalCoinsEarned += calc.bonusCoins;
 
           let autoChainedTo = null;
           for (const [dFid, dCfg] of Object.entries(ESSAY_TOWN_FACTORY_CONFIG)) {
@@ -2116,6 +2211,10 @@ export async function handleEssayTownRequest({
                 dFac.durationMs = dLvl.durationMs;
                 dFac.readyAtMs = nowMs + dLvl.durationMs;
                 dFac.pendingOutputQty = dLvl.outputQty;
+                dFac.creditedCoins = 0;
+                dFac.totalBatchCoins = DOWNSTREAM_FACTORY_INPUTS.has(dCfg.outputId)
+                  ? 0
+                  : computeFinalFactoryBatchPayout(profile, dFid, dFac).total;
                 autoChainedTo = dFid;
               }
               break;
@@ -2126,46 +2225,53 @@ export async function handleEssayTownRequest({
             factoryId: fid,
             regionId: cfg.regionId,
             productId: cfg.outputId,
-            productLabel,
-            qty,
-            bonusCoins,
+            productLabel: calc.productLabel,
+            qty: calc.qty,
+            bonusCoins: calc.bonusCoins,
             sellCoins: 0,
-            totalCoins: bonusCoins,
+            totalCoins: calc.bonusCoins,
+            fullBatchCoins: calc.bonusCoins,
+            alreadyStreamedCoins: 0,
             soldAtTruck: false,
             autoChainedTo
           });
         } else {
-          // Final product reaches delivery truck -> auto-sell straight into player's wallet!
-          const sellPrice = Number(prod?.sellPrice || 0);
-          const sellCoins = Math.round(qty * sellPrice * sellerMult);
-          const total = bonusCoins + sellCoins;
-          profile.coins += total;
-          profile.totalCoinsEarned += total;
-          totalCoinsEarned += total;
+          // Final product reaches delivery truck -> settle ONLY exact remaining coins (savedBatchTotal - creditedCoins)!
+          const finalTotal = already > 0
+            ? Math.max(already, savedBatchTotal || calc.total)
+            : (savedBatchTotal || calc.total);
+          const remainingCoins = Math.max(0, finalTotal - already);
+          profile.coins += remainingCoins;
+          profile.totalCoinsEarned += remainingCoins;
+          totalCoinsEarned += remainingCoins;
 
           deliveries.push({
             factoryId: fid,
             regionId: cfg.regionId,
             productId: cfg.outputId,
-            productLabel,
-            qty,
-            bonusCoins,
-            sellCoins,
-            totalCoins: total,
+            productLabel: calc.productLabel,
+            qty: calc.qty,
+            bonusCoins: calc.bonusCoins,
+            sellCoins: calc.sellCoins,
+            totalCoins: remainingCoins,
+            fullBatchCoins: finalTotal,
+            alreadyStreamedCoins: already,
             soldAtTruck: true,
             autoChainedTo: null
           });
         }
       }
 
-      if (deliveries.length > 0) {
+      if (deliveries.length > 0 || streamingPayouts.length > 0) {
         profile.updatedAtMs = nowMs;
         save();
       }
       sendJsonResponse(res, 200, {
         ok: true,
         delivered: deliveries.length > 0,
+        streamed: streamingPayouts.length > 0,
         deliveries,
+        streamingPayouts,
         totalCoinsEarned,
         profile,
         stats: computeProfileStats(profile)

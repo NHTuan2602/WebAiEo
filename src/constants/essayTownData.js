@@ -288,7 +288,16 @@ export function createDefaultPlotsForRegion() {
 export function createDefaultFactories() {
   const out = {};
   for (const fid of Object.keys(ESSAY_TOWN_FACTORY_CONFIG)) {
-    out[fid] = { level: 1, state: 'idle', startedAtMs: 0, readyAtMs: 0, durationMs: 0, pendingOutputQty: 0 };
+    out[fid] = {
+      level: 1,
+      state: 'idle',
+      startedAtMs: 0,
+      readyAtMs: 0,
+      durationMs: 0,
+      pendingOutputQty: 0,
+      creditedCoins: 0,
+      totalBatchCoins: 0
+    };
   }
   return out;
 }

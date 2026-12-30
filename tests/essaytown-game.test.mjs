@@ -1346,6 +1346,141 @@ test('Hero 60fps motion smoothness: rounded corners, bounded step delta, cusp-fr
   }
 });
 
+test('Streaming incremental +Xu factory payouts pay partial deltas mid-batch and exact remainder on finish (zero double-payout)', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webaieo-essaytown-stream-'));
+  const stateFile = path.join(tmpDir, 'sync-state.json');
+  const now = Date.now();
+  // Bakery Lv.1: outputQty=1, bonusCoins=10, sellPrice=26 -> totalBatchCoins = 36 Xu
+  // Put bakery at 50% elapsed (22.5s of 45s) and can_factory at 60% elapsed (30s of 50s, total = 8+28 = 36 Xu)
+  const seedState = {
+    version: 1,
+    seeded: true,
+    essayTownConfig: { studentAccess: false },
+    essayTownProfiles: {
+      tuanpro123s: {
+        username: 'tuanpro123s',
+        friendCode: 'ET-STRM',
+        coins: 100,
+        totalCoinsEarned: 100,
+        onboardingDone: true,
+        tutorialStep: 5,
+        unlockedChains: ['tomato_education', 'wheat_environment'],
+        inventory: { tomato: 0, tomato_juice: 0, tomato_can: 0, wheat: 0, bread: 0 },
+        factories: {
+          bakery: {
+            level: 1,
+            state: 'processing',
+            startedAtMs: now - 22500,
+            durationMs: 45000,
+            readyAtMs: now + 22500,
+            pendingOutputQty: 1,
+            creditedCoins: 0,
+            totalBatchCoins: 36
+          },
+          can_factory: {
+            level: 1,
+            state: 'processing',
+            startedAtMs: now - 30000,
+            durationMs: 50000,
+            readyAtMs: now + 20000,
+            pendingOutputQty: 1,
+            creditedCoins: 0,
+            totalBatchCoins: 36
+          }
+        }
+      }
+    },
+    essayTownTournaments: [],
+    users: {
+      tuanpro123s: {
+        username: 'tuanpro123s',
+        name: 'Admin Stream',
+        role: 'teacher',
+        isSuperAdmin: true,
+        passwordHash: makeScryptHash('admin12345')
+      }
+    }
+  };
+  fs.writeFileSync(stateFile, JSON.stringify(seedState), 'utf8');
+  const server = createProductionServer({ host: '127.0.0.1', port: 0, persistFile: stateFile });
+  await new Promise(resolve => (server.listening ? resolve() : server.once('listening', resolve)));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const login = await httpJson(baseUrl, '/api/sync/auth/login', {
+      method: 'POST',
+      body: { username: 'tuanpro123s', password: 'admin12345' }
+    });
+    const cookie = extractSessionCookie(login.headers);
+
+    // 1. Mid-batch streaming tick pays real partial +Xu immediately
+    const tick1 = await httpJson(baseUrl, '/api/sync/essaytown/factory/auto-deliver', {
+      method: 'POST',
+      cookie,
+      body: { streaming: true }
+    });
+    assert.equal(tick1.status, 200);
+    assert.equal(tick1.json.streamed, true);
+    assert.equal(tick1.json.delivered, false);
+    const bakeryTick = tick1.json.streamingPayouts.find(p => p.factoryId === 'bakery');
+    const canTick = tick1.json.streamingPayouts.find(p => p.factoryId === 'can_factory');
+    assert.ok(bakeryTick && bakeryTick.deltaCoins >= 16 && bakeryTick.deltaCoins < 36, `Unexpected bakery delta: ${JSON.stringify(bakeryTick)}`);
+    assert.ok(canTick && canTick.deltaCoins >= 19 && canTick.deltaCoins < 36, `Unexpected can delta: ${JSON.stringify(canTick)}`);
+    assert.equal(tick1.json.profile.coins, 100 + bakeryTick.deltaCoins + canTick.deltaCoins);
+
+    // 2. Immediate repeat at same time pays ZERO duplicate delta
+    const tickDup = await httpJson(baseUrl, '/api/sync/essaytown/factory/auto-deliver', {
+      method: 'POST',
+      cookie,
+      body: { streaming: true }
+    });
+    assert.equal(tickDup.status, 200);
+    assert.equal(tickDup.json.streamed, false);
+    assert.equal(tickDup.json.totalCoinsEarned, 0);
+    assert.equal(tickDup.json.profile.coins, tick1.json.profile.coins);
+
+    // 3. Finish factories via instant_finish sandbox and verify EXACT remainder (zero double payout)
+    const fin = await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', {
+      method: 'POST',
+      cookie,
+      body: { action: 'instant_finish' }
+    });
+    assert.equal(fin.status, 200);
+
+    // 3a. Settle bakery via auto-deliver
+    const doneBakery = await httpJson(baseUrl, '/api/sync/essaytown/factory/auto-deliver', {
+      method: 'POST',
+      cookie,
+      body: { factoryId: 'bakery' }
+    });
+    assert.equal(doneBakery.status, 200);
+    assert.equal(doneBakery.json.delivered, true);
+    assert.equal(doneBakery.json.deliveries[0].fullBatchCoins, 36);
+    assert.equal(doneBakery.json.deliveries[0].alreadyStreamedCoins, bakeryTick.deltaCoins);
+    assert.equal(doneBakery.json.deliveries[0].totalCoins, 36 - bakeryTick.deltaCoins);
+    assert.equal(doneBakery.json.profile.factories.bakery.creditedCoins, 0);
+    assert.equal(doneBakery.json.profile.factories.bakery.totalBatchCoins, 0);
+    assert.equal(doneBakery.json.profile.inventory.bread, 0);
+
+    // 3b. Settle can_factory via manual /factory/collect -> exact remainder only, no duplicate inventory!
+    const doneCan = await httpJson(baseUrl, '/api/sync/essaytown/factory/collect', {
+      method: 'POST',
+      cookie,
+      body: { factoryId: 'can_factory' }
+    });
+    assert.equal(doneCan.status, 200);
+    assert.equal(doneCan.json.collected.bonusCoins, 36 - canTick.deltaCoins);
+    assert.equal(doneCan.json.profile.inventory.tomato_can, 0);
+    assert.equal(doneCan.json.profile.factories.can_factory.creditedCoins, 0);
+    // Grand total across both full batches MUST strictly equal 100 + 36 + 36 = 172 Xu!
+    assert.equal(doneCan.json.profile.coins, 172);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zero em-dash', () => {
   const root = process.cwd();
   const appSrc = fs.readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
@@ -1389,8 +1524,21 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(pageSrc.includes('executeFactoryAction'), true);
   assert.equal(pageSrc.includes('hud-open-guide'), true);
   assert.equal(pageSrc.includes('guide-editor-panel'), true);
+  assert.equal(mapSrc.includes('auto-deliver'), false);
   assert.equal(pageSrc.includes('auto-deliver'), true);
+  assert.equal(pageSrc.includes('truckCoinPops'), true);
+  assert.equal(mapSrc.includes('truckCoinPops'), true);
+  assert.equal(mapSrc.includes('et-coin-pop-stream'), true);
+  assert.equal(mapSrc.includes('truck-coin-pop'), true);
+  assert.equal(mapSrc.includes('truckDeliveryFx='), false);
   assert.equal(pageSrc.includes('truckDeliveryFx='), true);
+  const svcSrc = fs.readFileSync(path.join(root, 'essayTownService.js'), 'utf8');
+  assert.equal(svcSrc.includes('streamingPayouts'), true);
+  assert.equal(svcSrc.includes('creditedCoins'), true);
+  const mfSrc = fs.readFileSync(path.join(root, 'src/components/essaytown/EssayTownMultiFloorFactory.jsx'), 'utf8');
+  assert.equal(mfSrc.includes('scale={0.7'), false);
+  assert.equal(mfSrc.includes('scale={0.8'), false);
+  assert.match(mfSrc, /scale\s*=\s*1\.2[0-9]*/);
   assert.equal(mapSrc.includes('useLayoutEffect'), true);
   assert.equal(mapSrc.includes('StationWorkAnimation'), true);
   assert.equal(mapSrc.includes('et-breathe'), true);
@@ -1411,7 +1559,6 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(mapSrc.includes('!st.isWalking && !st.pendingTask'), false);
   assert.equal(mapSrc.includes("['plot0_gate', 'west_mid']"), true);
   assert.equal(mapSrc.includes("['bakery_door', 'east_south']"), true);
-  const mfSrc = fs.readFileSync(path.join(root, 'src/components/essaytown/EssayTownMultiFloorFactory.jsx'), 'utf8');
   assert.equal(mfSrc.includes('MiniFloorWorker'), true);
   assert.equal(mfSrc.includes('MotionBeltItems'), true);
   assert.equal(mfSrc.includes('et-milk-glass'), false);

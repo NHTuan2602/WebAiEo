@@ -12,7 +12,7 @@ import { memo } from 'react';
 
 const INK = '#5a392c';
 
-// Calm miniature storybook floor worker (no loud badges, no body rocking)
+// Calm miniature storybook floor worker (enlarged proportional scale, clear boots on planks)
 function MiniFloorWorker({
   x = 0,
   y = 0,
@@ -21,7 +21,7 @@ function MiniFloorWorker({
   hairColor = '#6b4226',
   capColor = null,
   skinColor = '#fcd9b6',
-  scale = 0.88,
+  scale = 1.22,
   flip = 1,
   animated = false,
   tool = 'none'
@@ -95,9 +95,9 @@ function SubtleGearSpin({ cx, cy, r = 10, running = false, color = '#f59e0b' }) 
 // V3: GLASS MILK BOTTLE 3-STORY OVERLAY (scene_dairy_farm.webp)
 // ==========================================
 const DairyMilkBottleOverlay = memo(function DairyMilkBottleOverlay({ level = 1, running = false }) {
-  const f3Path = 'M 544 286 L 626 254';
-  const f2Path = 'M 544 410 L 630 370';
-  const f1Path = 'M 542 558 L 622 512';
+  const f3Path = 'M 556 298 L 628 254';
+  const f2Path = 'M 546 438 L 634 384';
+  const f1Path = 'M 546 558 L 612 518';
 
   return (
     <g style={{ pointerEvents: 'none' }}>
@@ -164,12 +164,12 @@ const DairyMilkBottleOverlay = memo(function DairyMilkBottleOverlay({ level = 1,
       <SubtleGearSpin cx={638} cy={366} r={9} running={running} />
 
       {/* Floor workers scale with factory level */}
-      <MiniFloorWorker x={534} y={504} apronColor="#0284c7" hairColor="#4e342e" animated={running} scale={0.78} />
+      <MiniFloorWorker x={526} y={540} apronColor="#0284c7" hairColor="#4e342e" animated={running} scale={1.18} />
       {level >= 2 && (
-        <MiniFloorWorker x={508} y={376} apronColor="#d97706" hairColor="#5a392c" capColor="#fff8e7" animated={running} tool="paddle" scale={0.8} />
+        <MiniFloorWorker x={508} y={418} apronColor="#d97706" hairColor="#5a392c" capColor="#fff8e7" animated={running} tool="paddle" scale={1.18} />
       )}
       {level >= 3 && (
-        <MiniFloorWorker x={526} y={272} apronColor="#16a34a" hairColor="#6b4226" animated={running} scale={0.78} flip={-1} />
+        <MiniFloorWorker x={518} y={276} apronColor="#16a34a" hairColor="#6b4226" animated={running} scale={1.16} flip={-1} />
       )}
     </g>
   );
@@ -179,7 +179,7 @@ const DairyMilkBottleOverlay = memo(function DairyMilkBottleOverlay({ level = 1,
 // V5: 2-STORY GIANT CARROT LOFT OVERLAY (scene_carrot_farm.webp)
 // ==========================================
 const CarrotTwoStoryOverlay = memo(function CarrotTwoStoryOverlay({ level = 1, running = false }) {
-  const elevPath = 'M 604 452 L 516 356';
+  const elevPath = 'M 604 458 L 518 358';
   return (
     <g style={{ pointerEvents: 'none' }}>
       {running && (
@@ -207,12 +207,12 @@ const CarrotTwoStoryOverlay = memo(function CarrotTwoStoryOverlay({ level = 1, r
       />
 
       {/* Floor workers scaled by factory level */}
-      <MiniFloorWorker x={534} y={462} apronColor="#16a34a" hairColor="#5a392c" animated={running} scale={0.78} />
+      <MiniFloorWorker x={532} y={458} apronColor="#16a34a" hairColor="#5a392c" animated={running} scale={1.2} />
       {level >= 2 && (
-        <MiniFloorWorker x={508} y={316} apronColor="#f97316" hairColor="#6b4226" capColor="#fff8e7" animated={running} scale={0.78} />
+        <MiniFloorWorker x={508} y={316} apronColor="#f97316" hairColor="#6b4226" capColor="#fff8e7" animated={running} scale={1.18} />
       )}
       {level >= 3 && (
-        <MiniFloorWorker x={612} y={326} apronColor="#0284c7" hairColor="#4e342e" animated={running} scale={0.76} flip={-1} tool="jar" />
+        <MiniFloorWorker x={592} y={322} apronColor="#0284c7" hairColor="#4e342e" animated={running} scale={1.18} flip={-1} tool="jar" />
       )}
     </g>
   );
@@ -222,9 +222,9 @@ const CarrotTwoStoryOverlay = memo(function CarrotTwoStoryOverlay({ level = 1, r
 // V6: 3-STORY FOREST MUSHROOM OVERLAY (scene_mushroom_forest.webp)
 // ==========================================
 const MushroomThreeStoryOverlay = memo(function MushroomThreeStoryOverlay({ level = 1, running = false }) {
-  const f1Curve = 'M 510 536 C 538 564, 594 562, 622 536';
-  const f2Curve = 'M 522 362 C 478 398, 536 438, 628 372';
-  const f3Chute = 'M 696 258 L 764 322';
+  const f1Curve = 'M 510 534 C 538 560, 594 558, 622 532';
+  const f2Curve = 'M 522 362 C 476 400, 540 434, 628 370';
+  const f3Chute = 'M 698 256 L 758 316 L 756 392';
 
   return (
     <g style={{ pointerEvents: 'none' }}>
@@ -284,12 +284,12 @@ const MushroomThreeStoryOverlay = memo(function MushroomThreeStoryOverlay({ leve
       />
 
       {/* Floor workers scaled by factory level */}
-      <MiniFloorWorker x={556} y={504} apronColor="#22c55e" hairColor="#5a392c" animated={running} scale={0.78} />
+      <MiniFloorWorker x={556} y={502} apronColor="#22c55e" hairColor="#5a392c" animated={running} scale={1.2} />
       {level >= 2 && (
-        <MiniFloorWorker x={568} y={392} apronColor="#0284c7" hairColor="#facc15" animated={running} scale={0.78} />
+        <MiniFloorWorker x={564} y={382} apronColor="#0284c7" hairColor="#facc15" animated={running} scale={1.18} />
       )}
       {level >= 3 && (
-        <MiniFloorWorker x={582} y={292} apronColor="#e11d48" hairColor="#5a392c" capColor="#fff8e7" animated={running} tool="jar" scale={0.76} />
+        <MiniFloorWorker x={548} y={286} apronColor="#e11d48" hairColor="#5a392c" capColor="#fff8e7" animated={running} tool="jar" scale={1.18} />
       )}
     </g>
   );
@@ -299,9 +299,9 @@ const MushroomThreeStoryOverlay = memo(function MushroomThreeStoryOverlay({ leve
 // V7: 3-STORY UPRIGHT OAK BARREL OVERLAY (scene_vineyard_cellar.webp)
 // ==========================================
 const VineyardBarrelOverlay = memo(function VineyardBarrelOverlay({ level = 1, running = false }) {
-  const elevPath = 'M 520 492 L 606 378';
-  const topBeltPath = 'M 498 228 L 584 184';
-  const chutePath = 'M 670 212 L 648 264';
+  const elevPath = 'M 526 492 L 610 380';
+  const topBeltPath = 'M 498 232 L 584 188';
+  const chutePath = 'M 672 210 L 638 260';
 
   return (
     <g style={{ pointerEvents: 'none' }}>
@@ -358,12 +358,12 @@ const VineyardBarrelOverlay = memo(function VineyardBarrelOverlay({ level = 1, r
       />
 
       {/* Floor workers scaled by factory level */}
-      <MiniFloorWorker x={578} y={488} apronColor="#9333ea" hairColor="#5a392c" animated={running} scale={0.78} />
+      <MiniFloorWorker x={578} y={486} apronColor="#9333ea" hairColor="#5a392c" animated={running} scale={1.2} />
       {level >= 2 && (
-        <MiniFloorWorker x={578} y={338} apronColor="#7e22ce" hairColor="#4e342e" animated={running} scale={0.78} flip={-1} />
+        <MiniFloorWorker x={576} y={336} apronColor="#7e22ce" hairColor="#4e342e" animated={running} scale={1.2} flip={-1} />
       )}
       {level >= 3 && (
-        <MiniFloorWorker x={556} y={224} apronColor="#16a34a" hairColor="#5a392c" capColor="#fff8e7" animated={running} tool="jar" scale={0.74} />
+        <MiniFloorWorker x={608} y={224} apronColor="#16a34a" hairColor="#5a392c" capColor="#fff8e7" animated={running} tool="jar" scale={1.18} />
       )}
     </g>
   );
@@ -403,10 +403,10 @@ const TomatoInteriorMemo = memo(function TomatoInteriorMemo({ jLvl, cLvl, jRun, 
   return (
     <g style={{ pointerEvents: 'none' }}>
       {jLvl >= 2 && (
-        <MiniFloorWorker x={450} y={372} apronColor="#dc2626" hairColor="#5a392c" capColor="#fff8e7" animated={jRun} scale={0.82} />
+        <MiniFloorWorker x={462} y={386} apronColor="#dc2626" hairColor="#5a392c" capColor="#fff8e7" animated={jRun} scale={1.22} />
       )}
       {cLvl >= 3 && (
-        <MiniFloorWorker x={600} y={356} apronColor="#0284c7" hairColor="#4e342e" animated={cRun} scale={0.8} flip={-1} tool="jar" />
+        <MiniFloorWorker x={612} y={372} apronColor="#0284c7" hairColor="#4e342e" animated={cRun} scale={1.2} flip={-1} tool="jar" />
       )}
     </g>
   );
@@ -416,17 +416,17 @@ const WheatInteriorMemo = memo(function WheatInteriorMemo({ bLvl, bRun }) {
   return (
     <g style={{ pointerEvents: 'none' }}>
       {bLvl >= 2 && (
-        <MiniFloorWorker x={472} y={362} apronColor="#f59e0b" hairColor="#6b4226" capColor="#fff8e7" animated={bRun} scale={0.84} />
+        <MiniFloorWorker x={494} y={406} apronColor="#f59e0b" hairColor="#6b4226" capColor="#fff8e7" animated={bRun} scale={1.22} />
       )}
       {bLvl >= 3 && (
-        <MiniFloorWorker x={626} y={356} apronColor="#d97706" hairColor="#5a392c" animated={bRun} scale={0.82} flip={-1} tool="paddle" />
+        <MiniFloorWorker x={626} y={354} apronColor="#d97706" hairColor="#5a392c" animated={bRun} scale={1.22} flip={-1} tool="paddle" />
       )}
     </g>
   );
 });
 
 const CoffeeInteriorMemo = memo(function CoffeeInteriorMemo({ cLvl, cRun }) {
-  const dropPath = 'M 472 280 L 472 356';
+  const dropPath = 'M 472 288 L 472 346';
   return (
     <g style={{ pointerEvents: 'none' }}>
       {/* Delicate animated falling coffee beans along painted wall */}
@@ -445,9 +445,9 @@ const CoffeeInteriorMemo = memo(function CoffeeInteriorMemo({ cLvl, cRun }) {
           <circle cx="496" cy="202" r="4" fill="#fff8e7" className="et-steam" style={{ animationDelay: '-0.9s' }} />
         </>
       )}
-      <MiniFloorWorker x={516} y={248} apronColor="#78350f" hairColor="#4e342e" capColor="#fff8e7" animated={cRun} scale={0.78} tool="paddle" />
+      <MiniFloorWorker x={526} y={268} apronColor="#78350f" hairColor="#4e342e" capColor="#fff8e7" animated={cRun} scale={1.18} tool="paddle" />
       {cLvl >= 2 && (
-        <MiniFloorWorker x={568} y={396} apronColor="#15803d" hairColor="#6b4226" animated={cRun} scale={0.82} flip={-1} tool="jar" />
+        <MiniFloorWorker x={560} y={424} apronColor="#15803d" hairColor="#6b4226" animated={cRun} scale={1.22} flip={-1} tool="jar" />
       )}
     </g>
   );
