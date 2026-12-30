@@ -575,6 +575,34 @@ function computeFinalFactoryBatchPayout(profile, fid, fac) {
   return { qty, bonusCoins, sellCoins, total: bonusCoins + sellCoins, productLabel, isFinal: true };
 }
 
+function settleInFlightStreamingCoins(profile, nowMs = Date.now()) {
+  let settledCoins = 0;
+  if (!profile || typeof profile !== 'object') return 0;
+  for (const [fid, cfg] of Object.entries(ESSAY_TOWN_FACTORY_CONFIG)) {
+    if (!cfg || !(profile.unlockedChains || []).includes(cfg.regionId)) continue;
+    const fac = profile.factories?.[fid];
+    if (!fac || fac.state !== 'processing') continue;
+    if (DOWNSTREAM_FACTORY_INPUTS.has(cfg.outputId)) continue;
+    if ((fac.readyAtMs || 0) <= nowMs) continue;
+    const calc = computeFinalFactoryBatchPayout(profile, fid, fac);
+    const batchTotal = fac.totalBatchCoins > 0 ? fac.totalBatchCoins : calc.total;
+    if (fac.totalBatchCoins <= 0) fac.totalBatchCoins = batchTotal;
+    const duration = Math.max(1000, Number(fac.durationMs) || 15000);
+    const elapsed = Math.max(0, nowMs - (Number(fac.startedAtMs) || 0));
+    const frac = Math.min(0.94, elapsed / duration);
+    const targetCredited = Math.min(Math.max(0, batchTotal - 1), Math.floor(batchTotal * frac));
+    const already = Math.max(0, Math.floor(Number(fac.creditedCoins) || 0));
+    const delta = targetCredited - already;
+    if (delta >= 1) {
+      profile.coins += delta;
+      profile.totalCoinsEarned += delta;
+      fac.creditedCoins = already + delta;
+      settledCoins += delta;
+    }
+  }
+  return settledCoins;
+}
+
 function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
   const summary = {
     harvested: 0,
@@ -1305,8 +1333,10 @@ export async function handleEssayTownRequest({
     // 1. GET /essaytown/state
     if (req.method === 'GET' && reqUrl === '/essaytown/state') {
       const profile = ensureUserEssayTownProfile(store, viewer.username);
-      const { mutated: helperMutated, summary: afkSummary } = runAfkHelpersCatchup(profile, Date.now());
-      if (helperMutated) save();
+      const stateNowMs = Date.now();
+      const { mutated: helperMutated, summary: afkSummary } = runAfkHelpersCatchup(profile, stateNowMs);
+      const streamedNow = settleInFlightStreamingCoins(profile, stateNowMs);
+      if (helperMutated || streamedNow > 0) save();
       const effectiveChains = getEffectiveEssayTownChains(store);
       const customChainIds = Object.keys(store.essayTownConfig?.customChains || {});
       const graderMode = (typeof getEffectiveGeminiKey === 'function' && getEffectiveGeminiKey(store)) ? 'gemini_ai' : 'deterministic';
@@ -1606,6 +1636,7 @@ export async function handleEssayTownRequest({
           toOwn.push(ownedKey);
         }
       }
+      if (totalCost > 0) settleInFlightStreamingCoins(profile, Date.now());
       if (profile.coins < totalCost) {
         sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu (${profile.coins}/${totalCost} Xu).` });
         return true;
@@ -1798,6 +1829,7 @@ export async function handleEssayTownRequest({
         return true;
       }
       const cost = qty * ESSAY_TOWN_SEED_SHOP_COST;
+      settleInFlightStreamingCoins(profile, Date.now());
       if (profile.coins < cost) {
         sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu (${profile.coins}/${cost} Xu).` });
         return true;
@@ -1831,6 +1863,7 @@ export async function handleEssayTownRequest({
         return true;
       }
       const cost = ESSAY_TOWN_PLOT_COSTS[plotIndex] ?? 100;
+      settleInFlightStreamingCoins(profile, Date.now());
       if (profile.coins < cost) {
         sendJsonResponse(res, 400, {
           ok: false,
@@ -2003,6 +2036,7 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 400, { ok: false, error: 'Không tìm thấy cấp nâng cấp tiếp theo.' });
         return true;
       }
+      settleInFlightStreamingCoins(profile, Date.now());
       if (profile.coins < nextCfg.upgradeCost) {
         sendJsonResponse(res, 400, {
           ok: false,
@@ -2315,6 +2349,7 @@ export async function handleEssayTownRequest({
       const isFreeRescue = hintType === 'model' && fails >= ESSAY_TOWN_RESCUE_FAIL_THRESHOLD && profile.coins < ESSAY_TOWN_HINT_COSTS.model;
       if (isFreeRescue) cost = 0;
 
+      if (cost > 0) settleInFlightStreamingCoins(profile, Date.now());
       if (profile.coins < cost) {
         sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu (${profile.coins}/${cost} Xu).` });
         return true;
@@ -2381,6 +2416,7 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 400, { ok: false, error: 'Không tìm thấy cấp nâng cấp tiếp theo.' });
         return true;
       }
+      settleInFlightStreamingCoins(profile, Date.now());
       if (profile.coins < nextLvl.cost) {
         sendJsonResponse(res, 400, { ok: false, error: `Cần ${nextLvl.cost} Xu để thuê/nâng cấp ${cfg.name} (hiện có ${profile.coins} Xu).` });
         return true;
@@ -2446,6 +2482,7 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 403, { ok: false, error: 'Cần mở khóa vùng đất tương ứng trước khi mua vật phẩm này.' });
         return true;
       }
+      settleInFlightStreamingCoins(profile, Date.now());
       if (profile.coins < item.cost) {
         sendJsonResponse(res, 400, { ok: false, error: `Cần ${item.cost} Xu để mua ${item.title} (hiện có ${profile.coins} Xu).` });
         return true;

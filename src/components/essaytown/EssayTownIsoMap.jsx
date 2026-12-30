@@ -146,15 +146,14 @@ const REGION_VISUALS = {
     truckHit: { x: 832, y: 462, w: 265, h: 170, bx: 962, by: 456 },
     truckDrop: [962, 534],
     plots: [
-      { poly: [[176, 74], [298, 152], [160, 224], [30, 150]], vineMask: { cx: 165, cy: 112, rx: 122, ry: 72, fill: '#b4c572' }, bx: 168, by: 76 },
-      { poly: [[200, 464], [322, 534], [176, 620], [22, 540]], vineMask: { cx: 172, cy: 500, rx: 126, ry: 68, fill: '#b5c673' }, bx: 176, by: 468 },
-      { poly: [[880, 66], [1030, 144], [910, 210], [768, 132]], vineMask: { cx: 898, cy: 100, rx: 118, ry: 66, fill: '#b3c470' }, bx: 896, by: 68 },
+      { poly: [[174, 86], [296, 158], [160, 224], [44, 156]], bx: 170, by: 76 },
+      { poly: [[198, 474], [306, 536], [174, 616], [34, 540]], bx: 174, by: 468 },
+      { poly: [[878, 76], [1024, 148], [906, 214], [776, 138]], bx: 892, by: 68 },
       {
-        poly: [[1050, 240], [1118, 280], [1118, 314], [1016, 412], [890, 336]],
-        gridQuad: [[1050, 240], [1152, 298], [1016, 412], [890, 336]],
-        vineMask: { cx: 1020, cy: 286, rx: 104, ry: 70, fill: '#b4c572' },
-        bx: 998,
-        by: 256
+        poly: [[1048, 250], [1118, 288], [1118, 336], [1014, 408], [900, 340]],
+        gridQuad: [[1048, 250], [1166, 312], [1014, 408], [900, 340]],
+        bx: 1004,
+        by: 248
       }
     ],
     belts: [
@@ -195,10 +194,10 @@ const REGION_VISUALS = {
     truckHit: { x: 760, y: 400, w: 280, h: 170, bx: 880, by: 392 },
     truckDrop: [894, 512],
     plots: [
-      { poly: [[266, 72], [384, 132], [256, 204], [134, 138]], vineMask: null, bx: 260, by: 82 },
-      { poly: [[136, 434], [254, 502], [134, 578], [22, 502]], vineMask: null, bx: 138, by: 444 },
-      { poly: [[792, 62], [898, 120], [788, 186], [682, 126]], vineMask: null, bx: 790, by: 72 },
-      { poly: [[1012, 272], [1118, 328], [992, 412], [878, 348]], vineMask: null, bx: 998, by: 280 }
+      { poly: [[264, 78], [382, 140], [256, 206], [134, 142]], bx: 260, by: 82 },
+      { poly: [[136, 442], [252, 506], [134, 576], [22, 506]], bx: 136, by: 444 },
+      { poly: [[792, 68], [898, 126], [786, 190], [682, 128]], bx: 790, by: 72 },
+      { poly: [[1008, 280], [1114, 336], [992, 410], [880, 350]], bx: 998, by: 280 }
     ],
     belts: [
       { x1: 158, y1: 257, x2: 320, y2: 346, kind: 'wheat', facId: 'bakery', fx: 'chaff_bob' },
@@ -234,10 +233,10 @@ const REGION_VISUALS = {
     truckHit: { x: 704, y: 536, w: 204, h: 138, bx: 806, by: 532 },
     truckDrop: [766, 578],
     plots: [
-      { poly: [[148, 212], [294, 304], [126, 408], [12, 300]], soilStyle: 'pasture', vineMask: null, bx: 148, by: 224 },
-      { poly: [[160, 490], [340, 588], [218, 672], [24, 576]], soilStyle: 'pasture', vineMask: null, bx: 176, by: 500 },
-      { poly: [[742, 130], [894, 210], [742, 306], [654, 224]], soilStyle: 'pasture', vineMask: null, bx: 748, by: 142 },
-      { poly: [[998, 268], [1114, 338], [1008, 482], [842, 376]], soilStyle: 'pasture', vineMask: null, bx: 992, by: 280 }
+      { poly: [[146, 224], [292, 310], [126, 408], [30, 308]], soilStyle: 'pasture', bx: 146, by: 222 },
+      { poly: [[160, 498], [338, 594], [218, 672], [28, 580]], soilStyle: 'pasture', bx: 168, by: 496 },
+      { poly: [[742, 142], [878, 214], [742, 298], [670, 222]], soilStyle: 'pasture', bx: 744, by: 140 },
+      { poly: [[996, 278], [1098, 344], [1006, 480], [848, 380]], soilStyle: 'pasture', bx: 992, by: 278 }
     ],
     belts: [{ x1: 646, y1: 498, x2: 752, y2: 564, kind: 'cheese', facId: 'cheese_factory', fx: null, toTruck: true }],
     factories: [{ id: 'cheese_factory', x: 422, y: 26, w: 262, h: 604, bx: 552, by: 46, product: 'cheese' }],
@@ -268,10 +267,10 @@ const REGION_VISUALS = {
     truckHit: { x: 780, y: 452, w: 230, h: 150, bx: 892, by: 444 },
     truckDrop: [924, 498],
     plots: [
-      { poly: [[122, 290], [172, 319], [68, 382], [18, 353]], vineMask: null, bx: 96, by: 306 },
-      { poly: [[174, 321], [224, 350], [120, 412], [70, 384]], vineMask: null, bx: 150, by: 344 },
-      { poly: [[996, 286], [1050, 318], [942, 382], [888, 350]], vineMask: null, bx: 966, by: 304 },
-      { poly: [[1052, 320], [1106, 351], [996, 414], [944, 383]], vineMask: null, bx: 1024, by: 342 }
+      { poly: [[120, 294], [175, 324], [64, 388], [10, 354]], bx: 92, by: 306 },
+      { poly: [[175, 324], [230, 354], [118, 422], [64, 388]], bx: 146, by: 344 },
+      { poly: [[998, 290], [1053, 321], [938, 388], [882, 354]], bx: 968, by: 306 },
+      { poly: [[1053, 321], [1108, 352], [994, 422], [938, 388]], bx: 1022, by: 344 }
     ],
     belts: [
       { x1: 226, y1: 519, x2: 396, y2: 425, kind: 'pumpkin', facId: 'cafe_roastery', fx: 'autumn_roll' },
@@ -304,10 +303,10 @@ const REGION_VISUALS = {
     truckHit: { x: 778, y: 514, w: 204, h: 148, bx: 882, by: 506 },
     truckDrop: [792, 566],
     plots: [
-      { poly: [[254, 240], [398, 326], [234, 444], [88, 336]], vineMask: null, bx: 244, by: 254 },
-      { poly: [[240, 446], [394, 540], [238, 666], [62, 548]], vineMask: null, bx: 232, by: 460 },
-      { poly: [[796, 108], [964, 198], [826, 306], [684, 200]], vineMask: null, bx: 816, by: 122 },
-      { poly: [[918, 280], [1072, 368], [918, 490], [768, 382]], vineMask: null, bx: 918, by: 294 }
+      { poly: [[252, 248], [394, 330], [234, 434], [94, 338]], bx: 244, by: 254 },
+      { poly: [[240, 454], [388, 544], [236, 656], [70, 550]], bx: 234, by: 460 },
+      { poly: [[796, 114], [960, 200], [826, 298], [690, 202]], bx: 816, by: 122 },
+      { poly: [[918, 286], [1068, 370], [918, 480], [774, 384]], bx: 918, by: 294 }
     ],
     belts: [{ x1: 636, y1: 486, x2: 760, y2: 562, kind: 'carrot_juice', facId: 'carrot_mill', fx: null, toTruck: true }],
     factories: [{ id: 'carrot_mill', x: 416, y: 112, w: 274, h: 424, bx: 552, by: 126, product: 'juice' }],
@@ -338,10 +337,10 @@ const REGION_VISUALS = {
     truckHit: { x: 766, y: 522, w: 194, h: 138, bx: 862, by: 512 },
     truckDrop: [786, 578],
     plots: [
-      { poly: [[236, 178], [350, 246], [234, 362], [122, 256]], vineMask: null, bx: 236, by: 190 },
-      { poly: [[158, 376], [278, 444], [156, 548], [36, 464]], vineMask: null, bx: 158, by: 388 },
-      { poly: [[888, 178], [1004, 246], [890, 344], [782, 244]], vineMask: null, bx: 892, by: 192 },
-      { poly: [[996, 336], [1110, 404], [998, 500], [858, 408]], vineMask: null, bx: 988, by: 348 }
+      { poly: [[234, 212], [346, 268], [234, 356], [136, 268]], bx: 232, by: 214 },
+      { poly: [[158, 386], [266, 448], [156, 540], [52, 462]], bx: 158, by: 390 },
+      { poly: [[886, 188], [998, 250], [890, 336], [796, 248]], bx: 890, by: 192 },
+      { poly: [[994, 344], [1088, 404], [996, 492], [866, 412]], bx: 990, by: 348 }
     ],
     belts: [{ x1: 672, y1: 520, x2: 778, y2: 582, kind: 'mushroom_jar', facId: 'mushroom_dryer', fx: null, toTruck: true }],
     factories: [{ id: 'mushroom_dryer', x: 356, y: 42, w: 388, h: 560, bx: 556, by: 58, product: 'can' }],
@@ -372,14 +371,13 @@ const REGION_VISUALS = {
     truckHit: { x: 734, y: 526, w: 204, h: 142, bx: 836, by: 516 },
     truckDrop: [754, 574],
     plots: [
-      { poly: [[146, 178], [344, 276], [156, 396], [8, 250]], vineMask: null, bx: 158, by: 192 },
-      { poly: [[156, 460], [344, 558], [174, 672], [4, 578]], vineMask: null, bx: 158, by: 472 },
-      { poly: [[918, 22], [1110, 128], [912, 240], [732, 134]], vineMask: null, bx: 914, by: 42 },
+      { poly: [[146, 188], [324, 252], [152, 344], [26, 248]], bx: 158, by: 194 },
+      { poly: [[156, 468], [322, 560], [166, 658], [20, 574]], bx: 158, by: 472 },
+      { poly: [[918, 30], [1076, 130], [912, 232], [740, 136]], bx: 914, by: 42 },
       {
-        poly: [[1060, 226], [1118, 260], [1118, 396], [1058, 440], [886, 330]],
-        gridQuad: [[1060, 226], [1182, 298], [1058, 440], [886, 330]],
-        vineMask: null,
-        bx: 1030,
+        poly: [[1056, 228], [1118, 264], [1118, 392], [1058, 434], [888, 330]],
+        gridQuad: [[1056, 228], [1180, 300], [1058, 434], [888, 330]],
+        bx: 1028,
         by: 242
       }
     ],
@@ -994,7 +992,7 @@ function AmbientWorldMotion({ regionId, factories = {}, nowMs = 0 }) {
 // 5. PROGRESSIVE 5-STAGE CROP OVERLAY (PASTURE-FRIENDLY & ZERO FLOATING STICKERS!)
 // ==========================================
 function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato', clipKey = 'p0' }) {
-  const { poly, gridQuad, vineMask, soilStyle } = zone;
+  const { poly, gridQuad, soilStyle } = zone;
   const quad = gridQuad || poly;
   const clipId = `et-plot-clip-${clipKey}`;
   const isPasture = soilStyle === 'pasture';
@@ -1019,25 +1017,10 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato', clipKey = 'p
     for (let c = 0; c < 3; c += 1) spots.push(bilerpDiamond(quad, 0.24 + c * 0.26, 0.24 + r * 0.26));
   }
 
-  const renderMask = () => vineMask ? <ellipse cx={vineMask.cx} cy={vineMask.cy} rx={vineMask.rx} ry={vineMask.ry} fill={vineMask.fill} opacity="0.96" /> : null;
-  const renderBackFence = () => {
-    if (!vineMask) return null;
-    const [N, E, , W] = quad;
-    return (
-      <g stroke={INK} strokeWidth="2" strokeLinecap="round">
-        <line x1={W[0] + 6} y1={W[1] - 10} x2={N[0]} y2={N[1] - 10} stroke={P.fenceWood} strokeWidth="6" />
-        <line x1={N[0]} y1={N[1] - 10} x2={E[0] - 6} y2={E[1] - 10} stroke={P.fenceWood} strokeWidth="6" />
-        <line x1={W[0] + 6} y1={W[1] - 10} x2={N[0]} y2={N[1] - 10} stroke={INK} strokeWidth="1.5" />
-        <line x1={N[0]} y1={N[1] - 10} x2={E[0] - 6} y2={E[1] - 10} stroke={INK} strokeWidth="1.5" />
-      </g>
-    );
-  };
-
   if (!plot || !plot.unlocked) {
     return (
       <g style={{ pointerEvents: 'none' }}>
-        {renderMask()}{renderBackFence()}
-        <polygon points={polyStr(poly)} fill={isPasture ? '#96bc62' : '#8aa856'} stroke="#5f7836" strokeWidth={isPasture ? 1.5 : 1.8} fillOpacity={isPasture ? 0.45 : 0.94} />
+        <polygon points={polyStr(poly)} fill={isPasture ? '#96bc62' : '#8aa856'} stroke="#5f7836" strokeWidth="1.5" strokeLinejoin="round" fillOpacity={isPasture ? 0.45 : 0.92} />
         {!isPasture && spots.slice(0, 5).map(([sx, sy], idx) => (
           <path key={idx} transform={`translate(${sx}, ${sy})`} d="M-7 3 Q-3 -7 0 3 Q3 -8 7 3 Z" fill="#6d8d3d" stroke={INK} strokeWidth="1.1" opacity="0.85" />
         ))}
@@ -1054,20 +1037,19 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato', clipKey = 'p
   if (plot.state === 'empty') {
     return (
       <g style={{ pointerEvents: 'none' }}>
-        {renderMask()}{renderBackFence()}
         {isPasture ? (
-          <polygon points={polyStr(poly)} fill="#d9c88a" stroke="#8c7a45" strokeWidth="1.6" strokeDasharray="5 4" fillOpacity="0.22" />
+          <polygon points={polyStr(poly)} fill="#d9c88a" stroke="#8c7a45" strokeWidth="1.5" strokeLinejoin="round" strokeDasharray="5 4" fillOpacity="0.22" />
         ) : (
           <>
             {gridQuad && (
               <defs><clipPath id={clipId}><polygon points={polyStr(poly)} /></clipPath></defs>
             )}
-            <polygon points={polyStr(poly)} fill="#c29563" stroke="#8c6239" strokeWidth="1.6" />
+            <polygon points={polyStr(poly)} fill="#b98b5a" stroke="#7d5631" strokeWidth="1.5" strokeLinejoin="round" />
             <g clipPath={gridQuad ? `url(#${clipId})` : undefined}>
               {[0.24, 0.44, 0.64, 0.82].map((v, i) => {
                 const [ax, ay] = bilerpDiamond(quad, 0.1, v);
                 const [bx, by] = bilerpDiamond(quad, 0.9, v);
-                return <line key={i} x1={ax} y1={ay} x2={bx} y2={by} stroke="#9c6b43" strokeWidth="3.8" strokeLinecap="round" opacity="0.72" />;
+                return <line key={i} x1={ax} y1={ay} x2={bx} y2={by} stroke="#8f6138" strokeWidth="3.6" strokeLinecap="round" opacity="0.72" />;
               })}
             </g>
           </>
@@ -1079,10 +1061,9 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato', clipKey = 'p
   if (plot.state === 'planted') {
     return (
       <g style={{ pointerEvents: 'none' }}>
-        {renderMask()}{renderBackFence()}
         {isPasture ? (
           <>
-            <polygon points={polyStr(poly)} fill="#a3e635" stroke="#557b31" strokeWidth="1.6" fillOpacity="0.16" />
+            <polygon points={polyStr(poly)} fill="#a3e635" stroke="#557b31" strokeWidth="1.5" strokeLinejoin="round" fillOpacity="0.16" />
             {[0.25, 0.5, 0.75].map((u, idx) => {
               const [hx, hy] = bilerpDiamond(quad, u, 0.86);
               return (
@@ -1099,7 +1080,7 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato', clipKey = 'p
             {gridQuad && (
               <defs><clipPath id={clipId}><polygon points={polyStr(poly)} /></clipPath></defs>
             )}
-            <polygon points={polyStr(poly)} fill="#b1804f" stroke="#7d532d" strokeWidth="1.8" fillOpacity="0.96" />
+            <polygon points={polyStr(poly)} fill="#a67749" stroke="#7d5631" strokeWidth="1.5" strokeLinejoin="round" fillOpacity="0.96" />
             <g clipPath={gridQuad ? `url(#${clipId})` : undefined}>
               {spots.map(([sx, sy], idx) => (
                 <g key={idx} transform={`translate(${sx}, ${sy})`}>
@@ -1123,7 +1104,7 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato', clipKey = 'p
   if (isPasture) {
     return (
       <g style={{ pointerEvents: 'none' }}>
-        <polygon points={polyStr(poly)} fill="#86efac" stroke="#4e7724" strokeWidth="1.6" fillOpacity="0.14" />
+        <polygon points={polyStr(poly)} fill="#86efac" stroke="#4e7724" strokeWidth="1.5" strokeLinejoin="round" fillOpacity="0.14" />
         {[[-32, -24], [24, -18], [0, 14]].map(([dx, dy], idx) => (
           <g key={idx} transform={`translate(${cx + dx}, ${cy + dy})`}>
             <circle cx="0" cy="0" r="3.4" fill="#fff8e7" stroke="#38bdf8" strokeWidth="1.1" className="et-bubble-rise" style={{ animationDelay: `${-idx * 0.45}s` }} />
@@ -1137,11 +1118,10 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato', clipKey = 'p
 
   return (
     <g style={{ pointerEvents: 'none' }}>
-      {renderMask()}{renderBackFence()}
       {gridQuad && (
         <defs><clipPath id={clipId}><polygon points={polyStr(poly)} /></clipPath></defs>
       )}
-      <polygon points={polyStr(poly)} fill="#8b5c34" stroke="#5c3a1e" strokeWidth="1.8" fillOpacity="0.95" />
+      <polygon points={polyStr(poly)} fill="#845730" stroke="#5c3a1e" strokeWidth="1.5" strokeLinejoin="round" fillOpacity="0.95" />
       <g clipPath={gridQuad ? `url(#${clipId})` : undefined}>
         {spots.map(([sx, sy], idx) => {
           if (pct < 0.35) {
@@ -1799,6 +1779,11 @@ export default function EssayTownIsoMap({
     };
 
     const tick = (now) => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        prevTs = null;
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
       const dt = prevTs === null ? 0.016 : Math.min(0.033, Math.max(0.001, (now - prevTs) / 1000));
       prevTs = now;
 

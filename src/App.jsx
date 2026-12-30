@@ -343,6 +343,9 @@ export default function App() {
   const [paymentConfig, setPaymentConfig] = useState(null);
   const [knightGachaConfig, setKnightGachaConfig] = useState(null);
   const [essayTownStudentAccess, setEssayTownStudentAccess] = useState(false);
+  const handleEssayTownStudentAccessChanged = useCallback(val => {
+    setEssayTownStudentAccess(Boolean(val));
+  }, []);
   const [gamePracticeLeaderboard, setGamePracticeLeaderboard] = useState([]);
   const [knightPvpLeaderboard, setKnightPvpLeaderboard] = useState([]);
   const [knightPvpRealtime, setKnightPvpRealtime] = useState(null);
@@ -11016,7 +11019,7 @@ export default function App() {
                 : (currentUser?.role === 'teacher' ? 'TEACHER_DASHBOARD' : 'HOME');
               setView(targetBack);
             }}
-            onStudentAccessChanged={val => setEssayTownStudentAccess(Boolean(val))}
+            onStudentAccessChanged={handleEssayTownStudentAccessChanged}
             showToast={showToast}
           />
         </Suspense>

@@ -1753,12 +1753,109 @@ test('Plain teacher CANNOT toggle EssayTown studentAccess (403 SUPER_ADMIN_ONLY)
   }
 });
 
+test('On-demand streaming coin settlement prevents polling leak and double-payout', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webaieo-essaytown-ondemand-'));
+  const stateFile = path.join(tmpDir, 'sync-state.json');
+  const now = Date.now();
+  const seedState = {
+    version: 1,
+    seeded: true,
+    essayTownConfig: { studentAccess: true },
+    essayTownProfiles: {
+      tuanpro123s: {
+        username: 'tuanpro123s',
+        friendCode: 'ET-ONDEM',
+        coins: 100,
+        totalCoinsEarned: 100,
+        onboardingDone: true,
+        tutorialStep: 5,
+        seeds: { tomato: 1, wheat: 1 },
+        inventory: { tomato: 0, wheat: 0, bread: 0 },
+        unlockedChains: ['tomato_education', 'wheat_environment'],
+        factories: {
+          bakery: {
+            level: 1,
+            state: 'processing',
+            startedAtMs: now - 10000,
+            durationMs: 20000,
+            readyAtMs: now + 10000,
+            pendingOutputQty: 1,
+            creditedCoins: 0,
+            totalBatchCoins: 36
+          }
+        }
+      }
+    },
+    essayTownTournaments: [],
+    users: {
+      tuanpro123s: {
+        username: 'tuanpro123s',
+        name: 'Super Admin',
+        role: 'teacher',
+        isSuperAdmin: true,
+        passwordHash: makeScryptHash('admin12345')
+      }
+    }
+  };
+  fs.writeFileSync(stateFile, JSON.stringify(seedState), 'utf8');
+  const server = createProductionServer({ host: '127.0.0.1', port: 0, persistFile: stateFile });
+  await new Promise(resolve => (server.listening ? resolve() : server.once('listening', resolve)));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const cookie = extractSessionCookie((await httpJson(baseUrl, '/api/sync/auth/login', {
+      method: 'POST',
+      body: { username: 'tuanpro123s', password: 'admin12345' }
+    })).headers);
+
+    // 1. Player has 100 Xu & bakery at ~50% of 36 Xu (~18 Xu elapsed).
+    // Buy plot #2 (index 2, 115? Check ESSAY_TOWN_PLOT_COSTS - buy auto_seller costing 110 Xu!) WITHOUT polling streaming: true first!
+    const hireSeller = await httpJson(baseUrl, '/api/sync/essaytown/helpers/hire', {
+      method: 'POST',
+      cookie,
+      body: { helperId: 'auto_seller' }
+    });
+    assert.equal(hireSeller.status, 200);
+    const midCredited = Number(hireSeller.json.profile.factories.bakery.creditedCoins || 0);
+    assert.ok(midCredited >= 18 && midCredited < 36, `Expected >=18 settled on-demand, got ${midCredited}`);
+    assert.equal(hireSeller.json.profile.coins, 100 + midCredited - 110);
+
+    // 2. Finish bakery instantly and run single final auto-deliver -> exact remainder (36 - midCredited), zero double-payout!
+    const finish = await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', {
+      method: 'POST',
+      cookie,
+      body: { action: 'instant_finish' }
+    });
+    assert.equal(finish.status, 200);
+
+    const deliver = await httpJson(baseUrl, '/api/sync/essaytown/factory/auto-deliver', {
+      method: 'POST',
+      cookie,
+      body: {}
+    });
+    assert.equal(deliver.status, 200);
+    assert.equal(deliver.json.delivered, true);
+    const delivery = deliver.json.deliveries.find(d => d.factoryId === 'bakery');
+    assert.ok(delivery);
+    assert.equal(delivery.fullBatchCoins, 36);
+    assert.equal(delivery.alreadyStreamedCoins, midCredited);
+    assert.equal(delivery.totalCoins, 36 - midCredited);
+    assert.equal(deliver.json.profile.coins, 100 + 36 - 110);
+    assert.equal(deliver.json.profile.totalCoinsEarned, 100 + 36);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zero em-dash', () => {
   const root = process.cwd();
   const appSrc = fs.readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
   assert.match(appSrc, /const\s+EssayTown\s*=\s*lazyWithRetry\(/);
   assert.match(appSrc, /const\s+IeltsWorldHub\s*=\s*lazyWithRetry\(/);
   assert.match(appSrc, /const\s+CaseClosedPreview\s*=\s*lazyWithRetry\(/);
+  assert.equal(appSrc.includes('handleEssayTownStudentAccessChanged'), true);
   const navSrc = fs.readFileSync(path.join(root, 'src/components/common/Navbar.jsx'), 'utf8');
   assert.equal(navSrc.includes('EssayTown'), true);
   assert.equal(navSrc.includes('Case Closed'), true);
@@ -1798,6 +1895,14 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(pageSrc.includes('guide-editor-panel'), true);
   assert.equal(mapSrc.includes('auto-deliver'), false);
   assert.equal(pageSrc.includes('auto-deliver'), true);
+  assert.equal(pageSrc.includes('onStudentAccessChangedRef'), true);
+  assert.equal(pageSrc.includes('hasLoadedOnceRef'), true);
+  assert.equal(pageSrc.includes('visualBonusCoins'), true);
+  assert.equal(pageSrc.includes('document.hidden'), true);
+  assert.equal(pageSrc.includes('streaming: true'), false);
+  assert.equal(mapSrc.includes('vineMask'), false);
+  assert.equal(mapSrc.includes('renderBackFence'), false);
+  assert.equal(mapSrc.includes('document.hidden'), true);
   assert.equal(pageSrc.includes('truckCoinPops'), true);
   assert.equal(mapSrc.includes('truckCoinPops'), true);
   assert.equal(mapSrc.includes('et-coin-pop-stream'), true);
@@ -1824,6 +1929,7 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(stuProfSrc.includes('teacher-profile-buy-vip-btn'), true);
   const svcSrc = fs.readFileSync(path.join(root, 'essayTownService.js'), 'utf8');
   assert.equal(svcSrc.includes('streamingPayouts'), true);
+  assert.equal(svcSrc.includes('settleInFlightStreamingCoins'), true);
   assert.equal(svcSrc.includes('creditedCoins'), true);
   assert.equal(svcSrc.includes('NO_BOOSTER_TARGET'), true);
   const mfSrc = fs.readFileSync(path.join(root, 'src/components/essaytown/EssayTownMultiFloorFactory.jsx'), 'utf8');

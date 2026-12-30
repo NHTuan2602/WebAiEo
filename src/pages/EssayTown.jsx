@@ -93,6 +93,7 @@ export default function EssayTown({
   const [previewGuideTarget, setPreviewGuideTarget] = useState(null);
   const [truckDeliveryFx, setTruckDeliveryFx] = useState(null);
   const [truckCoinPops, setTruckCoinPops] = useState([]);
+  const [visualBonusCoins, setVisualBonusCoins] = useState(0);
   const [coinPulseTs, setCoinPulseTs] = useState(0);
   const [shortagePrompt, setShortagePrompt] = useState(null); // null | { title, message, type: 'seeds' | 'coins' | 'raw', regionId }
   const [shortageAnswer, setShortageAnswer] = useState('');
@@ -123,8 +124,18 @@ export default function EssayTown({
   const pendingTaskRef = useRef(null);
   const taskIdSeqRef = useRef(1);
   const autoDeliverInFlightRef = useRef(false);
+  const helperTickInFlightRef = useRef(false);
   const popSeqRef = useRef(1);
   const coinPulseTimerRef = useRef(null);
+  const hasLoadedOnceRef = useRef(false);
+  const loadedUserRef = useRef('');
+  const onStudentAccessChangedRef = useRef(onStudentAccessChanged);
+  const showToastRef = useRef(showToast);
+  const profileRef = useRef(null);
+  const visualStreamedRef = useRef({});
+
+  useEffect(() => { onStudentAccessChangedRef.current = onStudentAccessChanged; }, [onStudentAccessChanged]);
+  useEffect(() => { showToastRef.current = showToast; }, [showToast]);
 
   const pushTruckCoinPop = useCallback((regionId, deltaCoins) => {
     const amount = Math.floor(Number(deltaCoins) || 0);
@@ -228,8 +239,10 @@ export default function EssayTown({
     return { status: res.status, ok: res.ok && Boolean(data?.ok), data };
   }, []);
 
-  const loadState = useCallback(async () => {
-    setLoading(true);
+  const loadState = useCallback(async (opts = {}) => {
+    if (!hasLoadedOnceRef.current && !opts.silent) {
+      setLoading(true);
+    }
     setErrorMsg('');
     const { status, ok, data } = await fetchJson('/api/sync/essaytown/state', { method: 'GET' });
     if (status === 403 && data?.code === 'ESSAYTOWN_LOCKED') {
@@ -238,22 +251,28 @@ export default function EssayTown({
       return;
     }
     if (!ok) {
-      setErrorMsg(data?.error || 'Không thể tải dữ liệu EssayTown.');
+      if (!hasLoadedOnceRef.current) setErrorMsg(data?.error || 'Không thể tải dữ liệu EssayTown.');
       setLoading(false);
       return;
     }
+    hasLoadedOnceRef.current = true;
     setLockedForUser(false);
     setState(data);
     if (data.afkReport) pushAfkReport(data.afkReport, true);
-    onStudentAccessChanged?.(Boolean(data.studentAccess));
+    onStudentAccessChangedRef.current?.(Boolean(data.studentAccess));
     setLoading(false);
-  }, [fetchJson, onStudentAccessChanged, pushAfkReport]);
+  }, [fetchJson, pushAfkReport]);
 
+  const currentUsername = currentUser?.username || '';
   useEffect(() => {
+    if (!currentUsername) return;
+    if (loadedUserRef.current === currentUsername && hasLoadedOnceRef.current) return;
+    loadedUserRef.current = currentUsername;
     loadState();
-  }, [loadState]);
+  }, [currentUsername, loadState]);
 
   const profile = state?.profile || null;
+  useEffect(() => { profileRef.current = profile; }, [profile]);
   const tutorialSteps = Array.isArray(state?.tutorialSteps) && state.tutorialSteps.length > 0
     ? state.tutorialSteps
     : ESSAY_TOWN_TUTORIAL_STEPS;
@@ -275,8 +294,8 @@ export default function EssayTown({
     return () => clearInterval(id);
   }, [hasActiveTimers]);
 
-  // Live Per-Item Coin Streaming: every ~2.4s while a final-product factory is running,
-  // credit real incremental +Xu chunks from the server straight into HUD Xu & float "+X Xu" out of the truck bed!
+  // Zero-Poll Deterministic Visual Coin Streaming (0 Railway HTTP requests & 0 disk writes mid-batch!)
+  // Server settles exact elapsed coins on demand whenever player spends Xu, refreshes, or batch finishes.
   const hasProcessingFinalFactory = useMemo(() => {
     if (visitingTown || !profile) return false;
     return Object.entries(profile.factories || {}).some(
@@ -285,36 +304,49 @@ export default function EssayTown({
   }, [nowMs, profile, visitingTown]);
 
   useEffect(() => {
-    if (!hasProcessingFinalFactory) return undefined;
-    const id = setInterval(async () => {
-      if (autoDeliverInFlightRef.current) return;
-      autoDeliverInFlightRef.current = true;
-      try {
-        const { ok, data } = await fetchJson('/api/sync/essaytown/factory/auto-deliver', {
-          method: 'POST',
-          body: JSON.stringify({ streaming: true })
-        });
-        if (ok && (data?.streamed || data?.delivered)) {
-          setState(prev => (prev ? { ...prev, profile: data.profile, stats: data.stats || prev.stats } : prev));
-          const ts = Date.now();
-          setNowMs(ts);
-          for (const p of data.streamingPayouts || []) {
-            pushTruckCoinPop(p.regionId, p.deltaCoins);
-          }
-          for (const d of data.deliveries || []) {
-            if (d.soldAtTruck && d.totalCoins > 0) {
-              pushTruckCoinPop(d.regionId, d.totalCoins);
-            }
-          }
+    if (!hasProcessingFinalFactory) {
+      visualStreamedRef.current = {};
+      setVisualBonusCoins(0);
+      return undefined;
+    }
+    const computePreview = (emitPop) => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      const prof = profileRef.current;
+      if (!prof) return;
+      const now = Date.now();
+      const unlocked = new Set(prof.unlockedChains || []);
+      let totalExtra = 0;
+      const nextMap = {};
+      for (const [fid, cfg] of Object.entries(ESSAY_TOWN_FACTORY_CONFIG)) {
+        if (fid === 'juice_factory' || !cfg || !unlocked.has(cfg.regionId)) continue;
+        const fac = prof.factories?.[fid];
+        if (!fac || fac.state !== 'processing' || (fac.readyAtMs || 0) <= now) continue;
+        const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
+        const batchTotal = Math.max(0, Number(fac.totalBatchCoins) || Math.round(lvlCfg.bonusCoins * (ESSAY_TOWN_REGIONS_META[cfg.regionId]?.factoryCoinMult || 1)));
+        if (batchTotal <= 0) continue;
+        const duration = Math.max(1000, Number(fac.durationMs) || 15000);
+        const elapsed = Math.max(0, now - (Number(fac.startedAtMs) || 0));
+        const frac = Math.min(0.94, elapsed / duration);
+        const targetCredited = Math.min(Math.max(0, batchTotal - 1), Math.floor(batchTotal * frac));
+        const alreadyServer = Math.max(0, Math.floor(Number(fac.creditedCoins) || 0));
+        const extra = Math.max(0, targetCredited - alreadyServer);
+        totalExtra += extra;
+        const prev = visualStreamedRef.current[fid];
+        const prevShown = prev && prev.startedAtMs === fac.startedAtMs ? prev.shownTarget : alreadyServer;
+        if (emitPop && targetCredited > prevShown) {
+          pushTruckCoinPop(cfg.regionId, targetCredited - prevShown);
         }
-      } finally {
-        autoDeliverInFlightRef.current = false;
+        nextMap[fid] = { startedAtMs: fac.startedAtMs, shownTarget: Math.max(prevShown, targetCredited) };
       }
-    }, 2400);
+      visualStreamedRef.current = nextMap;
+      setVisualBonusCoins(totalExtra);
+    };
+    computePreview(false);
+    const id = setInterval(() => computePreview(true), 2400);
     return () => clearInterval(id);
-  }, [fetchJson, hasProcessingFinalFactory, pushTruckCoinPop]);
+  }, [hasProcessingFinalFactory, pushTruckCoinPop]);
 
-  // Automatic Truck Delivery: when ANY factory finishes processing, auto-chain or settle final remainder at truck!
+  // Automatic Truck Delivery: 1 single server call ONLY when a factory actually finishes processing!
   useEffect(() => {
     if (visitingTown || !profile || autoDeliverInFlightRef.current) return;
     const hasReadyFactory = Object.values(profile.factories || {}).some(
@@ -329,6 +361,8 @@ export default function EssayTown({
           body: JSON.stringify({})
         });
         if (ok && data?.delivered) {
+          visualStreamedRef.current = {};
+          setVisualBonusCoins(0);
           setState(prev => (prev ? { ...prev, profile: data.profile, stats: data.stats || prev.stats } : prev));
           const ts = Date.now();
           setNowMs(ts);
@@ -354,9 +388,9 @@ export default function EssayTown({
               const msg = pick.alreadyStreamedCoins > 0
                 ? `Hoàn tất lô ${pick.qty} ${pick.productLabel}: tổng +${pick.fullBatchCoins} Xu (đã cộng trực tiếp)!`
                 : `Xe tải tự giao ${pick.qty} ${pick.productLabel}: +${data.totalCoinsEarned} Xu vào ví!`;
-              showToast?.(msg, 'success');
+              showToastRef.current?.(msg, 'success');
             } else {
-              showToast?.(`Xong ${pick.qty} ${pick.productLabel} (+${pick.bonusCoins} Xu) & tự chuyển sang xưởng kế tiếp!`, 'success');
+              showToastRef.current?.(`Xong ${pick.qty} ${pick.productLabel} (+${pick.bonusCoins} Xu) & tự chuyển sang xưởng kế tiếp!`, 'success');
             }
           }
           setTimeout(() => setNowMs(Date.now()), 3100);
@@ -365,7 +399,7 @@ export default function EssayTown({
         autoDeliverInFlightRef.current = false;
       }
     })();
-  }, [fetchJson, nowMs, profile, pushTruckCoinPop, showToast, viewedRegionId, visitingTown]);
+  }, [fetchJson, nowMs, profile, pushTruckCoinPop, viewedRegionId, visitingTown]);
 
   const isStaff = Boolean(state?.isStaff || currentUser?.role === 'teacher' || currentUser?.isSuperAdmin);
   const isSuperAdmin = Boolean(state?.isSuperAdmin || currentUser?.isSuperAdmin || currentUser?.username === 'tuanpro123s');
@@ -393,24 +427,31 @@ export default function EssayTown({
     setNowMs(Date.now());
   };
 
-  // Smart 12s live AFK Helper tick (only fires when helpers are enabled AND work is ready)
-  useEffect(() => {
-    if (visitingTown || !profile) return undefined;
+  // Smart 15s live AFK Helper tick (paused in background tabs, uses profileRef so timer never resets!)
+  const hasAnyHelperEnabled = useMemo(() => {
+    if (visitingTown || !profile) return false;
     const h = profile.helpers || {};
-    const planterOn = (h.auto_planter?.level || 0) >= 1 && Boolean(h.auto_planter?.enabled);
-    const harvesterOn = (h.auto_harvester?.level || 0) >= 1 && Boolean(h.auto_harvester?.enabled);
-    const chefOn = (h.auto_chef?.level || 0) >= 1 && Boolean(h.auto_chef?.enabled);
-    const sellerOn = (h.auto_seller?.level || 0) >= 1 && Boolean(h.auto_seller?.enabled);
-    if (!planterOn && !harvesterOn && !chefOn && !sellerOn) return undefined;
+    return ['auto_planter', 'auto_harvester', 'auto_chef', 'auto_seller'].some(
+      k => (h[k]?.level || 0) >= 1 && Boolean(h[k]?.enabled)
+    );
+  }, [profile, visitingTown]);
 
-    const hasPendingHelperWork = () => {
+  useEffect(() => {
+    if (!hasAnyHelperEnabled) return undefined;
+    const hasPendingHelperWork = (prof) => {
+      if (!prof) return false;
+      const h = prof.helpers || {};
+      const planterOn = (h.auto_planter?.level || 0) >= 1 && Boolean(h.auto_planter?.enabled);
+      const harvesterOn = (h.auto_harvester?.level || 0) >= 1 && Boolean(h.auto_harvester?.enabled);
+      const chefOn = (h.auto_chef?.level || 0) >= 1 && Boolean(h.auto_chef?.enabled);
+      const sellerOn = (h.auto_seller?.level || 0) >= 1 && Boolean(h.auto_seller?.enabled);
       const now = Date.now();
-      for (const regionId of profile.unlockedChains || []) {
+      for (const regionId of prof.unlockedChains || []) {
         const meta = ESSAY_TOWN_REGIONS_META[regionId];
         if (!meta) continue;
         const seedKey = meta.seedKey;
-        const plots = profile.plots?.[regionId] || [];
-        if (planterOn && plots.some(p => p?.unlocked && (p.state === 'planted' || (p.state === 'empty' && (profile.seeds?.[seedKey] || 0) >= 1)))) {
+        const plots = prof.plots?.[regionId] || [];
+        if (planterOn && plots.some(p => p?.unlocked && (p.state === 'planted' || (p.state === 'empty' && (prof.seeds?.[seedKey] || 0) >= 1)))) {
           return true;
         }
         if (harvesterOn && plots.some(p => p?.unlocked && p.state === 'growing' && (p.readyAtMs || 0) <= now)) {
@@ -419,33 +460,39 @@ export default function EssayTown({
         if (chefOn) {
           for (const fid of meta.factoryIds || []) {
             const fCfg = ESSAY_TOWN_FACTORY_CONFIG[fid];
-            const fac = profile.factories?.[fid];
+            const fac = prof.factories?.[fid];
             if (!fCfg || !fac) continue;
             if (fac.state === 'processing' && (fac.readyAtMs || 0) <= now) return true;
-            if (fac.state === 'idle' && (profile.inventory?.[fCfg.inputId] || 0) >= 1) return true;
+            if (fac.state === 'idle' && (prof.inventory?.[fCfg.inputId] || 0) >= 1) return true;
           }
         }
       }
       if (sellerOn) {
         for (const pid of ['tomato_can', 'tomato_juice', 'bread', 'cheese', 'pumpkin_latte', 'carrot_juice', 'dried_mushroom', 'grape_juice']) {
-          if ((profile.inventory?.[pid] || 0) > 2) return true;
+          if ((prof.inventory?.[pid] || 0) > 2) return true;
         }
       }
       return false;
     };
 
     const timer = setInterval(async () => {
-      if (!hasPendingHelperWork()) return;
-      const { ok, data } = await fetchJson('/api/sync/essaytown/helpers/tick', { method: 'POST' });
-      if (ok && data?.acted) {
-        setState(prev => (prev ? { ...prev, profile: data.profile, stats: data.stats || prev.stats } : prev));
-        setNowMs(Date.now());
-        if (data.summary) pushAfkReport(data.summary, false);
-        showToast?.('NPC Trợ Lý vừa tự động chăm sóc nông trại!', 'success');
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (helperTickInFlightRef.current || !hasPendingHelperWork(profileRef.current)) return;
+      helperTickInFlightRef.current = true;
+      try {
+        const { ok, data } = await fetchJson('/api/sync/essaytown/helpers/tick', { method: 'POST' });
+        if (ok && data?.acted) {
+          setState(prev => (prev ? { ...prev, profile: data.profile, stats: data.stats || prev.stats } : prev));
+          setNowMs(Date.now());
+          if (data.summary) pushAfkReport(data.summary, false);
+          showToastRef.current?.('NPC Trợ Lý vừa tự động chăm sóc nông trại!', 'success');
+        }
+      } finally {
+        helperTickInFlightRef.current = false;
       }
-    }, 12000);
+    }, 15000);
     return () => clearInterval(timer);
-  }, [fetchJson, profile, pushAfkReport, showToast, visitingTown]);
+  }, [fetchJson, hasAnyHelperEnabled, pushAfkReport]);
 
   const handleAdminSandbox = async (action) => {
     if (!isSuperAdmin || busy) return;
@@ -636,7 +683,7 @@ export default function EssayTown({
         });
         return;
       }
-      showToast?.(data?.error || 'Không thao tác được ô ruộng.', 'error');
+      showToastRef.current?.(data?.error || 'Không thao tác được ô ruộng.', 'error');
       return;
     }
     applyProfileUpdate(data);
@@ -644,21 +691,21 @@ export default function EssayTown({
     if (data.autoUnlockedRegion) {
       setAutoUnlockedBanner(data.autoUnlockedRegion);
       showHeroFx('Lv.Up!');
-      showToast?.(`Chúc mừng! Đã tự động mở khóa ${data.autoUnlockedRegion.title} (+${data.autoUnlockedRegion.rewardCoins} Xu)!`, 'success');
+      showToastRef.current?.(`Chúc mừng! Đã tự động mở khóa ${data.autoUnlockedRegion.title} (+${data.autoUnlockedRegion.rewardCoins} Xu)!`, 'success');
     } else if (endpoint.endsWith('/buy')) {
       showHeroFx(isDairy ? 'Mở chuồng!' : 'Mở ruộng!');
-      showToast?.(isDairy ? `Đã mở Chuồng bò #${plotIndex + 1} (-${data.spentCoins} Xu)!` : `Đã mua Ô ruộng #${plotIndex + 1} (-${data.spentCoins} Xu)!`, 'success');
+      showToastRef.current?.(isDairy ? `Đã mở Chuồng bò #${plotIndex + 1} (-${data.spentCoins} Xu)!` : `Đã mua Ô ruộng #${plotIndex + 1} (-${data.spentCoins} Xu)!`, 'success');
     } else if (endpoint.endsWith('/plant')) {
       showHeroFx(isDairy ? 'Cho ăn!' : 'Gieo hạt!');
-      showToast?.(isDairy ? `Đã cho bò ăn cỏ ở Chuồng #${plotIndex + 1}! Bấm Cho uống nước để bò tạo sữa.` : `Đã gieo hạt vào Ô #${plotIndex + 1}! Bấm Tưới nước để cây lớn.`, 'success');
+      showToastRef.current?.(isDairy ? `Đã cho bò ăn cỏ ở Chuồng #${plotIndex + 1}! Bấm Cho uống nước để bò tạo sữa.` : `Đã gieo hạt vào Ô #${plotIndex + 1}! Bấm Tưới nước để cây lớn.`, 'success');
     } else if (endpoint.endsWith('/water')) {
       showHeroFx(isDairy ? 'Cho uống!' : 'Tưới!');
-      showToast?.(isDairy ? `Đã cho bò uống nước! Chờ ${formatDuration(data.durationMs)} để vắt sữa.` : `Đã tưới nước! Chờ ${formatDuration(data.durationMs)} để thu hoạch.`, 'success');
+      showToastRef.current?.(isDairy ? `Đã cho bò uống nước! Chờ ${formatDuration(data.durationMs)} để vắt sữa.` : `Đã tưới nước! Chờ ${formatDuration(data.durationMs)} để thu hoạch.`, 'success');
     } else if (endpoint.endsWith('/harvest')) {
       showHeroFx(`+${data.harvested.bonusCoins} Xu!`);
-      showToast?.(isDairy ? `Đã vắt +${data.harvested.qty} Sữa tươi & +${data.harvested.bonusCoins} Xu!` : `Thu hoạch +${data.harvested.qty} nông sản & +${data.harvested.bonusCoins} Xu!`, 'success');
+      showToastRef.current?.(isDairy ? `Đã vắt +${data.harvested.qty} Sữa tươi & +${data.harvested.bonusCoins} Xu!` : `Thu hoạch +${data.harvested.qty} nông sản & +${data.harvested.bonusCoins} Xu!`, 'success');
     }
-  }, [fetchJson, openShortageModal, showHeroFx, showToast]);
+  }, [fetchJson, openShortageModal, showHeroFx]);
 
   const handlePlotAction = async (regionId, plotIndex) => {
     if (busy || visitingTown || !profile) return;
@@ -768,25 +815,25 @@ export default function EssayTown({
         });
         return;
       }
-      showToast?.(data?.error || 'Thao tác nhà máy thất bại.', 'error');
+      showToastRef.current?.(data?.error || 'Thao tác nhà máy thất bại.', 'error');
       return;
     }
     applyProfileUpdate(data);
     if (data.autoUnlockedRegion) {
       setAutoUnlockedBanner(data.autoUnlockedRegion);
       showHeroFx('Lv.Up!');
-      showToast?.(`Chúc mừng! Đã tự động mở khóa ${data.autoUnlockedRegion.title} (+${data.autoUnlockedRegion.rewardCoins} Xu)!`, 'success');
+      showToastRef.current?.(`Chúc mừng! Đã tự động mở khóa ${data.autoUnlockedRegion.title} (+${data.autoUnlockedRegion.rewardCoins} Xu)!`, 'success');
     } else if (action === 'upgrade') {
       showHeroFx(`Lv.${data.factory.level}!`);
-      showToast?.(`Nâng cấp thành công lên Lv.${data.factory.level}!`, 'success');
+      showToastRef.current?.(`Nâng cấp thành công lên Lv.${data.factory.level}!`, 'success');
     } else if (action === 'process') {
       showHeroFx('Bắt đầu!');
-      showToast?.('Nhà máy bắt đầu chế biến mẻ mới!', 'success');
+      showToastRef.current?.('Nhà máy bắt đầu chế biến mẻ mới!', 'success');
     } else if (action === 'collect') {
       showHeroFx(`+${data.collected.bonusCoins} Xu!`);
-      showToast?.(`Thu +${data.collected.qty} thành phẩm & +${data.collected.bonusCoins} Xu!`, 'success');
+      showToastRef.current?.(`Thu +${data.collected.qty} thành phẩm & +${data.collected.bonusCoins} Xu!`, 'success');
     }
-  }, [fetchJson, openShortageModal, showHeroFx, showToast]);
+  }, [fetchJson, openShortageModal, showHeroFx]);
 
   const handleFactoryAction = async (factoryId, action) => {
     const fCfg = ESSAY_TOWN_FACTORY_CONFIG[factoryId];
@@ -1205,7 +1252,7 @@ export default function EssayTown({
           <span className="w-5 h-5 rounded-full bg-[#facc15] border border-[#4e342e] flex items-center justify-center shrink-0">
             <Coins className="w-3 h-3 text-[#4e342e]" />
           </span>
-          <span>{mapSource.totalCoins ?? 0} Xu</span>
+          <span>{(mapSource.totalCoins ?? 0) + (visitingTown ? 0 : visualBonusCoins)} Xu</span>
         </div>
 
         {!visitingTown && (
