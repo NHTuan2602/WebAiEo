@@ -50,6 +50,11 @@ export default function EssayTownTranslationPanel({
   const activeIdx = sentences.findIndex(s => s.id === activeSentence.id);
   const priorSentences = activeIdx > 0 ? sentences.slice(0, activeIdx) : [];
   const curScore = Number(sentenceScores?.[activeSentence.id] || 0);
+  const isMastered = curScore >= 10;
+  const normCmp = (v) => String(v || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const isSameAsPrev = curScore > 0 && Boolean(sentenceTexts?.[activeSentence.id]) &&
+    normCmp(draftText) === normCmp(sentenceTexts[activeSentence.id]);
+  const nextUnfinished = sentences.find(s => s.id !== activeSentence.id && Number(sentenceScores?.[s.id] || 0) < 10) || null;
   const modelUnlocked = unlockedHints.includes('model');
   const vocabUnlocked = unlockedHints.includes('vocab');
   const frameUnlocked = unlockedHints.includes('frame');
@@ -58,7 +63,7 @@ export default function EssayTownTranslationPanel({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (isGrading || !draftText.trim()) return;
+    if (isGrading || isMastered || isSameAsPrev || !draftText.trim()) return;
     const res = await onSubmitSentence?.(activeSentence.id, draftText);
     if (res?.ok && res?.grade?.passed) {
       setDraftText('');
@@ -205,45 +210,78 @@ export default function EssayTownTranslationPanel({
       )}
 
       {/* Translation input form */}
-      <form onSubmit={handleSubmit} className="space-y-2.5">
-        <div className="relative">
-          <textarea
-            rows={3}
-            value={draftText}
-            onChange={e => setDraftText(e.target.value)}
-            onPaste={e => {
-              if (blockPaste) {
-                e.preventDefault();
-                setPasteNotice(isTournamentMode ? 'Đấu giải khóa dán văn bản từ bên ngoài.' : 'Đã mở câu mẫu nên khóa dán văn bản để bạn tự gõ nhớ từ.');
-              }
-            }}
-            placeholder={sentenceTexts?.[activeSentence.id]
-              ? `Viết lại câu hay hơn để ăn thêm Xu chênh lệch (bản cũ: "${sentenceTexts[activeSentence.id].slice(0, 60)}...")`
-              : 'Nhập bản dịch tiếng Anh chuẩn IELTS của bạn tại đây...'}
-            className="w-full px-3.5 py-2.5 rounded-lg border border-[#CBD5E1] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] text-sm text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]"
-          />
-          {blockPaste && (
-            <div className="flex items-center gap-1 mt-1 text-xs text-amber-700 dark:text-amber-300">
-              <Lock className="w-3.5 h-3.5 shrink-0" />
-              <span>{pasteNotice || (isTournamentMode ? 'Chế độ Đấu Giải: Khóa paste từ ngoài.' : 'Đang khóa paste để tự gõ lại câu mẫu.')}</span>
-            </div>
+      {isMastered ? (
+        <div
+          data-testid="sentence-mastered-banner"
+          className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border-2 border-emerald-500/70 flex flex-wrap items-center justify-between gap-3 text-xs"
+        >
+          <div className="space-y-1 text-emerald-900 dark:text-emerald-200">
+            <p className="font-extrabold inline-flex items-center gap-1.5 text-sm">
+              <CheckCircle className="w-4 h-4 text-emerald-600" />
+              <span>Câu này đã đạt tối đa 10/10 Xu!</span>
+            </p>
+            <p className="opacity-90">
+              Hệ thống đã khóa nộp lại để tránh lặp đáp án.
+              {sentenceTexts?.[activeSentence.id] ? ` Bản đạt điểm cao nhất: "${sentenceTexts[activeSentence.id]}"` : ''}
+            </p>
+          </div>
+          {nextUnfinished && (
+            <button
+              type="button"
+              onClick={() => onSelectSentence?.(nextUnfinished.id)}
+              className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0"
+            >
+              Sang câu chưa xong (#{nextUnfinished.order}) &rarr;
+            </button>
           )}
         </div>
+      ) : (
+        <form onSubmit={handleSubmit} className="space-y-2.5">
+          <div className="relative">
+            <textarea
+              rows={3}
+              disabled={isMastered}
+              value={draftText}
+              onChange={e => setDraftText(e.target.value)}
+              onPaste={e => {
+                if (blockPaste) {
+                  e.preventDefault();
+                  setPasteNotice(isTournamentMode ? 'Đấu giải khóa dán văn bản từ bên ngoài.' : 'Đã mở câu mẫu nên khóa dán văn bản để bạn tự gõ nhớ từ.');
+                }
+              }}
+              placeholder={sentenceTexts?.[activeSentence.id]
+                ? `Viết lại câu hay hơn để ăn thêm Xu chênh lệch (bản cũ: "${sentenceTexts[activeSentence.id].slice(0, 60)}...")`
+                : 'Nhập bản dịch tiếng Anh chuẩn IELTS của bạn tại đây...'}
+              className="w-full px-3.5 py-2.5 rounded-lg border border-[#CBD5E1] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] text-sm text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]"
+            />
+            {isSameAsPrev && (
+              <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                Nội dung giống hệt bản cũ: hãy sửa lỗi hoặc nâng cấp câu để nhận thêm Xu chênh lệch.
+              </p>
+            )}
+            {blockPaste && (
+              <div className="flex items-center gap-1 mt-1 text-xs text-amber-700 dark:text-amber-300">
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span>{pasteNotice || (isTournamentMode ? 'Chế độ Đấu Giải: Khóa paste từ ngoài.' : 'Đang khóa paste để tự gõ lại câu mẫu.')}</span>
+              </div>
+            )}
+          </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-[#475569] dark:text-[#A1A1AA]">
-            Tối đa 10 Xu/câu · Viết lại cao điểm hơn nhận phần Xu chênh lệch.
-          </span>
-          <button
-            type="submit"
-            disabled={isGrading || !draftText.trim()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold transition-colors"
-          >
-            {isGrading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-            <span>{isGrading ? 'Đang chấm...' : 'Chấm câu & Vận hành máy'}</span>
-          </button>
-        </div>
-      </form>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+              Tối đa 10 Xu/câu · Mỗi câu chỉ tính thưởng &amp; tăng tốc khi đạt mốc điểm mới cao hơn.
+            </span>
+            <button
+              type="submit"
+              disabled={isGrading || isMastered || isSameAsPrev || !draftText.trim()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold transition-colors"
+            >
+              {isGrading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              <span>{isGrading ? 'Đang chấm...' : 'Chấm câu & Vận hành máy'}</span>
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Grading result card */}
       {lastGrade && (
@@ -271,6 +309,9 @@ export default function EssayTownTranslationPanel({
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] font-bold text-amber-700 dark:text-amber-300 tabular-nums">
               <Coins className="w-3.5 h-3.5" />
               +{lastGrade.coinDelta ?? 0} Xu
+              <span className="text-[#475569] dark:text-[#A1A1AA] font-semibold">
+                · {lastGrade.grade?.gradedBy === 'ai' ? 'AI IELTS' : 'Quy tắc'}
+              </span>
               {lastGrade.grade?.cached ? ' · Cache' : ''}
             </span>
           </div>

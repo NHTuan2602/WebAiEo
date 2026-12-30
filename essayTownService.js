@@ -84,10 +84,179 @@ const ACADEMIC_MARKERS = [
   'significant', 'substantial', 'widely debated', 'outweigh', 'far greater', 'pose a'
 ];
 
-export function normalizeEssayTownConfig(raw = {}) {
+const ALLOWED_TUTORIAL_TARGETS = new Set(['plot0', 'factory', 'truck', 'shop', 'translation', 'none']);
+const CURRICULUM_STOP_WORDS = new Set([
+  'that', 'this', 'with', 'from', 'they', 'them', 'their', 'have', 'been', 'were',
+  'will', 'would', 'could', 'should', 'into', 'about', 'more', 'very', 'also',
+  'some', 'many', 'most', 'such', 'than', 'then', 'when', 'where', 'which', 'while'
+]);
+
+function normalizeAnswerCompare(text = '') {
+  return String(text || '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function sanitizeTutorialSteps(rawSteps) {
+  if (!Array.isArray(rawSteps) || rawSteps.length === 0) {
+    return ESSAY_TOWN_TUTORIAL_STEPS.map(s => ({ ...s }));
+  }
+  const cleaned = [];
+  for (let i = 0; i < rawSteps.length && i < 10; i += 1) {
+    const s = rawSteps[i];
+    if (!s || typeof s !== 'object') continue;
+    const title = String(s.title || '').trim().slice(0, 100);
+    const desc = String(s.desc || '').trim().slice(0, 360);
+    if (!title && !desc) continue;
+    const rawZone = String(s.targetZone || 'none').trim();
+    cleaned.push({
+      id: String(s.id || `step_${i + 1}`).trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || `step_${i + 1}`,
+      badge: String(s.badge || `Bước ${cleaned.length + 1}`).trim().slice(0, 24) || `Bước ${cleaned.length + 1}`,
+      title: title || `Bước ${cleaned.length + 1}`,
+      desc,
+      targetZone: ALLOWED_TUTORIAL_TARGETS.has(rawZone) ? rawZone : 'none'
+    });
+  }
+  return cleaned.length > 0 ? cleaned : ESSAY_TOWN_TUTORIAL_STEPS.map(s => ({ ...s }));
+}
+
+function extractCurriculumKeywords(modelEn = '') {
+  const tokens = String(modelEn || '').toLowerCase().match(/[a-z]{4,}/g) || [];
+  return Array.from(new Set(tokens.filter(w => !CURRICULUM_STOP_WORDS.has(w)))).slice(0, 10);
+}
+
+function sanitizeCustomSentence(raw, chainId, idx = 0) {
+  if (!raw || typeof raw !== 'object') return null;
+  const vi = String(raw.vi || '').replace(/\s+/g, ' ').trim().slice(0, 320);
+  const modelEn = String(raw.modelEn || '').replace(/\s+/g, ' ').trim().slice(0, 360);
+  if (!vi || !modelEn) return null;
+
+  const baseChain = findChainById(chainId);
+  const meta = ESSAY_TOWN_REGIONS_META[chainId] || ESSAY_TOWN_REGIONS_META.tomato_education;
+  const fallbackZone = baseChain?.sentences?.[0]?.buildingZone || `${String(chainId).split('_')[0]}_field`;
+  const cleanId = String(raw.id || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32)
+    || `${String(chainId).slice(0, 3)}_c${idx + 1}`;
+  const rawKeywords = Array.isArray(raw.keywords)
+    ? Array.from(new Set(raw.keywords.map(k => String(k || '').toLowerCase().trim()).filter(Boolean))).slice(0, 14)
+    : [];
+  const keywords = rawKeywords.length > 0 ? rawKeywords : extractCurriculumKeywords(modelEn);
+  const vocabHint = String(raw.vocabHint || '').trim().slice(0, 240) || keywords.slice(0, 5).join(', ');
+  const frameHint = String(raw.frameHint || '').trim().slice(0, 240)
+    || `Subject + Verb + ${keywords.slice(0, 3).join(' / ')}...`;
+  const section = String(raw.section || '').trim().slice(0, 40) || `Câu ${idx + 1}`;
+  const actionLabel = String(raw.actionLabel || '').trim().slice(0, 60) || `Dịch câu #${idx + 1}`;
+  const buildingZone = String(raw.buildingZone || '').trim().slice(0, 40) || fallbackZone;
+  const rewardId = raw.productReward?.id && ESSAY_TOWN_PRODUCTS[raw.productReward.id]
+    ? raw.productReward.id
+    : meta.rawProductId;
+  const rewardQty = Math.max(1, Math.min(5, Math.floor(Number(raw.productReward?.qty) || 1)));
+
   return {
+    id: cleanId,
+    order: idx + 1,
+    section,
+    buildingZone,
+    actionLabel,
+    vi,
+    modelEn,
+    keywords,
+    vocabHint,
+    frameHint,
+    productReward: { id: rewardId, qty: rewardQty }
+  };
+}
+
+function sanitizeCustomChainsMap(rawMap) {
+  if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) return {};
+  const out = {};
+  for (const chainId of ESSAY_TOWN_REGION_ORDER) {
+    const arr = rawMap[chainId];
+    if (!Array.isArray(arr) || arr.length === 0) continue;
+    const seenIds = new Set();
+    const cleaned = [];
+    for (let i = 0; i < arr.length && cleaned.length < 24; i += 1) {
+      const s = sanitizeCustomSentence(arr[i], chainId, cleaned.length);
+      if (!s) continue;
+      let uid = s.id;
+      let suffix = 2;
+      while (seenIds.has(uid)) {
+        uid = `${s.id.slice(0, 26)}_${suffix++}`;
+      }
+      seenIds.add(uid);
+      cleaned.push({ ...s, id: uid, order: cleaned.length + 1 });
+    }
+    if (cleaned.length > 0) out[chainId] = cleaned;
+  }
+  return out;
+}
+
+function parseBulkCurriculumLines(rawText = '', chainId = 'tomato_education', startIndex = 0) {
+  const lines = String(rawText || '')
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(Boolean);
+  const out = [];
+  for (let i = 0; i < lines.length && out.length < 24; i += 1) {
+    const parts = lines[i].split('|').map(x => x.trim());
+    const vi = parts[0] || '';
+    const modelEn = parts[1] || '';
+    const vocabHint = parts[2] || '';
+    if (!vi || !modelEn) continue;
+    const seq = startIndex + out.length + 1;
+    const item = sanitizeCustomSentence(
+      {
+        id: `${String(chainId).slice(0, 3)}_c${seq}_${crypto.randomBytes(2).toString('hex')}`,
+        section: `Câu ${seq}`,
+        vi,
+        modelEn,
+        vocabHint
+      },
+      chainId,
+      startIndex + out.length
+    );
+    if (item) out.push(item);
+  }
+  return out;
+}
+
+export function getEffectiveEssayTownChains(store) {
+  const customMap = store?.essayTownConfig?.customChains && typeof store.essayTownConfig.customChains === 'object'
+    ? store.essayTownConfig.customChains
+    : {};
+  return ESSAY_TOWN_CHAINS.map(ch => {
+    const custom = Array.isArray(customMap[ch.id]) && customMap[ch.id].length > 0 ? customMap[ch.id] : null;
+    if (!custom) return { ...ch, isCustomized: false };
+    return {
+      ...ch,
+      sentences: custom.map((s, idx) => ({ ...s, order: idx + 1, chainId: ch.id })),
+      isCustomized: true
+    };
+  });
+}
+
+function findEffectiveEssayTownSentence(store, sentenceId) {
+  const target = String(sentenceId || '').trim();
+  if (!target) return null;
+  const chains = getEffectiveEssayTownChains(store);
+  for (const ch of chains) {
+    const found = (ch.sentences || []).find(s => s.id === target);
+    if (found) return { ...found, chainId: ch.id };
+  }
+  return SENTENCE_MAP.get(target) || null;
+}
+
+export function normalizeEssayTownConfig(raw = {}) {
+  const cfg = {
     studentAccess: Boolean(raw?.studentAccess)
   };
+  if (Array.isArray(raw?.tutorialSteps) && raw.tutorialSteps.length > 0) {
+    cfg.tutorialSteps = sanitizeTutorialSteps(raw.tutorialSteps);
+  }
+  if (raw?.customChains && typeof raw.customChains === 'object' && !Array.isArray(raw.customChains)) {
+    const cleaned = sanitizeCustomChainsMap(raw.customChains);
+    if (Object.keys(cleaned).length > 0) {
+      cfg.customChains = cleaned;
+    }
+  }
+  return cfg;
 }
 
 export function getEssayTownStudentAccess(store) {
@@ -564,7 +733,7 @@ function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
   return { mutated, summary };
 }
 
-function computeProfileStats(profile) {
+function computeProfileStats(profile, chains = ESSAY_TOWN_CHAINS) {
   const scores = Object.values(profile.sentenceScores || {}).filter(n => typeof n === 'number' && n > 0);
   const avgScore = scores.length > 0
     ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10
@@ -576,8 +745,8 @@ function computeProfileStats(profile) {
   if (profile.unlockedChains.includes('wheat_environment')) buildingsBuilt.push('wheat_field');
   if ((profile.sentenceScores?.w4 || 0) >= 1) buildingsBuilt.push('bakery');
 
-  const completedEssays = ESSAY_TOWN_CHAINS.filter(ch =>
-    ch.sentences.every(s => (profile.sentenceScores?.[s.id] || 0) >= 1)
+  const completedEssays = chains.filter(ch =>
+    (ch.sentences || []).length > 0 && ch.sentences.every(s => (profile.sentenceScores?.[s.id] || 0) >= 1)
   ).length;
   const regionMastery = computeRegionMastery(profile);
   const upgradeSum = Math.max(0, (regionMastery.tomato_education.juiceLevel - 1) +
@@ -1014,31 +1183,6 @@ function buildTournamentPublicView(t, viewerUsername = '', users = {}) {
   };
 }
 
-const ALLOWED_TUTORIAL_TARGETS = new Set(['plot0', 'factory', 'truck', 'shop', 'translation', 'none']);
-
-function sanitizeTutorialSteps(rawSteps) {
-  if (!Array.isArray(rawSteps) || rawSteps.length === 0) {
-    return ESSAY_TOWN_TUTORIAL_STEPS.map(s => ({ ...s }));
-  }
-  const cleaned = [];
-  for (let i = 0; i < rawSteps.length && i < 10; i += 1) {
-    const s = rawSteps[i];
-    if (!s || typeof s !== 'object') continue;
-    const title = String(s.title || '').trim().slice(0, 100);
-    const desc = String(s.desc || '').trim().slice(0, 360);
-    if (!title && !desc) continue;
-    const rawZone = String(s.targetZone || 'none').trim();
-    cleaned.push({
-      id: String(s.id || `step_${i + 1}`).trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || `step_${i + 1}`,
-      badge: String(s.badge || `Bước ${cleaned.length + 1}`).trim().slice(0, 24) || `Bước ${cleaned.length + 1}`,
-      title: title || `Bước ${cleaned.length + 1}`,
-      desc,
-      targetZone: ALLOWED_TUTORIAL_TARGETS.has(rawZone) ? rawZone : 'none'
-    });
-  }
-  return cleaned.length > 0 ? cleaned : ESSAY_TOWN_TUTORIAL_STEPS.map(s => ({ ...s }));
-}
-
 function parseCustomEssayLines(rawText = '') {
   const lines = String(rawText || '')
     .split(/\r?\n/)
@@ -1111,6 +1255,9 @@ export async function handleEssayTownRequest({
       const profile = ensureUserEssayTownProfile(store, viewer.username);
       const { mutated: helperMutated, summary: afkSummary } = runAfkHelpersCatchup(profile, Date.now());
       if (helperMutated) save();
+      const effectiveChains = getEffectiveEssayTownChains(store);
+      const customChainIds = Object.keys(store.essayTownConfig?.customChains || {});
+      const graderMode = (typeof getEffectiveGeminiKey === 'function' && getEffectiveGeminiKey(store)) ? 'gemini_ai' : 'deterministic';
       const friends = buildFriendsSummaryList(store, profile);
       const tournaments = (store.essayTownTournaments || [])
         .filter(t => isStaff || t.status !== 'draft')
@@ -1122,9 +1269,12 @@ export async function handleEssayTownRequest({
         isStaff,
         isSuperAdmin,
         tutorialSteps: sanitizeTutorialSteps(store.essayTownConfig?.tutorialSteps),
+        chains: effectiveChains,
+        customChainIds,
+        graderMode,
         profile,
         afkReport: helperMutated ? afkSummary : null,
-        stats: computeProfileStats(profile),
+        stats: computeProfileStats(profile, effectiveChains),
         friends,
         npcTowns: ESSAY_TOWN_NPC_TOWNS.map(t => ({
           friendCode: t.friendCode,
@@ -1252,6 +1402,116 @@ export async function handleEssayTownRequest({
       return true;
     }
 
+    // 2C. POST /essaytown/admin/chains (isStaff ONLY: add/edit/bulk-import/reset region essay sentences)
+    if (req.method === 'POST' && reqUrl === '/essaytown/admin/chains') {
+      if (!isStaff) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Admin / Giáo viên mới được quản lý bộ đề EssayTown.' });
+        return true;
+      }
+      const body = await readJsonBody(req);
+      const chainId = String(body?.chainId || '').trim();
+      if (!ESSAY_TOWN_REGION_ORDER.includes(chainId)) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Mã vùng bộ đề không hợp lệ.' });
+        return true;
+      }
+      const prevCfg = store.essayTownConfig && typeof store.essayTownConfig === 'object' ? store.essayTownConfig : {};
+      const nextCustom = { ...(prevCfg.customChains && typeof prevCfg.customChains === 'object' ? prevCfg.customChains : {}) };
+
+      if (body?.reset === true) {
+        delete nextCustom[chainId];
+      } else if (typeof body?.bulkLines === 'string' && body.bulkLines.trim()) {
+        const currentEffective = getEffectiveEssayTownChains(store).find(c => c.id === chainId)?.sentences || [];
+        const isAppend = body?.mode === 'append';
+        const parsed = parseBulkCurriculumLines(body.bulkLines, chainId, isAppend ? currentEffective.length : 0);
+        if (parsed.length === 0) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Không tìm thấy dòng hợp lệ. Định dạng đúng: Câu tiếng Việt | Câu tiếng Anh mẫu' });
+          return true;
+        }
+        const merged = isAppend ? [...currentEffective, ...parsed].slice(0, 24) : parsed.slice(0, 24);
+        const sanitized = sanitizeCustomChainsMap({ [chainId]: merged });
+        if (!sanitized[chainId]) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Không có câu hợp lệ sau khi kiểm tra dữ liệu.' });
+          return true;
+        }
+        nextCustom[chainId] = sanitized[chainId];
+      } else if (Array.isArray(body?.sentences)) {
+        const sanitized = sanitizeCustomChainsMap({ [chainId]: body.sentences });
+        if (!sanitized[chainId] || sanitized[chainId].length === 0) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Mỗi vùng phải có ít nhất 1 câu hợp lệ (cần cả tiếng Việt và tiếng Anh mẫu).' });
+          return true;
+        }
+        nextCustom[chainId] = sanitized[chainId];
+      } else {
+        sendJsonResponse(res, 400, { ok: false, error: 'Thiếu dữ liệu cập nhật bộ đề.' });
+        return true;
+      }
+
+      const nextCfg = { ...prevCfg };
+      if (Object.keys(nextCustom).length > 0) nextCfg.customChains = nextCustom;
+      else delete nextCfg.customChains;
+      store.essayTownConfig = nextCfg;
+      store._essayTownGradeCache.clear();
+      store.version += 1;
+      store.liveVersion = (Number(store.liveVersion) || 1) + 1;
+      save();
+
+      sendJsonResponse(res, 200, {
+        ok: true,
+        chainId,
+        chains: getEffectiveEssayTownChains(store),
+        customChainIds: Object.keys(nextCustom)
+      });
+      return true;
+    }
+
+    // 2D. POST /essaytown/admin/test-grade (isStaff ONLY: live test grading without mutating player profile)
+    if (req.method === 'POST' && reqUrl === '/essaytown/admin/test-grade') {
+      if (!isStaff) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Admin / Giáo viên mới được dùng công cụ test chấm câu.' });
+        return true;
+      }
+      const body = await readJsonBody(req);
+      const userText = String(body?.userText || '').trim().slice(0, 420);
+      let sentence = null;
+      if (body?.sentenceId && String(body.sentenceId).trim()) {
+        sentence = findEffectiveEssayTownSentence(store, String(body.sentenceId).trim());
+      }
+      if (!sentence) {
+        const vi = String(body?.vi || '').trim().slice(0, 320);
+        const modelEn = String(body?.modelEn || '').trim().slice(0, 360);
+        if (!vi || !modelEn) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Vui lòng chọn câu hoặc nhập đủ Câu tiếng Việt & Câu tiếng Anh mẫu.' });
+          return true;
+        }
+        const kw = Array.isArray(body?.keywords) && body.keywords.length > 0
+          ? body.keywords.map(k => String(k || '').toLowerCase().trim()).filter(Boolean)
+          : extractCurriculumKeywords(modelEn);
+        sentence = {
+          id: `test_${crypto.createHash('sha1').update(`${vi}::${modelEn}`).digest('hex').slice(0, 10)}`,
+          vi,
+          modelEn,
+          keywords: kw
+        };
+      }
+      const det = gradeEssayTownSentenceDeterministic(sentence, userText);
+      const graded = await gradeSentenceWithCache({
+        store,
+        sentence,
+        userText,
+        actorUsername: viewer.username,
+        getEffectiveGeminiKey,
+        callGeminiServerJson
+      });
+      const graderMode = (typeof getEffectiveGeminiKey === 'function' && getEffectiveGeminiKey(store)) ? 'gemini_ai' : 'deterministic';
+      sendJsonResponse(res, 200, {
+        ok: true,
+        grade: graded,
+        deterministic: det,
+        graderMode
+      });
+      return true;
+    }
+
     // 3. POST /essaytown/profile/avatar (create/update avatar & buy wardrobe items)
     if (req.method === 'POST' && reqUrl === '/essaytown/profile/avatar') {
       const body = await readJsonBody(req);
@@ -1307,12 +1567,12 @@ export async function handleEssayTownRequest({
       return true;
     }
 
-    // 4. POST /essaytown/grade-sentence (0-10 Xu with anti-farm delta cap)
+    // 4. POST /essaytown/grade-sentence (0-10 Xu with anti-farm delta cap & anti-repeat guards)
     if (req.method === 'POST' && reqUrl === '/essaytown/grade-sentence') {
       const body = await readJsonBody(req);
       const sentenceId = String(body?.sentenceId || '').trim();
       const userText = String(body?.text || '').trim().slice(0, 420);
-      const sentence = SENTENCE_MAP.get(sentenceId);
+      const sentence = findEffectiveEssayTownSentence(store, sentenceId);
       if (!sentence) {
         sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy câu nhiệm vụ này.' });
         return true;
@@ -1320,6 +1580,25 @@ export async function handleEssayTownRequest({
       const profile = ensureUserEssayTownProfile(store, viewer.username);
       if (!profile.unlockedChains.includes(sentence.chainId)) {
         sendJsonResponse(res, 403, { ok: false, error: 'Cần mở khóa chuỗi nhà máy này bằng Xu trước.' });
+        return true;
+      }
+
+      const prevBest = Number(profile.sentenceScores[sentenceId] || 0);
+      if (prevBest >= 10) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'ALREADY_MASTERED',
+          error: 'Câu này đã đạt điểm tối đa 10/10 Xu! Hãy chuyển sang câu tiếp theo.'
+        });
+        return true;
+      }
+      const prevText = String(profile.sentenceTexts[sentenceId] || '');
+      if (prevBest > 0 && prevText && normalizeAnswerCompare(prevText) === normalizeAnswerCompare(userText)) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'DUPLICATE_ANSWER',
+          error: 'Bạn vừa nộp lại y hệt đáp án cũ! Hãy sửa lỗi hoặc viết câu hay hơn để nhận thêm Xu chênh lệch.'
+        });
         return true;
       }
 
@@ -1332,7 +1611,6 @@ export async function handleEssayTownRequest({
         callGeminiServerJson
       });
 
-      const prevBest = Number(profile.sentenceScores[sentenceId] || 0);
       let coinDelta = 0;
       let productAwarded = null;
       let seedsAwarded = 0;
@@ -1343,7 +1621,9 @@ export async function handleEssayTownRequest({
         const nextBest = Math.min(10, Math.max(prevBest, graded.score));
         coinDelta = Math.max(0, nextBest - prevBest);
         profile.sentenceScores[sentenceId] = nextBest;
-        profile.sentenceTexts[sentenceId] = userText;
+        if (graded.score >= prevBest) {
+          profile.sentenceTexts[sentenceId] = userText;
+        }
         profile.coins += coinDelta;
         profile.totalCoinsEarned += coinDelta;
         profile.sentenceFails[sentenceId] = 0;
@@ -1358,8 +1638,9 @@ export async function handleEssayTownRequest({
           profile.seeds[seedKey] = (profile.seeds[seedKey] || 0) + seedsAwarded;
         }
 
-        // High quality IELTS translation (>= 8/10) accelerates active grow/factory timers (-30s default, -45s in coffee_cafe)
-        if (graded.score >= 8) {
+        // High quality IELTS translation (>= 8/10) accelerates active grow/factory timers ONLY on first >=8 or strict improvement
+        const earnedSpeedup = graded.score >= 8 && (prevBest < 8 || graded.score > prevBest);
+        if (earnedSpeedup) {
           const nowMs = Date.now();
           const cutMs = Number(ESSAY_TOWN_REGIONS_META[sentence.chainId]?.studySpeedupMs || ESSAY_TOWN_STUDY_SPEEDUP_MS);
           let touched = false;
@@ -1409,7 +1690,7 @@ export async function handleEssayTownRequest({
         productAwarded,
         failCount: profile.sentenceFails[sentenceId] || 0,
         profile,
-        stats: computeProfileStats(profile)
+        stats: computeProfileStats(profile, getEffectiveEssayTownChains(store))
       });
       return true;
     }
@@ -1897,7 +2178,7 @@ export async function handleEssayTownRequest({
       const body = await readJsonBody(req);
       const sentenceId = String(body?.sentenceId || '').trim();
       const hintType = String(body?.hintType || '').trim();
-      const sentence = SENTENCE_MAP.get(sentenceId);
+      const sentence = findEffectiveEssayTownSentence(store, sentenceId);
       if (!sentence || !Object.prototype.hasOwnProperty.call(ESSAY_TOWN_HINT_COSTS, hintType)) {
         sendJsonResponse(res, 400, { ok: false, error: 'Yêu cầu gợi ý không hợp lệ.' });
         return true;
@@ -2320,7 +2601,8 @@ export async function handleEssayTownRequest({
       if (body?.customEssayText && String(body.customEssayText).trim()) {
         sentences = parseCustomEssayLines(body.customEssayText);
       } else {
-        const ch = findChainById(String(body?.chainId || 'tomato_education')) || ESSAY_TOWN_CHAINS[0];
+        const effChains = getEffectiveEssayTownChains(store);
+        const ch = effChains.find(c => c.id === String(body?.chainId || 'tomato_education')) || effChains[0];
         chainId = ch.id;
         sentences = ch.sentences.map(s => ({
           id: s.id,
@@ -2448,6 +2730,25 @@ export async function handleEssayTownRequest({
         return true;
       }
 
+      const prevScore = Number(entry.sentenceScores[sentenceId] || 0);
+      if (prevScore >= 10) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'ALREADY_MASTERED',
+          error: 'Câu này đã đạt điểm tối đa 10/10 trong giải đấu! Hãy chuyển sang câu tiếp theo.'
+        });
+        return true;
+      }
+      const prevTourText = String(entry.sentenceTexts[sentenceId] || '');
+      if (prevScore > 0 && prevTourText && normalizeAnswerCompare(prevTourText) === normalizeAnswerCompare(userText)) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'DUPLICATE_ANSWER',
+          error: 'Bạn vừa nộp lại y hệt đáp án cũ! Hãy sửa lỗi để nâng điểm.'
+        });
+        return true;
+      }
+
       const graded = await gradeSentenceWithCache({
         store,
         sentence,
@@ -2458,9 +2759,8 @@ export async function handleEssayTownRequest({
       });
 
       if (graded.passed) {
-        const prev = Number(entry.sentenceScores[sentenceId] || 0);
-        entry.sentenceScores[sentenceId] = Math.max(prev, graded.score);
-        if (graded.score >= prev) entry.sentenceTexts[sentenceId] = userText;
+        entry.sentenceScores[sentenceId] = Math.max(prevScore, graded.score);
+        if (graded.score >= prevScore) entry.sentenceTexts[sentenceId] = userText;
       }
 
       const scoresArr = Object.values(entry.sentenceScores);

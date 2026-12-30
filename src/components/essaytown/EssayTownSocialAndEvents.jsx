@@ -187,10 +187,11 @@ export function EssayTownMarketPanel({ profile, onSellProduct, onUnlockChain, bu
   );
 }
 
-export function EssayTownEssayBookPanel({ profile, onRewriteSentence }) {
+export function EssayTownEssayBookPanel({ chains = ESSAY_TOWN_CHAINS, profile, onRewriteSentence }) {
+  const effectiveChains = Array.isArray(chains) && chains.length > 0 ? chains : ESSAY_TOWN_CHAINS;
   return (
     <div className="space-y-4">
-      {ESSAY_TOWN_CHAINS.filter(c => profile.unlockedChains.includes(c.id)).map(chain => (
+      {effectiveChains.filter(c => profile.unlockedChains.includes(c.id)).map(chain => (
         <div key={chain.id} className="bg-white dark:bg-[#18181B] rounded-xl border border-[#E2E8F0] dark:border-[#27272A] p-4 space-y-3">
           <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
             <BookOpen className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
@@ -322,6 +323,7 @@ export function EssayTownFriendsPanel({
 
 export function EssayTownTournamentPanel({
   busy,
+  chains = ESSAY_TOWN_CHAINS,
   isStaff,
   onCreateTournament,
   onFinalizeTournament,
@@ -330,6 +332,7 @@ export function EssayTownTournamentPanel({
   onSubmitTournamentSentence,
   tournaments = []
 }) {
+  const effectiveChains = Array.isArray(chains) && chains.length > 0 ? chains : ESSAY_TOWN_CHAINS;
   const [selectedId, setSelectedId] = useState(tournaments[0]?.id || '');
   const [showCreate, setShowCreate] = useState(false);
   const [newTitle, setNewTitle] = useState('Đấu Giải Mùa Thu Hoạch - Tuần 1');
@@ -397,7 +400,7 @@ export function EssayTownTournamentPanel({
               <div className="space-y-1">
                 <label className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">Chuỗi bài luận có sẵn</label>
                 <select value={newChainId} onChange={e => setNewChainId(e.target.value)} className="w-full px-3 py-2 rounded-md border border-[#CBD5E1] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA]">
-                  {ESSAY_TOWN_CHAINS.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+                  {effectiveChains.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
                 </select>
               </div>
               <div className="grid grid-cols-4 gap-2 md:col-span-2">

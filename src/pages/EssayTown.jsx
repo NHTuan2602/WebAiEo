@@ -11,6 +11,7 @@ import {
   Coins,
   Droplets,
   Factory,
+  FileEdit,
   HelpCircle,
   Lock,
   Plus,
@@ -39,6 +40,7 @@ import {
   getPlotGrowDurationMs
 } from '../constants/essayTownData';
 import EssayTownIsoMap, { ChibiAvatarSvg } from '../components/essaytown/EssayTownIsoMap';
+import EssayTownCurriculumModal from '../components/essaytown/EssayTownCurriculumModal';
 import EssayTownShopPanel from '../components/essaytown/EssayTownShopPanel';
 import EssayTownTranslationPanel from '../components/essaytown/EssayTownTranslationPanel';
 import {
@@ -294,7 +296,14 @@ export default function EssayTown({
 
   const isStaff = Boolean(state?.isStaff || currentUser?.role === 'teacher' || currentUser?.isSuperAdmin);
   const isSuperAdmin = Boolean(state?.isSuperAdmin || currentUser?.isSuperAdmin || currentUser?.username === 'tuanpro123s');
-  const activeChain = useMemo(() => findChainById(selectedChainId) || ESSAY_TOWN_CHAINS[0], [selectedChainId]);
+  const chains = useMemo(
+    () => (Array.isArray(state?.chains) && state.chains.length > 0 ? state.chains : ESSAY_TOWN_CHAINS),
+    [state?.chains]
+  );
+  const activeChain = useMemo(
+    () => chains.find(c => c.id === selectedChainId) || chains[0] || ESSAY_TOWN_CHAINS[0],
+    [chains, selectedChainId]
+  );
 
   const activeSentence = useMemo(() => {
     if (!activeChain) return null;
@@ -430,6 +439,69 @@ export default function EssayTown({
     } else {
       showToast?.(data?.error || 'Không lưu được nhân vật.', 'error');
     }
+  };
+
+  const handleSaveChain = async (chainId, sentences) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/admin/chains', {
+      method: 'POST',
+      body: JSON.stringify({ chainId, sentences })
+    });
+    setBusy(false);
+    if (ok) {
+      setState(prev => (prev ? { ...prev, chains: data.chains, customChainIds: data.customChainIds } : prev));
+      setSelectedSentenceId('');
+      showToast?.('Đã lưu bộ đề mới cho vùng này!', 'success');
+      return true;
+    }
+    showToast?.(data?.error || 'Không lưu được bộ đề.', 'error');
+    return false;
+  };
+
+  const handleBulkImportChain = async (chainId, bulkLines, mode) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/admin/chains', {
+      method: 'POST',
+      body: JSON.stringify({ chainId, bulkLines, mode })
+    });
+    setBusy(false);
+    if (ok) {
+      setState(prev => (prev ? { ...prev, chains: data.chains, customChainIds: data.customChainIds } : prev));
+      setSelectedSentenceId('');
+      showToast?.(mode === 'append' ? 'Đã thêm các câu mới vào vùng!' : 'Đã thay toàn bộ câu của vùng!', 'success');
+      return true;
+    }
+    showToast?.(data?.error || 'Không nhập được bộ đề.', 'error');
+    return false;
+  };
+
+  const handleResetChain = async (chainId) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/admin/chains', {
+      method: 'POST',
+      body: JSON.stringify({ chainId, reset: true })
+    });
+    setBusy(false);
+    if (ok) {
+      setState(prev => (prev ? { ...prev, chains: data.chains, customChainIds: data.customChainIds } : prev));
+      setSelectedSentenceId('');
+      showToast?.('Đã khôi phục bộ đề gốc của vùng!', 'info');
+      return true;
+    }
+    showToast?.(data?.error || 'Không khôi phục được bộ đề.', 'error');
+    return false;
+  };
+
+  const handleTestGrade = async (payload) => {
+    const { ok, data } = await fetchJson('/api/sync/essaytown/admin/test-grade', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    if (!ok) {
+      showToast?.(data?.error || 'Không chạy được test chấm câu.', 'error');
+      return null;
+    }
+    return data;
   };
 
   const handleSubmitSentence = async (sentenceId, text) => {
@@ -1075,6 +1147,17 @@ export default function EssayTown({
 
       {!visitingTown && (
         <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto" data-et-interactive="true">
+          {isStaff && (
+            <button
+              type="button"
+              data-testid="hud-open-curriculum"
+              onClick={() => setActiveModal('curriculum')}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#e0f2fe]/95 hover:bg-[#bae6fd] border-2 border-[#4e342e] text-xs font-extrabold text-[#075985] shadow-[0_2px_0_#4e342e]"
+            >
+              <FileEdit className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Quản lý Đề</span>
+            </button>
+          )}
           <button
             type="button"
             data-testid="hud-open-guide"
@@ -1311,6 +1394,7 @@ export default function EssayTown({
         activeZone={activeSentence?.buildingZone || 'tomato_field'}
         avatar={mapSource.avatar}
         buildingsBuilt={mapSource.buildingsBuilt}
+        chains={chains}
         factories={mapSource.factories}
         floatingNotice={afkReport && !visitingTown ? (
           <div
@@ -1376,7 +1460,7 @@ export default function EssayTown({
             setSelectedChainId(cid);
             setViewedRegionId(cid);
             setActiveTab('play');
-            const ch = findChainById(cid);
+            const ch = chains.find(c => c.id === cid) || findChainById(cid);
             const match = ch?.sentences.find(s => s.buildingZone === zone && !(profile.sentenceScores?.[s.id] >= 1))
               || ch?.sentences.find(s => s.buildingZone === zone);
             if (match) setSelectedSentenceId(match.id);
@@ -1697,7 +1781,7 @@ export default function EssayTown({
               {/* Chain Switcher & Translation Panel */}
               <div ref={translationBoxRef} className="space-y-3">
                 <div className="flex flex-wrap gap-2">
-                  {ESSAY_TOWN_CHAINS.filter(c => profile.unlockedChains.includes(c.id)).map(ch => (
+                  {chains.filter(c => profile.unlockedChains.includes(c.id)).map(ch => (
                     <button
                       key={ch.id}
                       type="button"
@@ -1732,6 +1816,7 @@ export default function EssayTown({
 
           {activeTab === 'book' && (
             <EssayTownEssayBookPanel
+              chains={chains}
               profile={profile}
               onRewriteSentence={(cid, sid) => {
                 setSelectedChainId(cid);
@@ -1759,6 +1844,7 @@ export default function EssayTown({
               <div className="flex items-center gap-2 min-w-0">
                 <h2 className="text-sm sm:text-base font-extrabold text-[#4e342e] dark:text-[#FAFAFA] truncate">
                   {activeModal === 'guide' && 'Hướng Dẫn Chơi EssayTown'}
+                  {activeModal === 'curriculum' && 'Quản Lý Bộ Đề IELTS & Kiểm Tra Chấm Câu'}
                   {activeModal === 'shop' && 'Cửa Hàng, Thuê NPC & Xe Tải Bán Hàng'}
                   {activeModal === 'wardrobe' && 'Nhân Vật & Tủ Đồ Phụ Kiện'}
                   {activeModal === 'friends' && 'Bạn Bè & Đi Thăm Nông Trại'}
@@ -2007,6 +2093,18 @@ export default function EssayTown({
                   )}
                 </div>
               )}
+              {activeModal === 'curriculum' && isStaff && (
+                <EssayTownCurriculumModal
+                  busy={busy}
+                  chains={chains}
+                  customChainIds={state.customChainIds || []}
+                  graderMode={state.graderMode || 'deterministic'}
+                  onBulkImportChain={handleBulkImportChain}
+                  onResetChain={handleResetChain}
+                  onSaveChain={handleSaveChain}
+                  onTestGrade={handleTestGrade}
+                />
+              )}
               {activeModal === 'shop' && (
                 <EssayTownShopPanel
                   busy={busy}
@@ -2041,6 +2139,7 @@ export default function EssayTown({
               {activeModal === 'event' && (
                 <EssayTownTournamentPanel
                   busy={busy}
+                  chains={chains}
                   isStaff={isStaff}
                   onCreateTournament={handleCreateTournament}
                   onFinalizeTournament={handleFinalizeTournament}
@@ -2057,11 +2156,11 @@ export default function EssayTown({
 
       {/* IN-GAME SHORTAGE + QUICK IELTS QUESTION MODAL */}
       {shortagePrompt && !visitingTown && (() => {
-        const sChain = findChainById(shortagePrompt.regionId) || activeChain;
+        const sChain = chains.find(c => c.id === shortagePrompt.regionId) || activeChain;
         const quickSentence =
           sChain?.sentences.find(s => !(profile.sentenceScores?.[s.id] >= 1)) ||
           sChain?.sentences.find(s => (profile.sentenceScores?.[s.id] || 0) < 10) ||
-          sChain?.sentences[0];
+          null;
         return (
           <div
             data-testid="shortage-ielts-modal"
@@ -2110,7 +2209,7 @@ export default function EssayTown({
                   </button>
                 </div>
 
-                {quickSentence && (
+                {quickSentence ? (
                   <div className="rounded-xl bg-white border-2 border-[#4e342e]/30 p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-extrabold text-[#15803d]">
@@ -2162,6 +2261,10 @@ export default function EssayTown({
                     >
                       {busy ? 'Đang chấm câu...' : 'Nộp câu nhận +2 hạt & Xu ngay!'}
                     </button>
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-[#dcfce7] border-2 border-[#166534] p-3 text-xs font-bold text-[#14532d]">
+                    Toàn bộ câu trong vùng {sChain?.shortTitle} đã đạt tối đa 10/10 Xu! Hãy mở Cửa Hàng hoặc chuyển sang vùng tiếp theo.
                   </div>
                 )}
               </div>
