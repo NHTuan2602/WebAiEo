@@ -12,14 +12,16 @@ import {
 import {
   ESSAY_TOWN_HELPERS,
   ESSAY_TOWN_PRODUCTS,
+  ESSAY_TOWN_REGION_ORDER,
+  ESSAY_TOWN_REGIONS_META,
   ESSAY_TOWN_SHOP_BOOSTERS
 } from '../../constants/essayTownData';
 import { ESSAY_TOWN_SPRITES } from './essayTownSprites';
 
 // ==========================================
-// ESSAYTOWN UNIFIED SHOP & AFK NPC HELPERS PANEL
-// 1. Hire & Upgrade NPC Helpers (Auto-Plant/Water, Auto-Harvest/Factory, Auto-Seller)
-// 2. Seed Packs & Instant Boosters (Rain Cloud, Golden Fertilizer)
+// ESSAYTOWN UNIFIED SHOP & 4 AFK NPC HELPERS PANEL
+// 1. Hire & Upgrade 4 NPC Helpers (ALL start at Lv.0 - solo player until hired!)
+// 2. Seed Packs (unlocked regions + next preview) & Instant Boosters
 // 3. Quick Sell Produce + Wardrobe Shortcut
 // Zero em-dash policy in UI strings.
 // ==========================================
@@ -38,30 +40,46 @@ export default function EssayTownShopPanel({
   const coins = Number(profile.coins || 0);
   const helpers = profile.helpers || {};
   const unlockedChains = Array.isArray(profile.unlockedChains) ? profile.unlockedChains : ['tomato_education'];
-  const tomatoSeeds = Number(profile.seeds?.tomato || 0);
-  const wheatSeeds = Number(profile.seeds?.wheat || 0);
+
+  // Show unlocked regions + at most ONE upcoming region for seeds
+  const highestUnlockedIdx = ESSAY_TOWN_REGION_ORDER.reduce(
+    (acc, rid, idx) => (unlockedChains.includes(rid) ? Math.max(acc, idx) : acc),
+    0
+  );
+  const visibleSeedRegions = new Set(ESSAY_TOWN_REGION_ORDER.slice(0, Math.min(ESSAY_TOWN_REGION_ORDER.length, highestUnlockedIdx + 2)));
+
+  const visibleShopItems = ESSAY_TOWN_SHOP_BOOSTERS.filter(item => {
+    if (item.kind !== 'seed') return true;
+    const req = item.requiresChain || 'tomato_education';
+    return visibleSeedRegions.has(req);
+  });
+
+  const visibleProducts = Object.values(ESSAY_TOWN_PRODUCTS).filter(prod => {
+    const qty = Number(profile.inventory?.[prod.id] || 0);
+    return qty > 0 || unlockedChains.includes(prod.regionId);
+  });
 
   return (
     <div className="space-y-4">
-      {/* Section 1: AFK NPC Helpers */}
+      {/* Section 1: 4 AFK NPC Helpers */}
       <div className="rounded-2xl bg-[#fff8e7] dark:bg-[#18181B] border-2 border-[#4e342e]/35 dark:border-[#27272A] p-4 sm:p-5 space-y-3.5 shadow-[0_4px_0_rgba(78,52,46,0.12)]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm sm:text-base font-extrabold text-[#4e342e] dark:text-[#FAFAFA] flex items-center gap-2">
               <Users className="w-4 h-4 text-[#15803d]" />
-              Đội NPC Trợ Lý Tự Động (Chăm Nông Trại Khi AFK)
+              Đội 4 NPC Trợ Lý Tự Động (Chăm Nông Trại Khi AFK)
             </h3>
             <p className="text-xs text-[#6d4c41] dark:text-[#A1A1AA]">
-              Thuê 1 lần, NPC tự động làm việc kể cả khi bạn đang dịch câu hoặc đóng máy quay lại sau!
+              Ban đầu chỉ có 1 mình bạn làm việc trên nông trại. Hãy thuê từng NPC bên dưới để họ xuất hiện và tự động hỗ trợ bạn kể cả khi AFK!
             </p>
           </div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fef3d6] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e]">
             <Coins className="w-3.5 h-3.5 text-[#b45309]" />
-            <span>{coins} Xu</span>
+            <span>{coins.toLocaleString('vi-VN')} Xu</span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {Object.values(ESSAY_TOWN_HELPERS).map(helper => {
             const state = helpers[helper.id] || { level: 0, enabled: true };
             const curLevel = Number(state.level || 0);
@@ -155,7 +173,7 @@ export default function EssayTownShopPanel({
         </div>
 
         <p className="text-[11px] font-semibold text-[#6d4c41] dark:text-[#A1A1AA] bg-[#fef3d6] dark:bg-[#09090B] border border-[#4e342e]/20 rounded-xl px-3 py-2">
-          Mẹo: Mua sẵn gói 5 hạt giống ở mục bên dưới để Bác Nông Dân tự gieo &amp; tưới liên tục khi bạn AFK hoặc đang dịch câu! (NPC chỉ dùng hạt giống thật trong kho, không tự sinh hạt miễn phí.)
+          Mẹo: Mua sẵn gói 5 hạt giống ở mục bên dưới để Bác Nông Dân tự gieo &amp; tưới liên tục khi bạn AFK hoặc đang dịch câu! (NPC chỉ dùng hạt giống thật trong kho.)
         </p>
       </div>
 
@@ -167,18 +185,21 @@ export default function EssayTownShopPanel({
             Hạt Giống &amp; Vật Phẩm Tăng Tốc
           </h3>
           <div className="flex flex-wrap gap-1.5 text-[11px] font-extrabold">
-            <span className="px-2.5 py-1 rounded-full bg-[#dcfce7] border border-[#166534]/50 text-[#166534]">
-              Cà chua: {tomatoSeeds} hạt
-            </span>
-            <span className="px-2.5 py-1 rounded-full bg-[#fef9c3] border border-[#a16207]/50 text-[#854d0e]">
-              Lúa mì: {wheatSeeds} hạt
-            </span>
+            {ESSAY_TOWN_REGION_ORDER.filter(rid => unlockedChains.includes(rid)).map(rid => {
+              const meta = ESSAY_TOWN_REGIONS_META[rid];
+              return (
+                <span key={rid} className="px-2.5 py-1 rounded-full bg-[#dcfce7] border border-[#166534]/50 text-[#166534]">
+                  {meta.shortLabel}: {Number(profile.seeds?.[meta.seedKey] || 0)} hạt
+                </span>
+              );
+            })}
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {ESSAY_TOWN_SHOP_BOOSTERS.map(item => {
+          {visibleShopItems.map(item => {
             const lockedByChain = Boolean(item.requiresChain && !unlockedChains.includes(item.requiresChain));
+            const reqMeta = item.requiresChain ? ESSAY_TOWN_REGIONS_META[item.requiresChain] : null;
             const Icon = item.id === 'rain_cloud' ? CloudRain : (item.id === 'golden_fertilizer' ? Sparkles : Sprout);
             const iconColor = item.id === 'rain_cloud' ? 'text-sky-600' : (item.id === 'golden_fertilizer' ? 'text-amber-500' : 'text-emerald-600');
             return (
@@ -202,7 +223,7 @@ export default function EssayTownShopPanel({
                   onClick={() => onBuyShopItem?.(item.id)}
                   className="px-3 py-1.5 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] disabled:opacity-45 border-2 border-[#4e342e]/70 text-white text-xs font-extrabold shrink-0"
                 >
-                  {lockedByChain ? 'Cần Vùng 2' : `${item.cost} Xu`}
+                  {lockedByChain ? `Mở V${reqMeta?.order || ''}` : `${item.cost} Xu`}
                 </button>
               </div>
             );
@@ -218,7 +239,7 @@ export default function EssayTownShopPanel({
             Xe Tải Giao Hàng - Bán Nông Sản Nhanh
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {Object.values(ESSAY_TOWN_PRODUCTS).map(prod => {
+            {visibleProducts.map(prod => {
               const qty = Number(profile.inventory?.[prod.id] || 0);
               return (
                 <div

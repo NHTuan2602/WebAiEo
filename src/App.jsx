@@ -144,6 +144,7 @@ const TeacherDashboard = lazyWithRetry(() => import('./pages/TeacherDashboard'),
 const GameArena = lazyWithRetry(() => import('./pages/GameArena'), 'game-arena');
 const IeltsWorldHub = lazyWithRetry(() => import('./pages/IeltsWorldHub'), 'ielts-world-hub');
 const EssayTown = lazyWithRetry(() => import('./pages/EssayTown'), 'essay-town');
+const CaseClosedPreview = lazyWithRetry(() => import('./pages/CaseClosedPreview'), 'case-closed-preview');
 const ExamBuilder = lazyWithRetry(() => import('./pages/ExamBuilder'), 'exam-builder');
 const AccountSecurityModal = lazyWithRetry(() => import('./components/modals/AccountSecurityModal'), 'account-security-modal');
 const MailConfigModal = lazyWithRetry(() => import('./components/modals/MailConfigModal'), 'mail-config-modal');
@@ -10510,6 +10511,14 @@ export default function App() {
           onOpenSpeakingDaily={openSpeakingDaily}
           openMemberProfile={openMemberProfile}
           openStudentGamePortal={openStudentGamePortal}
+          onOpenEssayTown={() => {
+            setPreviousView(view === 'TEACHER_DASHBOARD' ? 'TEACHER_DASHBOARD' : 'HOME');
+            setView('ESSAY_TOWN');
+          }}
+          onOpenCaseClosed={() => {
+            setPreviousView(view === 'TEACHER_DASHBOARD' ? 'TEACHER_DASHBOARD' : 'HOME');
+            setView('CASE_CLOSED');
+          }}
           onOpenWorldHub={() => {
             setPreviousView(view === 'TEACHER_DASHBOARD' ? 'TEACHER_DASHBOARD' : 'HOME');
             setView('IELTS_WORLD_HUB');
@@ -10595,7 +10604,7 @@ export default function App() {
           essayTownStudentAccess={essayTownStudentAccess}
           onOpenEssayTown={() => {
             setPreviousView('HOME');
-            setView('IELTS_WORLD_HUB');
+            setView('ESSAY_TOWN');
           }}
           openStudentGamePortal={openStudentGamePortal}
           paymentConfig={paymentConfig}
@@ -11004,11 +11013,25 @@ export default function App() {
             onBack={() => {
               const targetBack = ['IELTS_WORLD_HUB', 'TEACHER_DASHBOARD', 'HOME'].includes(previousView)
                 ? previousView
-                : 'IELTS_WORLD_HUB';
+                : (currentUser?.role === 'teacher' ? 'TEACHER_DASHBOARD' : 'HOME');
               setView(targetBack);
             }}
             onStudentAccessChanged={val => setEssayTownStudentAccess(Boolean(val))}
             showToast={showToast}
+          />
+        </Suspense>
+      )}
+
+      {view === 'CASE_CLOSED' && currentUser && (
+        <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải Case Closed: Detective 9.0...</div>}>
+          <CaseClosedPreview
+            currentUser={currentUser}
+            onBack={() => {
+              const targetBack = ['TEACHER_DASHBOARD', 'HOME'].includes(previousView)
+                ? previousView
+                : (currentUser?.role === 'teacher' ? 'TEACHER_DASHBOARD' : 'HOME');
+              setView(targetBack);
+            }}
           />
         </Suspense>
       )}
@@ -11186,7 +11209,7 @@ export default function App() {
           essayTownStudentAccess={essayTownStudentAccess}
           onOpenEssayTown={() => {
             setPreviousView('TEACHER_DASHBOARD');
-            setView('IELTS_WORLD_HUB');
+            setView('ESSAY_TOWN');
           }}
           onOpenMailConfig={() => setShowMailConfigModal(true)}
           onOpenPaymentConfig={currentUser?.isSuperAdmin ? () => setShowPaymentConfigModal(true) : undefined}

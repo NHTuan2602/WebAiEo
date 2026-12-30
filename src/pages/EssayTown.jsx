@@ -24,6 +24,8 @@ import {
   ESSAY_TOWN_FACTORY_CONFIG,
   ESSAY_TOWN_HARVEST_REWARDS,
   ESSAY_TOWN_PLOT_COSTS,
+  ESSAY_TOWN_REGION_ORDER,
+  ESSAY_TOWN_REGIONS_META,
   ESSAY_TOWN_SEED_SHOP_COST,
   ESSAY_TOWN_WARDROBE,
   findChainById,
@@ -43,9 +45,18 @@ const ZONE_TO_CHAIN = {
   tomato_field: 'tomato_education',
   juice_factory: 'tomato_education',
   can_factory: 'tomato_education',
-  delivery_truck: 'tomato_education',
   wheat_field: 'wheat_environment',
-  bakery: 'wheat_environment'
+  bakery: 'wheat_environment',
+  dairy_field: 'dairy_cheese',
+  cheese_factory: 'dairy_cheese',
+  coffee_field: 'coffee_cafe',
+  cafe_roastery: 'coffee_cafe',
+  carrot_field: 'carrot_garden',
+  carrot_mill: 'carrot_garden',
+  mushroom_field: 'mushroom_forest',
+  mushroom_dryer: 'mushroom_forest',
+  vineyard_field: 'vineyard_cellar',
+  grape_press: 'vineyard_cellar'
 };
 
 function formatDuration(ms) {
@@ -158,6 +169,7 @@ export default function EssayTown({
   }, [hasActiveTimers]);
 
   const isStaff = Boolean(state?.isStaff || currentUser?.role === 'teacher' || currentUser?.isSuperAdmin);
+  const isSuperAdmin = Boolean(state?.isSuperAdmin || currentUser?.isSuperAdmin || currentUser?.username === 'tuanpro123s');
   const activeChain = useMemo(() => findChainById(selectedChainId) || ESSAY_TOWN_CHAINS[0], [selectedChainId]);
 
   const activeSentence = useMemo(() => {
@@ -181,13 +193,16 @@ export default function EssayTown({
     const h = profile.helpers || {};
     const planterOn = (h.auto_planter?.level || 0) >= 1 && Boolean(h.auto_planter?.enabled);
     const harvesterOn = (h.auto_harvester?.level || 0) >= 1 && Boolean(h.auto_harvester?.enabled);
+    const chefOn = (h.auto_chef?.level || 0) >= 1 && Boolean(h.auto_chef?.enabled);
     const sellerOn = (h.auto_seller?.level || 0) >= 1 && Boolean(h.auto_seller?.enabled);
-    if (!planterOn && !harvesterOn && !sellerOn) return undefined;
+    if (!planterOn && !harvesterOn && !chefOn && !sellerOn) return undefined;
 
     const hasPendingHelperWork = () => {
       const now = Date.now();
       for (const regionId of profile.unlockedChains || []) {
-        const seedKey = regionId === 'wheat_environment' ? 'wheat' : 'tomato';
+        const meta = ESSAY_TOWN_REGIONS_META[regionId];
+        if (!meta) continue;
+        const seedKey = meta.seedKey;
         const plots = profile.plots?.[regionId] || [];
         if (planterOn && plots.some(p => p?.unlocked && (p.state === 'planted' || (p.state === 'empty' && (profile.seeds?.[seedKey] || 0) >= 1)))) {
           return true;
@@ -195,22 +210,18 @@ export default function EssayTown({
         if (harvesterOn && plots.some(p => p?.unlocked && p.state === 'growing' && (p.readyAtMs || 0) <= now)) {
           return true;
         }
-      }
-      if (harvesterOn) {
-        const facs = profile.factories || {};
-        if (
-          (facs.juice_factory?.state === 'processing' && (facs.juice_factory?.readyAtMs || 0) <= now) ||
-          (facs.can_factory?.state === 'processing' && (facs.can_factory?.readyAtMs || 0) <= now) ||
-          (facs.bakery?.state === 'processing' && (facs.bakery?.readyAtMs || 0) <= now) ||
-          (facs.juice_factory?.state === 'idle' && (profile.inventory?.tomato || 0) >= 1) ||
-          (facs.can_factory?.state === 'idle' && (profile.inventory?.tomato_juice || 0) >= 1) ||
-          (profile.unlockedChains?.includes('wheat_environment') && facs.bakery?.state === 'idle' && (profile.inventory?.wheat || 0) >= 1)
-        ) {
-          return true;
+        if (chefOn) {
+          for (const fid of meta.factoryIds || []) {
+            const fCfg = ESSAY_TOWN_FACTORY_CONFIG[fid];
+            const fac = profile.factories?.[fid];
+            if (!fCfg || !fac) continue;
+            if (fac.state === 'processing' && (fac.readyAtMs || 0) <= now) return true;
+            if (fac.state === 'idle' && (profile.inventory?.[fCfg.inputId] || 0) >= 1) return true;
+          }
         }
       }
       if (sellerOn) {
-        for (const pid of ['tomato_can', 'bread', 'tomato_juice']) {
+        for (const pid of ['tomato_can', 'tomato_juice', 'bread', 'cheese', 'pumpkin_latte', 'carrot_juice', 'dried_mushroom', 'grape_juice']) {
           if ((profile.inventory?.[pid] || 0) > 2) return true;
         }
       }
@@ -229,6 +240,37 @@ export default function EssayTown({
     }, 12000);
     return () => clearInterval(timer);
   }, [fetchJson, profile, showToast, visitingTown]);
+
+  const handleAdminSandbox = async (action) => {
+    if (!isSuperAdmin || busy) return;
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/admin/sandbox', {
+      method: 'POST',
+      body: JSON.stringify({ action })
+    });
+    setBusy(false);
+    if (!ok) {
+      showToast?.(data?.error || 'Không chạy được Sandbox.', 'error');
+      return;
+    }
+    applyProfileUpdate(data);
+    if (action === 'reset_profile') {
+      setViewedRegionId('tomato_education');
+      setSelectedChainId('tomato_education');
+      setSelectedSentenceId('');
+      setAfkReport(null);
+      setAutoUnlockedBanner(null);
+      showToast?.('Đã reset nông trại về Tân thủ (0 NPC, 1 hạt Cà chua).', 'info');
+    } else if (action === 'grant_all') {
+      showToast?.('Đã cấp 999,999 Xu, 99 hạt giống & 50 vật phẩm mỗi loại!', 'success');
+    } else if (action === 'unlock_all_regions') {
+      showToast?.('Đã mở khóa toàn bộ 7 vùng, 4/4 ruộng & nhà máy Lv.3!', 'success');
+    } else if (action === 'hire_all_helpers') {
+      showToast?.('Đã thuê tối đa cấp độ cho cả 4 NPC Trợ Lý!', 'success');
+    } else if (action === 'instant_finish') {
+      showToast?.('Toàn bộ cây & nhà máy đã hoàn thành ngay 100%!', 'success');
+    }
+  };
 
   const handleToggleStudentAccess = async () => {
     if (!isStaff || busy) return;
@@ -328,7 +370,7 @@ export default function EssayTown({
       return;
     }
     applyProfileUpdate(data);
-    const plotZone = regionId === 'wheat_environment' ? 'wheat_field' : 'tomato_field';
+    const plotZone = `${ESSAY_TOWN_REGIONS_META[regionId]?.seedKey || 'tomato'}_field`;
     if (data.autoUnlockedRegion) {
       setAutoUnlockedBanner(data.autoUnlockedRegion);
       triggerAction(regionId, plotZone, plotIndex, 'Lv.Up!', 'harvesting');
@@ -375,7 +417,7 @@ export default function EssayTown({
       return;
     }
     applyProfileUpdate(data);
-    const facRegion = factoryId === 'bakery' ? 'wheat_environment' : 'tomato_education';
+    const facRegion = ESSAY_TOWN_FACTORY_CONFIG[factoryId]?.regionId || 'tomato_education';
     if (data.autoUnlockedRegion) {
       setAutoUnlockedBanner(data.autoUnlockedRegion);
       triggerAction(facRegion, factoryId, null, 'Lv.Up!', 'crafting');
@@ -684,14 +726,18 @@ export default function EssayTown({
     avgScore: state.stats?.avgScore || 0
   };
 
-  const activeFarmRegion = viewedRegionId === 'wheat_environment' ? 'wheat_environment' : 'tomato_education';
+  const activeFarmRegion = ESSAY_TOWN_REGION_ORDER.includes(viewedRegionId) ? viewedRegionId : 'tomato_education';
+  const activeRegionMeta = ESSAY_TOWN_REGIONS_META[activeFarmRegion] || ESSAY_TOWN_REGIONS_META.tomato_education;
   const regionPlots = profile.plots?.[activeFarmRegion] || [];
-  const seedKey = activeFarmRegion === 'wheat_environment' ? 'wheat' : 'tomato';
+  const seedKey = activeRegionMeta.seedKey;
   const regionSeedCount = Number(profile.seeds?.[seedKey] || 0);
   const totalPlantedCount = Number(profile.totalPlanted ?? profile.totalHarvests ?? 0);
   const nextGrowMs = getPlotGrowDurationMs(totalPlantedCount, activeFarmRegion);
-  const regionFactoryIds = activeFarmRegion === 'wheat_environment' ? ['bakery'] : ['juice_factory', 'can_factory'];
-  const tomatoMastery = state.stats?.regionMastery?.tomato_education;
+  const regionFactoryIds = activeRegionMeta.factoryIds || ['juice_factory', 'can_factory'];
+  const activeRegionMastery = state.stats?.regionMastery?.[activeFarmRegion] || null;
+  const nextRegionIdx = ESSAY_TOWN_REGION_ORDER.indexOf(activeFarmRegion) + 1;
+  const nextRegionId = nextRegionIdx < ESSAY_TOWN_REGION_ORDER.length ? ESSAY_TOWN_REGION_ORDER[nextRegionIdx] : null;
+  const nextRegionMeta = nextRegionId ? ESSAY_TOWN_REGIONS_META[nextRegionId] : null;
 
   const floatingHud = (
     <div className="flex flex-wrap items-start justify-between gap-2">
@@ -989,6 +1035,25 @@ export default function EssayTown({
         </div>
       )}
 
+      {/* Admin Unlimited Sandbox Toolbar (isSuperAdmin ONLY) */}
+      {isSuperAdmin && !visitingTown && (
+        <div
+          data-testid="admin-sandbox-bar"
+          className="rounded-xl bg-slate-900 text-amber-100 border-2 border-amber-400/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs shadow-sm"
+        >
+          <span className="font-extrabold tracking-wide text-amber-300 inline-flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5" /> ADMIN SANDBOX (Test Vô Hạn)
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" disabled={busy} onClick={() => handleAdminSandbox('grant_all')} className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold">∞ Xu &amp; Kho</button>
+            <button type="button" disabled={busy} onClick={() => handleAdminSandbox('unlock_all_regions')} className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold">Mở hết 7 Vùng</button>
+            <button type="button" disabled={busy} onClick={() => handleAdminSandbox('hire_all_helpers')} className="px-2.5 py-1 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-extrabold">Thuê Max 4 NPC</button>
+            <button type="button" disabled={busy} onClick={() => handleAdminSandbox('instant_finish')} className="px-2.5 py-1 rounded-lg bg-violet-400 hover:bg-violet-300 text-slate-950 font-extrabold">Chín ngay</button>
+            <button type="button" disabled={busy} onClick={() => handleAdminSandbox('reset_profile')} className="px-2.5 py-1 rounded-lg bg-rose-500/90 hover:bg-rose-500 text-white font-bold">Reset Tân Thủ</button>
+          </div>
+        </div>
+      )}
+
       {/* Full-Bleed Static Multi-Region Diorama (NO ZOOM) */}
       <EssayTownIsoMap
         activeRegionId={viewedRegionId}
@@ -998,6 +1063,7 @@ export default function EssayTown({
         factories={mapSource.factories}
         helpers={mapSource.helpers || {}}
         inventory={mapSource.inventory || {}}
+        isStaff={isStaff}
         isVisitMode={Boolean(visitingTown)}
         lastAction={lastAction}
         lastGradeScore={lastGrade?.grade?.score ?? null}
@@ -1009,7 +1075,7 @@ export default function EssayTown({
         onPlotClick={(regionId, plotIndex) => handlePlotAction(regionId, plotIndex)}
         onSelectRegion={regionId => {
           setViewedRegionId(regionId);
-          if (!visitingTown && (regionId === 'tomato_education' || regionId === 'wheat_environment') && profile.unlockedChains.includes(regionId)) {
+          if (!visitingTown && ESSAY_TOWN_REGION_ORDER.includes(regionId) && profile.unlockedChains.includes(regionId)) {
             setSelectedChainId(regionId);
             setSelectedSentenceId('');
             setLastGrade(null);
@@ -1128,26 +1194,27 @@ export default function EssayTown({
 
           {activeTab === 'play' && (
             <div className="space-y-4">
-              {/* REGION 1 -> REGION 2 MASTERY PROGRESS BAR */}
-              {!profile.unlockedChains.includes('wheat_environment') && tomatoMastery && (
+              {/* DYNAMIC REGION MASTERY PROGRESS BAR */}
+              {nextRegionId && nextRegionMeta && !profile.unlockedChains.includes(nextRegionId) && activeRegionMastery && profile.unlockedChains.includes(activeFarmRegion) && (
                 <div className="rounded-xl bg-[#fff8e7] border-2 border-[#4e342e]/30 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                   <div className="text-[#4e342e] font-bold">
-                    Max Vùng 1 sẽ <strong>tự động mở Vùng 2 (+30 Xu &amp; +2 hạt Lúa mì)</strong>:{' '}
-                    <span>Ruộng {tomatoMastery.plotsUnlocked}/4</span> ·{' '}
-                    <span>Xưởng Ép Lv.{tomatoMastery.juiceLevel}/3</span> ·{' '}
-                    <span>Xưởng Lon Lv.{tomatoMastery.canLevel}/3</span>
+                    Max {activeRegionMeta.shortLabel} sẽ <strong>tự động mở {nextRegionMeta.shortLabel} (+30 Xu &amp; +2 hạt)</strong>:{' '}
+                    <span>Ruộng {activeRegionMastery.plotsUnlocked}/4</span>
+                    {(activeRegionMastery.factories || []).map(f => (
+                      <span key={f.id}> · {f.name.replace(/^(Xưởng|Lò|Quán|Hầm)\s+/i, '')} Lv.{f.level}/3</span>
+                    ))}
                   </div>
                   <button
                     type="button"
-                    disabled={busy || !tomatoMastery.isMastered}
-                    onClick={() => handleUnlockChain('wheat_environment')}
+                    disabled={busy || !activeRegionMastery.isMastered}
+                    onClick={() => handleUnlockChain(nextRegionId)}
                     className={`inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-full border-2 border-[#4e342e] font-extrabold shrink-0 ${
-                      tomatoMastery.isMastered
+                      activeRegionMastery.isMastered
                         ? 'bg-[#fde047] hover:bg-[#facc15] text-[#4e342e]'
                         : 'bg-[#E2E8F0] text-[#64748B] border-[#CBD5E1] cursor-not-allowed'
                     }`}
                   >
-                    <span>{tomatoMastery.isMastered ? 'Thăng Cấp sang Vùng 2' : 'Chưa max Vùng 1'}</span>
+                    <span>{activeRegionMastery.isMastered ? `Mở ${nextRegionMeta.shortLabel}` : `Chưa max V${activeRegionMeta.order}`}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -1161,7 +1228,7 @@ export default function EssayTown({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <h3 className="text-sm font-extrabold text-[#4e342e] dark:text-[#FAFAFA]">
-                          {activeFarmRegion === 'wheat_environment' ? '4 Ô Ruộng Lúa mì (Vùng 2)' : '4 Ô Ruộng Cà chua (Vùng 1)'}
+                          4 Ô Ruộng - {activeRegionMeta.shortLabel}
                         </h3>
                         <p className="text-xs text-[#6d4c41] dark:text-[#A1A1AA]">
                           Hạt giống: <strong>{regionSeedCount}</strong> · Lần trồng tiếp theo (#{totalPlantedCount + 1}): <strong>{formatDuration(nextGrowMs)}</strong> (tăng dần mỗi lần · dịch câu 8-10 Xu giảm -30s)

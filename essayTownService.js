@@ -13,6 +13,7 @@ import {
   createDefaultFactories,
   createDefaultHelpers,
   createDefaultPlotsForRegion,
+  ESSAY_TOWN_AUTO_SELL_PRODUCTS,
   ESSAY_TOWN_CHAINS,
   ESSAY_TOWN_FACTORY_CONFIG,
   ESSAY_TOWN_HARVEST_REWARDS,
@@ -23,6 +24,8 @@ import {
   ESSAY_TOWN_PLOT_COSTS,
   ESSAY_TOWN_PRODUCTS,
   ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS,
+  ESSAY_TOWN_REGION_ORDER,
+  ESSAY_TOWN_REGIONS_META,
   ESSAY_TOWN_RESCUE_FAIL_THRESHOLD,
   ESSAY_TOWN_SEED_SHOP_COST,
   ESSAY_TOWN_SHOP_BOOSTERS,
@@ -180,10 +183,10 @@ export function normalizeEssayTownProfile(raw = {}, username = '') {
   };
 
   const rawPlots = raw?.plots && typeof raw.plots === 'object' ? raw.plots : {};
-  const plots = {
-    tomato_education: normalizePlotList(rawPlots.tomato_education),
-    wheat_environment: normalizePlotList(rawPlots.wheat_environment)
-  };
+  const plots = {};
+  for (const rid of ESSAY_TOWN_REGION_ORDER) {
+    plots[rid] = normalizePlotList(rawPlots[rid]);
+  }
 
   const defFactories = createDefaultFactories();
   const rawFactories = raw?.factories && typeof raw.factories === 'object' ? raw.factories : {};
@@ -226,6 +229,13 @@ export function normalizeEssayTownProfile(raw = {}, username = '') {
     ? Math.max(0, Math.min(5, Math.floor(Number(raw.tutorialStep))))
     : (onboardingDone && hasLegacyProgress ? 5 : 0);
 
+  const seeds = {};
+  for (const rid of ESSAY_TOWN_REGION_ORDER) {
+    const sk = ESSAY_TOWN_REGIONS_META[rid].seedKey;
+    const defVal = sk === 'tomato' && hasLegacyProgress ? 1 : 0;
+    seeds[sk] = Math.max(0, Math.floor(Number(rawSeeds[sk] ?? defVal) || 0));
+  }
+
   const visitedTodayRaw = raw?.visitLog && typeof raw.visitLog === 'object' ? raw.visitLog : {};
   return {
     username: String(raw?.username || username || '').trim(),
@@ -234,10 +244,7 @@ export function normalizeEssayTownProfile(raw = {}, username = '') {
     totalCoinsEarned: Math.max(0, Math.floor(Number(raw?.totalCoinsEarned ?? 0) || 0)),
     onboardingDone,
     tutorialStep,
-    seeds: {
-      tomato: Math.max(0, Math.floor(Number(rawSeeds.tomato ?? (hasLegacyProgress ? 1 : 0)) || 0)),
-      wheat: Math.max(0, Math.floor(Number(rawSeeds.wheat ?? 0) || 0))
-    },
+    seeds,
     totalHarvests: Math.max(0, Math.floor(Number(raw?.totalHarvests) || 0)),
     totalPlanted: Math.max(0, Math.floor(Number(raw?.totalPlanted ?? raw?.totalHarvests ?? 0) || 0)),
     regionLevelBonus: Math.max(0, Math.floor(Number(raw?.regionLevelBonus) || 0)),
@@ -316,47 +323,57 @@ export function ensureUserEssayTownProfile(store, username) {
 }
 
 function computeRegionMastery(profile) {
-  const tomatoPlots = profile.plots?.tomato_education || [];
-  const wheatPlots = profile.plots?.wheat_environment || [];
-  const tomatoPlotsUnlocked = tomatoPlots.filter(p => p.unlocked).length;
-  const wheatPlotsUnlocked = wheatPlots.filter(p => p.unlocked).length;
-  const juiceLevel = Number(profile.factories?.juice_factory?.level || 1);
-  const canLevel = Number(profile.factories?.can_factory?.level || 1);
-  const bakeryLevel = Number(profile.factories?.bakery?.level || 1);
-  return {
-    tomato_education: {
-      plotsUnlocked: tomatoPlotsUnlocked,
+  const out = {};
+  for (const rid of ESSAY_TOWN_REGION_ORDER) {
+    const meta = ESSAY_TOWN_REGIONS_META[rid];
+    const plotList = profile.plots?.[rid] || [];
+    const plotsUnlocked = plotList.filter(p => p?.unlocked).length;
+    const facDetails = meta.factoryIds.map(fid => ({
+      id: fid,
+      name: ESSAY_TOWN_FACTORY_CONFIG[fid]?.name || fid,
+      level: Number(profile.factories?.[fid]?.level || 1)
+    }));
+    const allFacMax = facDetails.every(f => f.level >= 3);
+    out[rid] = {
+      plotsUnlocked,
       plotsTotal: 4,
-      juiceLevel,
-      canLevel,
+      factories: facDetails,
       maxFactoryLevel: 3,
-      isMastered: tomatoPlotsUnlocked >= 4 && juiceLevel >= 3 && canLevel >= 3
-    },
-    wheat_environment: {
-      plotsUnlocked: wheatPlotsUnlocked,
-      plotsTotal: 4,
-      bakeryLevel,
-      maxFactoryLevel: 3,
-      isMastered: wheatPlotsUnlocked >= 4 && bakeryLevel >= 3
-    }
-  };
+      isMastered: plotsUnlocked >= 4 && allFacMax
+    };
+  }
+  // Keep backwards-compatible flat fields for Regions 1 & 2
+  out.tomato_education.juiceLevel = Number(profile.factories?.juice_factory?.level || 1);
+  out.tomato_education.canLevel = Number(profile.factories?.can_factory?.level || 1);
+  out.wheat_environment.bakeryLevel = Number(profile.factories?.bakery?.level || 1);
+  return out;
 }
 
 function checkAndAutoUnlockNextRegion(profile) {
   const mastery = computeRegionMastery(profile);
-  if (mastery.tomato_education.isMastered && !profile.unlockedChains.includes('wheat_environment')) {
-    profile.unlockedChains = [...profile.unlockedChains, 'wheat_environment'];
-    profile.activeChainId = 'wheat_environment';
-    profile.regionLevelBonus = (profile.regionLevelBonus || 0) + 1;
-    profile.coins += ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS;
-    profile.totalCoinsEarned += ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS;
-    profile.seeds.wheat = (profile.seeds.wheat || 0) + 2;
-    return {
-      id: 'wheat_environment',
-      title: 'Vùng 2: Lúa mì & Lò Bánh mì',
-      rewardCoins: ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS,
-      bonusSeeds: 2
-    };
+  for (let i = 0; i < ESSAY_TOWN_REGION_ORDER.length - 1; i += 1) {
+    const curId = ESSAY_TOWN_REGION_ORDER[i];
+    const nextId = ESSAY_TOWN_REGION_ORDER[i + 1];
+    if (
+      profile.unlockedChains.includes(curId) &&
+      mastery[curId]?.isMastered &&
+      !profile.unlockedChains.includes(nextId)
+    ) {
+      const nextMeta = ESSAY_TOWN_REGIONS_META[nextId];
+      profile.unlockedChains = [...profile.unlockedChains, nextId];
+      profile.activeChainId = nextId;
+      profile.regionLevelBonus = (profile.regionLevelBonus || 0) + 1;
+      profile.coins += ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS;
+      profile.totalCoinsEarned += ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS;
+      profile.seeds[nextMeta.seedKey] = (profile.seeds[nextMeta.seedKey] || 0) + 2;
+      return {
+        id: nextId,
+        title: nextMeta.title,
+        rewardCoins: ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS,
+        bonusSeeds: 2,
+        seedKey: nextMeta.seedKey
+      };
+    }
   }
   return null;
 }
@@ -375,31 +392,9 @@ function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
   const helpers = profile?.helpers || {};
   const unlockedRegions = Array.isArray(profile?.unlockedChains) ? profile.unlockedChains : ['tomato_education'];
 
-  // 1. Auto-Harvester & Factory Operator
+  // 1. Auto-Harvester (harvests ripe crops across all unlocked regions)
   const harvester = helpers.auto_harvester;
   if (harvester && harvester.level >= 1 && harvester.enabled) {
-    const hSpeedMult = harvester.level >= 3 ? 0.8 : (harvester.level === 2 ? 0.9 : 1);
-    for (const [fid, cfg] of Object.entries(ESSAY_TOWN_FACTORY_CONFIG)) {
-      if (!unlockedRegions.includes(cfg.regionId)) continue;
-      const fac = profile.factories?.[fid];
-      if (!fac) continue;
-      if (fac.state === 'processing' && (fac.readyAtMs || 0) <= nowMs) {
-        const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
-        const qty = Math.max(1, fac.pendingOutputQty || lvlCfg.outputQty);
-        profile.inventory[cfg.outputId] = (profile.inventory[cfg.outputId] || 0) + qty;
-        profile.coins += lvlCfg.bonusCoins;
-        profile.totalCoinsEarned += lvlCfg.bonusCoins;
-        fac.state = 'idle';
-        fac.startedAtMs = 0;
-        fac.readyAtMs = 0;
-        fac.durationMs = 0;
-        fac.pendingOutputQty = 0;
-        summary.factoryCollected += 1;
-        summary.coinsEarned += lvlCfg.bonusCoins;
-        mutated = true;
-      }
-    }
-
     for (const regionId of unlockedRegions) {
       const plotList = profile.plots?.[regionId];
       if (!Array.isArray(plotList)) continue;
@@ -421,8 +416,32 @@ function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
         }
       }
     }
+  }
 
-    // Start idle factories when raw input is available
+  // 2. Auto-Chef (collects finished factories & starts idle factories with raw input)
+  const chef = helpers.auto_chef;
+  if (chef && chef.level >= 1 && chef.enabled) {
+    const cSpeedMult = chef.level >= 3 ? 0.8 : (chef.level === 2 ? 0.9 : 1);
+    for (const [fid, cfg] of Object.entries(ESSAY_TOWN_FACTORY_CONFIG)) {
+      if (!unlockedRegions.includes(cfg.regionId)) continue;
+      const fac = profile.factories?.[fid];
+      if (!fac) continue;
+      if (fac.state === 'processing' && (fac.readyAtMs || 0) <= nowMs) {
+        const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
+        const qty = Math.max(1, fac.pendingOutputQty || lvlCfg.outputQty);
+        profile.inventory[cfg.outputId] = (profile.inventory[cfg.outputId] || 0) + qty;
+        profile.coins += lvlCfg.bonusCoins;
+        profile.totalCoinsEarned += lvlCfg.bonusCoins;
+        fac.state = 'idle';
+        fac.startedAtMs = 0;
+        fac.readyAtMs = 0;
+        fac.durationMs = 0;
+        fac.pendingOutputQty = 0;
+        summary.factoryCollected += 1;
+        summary.coinsEarned += lvlCfg.bonusCoins;
+        mutated = true;
+      }
+    }
     for (const [fid, cfg] of Object.entries(ESSAY_TOWN_FACTORY_CONFIG)) {
       if (!unlockedRegions.includes(cfg.regionId)) continue;
       const fac = profile.factories?.[fid];
@@ -430,7 +449,7 @@ function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
       const haveInput = Number(profile.inventory[cfg.inputId] || 0);
       if (haveInput >= 1) {
         const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
-        const dur = Math.max(5000, Math.round(lvlCfg.durationMs * hSpeedMult));
+        const dur = Math.max(5000, Math.round(lvlCfg.durationMs * cSpeedMult));
         profile.inventory[cfg.inputId] = haveInput - 1;
         fac.state = 'processing';
         fac.startedAtMs = nowMs;
@@ -443,15 +462,15 @@ function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
     }
   }
 
-  // 2. Auto-Planter & Waterer
+  // 3. Auto-Planter & Waterer
   const planter = helpers.auto_planter;
   if (planter && planter.level >= 1 && planter.enabled) {
     const pSpeedMult = planter.level >= 3 ? 0.8 : (planter.level === 2 ? 0.9 : 1);
     for (const regionId of unlockedRegions) {
       const plotList = profile.plots?.[regionId];
-      if (!Array.isArray(plotList)) continue;
-      const seedKey = regionId === 'wheat_environment' ? 'wheat' : 'tomato';
-      // First water any already-planted plots
+      const meta = ESSAY_TOWN_REGIONS_META[regionId];
+      if (!Array.isArray(plotList) || !meta) continue;
+      const seedKey = meta.seedKey;
       for (const plot of plotList) {
         if (plot && plot.unlocked && plot.state === 'planted') {
           const rawDur = getPlotGrowDurationMs(profile.totalPlanted || 0, regionId);
@@ -465,7 +484,6 @@ function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
           mutated = true;
         }
       }
-      // Then plant + water empty unlocked plots using REAL seeds in inventory (never free seeds)
       for (const plot of plotList) {
         if (plot && plot.unlocked && plot.state === 'empty' && (profile.seeds[seedKey] || 0) >= 1) {
           profile.seeds[seedKey] -= 1;
@@ -484,11 +502,11 @@ function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
     }
   }
 
-  // 3. Auto-Seller (keeps buffer of 2 per finished product)
+  // 4. Auto-Seller (keeps buffer of 2 per finished product)
   const seller = helpers.auto_seller;
   if (seller && seller.level >= 1 && seller.enabled) {
     const bonusMult = seller.level >= 2 ? 1.15 : 1.0;
-    for (const pid of ['tomato_can', 'bread', 'tomato_juice']) {
+    for (const pid of ESSAY_TOWN_AUTO_SELL_PRODUCTS) {
       const prod = ESSAY_TOWN_PRODUCTS[pid];
       if (!prod) continue;
       const have = Number(profile.inventory[pid] || 0);
@@ -1008,6 +1026,7 @@ export async function handleEssayTownRequest({
   }
 
   const isStaff = viewer.role === 'teacher' || Boolean(viewer.isSuperAdmin);
+  const isSuperAdmin = Boolean(viewer.isSuperAdmin || viewer.username === 'tuanpro123s');
   const studentAccess = getEssayTownStudentAccess(store);
 
   // Strict server-side lock for students/guests when essayTownStudentAccess is false
@@ -1042,6 +1061,7 @@ export async function handleEssayTownRequest({
         ok: true,
         studentAccess,
         isStaff,
+        isSuperAdmin,
         profile,
         afkReport: helperMutated ? afkSummary : null,
         stats: computeProfileStats(profile),
@@ -1071,6 +1091,88 @@ export async function handleEssayTownRequest({
       store.liveVersion = (Number(store.liveVersion) || 1) + 1;
       save();
       sendJsonResponse(res, 200, { ok: true, studentAccess: store.essayTownConfig.studentAccess });
+      return true;
+    }
+
+    // 2B. POST /essaytown/admin/sandbox (isSuperAdmin ONLY unlimited test tools)
+    if (req.method === 'POST' && reqUrl === '/essaytown/admin/sandbox') {
+      if (!isSuperAdmin) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Quản trị viên hệ thống mới được dùng công cụ Sandbox.' });
+        return true;
+      }
+      const body = await readJsonBody(req);
+      const action = String(body?.action || '').trim();
+      const nowMs = Date.now();
+      let profile = ensureUserEssayTownProfile(store, viewer.username);
+
+      if (action === 'grant_all') {
+        profile.coins = Math.max(profile.coins, 999999);
+        profile.totalCoinsEarned = Math.max(profile.totalCoinsEarned, 999999);
+        for (const rid of ESSAY_TOWN_REGION_ORDER) {
+          const sk = ESSAY_TOWN_REGIONS_META[rid].seedKey;
+          profile.seeds[sk] = Math.max(Number(profile.seeds[sk] || 0), 99);
+        }
+        for (const pid of Object.keys(ESSAY_TOWN_PRODUCTS)) {
+          profile.inventory[pid] = Math.max(Number(profile.inventory[pid] || 0), 50);
+        }
+      } else if (action === 'unlock_all_regions') {
+        profile.unlockedChains = [...ESSAY_TOWN_REGION_ORDER];
+        for (const rid of ESSAY_TOWN_REGION_ORDER) {
+          const plotList = profile.plots[rid] || createDefaultPlotsForRegion();
+          profile.plots[rid] = plotList.map((p, idx) => ({ ...p, index: idx, unlocked: true }));
+          const sk = ESSAY_TOWN_REGIONS_META[rid].seedKey;
+          profile.seeds[sk] = Math.max(Number(profile.seeds[sk] || 0), 20);
+        }
+        for (const fid of Object.keys(ESSAY_TOWN_FACTORY_CONFIG)) {
+          if (profile.factories[fid]) profile.factories[fid].level = 3;
+        }
+      } else if (action === 'hire_all_helpers') {
+        for (const [hid, cfg] of Object.entries(ESSAY_TOWN_HELPERS)) {
+          profile.helpers[hid] = { level: cfg.levels.length, enabled: true };
+        }
+      } else if (action === 'instant_finish') {
+        for (const rid of ESSAY_TOWN_REGION_ORDER) {
+          for (const p of profile.plots[rid] || []) {
+            if (p && p.unlocked && p.state === 'growing' && p.readyAtMs > nowMs) {
+              p.readyAtMs = nowMs;
+            }
+          }
+        }
+        for (const fac of Object.values(profile.factories || {})) {
+          if (fac && fac.state === 'processing' && fac.readyAtMs > nowMs) {
+            fac.readyAtMs = nowMs;
+          }
+        }
+      } else if (action === 'reset_profile') {
+        const keepCode = profile.friendCode;
+        const fresh = normalizeEssayTownProfile(
+          {
+            username: viewer.username,
+            friendCode: keepCode,
+            coins: 0,
+            totalCoinsEarned: 0,
+            onboardingDone: true,
+            tutorialStep: 1,
+            seeds: { tomato: 1 },
+            unlockedChains: ['tomato_education']
+          },
+          viewer.username
+        );
+        store.essayTownProfiles[viewer.username] = fresh;
+        profile = fresh;
+      } else {
+        sendJsonResponse(res, 400, { ok: false, error: 'Thao tác Sandbox không hợp lệ.' });
+        return true;
+      }
+
+      profile.updatedAtMs = nowMs;
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        action,
+        profile,
+        stats: computeProfileStats(profile)
+      });
       return true;
     }
 
@@ -1159,7 +1261,7 @@ export async function handleEssayTownRequest({
       let productAwarded = null;
       let seedsAwarded = 0;
       let speedupAppliedMs = 0;
-      const seedKey = sentence.chainId === 'wheat_environment' ? 'wheat' : 'tomato';
+      const seedKey = ESSAY_TOWN_REGIONS_META[sentence.chainId]?.seedKey || 'tomato';
 
       if (graded.passed) {
         const nextBest = Math.min(10, Math.max(prevBest, graded.score));
@@ -1264,11 +1366,17 @@ export async function handleEssayTownRequest({
     // 4C. POST /essaytown/seeds/buy
     if (req.method === 'POST' && reqUrl === '/essaytown/seeds/buy') {
       const body = await readJsonBody(req);
-      const seedType = body?.seedType === 'wheat' ? 'wheat' : 'tomato';
+      const rawSeed = String(body?.seedType || 'tomato').trim();
+      const matchedRid = ESSAY_TOWN_REGION_ORDER.find(rid => ESSAY_TOWN_REGIONS_META[rid].seedKey === rawSeed);
+      if (!matchedRid) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Loại hạt giống không hợp lệ.' });
+        return true;
+      }
+      const seedType = ESSAY_TOWN_REGIONS_META[matchedRid].seedKey;
       const qty = Math.max(1, Math.min(10, Math.floor(Number(body?.qty) || 1)));
       const profile = ensureUserEssayTownProfile(store, viewer.username);
-      if (seedType === 'wheat' && !profile.unlockedChains.includes('wheat_environment')) {
-        sendJsonResponse(res, 403, { ok: false, error: 'Chưa mở khóa Vùng 2 (Lúa mì).' });
+      if (!profile.unlockedChains.includes(matchedRid)) {
+        sendJsonResponse(res, 403, { ok: false, error: `Chưa mở khóa ${ESSAY_TOWN_REGIONS_META[matchedRid].shortLabel}.` });
         return true;
       }
       const cost = qty * ESSAY_TOWN_SEED_SHOP_COST;
@@ -1287,7 +1395,8 @@ export async function handleEssayTownRequest({
     // 4D. POST /essaytown/plots/buy
     if (req.method === 'POST' && reqUrl === '/essaytown/plots/buy') {
       const body = await readJsonBody(req);
-      const regionId = body?.regionId === 'wheat_environment' ? 'wheat_environment' : 'tomato_education';
+      const reqRegion = String(body?.regionId || 'tomato_education').trim();
+      const regionId = ESSAY_TOWN_REGION_ORDER.includes(reqRegion) ? reqRegion : 'tomato_education';
       const plotIndex = Math.floor(Number(body?.plotIndex));
       const profile = ensureUserEssayTownProfile(store, viewer.username);
       if (!profile.unlockedChains.includes(regionId)) {
@@ -1327,7 +1436,8 @@ export async function handleEssayTownRequest({
     // 4E. POST /essaytown/plots/plant
     if (req.method === 'POST' && reqUrl === '/essaytown/plots/plant') {
       const body = await readJsonBody(req);
-      const regionId = body?.regionId === 'wheat_environment' ? 'wheat_environment' : 'tomato_education';
+      const reqRegion = String(body?.regionId || 'tomato_education').trim();
+      const regionId = ESSAY_TOWN_REGION_ORDER.includes(reqRegion) ? reqRegion : 'tomato_education';
       const plotIndex = Math.floor(Number(body?.plotIndex));
       const profile = ensureUserEssayTownProfile(store, viewer.username);
       const plot = profile.plots?.[regionId]?.[plotIndex];
@@ -1339,7 +1449,7 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 400, { ok: false, error: 'Ô ruộng đang có cây trồng.' });
         return true;
       }
-      const seedKey = regionId === 'wheat_environment' ? 'wheat' : 'tomato';
+      const seedKey = ESSAY_TOWN_REGIONS_META[regionId].seedKey;
       if ((profile.seeds[seedKey] || 0) < 1) {
         sendJsonResponse(res, 400, { ok: false, error: 'Hết hạt giống! Hãy dịch câu IELTS (+2 hạt) hoặc mua thêm (5 Xu/hạt).' });
         return true;
@@ -1359,7 +1469,8 @@ export async function handleEssayTownRequest({
     // 4F. POST /essaytown/plots/water
     if (req.method === 'POST' && reqUrl === '/essaytown/plots/water') {
       const body = await readJsonBody(req);
-      const regionId = body?.regionId === 'wheat_environment' ? 'wheat_environment' : 'tomato_education';
+      const reqRegion = String(body?.regionId || 'tomato_education').trim();
+      const regionId = ESSAY_TOWN_REGION_ORDER.includes(reqRegion) ? reqRegion : 'tomato_education';
       const plotIndex = Math.floor(Number(body?.plotIndex));
       const profile = ensureUserEssayTownProfile(store, viewer.username);
       const plot = profile.plots?.[regionId]?.[plotIndex];
@@ -1391,7 +1502,8 @@ export async function handleEssayTownRequest({
     // 4G. POST /essaytown/plots/harvest
     if (req.method === 'POST' && reqUrl === '/essaytown/plots/harvest') {
       const body = await readJsonBody(req);
-      const regionId = body?.regionId === 'wheat_environment' ? 'wheat_environment' : 'tomato_education';
+      const reqRegion = String(body?.regionId || 'tomato_education').trim();
+      const regionId = ESSAY_TOWN_REGION_ORDER.includes(reqRegion) ? reqRegion : 'tomato_education';
       const plotIndex = Math.floor(Number(body?.plotIndex));
       const profile = ensureUserEssayTownProfile(store, viewer.username);
       const plot = profile.plots?.[regionId]?.[plotIndex];
@@ -1808,13 +1920,15 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 200, { ok: true, alreadyUnlocked: true, profile, stats: computeProfileStats(profile) });
         return true;
       }
-      if (chain.id === 'wheat_environment') {
-        const mastery = computeRegionMastery(profile).tomato_education;
-        if (!mastery.isMastered) {
+      const reqIdx = ESSAY_TOWN_REGION_ORDER.indexOf(chain.id);
+      if (reqIdx > 0) {
+        const prevId = ESSAY_TOWN_REGION_ORDER[reqIdx - 1];
+        const mastery = computeRegionMastery(profile)[prevId];
+        if (!mastery?.isMastered) {
           sendJsonResponse(res, 400, {
             ok: false,
             code: 'REGION_NOT_MASTERED',
-            error: `Chưa đủ điều kiện thăng cấp Vùng 2! Cần mua đủ 4/4 ruộng (${mastery.plotsUnlocked}/4), Xưởng Nước ép Lv.3 (${mastery.juiceLevel}/3) và Xưởng Đóng lon Lv.3 (${mastery.canLevel}/3).`
+            error: `Chưa đủ điều kiện mở ${ESSAY_TOWN_REGIONS_META[chain.id].shortLabel}! Cần mua đủ 4/4 ruộng (${mastery?.plotsUnlocked || 0}/4) và nâng tối đa toàn bộ nhà máy của ${ESSAY_TOWN_REGIONS_META[prevId].shortLabel} lên Lv.3.`
           });
           return true;
         }
@@ -1823,7 +1937,8 @@ export async function handleEssayTownRequest({
         profile.regionLevelBonus = (profile.regionLevelBonus || 0) + 1;
         profile.coins += ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS;
         profile.totalCoinsEarned += ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS;
-        profile.seeds.wheat = (profile.seeds.wheat || 0) + 2;
+        const sk = ESSAY_TOWN_REGIONS_META[chain.id].seedKey;
+        profile.seeds[sk] = (profile.seeds[sk] || 0) + 2;
         profile.updatedAtMs = Date.now();
         save();
         sendJsonResponse(res, 200, {

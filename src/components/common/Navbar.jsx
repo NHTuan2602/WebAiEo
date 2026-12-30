@@ -4,7 +4,6 @@ import {
   BookOpen,
   Camera,
   CheckCheck,
-  Compass,
   Gamepad2,
   Key,
   LogOut,
@@ -13,7 +12,9 @@ import {
   Moon,
   Phone,
   Plus,
+  Search,
   ShieldAlert,
+  Sprout,
   Sun,
   Ticket,
   Trash2,
@@ -40,6 +41,8 @@ export default function Navbar({
   onOpenSpeakingDaily,
   openMemberProfile,
   openStudentGamePortal,
+  onOpenEssayTown = null,
+  onOpenCaseClosed = null,
   onOpenWorldHub = null,
   setDarkMode,
   setSelectedProfileStudent,
@@ -87,8 +90,10 @@ export default function Navbar({
   const activeNavId =
     view === 'SKILL_HUB' || view === 'SPEAKING_MODE'
       ? 'SKILL_HUB'
-      : view === 'IELTS_WORLD_HUB' || view === 'ESSAY_TOWN'
-      ? 'IELTS_WORLD_HUB'
+      : view === 'ESSAY_TOWN' || view === 'IELTS_WORLD_HUB'
+      ? 'ESSAY_TOWN'
+      : view === 'CASE_CLOSED'
+      ? 'CASE_CLOSED'
       : view === 'TEACHER_DASHBOARD' || view === 'EXAM_BUILDER'
       ? 'TEACHER_DASHBOARD'
       : view;
@@ -132,10 +137,17 @@ export default function Navbar({
             onClick: openStudentGamePortal
           },
           {
-            id: 'IELTS_WORLD_HUB',
-            label: 'Thế Giới IELTS',
-            icon: <Compass className="w-3.5 h-3.5 shrink-0" />,
-            onClick: () => (onOpenWorldHub ? onOpenWorldHub() : setView('IELTS_WORLD_HUB'))
+            id: 'ESSAY_TOWN',
+            label: 'EssayTown',
+            icon: <Sprout className="w-3.5 h-3.5 shrink-0" />,
+            onClick: () => (onOpenEssayTown ? onOpenEssayTown() : (onOpenWorldHub ? onOpenWorldHub() : setView('ESSAY_TOWN')))
+          },
+          {
+            id: 'CASE_CLOSED',
+            label: 'Case Closed 9.0',
+            title: 'Case Closed: Detective 9.0',
+            icon: <Search className="w-3.5 h-3.5 shrink-0" />,
+            onClick: () => (onOpenCaseClosed ? onOpenCaseClosed() : setView('CASE_CLOSED'))
           }
         ]
       : []),
@@ -185,7 +197,7 @@ export default function Navbar({
             tone="accent"
             ariaLabel="Điều hướng chính"
             containerClassName="gap-1 bg-[#F8FAFC] dark:bg-[#18181B] p-1 rounded-lg border border-[#E2E8F0] dark:border-zinc-800 text-xs font-semibold"
-            buttonClassName="px-3 py-1.5"
+            buttonClassName="px-2.5 py-1.5"
           />
         </nav>
 
@@ -487,10 +499,19 @@ export default function Navbar({
         {!isGuest && (
           <button
             type="button"
-            onClick={() => (onOpenWorldHub ? onOpenWorldHub() : setView('IELTS_WORLD_HUB'))}
-            className={mobileTabCls(view === 'IELTS_WORLD_HUB' || view === 'ESSAY_TOWN')}
+            onClick={() => (onOpenEssayTown ? onOpenEssayTown() : (onOpenWorldHub ? onOpenWorldHub() : setView('ESSAY_TOWN')))}
+            className={mobileTabCls(view === 'ESSAY_TOWN' || view === 'IELTS_WORLD_HUB')}
           >
-            <Compass className="w-3.5 h-3.5" /> Thế Giới IELTS
+            <Sprout className="w-3.5 h-3.5" /> EssayTown
+          </button>
+        )}
+        {!isGuest && (
+          <button
+            type="button"
+            onClick={() => (onOpenCaseClosed ? onOpenCaseClosed() : setView('CASE_CLOSED'))}
+            className={mobileTabCls(view === 'CASE_CLOSED')}
+          >
+            <Search className="w-3.5 h-3.5" /> Case Closed: Detective 9.0
           </button>
         )}
         <button

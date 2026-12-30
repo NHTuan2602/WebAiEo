@@ -647,7 +647,8 @@ test('Shop packs, boosters, hiring NPC helpers & server-authoritative AFK catchu
     assert.equal(rain.status, 200);
     assert.equal(rain.json.effect.spedUp, 1);
 
-    // 4. Hire auto_harvester (65 Xu) -> harvests ripe plot #0 (+2 tomato, +12 Xu), starts juice_factory, and auto_planter replants plot #0!
+    // 4. Hire auto_harvester (65 Xu) -> harvests ripe plot #0 (+2 tomato, +12 Xu) and auto_planter replants plot #0!
+    // Factories stay idle until auto_chef is hired!
     const hireHarv = await httpJson(baseUrl, '/api/sync/essaytown/helpers/hire', {
       method: 'POST',
       cookie,
@@ -655,10 +656,20 @@ test('Shop packs, boosters, hiring NPC helpers & server-authoritative AFK catchu
     });
     assert.equal(hireHarv.status, 200);
     assert.equal(hireHarv.json.afkReport.harvested, 1);
-    assert.equal(hireHarv.json.afkReport.factoryStarted, 1);
+    assert.equal(hireHarv.json.afkReport.factoryStarted, 0);
     assert.equal(hireHarv.json.afkReport.planted, 1);
-    assert.equal(hireHarv.json.profile.factories.juice_factory.state, 'processing');
+    assert.equal(hireHarv.json.profile.factories.juice_factory.state, 'idle');
     assert.equal(hireHarv.json.profile.seeds.tomato, 3);
+
+    // 4B. Hire auto_chef (80 Xu) -> automatically starts juice_factory using harvested tomatoes!
+    const hireChef = await httpJson(baseUrl, '/api/sync/essaytown/helpers/hire', {
+      method: 'POST',
+      cookie,
+      body: { helperId: 'auto_chef' }
+    });
+    assert.equal(hireChef.status, 200);
+    assert.equal(hireChef.json.afkReport.factoryStarted, 1);
+    assert.equal(hireChef.json.profile.factories.juice_factory.state, 'processing');
 
     // 5. Golden fertilizer (35 Xu) finishes both growing plot & processing juice factory immediately!
     const fert = await httpJson(baseUrl, '/api/sync/essaytown/shop/buy', {
@@ -704,11 +715,98 @@ test('Shop packs, boosters, hiring NPC helpers & server-authoritative AFK catchu
   }
 });
 
+test('Admin Sandbox RBAC & 7-region unlock/reset flow', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webaieo-essaytown-sandbox-'));
+  const stateFile = path.join(tmpDir, 'sync-state.json');
+  const seedState = {
+    version: 1,
+    seeded: true,
+    essayTownConfig: { studentAccess: true },
+    essayTownProfiles: {},
+    essayTownTournaments: [],
+    users: {
+      tuanpro123s: {
+        username: 'tuanpro123s',
+        name: 'Super Admin',
+        role: 'teacher',
+        isSuperAdmin: true,
+        passwordHash: makeScryptHash('admin12345')
+      },
+      plain_teacher: {
+        username: 'plain_teacher',
+        name: 'Teacher',
+        role: 'teacher',
+        isSuperAdmin: false,
+        passwordHash: makeScryptHash('teach12345')
+      },
+      plain_student: {
+        username: 'plain_student',
+        name: 'Student',
+        role: 'student',
+        passwordHash: makeScryptHash('stu12345')
+      }
+    }
+  };
+  fs.writeFileSync(stateFile, JSON.stringify(seedState), 'utf8');
+  const server = createProductionServer({ host: '127.0.0.1', port: 0, persistFile: stateFile });
+  await new Promise(resolve => (server.listening ? resolve() : server.once('listening', resolve)));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const adminCookie = extractSessionCookie((await httpJson(baseUrl, '/api/sync/auth/login', { method: 'POST', body: { username: 'tuanpro123s', password: 'admin12345' } })).headers);
+    const teachCookie = extractSessionCookie((await httpJson(baseUrl, '/api/sync/auth/login', { method: 'POST', body: { username: 'plain_teacher', password: 'teach12345' } })).headers);
+    const stuCookie = extractSessionCookie((await httpJson(baseUrl, '/api/sync/auth/login', { method: 'POST', body: { username: 'plain_student', password: 'stu12345' } })).headers);
+
+    // Non-superadmin MUST get 403
+    assert.equal((await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', { method: 'POST', cookie: stuCookie, body: { action: 'grant_all' } })).status, 403);
+    assert.equal((await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', { method: 'POST', cookie: teachCookie, body: { action: 'grant_all' } })).status, 403);
+
+    // Super Admin grant_all
+    const ga = await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', { method: 'POST', cookie: adminCookie, body: { action: 'grant_all' } });
+    assert.equal(ga.status, 200);
+    assert.ok(ga.json.profile.coins >= 999999);
+    assert.ok(ga.json.profile.seeds.grape >= 99);
+
+    // Super Admin unlock_all_regions (all 7 regions, 4/4 plots, Lv.3 factories)
+    const ur = await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', { method: 'POST', cookie: adminCookie, body: { action: 'unlock_all_regions' } });
+    assert.equal(ur.status, 200);
+    assert.equal(ur.json.profile.unlockedChains.length, 7);
+    assert.equal(ur.json.profile.factories.grape_press.level, 3);
+
+    // Super Admin hire_all_helpers (all 4 NPCs max level)
+    const hh = await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', { method: 'POST', cookie: adminCookie, body: { action: 'hire_all_helpers' } });
+    assert.equal(hh.status, 200);
+    assert.equal(hh.json.profile.helpers.auto_planter.level, 3);
+    assert.equal(hh.json.profile.helpers.auto_harvester.level, 3);
+    assert.equal(hh.json.profile.helpers.auto_chef.level, 3);
+    assert.equal(hh.json.profile.helpers.auto_seller.level, 2);
+
+    // Super Admin reset_profile (back to solo starter: 0 NPCs, 1 region)
+    const rp = await httpJson(baseUrl, '/api/sync/essaytown/admin/sandbox', { method: 'POST', cookie: adminCookie, body: { action: 'reset_profile' } });
+    assert.equal(rp.status, 200);
+    assert.equal(rp.json.profile.unlockedChains.length, 1);
+    assert.equal(rp.json.profile.helpers.auto_planter.level, 0);
+    assert.equal(rp.json.profile.helpers.auto_harvester.level, 0);
+    assert.equal(rp.json.profile.helpers.auto_chef.level, 0);
+    assert.equal(rp.json.profile.helpers.auto_seller.level, 0);
+    assert.equal(rp.json.profile.coins, 0);
+    assert.equal(rp.json.profile.seeds.tomato, 1);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zero em-dash', () => {
   const root = process.cwd();
   const appSrc = fs.readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
   assert.match(appSrc, /const\s+EssayTown\s*=\s*lazyWithRetry\(/);
   assert.match(appSrc, /const\s+IeltsWorldHub\s*=\s*lazyWithRetry\(/);
+  assert.match(appSrc, /const\s+CaseClosedPreview\s*=\s*lazyWithRetry\(/);
+  const navSrc = fs.readFileSync(path.join(root, 'src/components/common/Navbar.jsx'), 'utf8');
+  assert.equal(navSrc.includes('EssayTown'), true);
+  assert.equal(navSrc.includes('Case Closed'), true);
   const arenaSrc = fs.readFileSync(path.join(root, 'src/pages/GameArena.jsx'), 'utf8');
   assert.equal(arenaSrc.includes('open-essaytown-btn'), false);
   const mapSrc = fs.readFileSync(path.join(root, 'src/components/essaytown/EssayTownIsoMap.jsx'), 'utf8');
@@ -719,6 +817,10 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(mapSrc.includes('findRoadPath'), true);
   assert.equal(mapSrc.includes('et-road-walk-a'), false);
   assert.equal(mapSrc.includes('PlotSoilStageOverlay'), true);
+  assert.equal(mapSrc.includes('RegionChefArtwork'), true);
+  assert.equal(mapSrc.includes('HarvesterNpcArtwork'), true);
+  assert.equal(mapSrc.includes('blur(6px)'), true);
+  assert.equal(mapSrc.includes('vùng bí ẩn'), true);
   const hubSrc = fs.readFileSync(path.join(root, 'src/pages/IeltsWorldHub.jsx'), 'utf8');
   assert.equal(hubSrc.includes('world-hub-coming-soon'), true);
   for (const rel of [
@@ -729,6 +831,7 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
     'src/components/essaytown/EssayTownTranslationPanel.jsx',
     'src/components/essaytown/EssayTownSocialAndEvents.jsx',
     'src/pages/IeltsWorldHub.jsx',
+    'src/pages/CaseClosedPreview.jsx',
     'src/pages/EssayTown.jsx'
   ]) {
     const content = fs.readFileSync(path.join(root, rel), 'utf8');
