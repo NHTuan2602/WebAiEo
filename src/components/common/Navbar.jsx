@@ -4,6 +4,7 @@ import {
   BookOpen,
   Camera,
   CheckCheck,
+  Compass,
   Gamepad2,
   Key,
   LogOut,
@@ -39,6 +40,7 @@ export default function Navbar({
   onOpenSpeakingDaily,
   openMemberProfile,
   openStudentGamePortal,
+  onOpenWorldHub = null,
   setDarkMode,
   setSelectedProfileStudent,
   setShowAvatarModal,
@@ -85,6 +87,8 @@ export default function Navbar({
   const activeNavId =
     view === 'SKILL_HUB' || view === 'SPEAKING_MODE'
       ? 'SKILL_HUB'
+      : view === 'IELTS_WORLD_HUB' || view === 'ESSAY_TOWN'
+      ? 'IELTS_WORLD_HUB'
       : view === 'TEACHER_DASHBOARD' || view === 'EXAM_BUILDER'
       ? 'TEACHER_DASHBOARD'
       : view;
@@ -126,6 +130,12 @@ export default function Navbar({
             label: 'Đấu Trường',
             icon: <Gamepad2 className="w-3.5 h-3.5 shrink-0" />,
             onClick: openStudentGamePortal
+          },
+          {
+            id: 'IELTS_WORLD_HUB',
+            label: 'Thế Giới IELTS',
+            icon: <Compass className="w-3.5 h-3.5 shrink-0" />,
+            onClick: () => (onOpenWorldHub ? onOpenWorldHub() : setView('IELTS_WORLD_HUB'))
           }
         ]
       : []),
@@ -472,6 +482,15 @@ export default function Navbar({
             className={mobileTabCls(view === 'GAME_ARENA')}
           >
             <Gamepad2 className="w-3.5 h-3.5" /> Đấu Trường
+          </button>
+        )}
+        {!isGuest && (
+          <button
+            type="button"
+            onClick={() => (onOpenWorldHub ? onOpenWorldHub() : setView('IELTS_WORLD_HUB'))}
+            className={mobileTabCls(view === 'IELTS_WORLD_HUB' || view === 'ESSAY_TOWN')}
+          >
+            <Compass className="w-3.5 h-3.5" /> Thế Giới IELTS
           </button>
         )}
         <button

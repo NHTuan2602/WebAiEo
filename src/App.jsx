@@ -10510,6 +10510,10 @@ export default function App() {
           onOpenSpeakingDaily={openSpeakingDaily}
           openMemberProfile={openMemberProfile}
           openStudentGamePortal={openStudentGamePortal}
+          onOpenWorldHub={() => {
+            setPreviousView(view === 'TEACHER_DASHBOARD' ? 'TEACHER_DASHBOARD' : 'HOME');
+            setView('IELTS_WORLD_HUB');
+          }}
           setDarkMode={setDarkMode}
           setSelectedProfileStudent={setSelectedProfileStudent}
           setShowAvatarModal={setShowAvatarModal}
