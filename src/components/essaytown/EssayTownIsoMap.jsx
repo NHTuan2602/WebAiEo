@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ArrowRight, Lock, Maximize2, Minus, Plus } from 'lucide-react';
 import { ESSAY_TOWN_WARDROBE } from '../../constants/essayTownData';
 import { ESSAY_TOWN_PALETTE as P, IsoSpriteOrFallback } from './essayTownSprites';
@@ -6,6 +6,9 @@ import { ESSAY_TOWN_PALETTE as P, IsoSpriteOrFallback } from './essayTownSprites
 // ==========================================
 // REGION DEFINITIONS & ROAD GRAPH
 // ==========================================
+const TOMATO_IDS = ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't10', 't11', 't12'];
+const WHEAT_IDS = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8'];
+
 const REGIONS = [
   { id: 'tomato_education', shortLabel: 'Vùng 1: Cà chua', title: 'Tomato Farm', total: 12, unlockCost: 0 },
   { id: 'wheat_environment', shortLabel: 'Vùng 2: Bánh mì', title: 'Bakery Valley', total: 8, unlockCost: 85 },
@@ -311,54 +314,58 @@ function GearCog({ cx, cy, r = 10, fill = '#cbd5e1', speed = '5s', reverse = fal
 
 function AnimatedBeltItems({ x1, y1, x2, y2, count = 3, duration = 2.6, kind = 'tomato', active = true }) {
   if (!active) return null;
-  const pathId = `belt-${x1}-${y1}-${x2}-${y2}-${kind}`.replace(/[^a-zA-Z0-9_-]/g, '');
   return (
     <g style={{ pointerEvents: 'none' }}>
-      <defs>
-        <path id={pathId} d={`M${x1},${y1} L${x2},${y2}`} />
-      </defs>
       {Array.from({ length: count }).map((_, i) => {
-        const begin = `${-(duration / count) * i}s`;
+        const delay = `${-(duration / count) * i}s`;
+        const style = {
+          '--et-x1': `${x1}px`,
+          '--et-y1': `${y1}px`,
+          '--et-x2': `${x2}px`,
+          '--et-y2': `${y2}px`,
+          animationDuration: `${duration}s`,
+          animationDelay: delay
+        };
         return (
-          <g key={i}>
-            <animateMotion dur={`${duration}s`} repeatCount="indefinite" begin={begin}>
-              <mpath href={`#${pathId}`} />
-            </animateMotion>
+          <g key={i} className="et-conveyor-item" style={style}>
             {kind === 'tomato' && (
-              <g transform="translate(0, -4)">
-                <circle cx="0" cy="0" r="6" fill="#ef4444" stroke={P.outline} strokeWidth="1.6" />
-                <path d="M-2.5 -4.5 Q0 -7.5 2.5 -4.5" fill="#22c55e" stroke={P.outline} strokeWidth="1" />
+              <g transform="translate(0, -5)">
+                <circle cx="0" cy="0" r="7.5" fill="#ef4444" stroke={P.outline} strokeWidth="2" />
+                <circle cx="-2.2" cy="-2" r="2" fill="#fca5a5" opacity="0.65" />
+                <path d="M-3.5 -5.5 Q0 -9.5 3.5 -5.5" fill="#22c55e" stroke={P.outline} strokeWidth="1.2" />
               </g>
             )}
             {kind === 'juice' && (
-              <g transform="translate(0, -6)">
-                <rect x="-4.5" y="-4" width="9" height="11" rx="2.2" fill="#fb923c" stroke={P.outline} strokeWidth="1.5" />
-                <rect x="-2.5" y="-7.5" width="5" height="4" rx="1" fill="#fde047" stroke={P.outline} strokeWidth="1.2" />
+              <g transform="translate(0, -7)">
+                <rect x="-5.5" y="-5" width="11" height="14" rx="2.6" fill="#fb923c" stroke={P.outline} strokeWidth="1.9" />
+                <rect x="-3" y="-9" width="6" height="4.5" rx="1.2" fill="#fde047" stroke={P.outline} strokeWidth="1.4" />
+                <line x1="-3.5" y1="2" x2="3.5" y2="2" stroke="#fff8e7" strokeWidth="2" />
               </g>
             )}
             {kind === 'crate' && (
-              <g transform="translate(0, -6)">
-                <rect x="-8" y="-7" width="16" height="13" rx="2" fill="#d49a68" stroke={P.outline} strokeWidth="1.7" />
-                <line x1="-8" y1="-1" x2="8" y2="-1" stroke={P.outline} strokeWidth="1.2" />
-                <rect x="-5" y="-5" width="10" height="3" fill="#ef4444" opacity="0.85" />
+              <g transform="translate(0, -7)">
+                <rect x="-9" y="-8" width="18" height="15" rx="2.5" fill="#d49a68" stroke={P.outline} strokeWidth="2" />
+                <line x1="-9" y1="-1" x2="9" y2="-1" stroke={P.outline} strokeWidth="1.3" />
+                <rect x="-6" y="-6" width="12" height="3.5" rx="1" fill="#ef4444" opacity="0.9" />
               </g>
             )}
             {kind === 'wheat' && (
-              <g transform="translate(0, -5)">
-                <ellipse cx="0" cy="0" rx="7" ry="4.5" fill="#eab308" stroke={P.outline} strokeWidth="1.5" />
-                <line x1="-3" y1="-3" x2="-3" y2="3" stroke={P.outline} strokeWidth="1.1" />
+              <g transform="translate(0, -6)">
+                <ellipse cx="0" cy="0" rx="9" ry="5.5" fill="#eab308" stroke={P.outline} strokeWidth="1.8" />
+                <line x1="-3" y1="-4" x2="-3" y2="4" stroke={P.outline} strokeWidth="1.3" />
+                <line x1="2" y1="-4" x2="2" y2="4" stroke={P.outline} strokeWidth="1.3" />
               </g>
             )}
             {kind === 'dough' && (
-              <g transform="translate(0, -4)">
-                <ellipse cx="0" cy="0" rx="6.5" ry="5" fill="#fef3c7" stroke={P.outline} strokeWidth="1.5" />
+              <g transform="translate(0, -5)">
+                <ellipse cx="0" cy="0" rx="8" ry="6" fill="#fef3c7" stroke={P.outline} strokeWidth="1.9" />
               </g>
             )}
             {kind === 'bread' && (
-              <g transform="translate(0, -5)">
-                <ellipse cx="0" cy="0" rx="8" ry="5.5" fill="#e6a84c" stroke={P.outline} strokeWidth="1.7" />
-                <line x1="-3" y1="-3" x2="-1" y2="2" stroke={P.outline} strokeWidth="1.2" />
-                <line x1="2" y1="-3" x2="4" y2="2" stroke={P.outline} strokeWidth="1.2" />
+              <g transform="translate(0, -6)">
+                <ellipse cx="0" cy="0" rx="9.5" ry="6.5" fill="#e6a84c" stroke={P.outline} strokeWidth="2" />
+                <line x1="-3.5" y1="-3.5" x2="-1.2" y2="2.5" stroke={P.outline} strokeWidth="1.4" />
+                <line x1="2" y1="-3.5" x2="4.2" y2="2.5" stroke={P.outline} strokeWidth="1.4" />
               </g>
             )}
           </g>
@@ -368,20 +375,26 @@ function AnimatedBeltItems({ x1, y1, x2, y2, count = 3, duration = 2.6, kind = '
   );
 }
 
-function ConveyorTrack({ x1, y1, x2, y2, width = 18, active = true }) {
+function ConveyorTrack({ x1, y1, x2, y2, width = 18, active = true, legs = false }) {
   return (
     <g>
-      <line x1={x1} y1={y1 + 5} x2={x2} y2={y2 + 5} stroke={P.outline} strokeWidth={width + 5} strokeLinecap="round" opacity="0.28" />
-      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={P.outline} strokeWidth={width + 4} strokeLinecap="round" />
-      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#8f837a" strokeWidth={width - 2} strokeLinecap="round" />
+      {legs && (
+        <g stroke={P.outline} strokeWidth="4.5" strokeLinecap="round">
+          <line x1={x1 + (x2 - x1) * 0.25} y1={y1 + (y2 - y1) * 0.25 + 6} x2={x1 + (x2 - x1) * 0.25} y2={y1 + (y2 - y1) * 0.25 + 22} />
+          <line x1={x1 + (x2 - x1) * 0.78} y1={y1 + (y2 - y1) * 0.78 + 6} x2={x1 + (x2 - x1) * 0.78} y2={y1 + (y2 - y1) * 0.78 + 22} />
+        </g>
+      )}
+      <line x1={x1} y1={y1 + 5} x2={x2} y2={y2 + 5} stroke={P.outline} strokeWidth={width + 6} strokeLinecap="round" opacity="0.26" />
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={P.outline} strokeWidth={width + 6} strokeLinecap="round" />
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#69625d" strokeWidth={width} strokeLinecap="round" />
       <line
         x1={x1}
         y1={y1}
         x2={x2}
         y2={y2}
-        stroke="#e7dfd6"
-        strokeWidth={width - 6}
-        strokeDasharray="6 7"
+        stroke="#f4e2b8"
+        strokeWidth={width - 7}
+        strokeDasharray="8 10"
         strokeLinecap="round"
         className={active ? 'et-belt' : ''}
       />
@@ -530,7 +543,7 @@ function TomatoRegionDiorama({
           ))}
         </g>
 
-        {/* ---- STATION 1 & 2: JUICE WASH & PRESS (Clickable) ---- */}
+        {/* ---- STATION 1 & 2: JUICE WASH & PRESS (Alive from Day 1, boosts on upgrade) ---- */}
         <g
           data-et-interactive="true"
           className={`cursor-pointer ${juiceRunning ? 'et-vibrate' : ''}`}
@@ -539,69 +552,78 @@ function TomatoRegionDiorama({
           onMouseLeave={() => setHoveredZone(null)}
         >
           {/* Exterior input conveyor chute coming in from left tomato plots */}
-          <ConveyorTrack x1={-222} y1={42} x2={-118} y2={24} width={16} active={juiceBuilt && tomatoProgress >= 3} />
-          <AnimatedBeltItems x1={-222} y1={42} x2={-118} y2={24} count={3} duration={2.6} kind="tomato" active={juiceBuilt && tomatoProgress >= 3} />
+          <ConveyorTrack x1={-222} y1={42} x2={-118} y2={24} width={18} active legs />
+          <AnimatedBeltItems
+            x1={-222}
+            y1={42}
+            x2={-118}
+            y2={24}
+            count={juiceBuilt ? 4 : 2}
+            duration={juiceBuilt ? 2.1 : 3.4}
+            kind="tomato"
+            active
+          />
 
-          {juiceBuilt ? (
+          {/* Stainless washing sink */}
+          <rect x="-118" y="4" width="46" height="32" rx="5" fill="#d9e4ec" stroke={P.outline} strokeWidth="2.4" />
+          <rect x="-110" y="10" width="30" height="18" rx="3" fill="#7dd3fc" stroke={P.outline} strokeWidth="1.6" />
+          <path d="M-95 4 L-95 -8 Q-95 -14 -86 -10" fill="none" stroke={P.outline} strokeWidth="3.5" strokeLinecap="round" />
+
+          {/* Conveyor #1: Sink -> Central Juicer */}
+          <ConveyorTrack x1={-72} y1={22} x2={-18} y2={4} width={16} active />
+          <AnimatedBeltItems
+            x1={-72}
+            y1={22}
+            x2={-18}
+            y2={4}
+            count={juiceRunning ? 3 : 2}
+            duration={juiceRunning ? 1.9 : 3.2}
+            kind="tomato"
+            active
+          />
+
+          {/* Central Juicer Press Machine with rotating gear cogs */}
+          <rect x="-22" y="-34" width="52" height="58" rx="7" fill="#f7f2e7" stroke={P.outline} strokeWidth="2.8" />
+          <rect x="-14" y="-24" width="36" height="22" rx="4" fill="#fb923c" stroke={P.outline} strokeWidth="2" />
+          <circle cx="-4" cy="10" r="3.2" fill={juiceRunning ? '#22c55e' : '#facc15'} stroke={P.outline} strokeWidth="1.2" />
+          <circle cx="8" cy="10" r="3.2" fill="#ef4444" stroke={P.outline} strokeWidth="1.2" />
+          <GearCog cx={-28} cy={-16} r={9.5} fill="#cbd5e1" speed={juiceRunning ? '2.8s' : '5.5s'} />
+          <GearCog cx={35} cy={-20} r={8} fill="#fde08a" speed={juiceRunning ? '2.4s' : '4.8s'} reverse />
+
+          {/* Steam puffs when juice factory is running */}
+          {juiceRunning && (
             <g>
-              {/* Stainless washing sink */}
-              <rect x="-118" y="4" width="46" height="32" rx="5" fill="#d9e4ec" stroke={P.outline} strokeWidth="2.4" />
-              <rect x="-110" y="10" width="30" height="18" rx="3" fill="#7dd3fc" stroke={P.outline} strokeWidth="1.6" />
-              {/* Faucet */}
-              <path d="M-95 4 L-95 -8 Q-95 -14 -86 -10" fill="none" stroke={P.outline} strokeWidth="3.5" strokeLinecap="round" />
-
-              {/* Conveyor #1: Sink -> Central Juicer */}
-              <ConveyorTrack x1={-72} y1={22} x2={-18} y2={4} width={15} active={juiceRunning} />
-              <AnimatedBeltItems x1={-72} y1={22} x2={-18} y2={4} count={2} duration={2.2} kind="tomato" active={juiceRunning} />
-
-              {/* Central Juicer Press Machine with rotating gear cogs */}
-              <rect x="-22" y="-34" width="52" height="58" rx="7" fill="#f7f2e7" stroke={P.outline} strokeWidth="2.8" />
-              <rect x="-14" y="-24" width="36" height="22" rx="4" fill="#fb923c" stroke={P.outline} strokeWidth="2" />
-              <circle cx="-4" cy="10" r="3.2" fill={juiceRunning ? '#22c55e' : '#facc15'} stroke={P.outline} strokeWidth="1.2" />
-              <circle cx="8" cy="10" r="3.2" fill="#ef4444" stroke={P.outline} strokeWidth="1.2" />
-              <GearCog cx={-28} cy={-16} r={9.5} fill="#cbd5e1" speed="4.5s" />
-              <GearCog cx={35} cy={-20} r={8} fill="#fde08a" speed="3.8s" reverse />
-
-              {/* Steam puffs when juice factory is running */}
-              {juiceRunning && (
-                <g>
-                  <circle cx="14" cy="-42" r="7" fill="#fff8e7" className="et-steam" />
-                  <circle cx="22" cy="-46" r="5.5" fill="#fff8e7" className="et-steam" style={{ animationDelay: '-1.1s' }} />
-                </g>
-              )}
-
-              {/* Cute sorting table + bobbing Mystery-Farm bean-chibi worker */}
-              <rect x="-76" y="48" width="60" height="28" rx="4" fill="#c9935d" stroke={P.outline} strokeWidth="2.3" />
-              <circle cx="-58" cy="56" r="4.5" fill="#ef4444" stroke={P.outline} strokeWidth="1.3" />
-              <circle cx="-46" cy="58" r="4.5" fill="#dc2626" stroke={P.outline} strokeWidth="1.3" />
-              <circle cx="-32" cy="56" r="4.5" fill="#ef4444" stroke={P.outline} strokeWidth="1.3" />
-              <g transform="translate(-44, 62)">
-                <g className={juiceRunning ? 'et-bob' : ''} style={{ animationDuration: '0.9s' }}>
-                  <ChibiAvatarSvg
-                    avatar={{ skin: 'light', hairStyle: 'short', hairColor: 'brown', outfit: 'farmer', accessory: 'none' }}
-                    pose="work"
-                    size={46}
-                  />
-                </g>
-              </g>
-
-              {juiceRunning && <CozyPieProgress x={4} y={-48} pct={0.78} />}
-              {(inventory?.tomato_juice || 0) > 0 && (
-                <CozyStatusBubble x={-48} y={-28} type="harvest" product="juice" />
-              )}
+              <circle cx="14" cy="-42" r="7" fill="#fff8e7" className="et-steam" />
+              <circle cx="22" cy="-46" r="5.5" fill="#fff8e7" className="et-steam" style={{ animationDelay: '-1.1s' }} />
             </g>
+          )}
+
+          {/* Cute sorting table + bobbing Mystery-Farm bean-chibi worker */}
+          <rect x="-76" y="48" width="60" height="28" rx="4" fill="#c9935d" stroke={P.outline} strokeWidth="2.3" />
+          <circle cx="-58" cy="56" r="4.5" fill="#ef4444" stroke={P.outline} strokeWidth="1.3" />
+          <circle cx="-46" cy="58" r="4.5" fill="#dc2626" stroke={P.outline} strokeWidth="1.3" />
+          <circle cx="-32" cy="56" r="4.5" fill="#ef4444" stroke={P.outline} strokeWidth="1.3" />
+          <g transform="translate(-44, 62)">
+            <g className="et-bob" style={{ animationDuration: juiceRunning ? '0.8s' : '1.35s' }}>
+              <ChibiAvatarSvg
+                avatar={{ skin: 'light', hairStyle: 'short', hairColor: 'brown', outfit: 'farmer', accessory: 'none' }}
+                pose="work"
+                size={46}
+              />
+            </g>
+          </g>
+
+          {juiceRunning ? (
+            <CozyPieProgress x={4} y={-48} pct={0.78} />
           ) : (
-            <g>
-              {/* Tidy wooden construction site inside the giant tomato */}
-              <rect x="-94" y="10" width="76" height="14" rx="3" fill="#c9935d" stroke={P.outline} strokeWidth="2.2" />
-              <rect x="-82" y="-2" width="76" height="14" rx="3" fill="#b87d4b" stroke={P.outline} strokeWidth="2.2" />
-              <rect x="-12" y="20" width="32" height="28" rx="4" fill="#d49a68" stroke={P.outline} strokeWidth="2.2" />
-              <CozyStatusBubble x={-42} y={-34} type="task" />
-            </g>
+            <CozyStatusBubble x={4} y={-50} type="task" />
+          )}
+          {(inventory?.tomato_juice || 0) > 0 && (
+            <CozyStatusBubble x={-48} y={-28} type="harvest" product="juice" />
           )}
         </g>
 
-        {/* ---- STATION 3: CANNING, BOXING & EXTERIOR EXIT CONVEYOR ---- */}
+        {/* ---- STATION 3: CANNING, BOXING & EXTERIOR EXIT CONVEYOR (Alive from Day 1, boosts on upgrade) ---- */}
         <g
           data-et-interactive="true"
           className={`cursor-pointer ${canRunning ? 'et-vibrate' : ''}`}
@@ -610,47 +632,60 @@ function TomatoRegionDiorama({
           onMouseLeave={() => setHoveredZone(null)}
         >
           {/* Conveyor #2: Juicer -> Canning Machine */}
-          <ConveyorTrack x1={30} y1={10} x2={82} y2={24} width={15} active={canBuilt && juiceRunning} />
-          <AnimatedBeltItems x1={30} y1={10} x2={82} y2={24} count={2} duration={2.2} kind="juice" active={canBuilt && juiceRunning} />
+          <ConveyorTrack x1={30} y1={10} x2={82} y2={24} width={16} active />
+          <AnimatedBeltItems
+            x1={30}
+            y1={10}
+            x2={82}
+            y2={24}
+            count={canBuilt ? 3 : 2}
+            duration={canBuilt ? 2.0 : 3.2}
+            kind="juice"
+            active
+          />
 
-          {canBuilt ? (
-            <g>
-              {/* Canning Machine */}
-              <rect x="64" y="-12" width="48" height="46" rx="6" fill="#fff8e7" stroke={P.outline} strokeWidth="2.6" />
-              <rect x="72" y="-2" width="32" height="16" rx="3" fill="#ef4444" stroke={P.outline} strokeWidth="1.8" />
-              <rect x="72" y="18" width="32" height="6" rx="2" fill="#94a3b8" />
+          {/* Canning Machine */}
+          <rect x="64" y="-12" width="48" height="46" rx="6" fill="#fff8e7" stroke={P.outline} strokeWidth="2.6" />
+          <rect x="72" y="-2" width="32" height="16" rx="3" fill="#ef4444" stroke={P.outline} strokeWidth="1.8" />
+          <rect x="72" y="18" width="32" height="6" rx="2" fill="#94a3b8" />
 
-              {/* Jar shelf */}
-              <rect x="26" y="48" width="54" height="26" rx="4" fill="#b87d4b" stroke={P.outline} strokeWidth="2.2" />
-              {[34, 46, 58, 70].map(jx => (
-                <rect key={jx} x={jx} y="38" width="9" height="13" rx="2" fill="#ef4444" stroke={P.outline} strokeWidth="1.4" />
-              ))}
+          {/* Jar shelf */}
+          <rect x="26" y="48" width="54" height="26" rx="4" fill="#b87d4b" stroke={P.outline} strokeWidth="2.2" />
+          {[34, 46, 58, 70].map(jx => (
+            <rect key={jx} x={jx} y="38" width="9" height="13" rx="2" fill="#ef4444" stroke={P.outline} strokeWidth="1.4" />
+          ))}
 
-              {/* Second bobbing bean-chibi worker packing crates */}
-              <g transform="translate(88, 42)">
-                <g className={canRunning ? 'et-bob' : ''} style={{ animationDuration: '1.05s' }}>
-                  <ChibiAvatarSvg
-                    avatar={{ skin: 'fair', hairStyle: 'bob', hairColor: 'blonde', outfit: 'chef', accessory: 'chef_hat' }}
-                    pose="work"
-                    size={44}
-                  />
-                </g>
-              </g>
-
-              {/* Exterior Exit Conveyor #3 pushing sealed shipping boxes out of the Giant Tomato! */}
-              <ConveyorTrack x1={110} y1={38} x2={228} y2={88} width={17} active={canRunning} />
-              <AnimatedBeltItems x1={110} y1={38} x2={228} y2={88} count={3} duration={2.8} kind="crate" active={canRunning} />
-
-              {canRunning && <CozyPieProgress x={88} y={-28} pct={0.86} />}
-              {(inventory?.tomato_can || 0) > 0 && (
-                <CozyStatusBubble x={116} y={-6} type="harvest" product="can" />
-              )}
+          {/* Second bobbing bean-chibi worker packing crates */}
+          <g transform="translate(88, 42)">
+            <g className="et-bob" style={{ animationDuration: canRunning ? '0.9s' : '1.4s' }}>
+              <ChibiAvatarSvg
+                avatar={{ skin: 'fair', hairStyle: 'bob', hairColor: 'blonde', outfit: 'chef', accessory: 'chef_hat' }}
+                pose="work"
+                size={44}
+              />
             </g>
+          </g>
+
+          {/* Exterior Exit Conveyor #3 pushing sealed shipping boxes out of the Giant Tomato */}
+          <ConveyorTrack x1={110} y1={38} x2={228} y2={88} width={18} active legs />
+          <AnimatedBeltItems
+            x1={110}
+            y1={38}
+            x2={228}
+            y2={88}
+            count={canRunning ? 4 : 2}
+            duration={canRunning ? 2.2 : 3.6}
+            kind="crate"
+            active
+          />
+
+          {canRunning ? (
+            <CozyPieProgress x={88} y={-28} pct={0.86} />
           ) : (
-            <g>
-              <rect x="52" y="18" width="46" height="28" rx="4" fill="#c9935d" stroke={P.outline} strokeWidth="2.2" strokeDasharray="5 3" />
-              <CozyStatusBubble x={75} y={-8} type="task" />
-            </g>
+            <CozyStatusBubble x={88} y={-30} type="task" />
+          )}
+          {(inventory?.tomato_can || 0) > 0 && (
+            <CozyStatusBubble x={116} y={-6} type="harvest" product="can" />
           )}
         </g>
 
@@ -826,31 +861,33 @@ function BakeryRegionDiorama({
         />
 
         {/* Multi-stage bakery conveyors */}
-        <ConveyorTrack x1={-215} y1={42} x2={-100} y2={26} width={16} active={wheatUnlocked} />
-        <AnimatedBeltItems x1={-215} y1={42} x2={-100} y2={26} count={3} duration={2.6} kind="wheat" active={wheatUnlocked} />
+        <ConveyorTrack x1={-215} y1={42} x2={-100} y2={26} width={18} active={wheatUnlocked} legs />
+        <AnimatedBeltItems x1={-215} y1={42} x2={-100} y2={26} count={3} duration={2.5} kind="wheat" active={wheatUnlocked} />
 
         {wheatUnlocked ? (
           <g>
             {/* Flour mill hopper */}
             <rect x="-108" y="-12" width="46" height="48" rx="6" fill="#fff8e7" stroke={P.outline} strokeWidth="2.4" />
-            <GearCog cx={-84} cy={-20} r={9} fill="#e6a84c" speed="4.2s" />
-            <ConveyorTrack x1={-60} y1={22} x2={-8} y2={8} width={15} active={bakeryBuilt} />
-            <AnimatedBeltItems x1={-60} y1={22} x2={-8} y2={8} count={2} duration={2.2} kind="dough" active={bakeryBuilt} />
+            <GearCog cx={-84} cy={-20} r={9} fill="#e6a84c" speed={bakeryBuilt ? '2.8s' : '5.2s'} />
+            <ConveyorTrack x1={-60} y1={22} x2={-8} y2={8} width={16} active />
+            <AnimatedBeltItems x1={-60} y1={22} x2={-8} y2={8} count={bakeryBuilt ? 3 : 2} duration={bakeryBuilt ? 1.9 : 3.2} kind="dough" active />
 
             {/* Glowing brick bread oven */}
             <rect x="-18" y="-26" width="76" height="58" rx="14" fill="#c2593f" stroke={P.outline} strokeWidth="2.8" />
             <path d="M-2 32 L-2 2 C-2 -14, 42 -14, 42 2 L42 32 Z" fill="#fb923c" stroke={P.outline} strokeWidth="2.2" />
             <path d="M8 32 L8 12 C8 4, 32 4, 32 12 L32 32 Z" fill="#fde047" />
-            {bakeryBuilt && (
+            {bakeryBuilt ? (
               <>
                 <circle cx="20" cy="-36" r="7" fill="#fff8e7" className="et-steam" />
                 <CozyPieProgress x={54} y={-32} pct={0.76} />
               </>
+            ) : (
+              <CozyStatusBubble x={54} y={-34} type="task" />
             )}
 
             {/* Bean-chibi Baker */}
             <g transform="translate(88, 36)">
-              <g className={bakeryBuilt ? 'et-bob' : ''} style={{ animationDuration: '1s' }}>
+              <g className="et-bob" style={{ animationDuration: bakeryBuilt ? '0.9s' : '1.4s' }}>
                 <ChibiAvatarSvg
                   avatar={{ skin: 'light', hairStyle: 'bun', hairColor: 'brown', outfit: 'chef', accessory: 'chef_hat' }}
                   pose="work"
@@ -859,9 +896,9 @@ function BakeryRegionDiorama({
               </g>
             </g>
 
-            {/* Exterior Exit Conveyor carrying warm golden loaves! */}
-            <ConveyorTrack x1={58} y1={26} x2={220} y2={86} width={17} active={bakeryBuilt} />
-            <AnimatedBeltItems x1={58} y1={26} x2={220} y2={86} count={3} duration={2.7} kind="bread" active={bakeryBuilt} />
+            {/* Exterior Exit Conveyor carrying warm golden loaves */}
+            <ConveyorTrack x1={58} y1={26} x2={220} y2={86} width={18} active legs />
+            <AnimatedBeltItems x1={58} y1={26} x2={220} y2={86} count={bakeryBuilt ? 4 : 2} duration={bakeryBuilt ? 2.1 : 3.5} kind="bread" active />
           </g>
         ) : (
           <g>
@@ -976,21 +1013,14 @@ export default function EssayTownIsoMap({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [hoveredZone, setHoveredZone] = useState(null);
-  const [localRegion, setLocalRegion] = useState(activeRegionId);
+  const [regionOverride, setRegionOverride] = useState(null);
   const dragRef = useRef({ active: false, startX: 0, startY: 0, originX: 0, originY: 0 });
 
-  useEffect(() => {
-    setLocalRegion(activeRegionId);
-  }, [activeRegionId]);
+  const currentRegion = onSelectRegion ? activeRegionId : (regionOverride || activeRegionId || 'tomato_education');
 
-  const currentRegion = localRegion || 'tomato_education';
-
-  const tomatoIds = ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't10', 't11', 't12'];
-  const wheatIds = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8'];
-
-  const tomatoDone = useMemo(() => tomatoIds.filter(id => (sentenceScores?.[id] || 0) >= 1).length, [sentenceScores]);
+  const tomatoDone = useMemo(() => TOMATO_IDS.filter(id => (sentenceScores?.[id] || 0) >= 1).length, [sentenceScores]);
   const tomatoProgress = useMemo(() => ['t1', 't2', 't3', 't4', 't5', 't6'].filter(id => (sentenceScores?.[id] || 0) >= 1).length, [sentenceScores]);
-  const wheatDone = useMemo(() => wheatIds.filter(id => (sentenceScores?.[id] || 0) >= 1).length, [sentenceScores]);
+  const wheatDone = useMemo(() => WHEAT_IDS.filter(id => (sentenceScores?.[id] || 0) >= 1).length, [sentenceScores]);
 
   const juiceBuilt = buildingsBuilt.includes('juice_factory') || (sentenceScores?.t7 || 0) >= 1;
   const juiceRunning = (sentenceScores?.t8 || 0) >= 1 || (sentenceScores?.t9 || 0) >= 1;
@@ -1006,7 +1036,7 @@ export default function EssayTownIsoMap({
   const workerBubbleType = lastGradeScore !== null && lastGradeScore < 6 ? 'effort' : 'happy';
 
   const switchRegion = (rid) => {
-    setLocalRegion(rid);
+    if (!onSelectRegion) setRegionOverride(rid);
     setPan({ x: 0, y: 0 });
     setZoom(1);
     onSelectRegion?.(rid);
@@ -1082,7 +1112,13 @@ export default function EssayTownIsoMap({
         }
         @keyframes et-belt {
           from { stroke-dashoffset: 0; }
-          to { stroke-dashoffset: -26; }
+          to { stroke-dashoffset: -36; }
+        }
+        @keyframes et-conveyor-slide {
+          0% { transform: translate(var(--et-x1), var(--et-y1)); opacity: 0; }
+          10% { opacity: 1; }
+          90% { opacity: 1; }
+          100% { transform: translate(var(--et-x2), var(--et-y2)); opacity: 0; }
         }
         @keyframes et-pie-spin {
           from { stroke-dashoffset: 0; }
@@ -1099,7 +1135,8 @@ export default function EssayTownIsoMap({
         .et-steam { animation: et-steam 2.2s ease-out infinite; }
         .et-spin { transform-box: fill-box; transform-origin: center; animation: et-spin 5s linear infinite; }
         .et-spin-rev { transform-box: fill-box; transform-origin: center; animation: et-spin-rev 5s linear infinite; }
-        .et-belt { animation: et-belt 0.75s linear infinite; }
+        .et-belt { animation: et-belt 0.7s linear infinite; }
+        .et-conveyor-item { animation: et-conveyor-slide linear infinite; }
         .et-pie-spin { animation: et-pie-spin 2.2s linear infinite; }
         .et-helper-walk { animation: et-helper-walk 11s ease-in-out infinite; }
       `}</style>
