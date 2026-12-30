@@ -2503,6 +2503,80 @@ export default function StudentProfile({
               );
             })()}
           </div>
+
+          {/* Gói Thành Viên 1 Tháng & Đặc Quyền IELTS VIP cho Giáo viên (không phải Super Admin) */}
+          {isTargetTeacher && !isTargetSuperAdmin && (isSelf || isViewerSuperAdmin) && (
+            <div className={`${profileCardCls} p-5 sm:p-6 mb-6`}>
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#E2E8F0] dark:border-[#27272A]">
+                <div>
+                  <h2 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+                    <Crown className="w-4 h-4 text-amber-500" />
+                    Gói Thành Viên 1 Tháng &amp; Đặc Quyền IELTS VIP
+                  </h2>
+                </div>
+                {studentHasAieoVip && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#991B1B] text-[#FFFFFF] border border-[#EF4444] text-xs font-semibold">
+                    <Crown className="w-3.5 h-3.5 text-amber-300" />
+                    IELTS VIP Active {aieoVipRemainingText ? `• ${aieoVipRemainingText}` : ''}
+                  </span>
+                )}
+              </div>
+              <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">
+                      Gói Tháng IELTS VIP
+                    </span>
+                    <span className="text-xs font-semibold text-[#09090B] bg-[#F59E0B] px-2.5 py-0.5 rounded-md whitespace-nowrap">
+                      {aieoVipPriceLabel}/1 tháng
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] leading-relaxed">
+                    Mở khóa 30 ngày Avatar Động (.GIF/.WebP), Màu Chữ Tên, Khung Viền Avatar, Viền Bìa LED Neon &amp; danh hiệu IELTS VIP cho tài khoản giáo viên.
+                  </p>
+                  <p className={`text-xs font-semibold ${studentHasAieoVip ? 'text-[#0F172A] dark:text-[#FAFAFA]' : 'text-[#475569] dark:text-[#A1A1AA]'}`}>
+                    {studentHasAieoVip
+                      ? `Đang mở VIP (${aieoVipRemainingText || '30 ngày'})`
+                      : 'Chưa kích hoạt gói IELTS VIP'}
+                  </p>
+                </div>
+                {isSelf && (
+                  <div className="flex flex-wrap gap-2 shrink-0">
+                    <button
+                      type="button"
+                      data-testid="teacher-profile-buy-vip-btn"
+                      onClick={() =>
+                        setCheckoutModalState({
+                          itemType: 'aieo_vip',
+                          itemId: '',
+                          itemLabel: 'Gói IELTS VIP Full Quyền (1 Tháng)',
+                          itemPrice: normalizedPayCfg.aieoVipPrice ?? AIEO_VIP_PRICE_VND,
+                          renew: studentHasAieoVip
+                        })
+                      }
+                      className="py-2 px-3.5 rounded-md bg-[#991B1B] hover:bg-[#B91C1C] text-[#FFFFFF] text-xs font-semibold transition-colors inline-flex items-center gap-1.5"
+                    >
+                      <Crown className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {studentHasAieoVip
+                          ? `Gia hạn VIP +30N (${aieoVipPriceLabel})`
+                          : `Mua Gói IELTS VIP (${aieoVipPriceLabel})`}
+                      </span>
+                    </button>
+                    {studentHasAieoVip && (
+                      <button
+                        type="button"
+                        onClick={openCustomizeModal}
+                        className="py-2 px-3 rounded-md bg-[#0369A1] hover:bg-[#075985] dark:bg-[#0284C7] dark:hover:bg-[#0369A1] text-white text-xs font-semibold transition-colors"
+                      >
+                        Đổi Ảnh Bìa / Tùy Chỉnh VIP
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </>
       ) : (
         <>

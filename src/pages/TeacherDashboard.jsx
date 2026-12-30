@@ -161,6 +161,7 @@ export default function TeacherDashboard({
   onOpenAdminTitleManager,
   onOpenApiKeyModal,
   onOpenEssayTown = null,
+  onOpenVipCheckout = null,
   essayTownStudentAccess = false,
   onOpenMailConfig,
   onOpenPaymentConfig = null,
@@ -1420,6 +1421,24 @@ export default function TeacherDashboard({
                 <span>Thế Giới IELTS ({essayTownStudentAccess ? 'HS đang mở' : 'Thử nghiệm GV'})</span>
               </button>
             )}
+            {!isViewerSuperAdmin && onOpenVipCheckout && (() => {
+              const teacherHasVip = hasActiveAieoVip(currentUser);
+              return (
+                <button
+                  type="button"
+                  data-testid="teacher-buy-vip-btn"
+                  onClick={() => onOpenVipCheckout(teacherHasVip)}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors ${
+                    teacherHasVip
+                      ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50'
+                      : 'bg-[#991B1B] hover:bg-[#B91C1C] border-[#991B1B] text-white'
+                  }`}
+                >
+                  <Crown className="w-3.5 h-3.5 shrink-0" />
+                  <span>{teacherHasVip ? 'Gia hạn IELTS VIP' : 'Mua Gói IELTS VIP'}</span>
+                </button>
+              );
+            })()}
             {isViewerSuperAdmin && onOpenAdminTitleManager && (
               <button
                 type="button"

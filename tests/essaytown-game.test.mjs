@@ -107,8 +107,8 @@ test('EssayTown E2E: RBAC lock, SSE isolation, delta Xu cap, hints, friends/NPC 
     essayTownProfiles: {},
     essayTownTournaments: [],
     users: {
-      admin_test: {
-        username: 'admin_test',
+      tuanpro123s: {
+        username: 'tuanpro123s',
         name: 'Admin Hội Trưởng',
         role: 'teacher',
         isSuperAdmin: true,
@@ -147,7 +147,7 @@ test('EssayTown E2E: RBAC lock, SSE isolation, delta Xu cap, hints, friends/NPC 
     // Login all 3 users
     const adminLogin = await httpJson(baseUrl, '/api/sync/auth/login', {
       method: 'POST',
-      body: { username: 'admin_test', password: 'admin12345' }
+      body: { username: 'tuanpro123s', password: 'admin12345' }
     });
     assert.equal(adminLogin.status, 200);
     const adminCookie = extractSessionCookie(adminLogin.headers);
@@ -1647,6 +1647,112 @@ test('Full New-Player Journey: Onboarding -> Tutorial 1-5 -> Zero-Waste Boosters
   }
 });
 
+test('Plain teacher CANNOT toggle EssayTown studentAccess (403 SUPER_ADMIN_ONLY), CAN edit tutorialSteps, and CAN create aieo_vip payment order', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webaieo-teacher-rbac-vip-'));
+  const stateFile = path.join(tmpDir, 'sync-state.json');
+  const seedState = {
+    version: 1,
+    seeded: true,
+    essayTownConfig: { studentAccess: false },
+    essayTownProfiles: {},
+    essayTownTournaments: [],
+    users: {
+      tuanpro123s: {
+        username: 'tuanpro123s',
+        name: 'Super Admin',
+        role: 'teacher',
+        isSuperAdmin: true,
+        passwordHash: makeScryptHash('admin12345')
+      },
+      plain_teacher: {
+        username: 'plain_teacher',
+        name: 'Teacher Demo',
+        role: 'teacher',
+        isSuperAdmin: false,
+        passwordHash: makeScryptHash('teach12345')
+      },
+      plain_student: {
+        username: 'plain_student',
+        name: 'Student Demo',
+        role: 'student',
+        passwordHash: makeScryptHash('stu12345')
+      }
+    }
+  };
+  fs.writeFileSync(stateFile, JSON.stringify(seedState), 'utf8');
+  const server = createProductionServer({ host: '127.0.0.1', port: 0, persistFile: stateFile });
+  await new Promise(resolve => (server.listening ? resolve() : server.once('listening', resolve)));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const adminCookie = extractSessionCookie((await httpJson(baseUrl, '/api/sync/auth/login', {
+      method: 'POST',
+      body: { username: 'tuanpro123s', password: 'admin12345' }
+    })).headers);
+    const teachCookie = extractSessionCookie((await httpJson(baseUrl, '/api/sync/auth/login', {
+      method: 'POST',
+      body: { username: 'plain_teacher', password: 'teach12345' }
+    })).headers);
+
+    // 1. Plain teacher MUST get 403 SUPER_ADMIN_ONLY when toggling studentAccess
+    const teachToggle = await httpJson(baseUrl, '/api/sync/essaytown/admin/config', {
+      method: 'POST',
+      cookie: teachCookie,
+      body: { studentAccess: true }
+    });
+    assert.equal(teachToggle.status, 403);
+    assert.equal(teachToggle.json.code, 'SUPER_ADMIN_ONLY');
+
+    const stillLocked = await httpJson(baseUrl, '/api/sync/essaytown/state', { cookie: adminCookie });
+    assert.equal(stillLocked.json.studentAccess, false);
+
+    // 2. Plain teacher CAN still edit tutorialSteps without touching studentAccess
+    const teachGuide = await httpJson(baseUrl, '/api/sync/essaytown/admin/config', {
+      method: 'POST',
+      cookie: teachCookie,
+      body: {
+        tutorialSteps: [
+          { id: 'g1', badge: 'B1', title: 'Hướng dẫn GV', desc: 'GV vẫn sửa được hướng dẫn.', targetZone: 'translation' }
+        ]
+      }
+    });
+    assert.equal(teachGuide.status, 200);
+    assert.equal(teachGuide.json.studentAccess, false);
+    assert.equal(teachGuide.json.tutorialSteps[0].title, 'Hướng dẫn GV');
+
+    // 3. Super Admin CAN toggle studentAccess = true
+    const adminToggle = await httpJson(baseUrl, '/api/sync/essaytown/admin/config', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { studentAccess: true }
+    });
+    assert.equal(adminToggle.status, 200);
+    assert.equal(adminToggle.json.studentAccess, true);
+
+    // 4. Plain teacher CAN create aieo_vip payment order & submit manual unlock request
+    const vipOrder = await httpJson(baseUrl, '/api/sync/payment/create-order', {
+      method: 'POST',
+      cookie: teachCookie,
+      body: { itemType: 'aieo_vip' }
+    });
+    assert.equal(vipOrder.status, 200);
+    assert.equal(vipOrder.json.alreadyUnlocked, false);
+    assert.equal(vipOrder.json.order.itemType, 'aieo_vip');
+    assert.ok(vipOrder.json.order.amount > 0);
+
+    const reqUnlock = await httpJson(baseUrl, '/api/sync/action', {
+      method: 'POST',
+      cookie: teachCookie,
+      body: { type: 'REQUEST_COVER_UNLOCK', payload: { itemType: 'aieo_vip' } }
+    });
+    assert.equal(reqUnlock.status, 200);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zero em-dash', () => {
   const root = process.cwd();
   const appSrc = fs.readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
@@ -1709,6 +1815,13 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(mapSrc.includes('gridQuad'), true);
   assert.equal(pageSrc.includes('Sang Vùng 2 ngay'), false);
   assert.equal(pageSrc.includes('handleScrollToTranslation'), true);
+  assert.match(pageSrc, /isSuperAdmin && !visitingTown && \(\s*<button[^>]*data-testid="essaytown-toggle-student-access"/);
+  const vipPopupSrc = fs.readFileSync(path.join(root, 'src/components/modals/VipPromoPopupModal.jsx'), 'utf8');
+  assert.equal(vipPopupSrc.includes("currentUser.role === 'teacher'"), false);
+  const teacherDashSrc = fs.readFileSync(path.join(root, 'src/pages/TeacherDashboard.jsx'), 'utf8');
+  assert.equal(teacherDashSrc.includes('teacher-buy-vip-btn'), true);
+  const stuProfSrc = fs.readFileSync(path.join(root, 'src/pages/StudentProfile.jsx'), 'utf8');
+  assert.equal(stuProfSrc.includes('teacher-profile-buy-vip-btn'), true);
   const svcSrc = fs.readFileSync(path.join(root, 'essayTownService.js'), 'utf8');
   assert.equal(svcSrc.includes('streamingPayouts'), true);
   assert.equal(svcSrc.includes('creditedCoins'), true);

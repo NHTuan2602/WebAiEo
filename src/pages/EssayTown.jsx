@@ -482,7 +482,7 @@ export default function EssayTown({
   };
 
   const handleToggleStudentAccess = async () => {
-    if (!isStaff || busy) return;
+    if (!isSuperAdmin || busy) return;
     setBusy(true);
     const next = !state?.studentAccess;
     const { ok, data } = await fetchJson('/api/sync/essaytown/admin/config', {
@@ -1221,7 +1221,7 @@ export default function EssayTown({
           <span>TB {mapSource.avgScore || 0}/10</span>
         </div>
 
-        {isStaff && !visitingTown && (
+        {isSuperAdmin && !visitingTown && (
           <button
             type="button"
             data-testid="essaytown-toggle-student-access"

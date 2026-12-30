@@ -1348,6 +1348,14 @@ export async function handleEssayTownRequest({
         return true;
       }
       const body = await readJsonBody(req);
+      if (body?.studentAccess !== undefined && !isSuperAdmin) {
+        sendJsonResponse(res, 403, {
+          ok: false,
+          code: 'SUPER_ADMIN_ONLY',
+          error: 'Chỉ Quản trị viên hệ thống (Admin) mới được bật/tắt quyền truy cập EssayTown cho học sinh.'
+        });
+        return true;
+      }
       const prevCfg = store.essayTownConfig && typeof store.essayTownConfig === 'object' ? store.essayTownConfig : {};
       const nextCfg = { ...prevCfg };
       if (body?.studentAccess !== undefined) {

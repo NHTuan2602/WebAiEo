@@ -29,7 +29,8 @@ export default function VipPromoPopupModal({
     };
   }, []);
 
-  if (!currentUser || currentUser.role === 'teacher' || currentUser.isGuest) return null;
+  const isSuperAdmin = Boolean(currentUser?.isSuperAdmin || currentUser?.username === 'tuanpro123s');
+  if (!currentUser || isSuperAdmin || currentUser.isGuest) return null;
 
   const cfg = normalizePaymentConfig(paymentConfig || {});
   const vipPriceLabel = formatVndCurrency(cfg.aieoVipPrice ?? AIEO_VIP_PRICE_VND);

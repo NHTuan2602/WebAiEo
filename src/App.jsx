@@ -11213,6 +11213,7 @@ export default function App() {
           }}
           onOpenMailConfig={() => setShowMailConfigModal(true)}
           onOpenPaymentConfig={currentUser?.isSuperAdmin ? () => setShowPaymentConfigModal(true) : undefined}
+          onOpenVipCheckout={!(currentUser?.isSuperAdmin || currentUser?.username === 'tuanpro123s') ? (renew = false) => openGlobalCheckoutModal({ itemType: 'aieo_vip', renew }) : undefined}
           onPreviewMaintenance={currentUser?.isSuperAdmin ? (demoMode = 'server_error') => setMaintenancePreviewMode(demoMode) : undefined}
           onToggleUserCoverUnlock={currentUser?.isSuperAdmin ? handleToggleUserCoverUnlock : undefined}
           onToggleUserSubscription={currentUser?.isSuperAdmin ? handleToggleUserSubscription : undefined}
@@ -11521,10 +11522,11 @@ export default function App() {
       {(() => {
         const canShowVipPromoSurface = Boolean(
           currentUser &&
-          currentUser.role !== 'teacher' &&
+          !(currentUser.isSuperAdmin || currentUser.username === 'tuanpro123s') &&
+          !currentUser.isGuest &&
           !hasActiveAieoVip(currentUser) &&
           !globalCheckoutState &&
-          ['HOME', 'SKILL_HUB', 'STUDENT_PROFILE', 'RESULT_VIEW', 'GAME_ARENA'].includes(view) &&
+          ['HOME', 'SKILL_HUB', 'STUDENT_PROFILE', 'RESULT_VIEW', 'GAME_ARENA', 'TEACHER_DASHBOARD'].includes(view) &&
           !(view === 'GAME_ARENA' && ['PLAYING', 'COUNTDOWN', 'TRANSITION'].includes(gameSubState))
         );
         if (!canShowVipPromoSurface) return null;
