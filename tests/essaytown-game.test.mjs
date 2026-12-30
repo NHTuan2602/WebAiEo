@@ -569,6 +569,141 @@ test('Auto-unlock Region 2 when Region 1 reaches 4/4 plots + both factories Lv.3
   }
 });
 
+test('Shop packs, boosters, hiring NPC helpers & server-authoritative AFK catchup', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webaieo-essaytown-shop-'));
+  const stateFile = path.join(tmpDir, 'sync-state.json');
+  const seedState = {
+    version: 1,
+    seeded: true,
+    essayTownConfig: { studentAccess: false },
+    essayTownProfiles: {
+      admin_shop: {
+        username: 'admin_shop',
+        friendCode: 'ET-SHOP',
+        coins: 400,
+        totalCoinsEarned: 400,
+        onboardingDone: true,
+        tutorialStep: 5,
+        seeds: { tomato: 0, wheat: 0 },
+        inventory: { tomato: 0, tomato_juice: 0, tomato_can: 5, wheat: 0, bread: 0 },
+        unlockedChains: ['tomato_education']
+      }
+    },
+    essayTownTournaments: [],
+    users: {
+      admin_shop: {
+        username: 'admin_shop',
+        name: 'Admin Shop',
+        role: 'teacher',
+        isSuperAdmin: true,
+        passwordHash: makeScryptHash('admin12345')
+      }
+    }
+  };
+  fs.writeFileSync(stateFile, JSON.stringify(seedState), 'utf8');
+  const server = createProductionServer({ host: '127.0.0.1', port: 0, persistFile: stateFile });
+  await new Promise(resolve => (server.listening ? resolve() : server.once('listening', resolve)));
+  const { port } = server.address();
+  const baseUrl = `http://127.0.0.1:${port}`;
+
+  try {
+    const login = await httpJson(baseUrl, '/api/sync/auth/login', {
+      method: 'POST',
+      body: { username: 'admin_shop', password: 'admin12345' }
+    });
+    const cookie = extractSessionCookie(login.headers);
+
+    // 1. Buy seed_tomato_5 (22 Xu) -> -22 Xu, +5 tomato seeds
+    const buySeeds = await httpJson(baseUrl, '/api/sync/essaytown/shop/buy', {
+      method: 'POST',
+      cookie,
+      body: { itemId: 'seed_tomato_5' }
+    });
+    assert.equal(buySeeds.status, 200);
+    assert.equal(buySeeds.json.spentCoins, 22);
+    assert.equal(buySeeds.json.profile.seeds.tomato, 5);
+    assert.equal(buySeeds.json.profile.coins, 378);
+
+    // 2. Hire auto_planter (45 Xu) -> immediate catchup plants & waters plot #0 (uses 1 real seed)
+    const hirePlanter = await httpJson(baseUrl, '/api/sync/essaytown/helpers/hire', {
+      method: 'POST',
+      cookie,
+      body: { helperId: 'auto_planter' }
+    });
+    assert.equal(hirePlanter.status, 200);
+    assert.equal(hirePlanter.json.level, 1);
+    assert.equal(hirePlanter.json.afkReport.planted, 1);
+    assert.equal(hirePlanter.json.afkReport.watered, 1);
+    assert.equal(hirePlanter.json.profile.seeds.tomato, 4);
+    assert.equal(hirePlanter.json.profile.plots.tomato_education[0].state, 'growing');
+    assert.equal(hirePlanter.json.profile.totalPlanted, 1);
+
+    // 3. Buy rain_cloud (18 Xu) -> reduces growing timer by 120s (15s -> ready immediately!)
+    const rain = await httpJson(baseUrl, '/api/sync/essaytown/shop/buy', {
+      method: 'POST',
+      cookie,
+      body: { itemId: 'rain_cloud' }
+    });
+    assert.equal(rain.status, 200);
+    assert.equal(rain.json.effect.spedUp, 1);
+
+    // 4. Hire auto_harvester (65 Xu) -> harvests ripe plot #0 (+2 tomato, +12 Xu), starts juice_factory, and auto_planter replants plot #0!
+    const hireHarv = await httpJson(baseUrl, '/api/sync/essaytown/helpers/hire', {
+      method: 'POST',
+      cookie,
+      body: { helperId: 'auto_harvester' }
+    });
+    assert.equal(hireHarv.status, 200);
+    assert.equal(hireHarv.json.afkReport.harvested, 1);
+    assert.equal(hireHarv.json.afkReport.factoryStarted, 1);
+    assert.equal(hireHarv.json.afkReport.planted, 1);
+    assert.equal(hireHarv.json.profile.factories.juice_factory.state, 'processing');
+    assert.equal(hireHarv.json.profile.seeds.tomato, 3);
+
+    // 5. Golden fertilizer (35 Xu) finishes both growing plot & processing juice factory immediately!
+    const fert = await httpJson(baseUrl, '/api/sync/essaytown/shop/buy', {
+      method: 'POST',
+      cookie,
+      body: { itemId: 'golden_fertilizer' }
+    });
+    assert.equal(fert.status, 200);
+    assert.equal(fert.json.effect.ripenedPlots, 1);
+    assert.equal(fert.json.effect.finishedFactories, 1);
+
+    // 6. Toggle auto_planter OFF -> tick harvests & collects factory, does NOT replant!
+    const tog = await httpJson(baseUrl, '/api/sync/essaytown/helpers/toggle', {
+      method: 'POST',
+      cookie,
+      body: { helperId: 'auto_planter', enabled: false }
+    });
+    assert.equal(tog.status, 200);
+    assert.equal(tog.json.enabled, false);
+
+    const tick1 = await httpJson(baseUrl, '/api/sync/essaytown/helpers/tick', { method: 'POST', cookie });
+    assert.equal(tick1.status, 200);
+    assert.equal(tick1.json.acted, true);
+    assert.equal(tick1.json.summary.harvested, 1);
+    assert.equal(tick1.json.summary.factoryCollected, 1);
+    assert.equal(tick1.json.summary.planted, 0, 'Paused auto_planter MUST NOT plant');
+    assert.equal(tick1.json.profile.plots.tomato_education[0].state, 'empty');
+
+    // 7. Hire auto_seller (110 Xu) with inventory.tomato_can = 5 -> sells excess 3 (keeps 2), earns +84 Xu!
+    const coinsBeforeSeller = tick1.json.profile.coins;
+    const hireSeller = await httpJson(baseUrl, '/api/sync/essaytown/helpers/hire', {
+      method: 'POST',
+      cookie,
+      body: { helperId: 'auto_seller' }
+    });
+    assert.equal(hireSeller.status, 200);
+    assert.equal(hireSeller.json.profile.inventory.tomato_can, 2);
+    assert.equal(hireSeller.json.afkReport.soldQty, 3);
+    assert.equal(hireSeller.json.profile.coins, coinsBeforeSeller - 110 + 3 * 28);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zero em-dash', () => {
   const root = process.cwd();
   const appSrc = fs.readFileSync(path.join(root, 'src/App.jsx'), 'utf8');
@@ -580,7 +715,9 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(mapSrc.includes('Phóng to bản đồ'), false);
   assert.equal(mapSrc.includes('aspect-[1120/680]'), true);
   assert.equal(mapSrc.includes('xMidYMid meet'), true);
-  assert.equal(mapSrc.includes('LiveHeroCharacter'), true);
+  assert.equal(mapSrc.includes('requestAnimationFrame'), true);
+  assert.equal(mapSrc.includes('findRoadPath'), true);
+  assert.equal(mapSrc.includes('et-road-walk-a'), false);
   assert.equal(mapSrc.includes('PlotSoilStageOverlay'), true);
   const hubSrc = fs.readFileSync(path.join(root, 'src/pages/IeltsWorldHub.jsx'), 'utf8');
   assert.equal(hubSrc.includes('world-hub-coming-soon'), true);
@@ -588,6 +725,7 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
     'src/constants/essayTownData.js',
     'src/components/essaytown/essayTownSprites.js',
     'src/components/essaytown/EssayTownIsoMap.jsx',
+    'src/components/essaytown/EssayTownShopPanel.jsx',
     'src/components/essaytown/EssayTownTranslationPanel.jsx',
     'src/components/essaytown/EssayTownSocialAndEvents.jsx',
     'src/pages/IeltsWorldHub.jsx',

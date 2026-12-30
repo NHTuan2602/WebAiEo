@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Lock } from 'lucide-react';
 import { ESSAY_TOWN_PLOT_COSTS, ESSAY_TOWN_WARDROBE } from '../../constants/essayTownData';
 import { ESSAY_TOWN_PALETTE as P, ESSAY_TOWN_SPRITES } from './essayTownSprites';
 
 // ==========================================
 // REGION METADATA & PIXEL-CALIBRATED COORDINATES (1120x680)
-// Visually verified against verify_tomato_align.png & verify_bakery_align.png
+// Visually verified against verify_tomato_align.png, verify_bakery_align.png,
+// verify_tomato_roads.png & verify_bakery_roads.png
 // ==========================================
 const TOMATO_IDS = ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't10', 't11', 't12'];
 const WHEAT_IDS = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8'];
@@ -21,40 +22,182 @@ const ZONE_META = {
   tomato_field: { title: 'Ruộng Cà chua', hint: 'Bấm để Mở / Gieo / Tưới / Thu hoạch' },
   juice_factory: { title: 'Máy Ép Nước Cà chua', hint: 'Bấm để chế biến & nâng cấp cấp độ' },
   can_factory: { title: 'Máy Đóng Lon & Xuất Hàng', hint: 'Bấm để đóng lon & xuất thùng ra xe tải' },
-  delivery_truck: { title: 'Xe Tải Giao Hàng', hint: 'Bấm để bán nông sản kiếm Xu' },
+  delivery_truck: { title: 'Xe Tải Giao Hàng', hint: 'Bấm để mở Cửa hàng & bán nông sản kiếm Xu' },
   wheat_field: { title: 'Ruộng Lúa mì Vàng', hint: 'Bấm để Mở / Gieo / Tưới / Thu hoạch' },
   bakery: { title: 'Lò Bánh Mì Khổng Lồ', hint: 'Bấm để nướng bánh & nâng cấp lò' }
 };
 
-// Inner-fence isometric diamonds [N, E, S, W] + grass mask cap for tall vines + hitbox + badge anchor
+// Verified outdoor dirt-road waypoint graphs + doorway connections
+const ROAD_GRAPHS = {
+  tomato_education: {
+    nodes: {
+      plot0_gate: [176, 252],
+      nw_road: [108, 286],
+      hub_west: [118, 354],
+      w_curve: [182, 408],
+      plot1_gate: [256, 444],
+      sw_road: [382, 520],
+      south_west: [438, 608],
+      south_mid: [630, 626],
+      truck_gate: [814, 594],
+      se_curve: [882, 444],
+      east_road: [858, 386],
+      plot3_gate: [838, 344],
+      east_north: [844, 254],
+      plot2_gate: [814, 224],
+      factory_entry: [568, 522],
+      factory_desk: [478, 466],
+      factory_can: [598, 412]
+    },
+    edges: [
+      ['plot0_gate', 'nw_road'],
+      ['nw_road', 'hub_west'],
+      ['hub_west', 'w_curve'],
+      ['w_curve', 'plot1_gate'],
+      ['plot1_gate', 'sw_road'],
+      ['sw_road', 'south_west'],
+      ['south_west', 'south_mid'],
+      ['south_mid', 'truck_gate'],
+      ['truck_gate', 'se_curve'],
+      ['se_curve', 'east_road'],
+      ['east_road', 'plot3_gate'],
+      ['plot3_gate', 'east_north'],
+      ['east_north', 'plot2_gate'],
+      ['south_mid', 'factory_entry'],
+      ['factory_entry', 'factory_desk'],
+      ['factory_desk', 'factory_can']
+    ],
+    defaultNode: 'factory_desk',
+    zoneNodes: {
+      tomato_field: 'plot0_gate',
+      juice_factory: 'factory_desk',
+      can_factory: 'factory_can',
+      delivery_truck: 'truck_gate'
+    },
+    plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
+    patrolCarrier: ['plot0_gate', 'nw_road', 'hub_west', 'w_curve', 'plot1_gate', 'sw_road', 'south_west', 'south_mid', 'truck_gate', 'se_curve', 'east_road', 'plot3_gate', 'east_north', 'plot2_gate'],
+    patrolPlanter: ['plot2_gate', 'east_north', 'plot3_gate', 'east_road', 'se_curve', 'truck_gate', 'south_mid', 'south_west', 'sw_road', 'plot1_gate', 'w_curve', 'hub_west', 'nw_road', 'plot0_gate']
+  },
+  wheat_environment: {
+    nodes: {
+      plot0_gate: [266, 224],
+      plot1_gate: [298, 496],
+      sw_road: [370, 560],
+      south_mid: [488, 588],
+      bakery_door: [568, 498],
+      factory_desk: [538, 442],
+      factory_oven: [602, 408],
+      plot2_gate: [802, 212],
+      east_top: [840, 246],
+      plot3_gate: [852, 316],
+      east_mid: [832, 368],
+      east_south: [802, 412]
+    },
+    edges: [
+      ['plot1_gate', 'sw_road'],
+      ['sw_road', 'south_mid'],
+      ['south_mid', 'bakery_door'],
+      ['bakery_door', 'factory_desk'],
+      ['factory_desk', 'factory_oven'],
+      ['plot2_gate', 'east_top'],
+      ['east_top', 'plot3_gate'],
+      ['plot3_gate', 'east_mid'],
+      ['east_mid', 'east_south']
+    ],
+    defaultNode: 'factory_desk',
+    zoneNodes: {
+      wheat_field: 'plot1_gate',
+      bakery: 'factory_oven',
+      delivery_truck: 'south_mid'
+    },
+    plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
+    patrolCarrier: ['plot1_gate', 'sw_road', 'south_mid', 'bakery_door', 'factory_desk', 'factory_oven'],
+    patrolPlanter: ['plot2_gate', 'east_top', 'plot3_gate', 'east_mid', 'east_south']
+  }
+};
+
+function findRoadPath(graph, fromNode, toNode) {
+  if (!graph || !graph.nodes[toNode]) return [];
+  if (!fromNode || !graph.nodes[fromNode] || fromNode === toNode) {
+    return [graph.nodes[toNode]];
+  }
+  const adj = {};
+  for (const k of Object.keys(graph.nodes)) adj[k] = [];
+  for (const [a, b] of graph.edges) {
+    adj[a]?.push(b);
+    adj[b]?.push(a);
+  }
+  const queue = [[fromNode]];
+  const visited = new Set([fromNode]);
+  while (queue.length > 0) {
+    const path = queue.shift();
+    const cur = path[path.length - 1];
+    if (cur === toNode) {
+      return path.map(n => graph.nodes[n]);
+    }
+    for (const nxt of adj[cur] || []) {
+      if (!visited.has(nxt)) {
+        visited.add(nxt);
+        queue.push([...path, nxt]);
+      }
+    }
+  }
+  return [graph.nodes[fromNode], graph.nodes[toNode]];
+}
+
+function buildPolylineMetrics(points) {
+  const segs = [];
+  let total = 0;
+  for (let i = 0; i < points.length - 1; i += 1) {
+    const [x1, y1] = points[i];
+    const [x2, y2] = points[i + 1];
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    if (len > 0.01) {
+      segs.push({ x1, y1, x2, y2, len, start: total });
+      total += len;
+    }
+  }
+  return { segs, total };
+}
+
+function samplePolyline(metrics, dist) {
+  if (!metrics.segs.length) return { x: 0, y: 0, dx: 1 };
+  const clamped = Math.max(0, Math.min(metrics.total, dist));
+  for (const s of metrics.segs) {
+    if (clamped <= s.start + s.len) {
+      const t = (clamped - s.start) / s.len;
+      return {
+        x: s.x1 + (s.x2 - s.x1) * t,
+        y: s.y1 + (s.y2 - s.y1) * t,
+        dx: s.x2 - s.x1
+      };
+    }
+  }
+  const last = metrics.segs[metrics.segs.length - 1];
+  return { x: last.x2, y: last.y2, dx: last.x2 - last.x1 };
+}
+
+// Inner-fence isometric diamonds [N, E, S, W] + grass mask cap for tall vines + badge anchor
 const TOMATO_PLOT_ZONES = [
   {
     poly: [[176, 68], [304, 152], [160, 224], [24, 150]],
     vineMask: { cx: 165, cy: 112, rx: 122, ry: 72, fill: '#b4c572' },
-    hit: { x: 24, y: 58, w: 286, h: 170 },
-    bx: 168, by: 76,
-    heroTarget: [242, 205]
+    bx: 168, by: 76
   },
   {
     poly: [[202, 464], [328, 532], [176, 622], [16, 540]],
     vineMask: { cx: 172, cy: 500, rx: 126, ry: 68, fill: '#b5c673' },
-    hit: { x: 16, y: 452, w: 316, h: 175 },
-    bx: 176, by: 468,
-    heroTarget: [262, 560]
+    bx: 176, by: 468
   },
   {
     poly: [[880, 62], [1036, 146], [910, 212], [762, 132]],
     vineMask: { cx: 898, cy: 100, rx: 118, ry: 66, fill: '#b3c470' },
-    hit: { x: 758, y: 48, w: 284, h: 170 },
-    bx: 898, by: 66,
-    heroTarget: [818, 202]
+    bx: 898, by: 66
   },
   {
     poly: [[1052, 240], [1118, 278], [1016, 418], [886, 336]],
     vineMask: { cx: 1020, cy: 286, rx: 104, ry: 70, fill: '#b4c572' },
-    hit: { x: 882, y: 230, w: 236, h: 194 },
-    bx: 998, by: 256,
-    heroTarget: [872, 368]
+    bx: 998, by: 256
   }
 ];
 
@@ -62,48 +205,24 @@ const WHEAT_PLOT_ZONES = [
   {
     poly: [[266, 72], [384, 132], [256, 204], [132, 138]],
     vineMask: null,
-    hit: { x: 128, y: 66, w: 260, h: 144 },
-    bx: 260, by: 82,
-    heroTarget: [322, 198]
+    bx: 260, by: 82
   },
   {
     poly: [[136, 434], [254, 502], [134, 578], [22, 502]],
     vineMask: null,
-    hit: { x: 18, y: 426, w: 242, h: 158 },
-    bx: 138, by: 444,
-    heroTarget: [258, 526]
+    bx: 138, by: 444
   },
   {
     poly: [[792, 62], [898, 120], [788, 186], [682, 126]],
     vineMask: null,
-    hit: { x: 678, y: 56, w: 224, h: 136 },
-    bx: 790, by: 72,
-    heroTarget: [754, 196]
+    bx: 790, by: 72
   },
   {
     poly: [[1012, 272], [1118, 328], [992, 412], [878, 348]],
     vineMask: null,
-    hit: { x: 874, y: 264, w: 244, h: 154 },
-    bx: 998, by: 280,
-    heroTarget: [868, 368]
+    bx: 998, by: 280
   }
 ];
-
-const REGION_ZONE_TARGETS = {
-  tomato_education: {
-    default: [452, 434],
-    tomato_field: [258, 210],
-    juice_factory: [468, 424],
-    can_factory: [646, 392],
-    delivery_truck: [835, 558]
-  },
-  wheat_environment: {
-    default: [478, 422],
-    wheat_field: [322, 198],
-    bakery: [618, 412],
-    delivery_truck: [792, 560]
-  }
-};
 
 function formatTimerShort(ms) {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
@@ -117,7 +236,6 @@ function polyStr(poly) {
 }
 
 function bilerpDiamond(poly, u, v) {
-  // u across N->E / W->S, v across N->W / E->S
   const [N, E, S, W] = poly;
   const x = (1 - u) * (1 - v) * N[0] + u * (1 - v) * E[0] + u * v * S[0] + (1 - u) * v * W[0];
   const y = (1 - u) * (1 - v) * N[1] + u * (1 - v) * E[1] + u * v * S[1] + (1 - u) * v * W[1];
@@ -125,9 +243,10 @@ function bilerpDiamond(poly, u, v) {
 }
 
 // ==========================================
-// BEAN-CHIBI AVATAR (Shared vector artwork for Onboarding, Wardrobe, Friends & Live Map Hero!)
+// BEAN-CHIBI AVATAR WITH CONTEXTUAL WORK ANIMATIONS
+// workMode: 'idle_work' | 'walking' | 'planting' | 'watering' | 'harvesting' | 'crafting' | 'selling'
 // ==========================================
-function ChibiAvatarArtwork({ avatar = {}, animated = false }) {
+function ChibiAvatarArtwork({ avatar = {}, animated = false, workMode = 'idle_work', cropKind = 'tomato' }) {
   const skinHex = (ESSAY_TOWN_WARDROBE.skins.find(s => s.id === avatar?.skin) || ESSAY_TOWN_WARDROBE.skins[0]).hex;
   const hairHex = (ESSAY_TOWN_WARDROBE.hairColors.find(h => h.id === avatar?.hairColor) || ESSAY_TOWN_WARDROBE.hairColors[0]).hex;
   const outfit = ESSAY_TOWN_WARDROBE.outfits.find(o => o.id === avatar?.outfit) || ESSAY_TOWN_WARDROBE.outfits[0];
@@ -136,13 +255,32 @@ function ChibiAvatarArtwork({ avatar = {}, animated = false }) {
   const ink = P.outline;
   const isFarmerPlaid = outfit.id === 'farmer';
 
+  const bodyAnimClass = !animated
+    ? undefined
+    : workMode === 'walking'
+      ? 'et-hero-walking'
+      : workMode === 'harvesting'
+        ? 'et-hero-harvest'
+        : workMode === 'planting'
+          ? 'et-hero-bend'
+          : 'et-hero-waddle';
+
+  const stepLClass = animated ? (workMode === 'walking' ? 'et-step-fast-l' : 'et-step-l') : undefined;
+  const stepRClass = animated ? (workMode === 'walking' ? 'et-step-fast-r' : 'et-step-r') : undefined;
+  const armLClass = animated ? (workMode === 'walking' ? 'et-arm-fast-l' : 'et-arm-l') : undefined;
+  const armRClass = animated
+    ? (workMode === 'walking'
+      ? 'et-arm-fast-r'
+      : (workMode === 'selling' ? 'et-arm-wave' : 'et-arm-work'))
+    : undefined;
+
   return (
-    <g className={animated ? 'et-hero-waddle' : undefined}>
+    <g className={bodyAnimClass}>
       <ellipse cx="32" cy="61" rx="15" ry="5" fill={ink} opacity="0.24" />
-      <g className={animated ? 'et-step-l' : undefined}>
+      <g className={stepLClass}>
         <ellipse cx="24" cy="56" rx="5.2" ry="4" fill="#7a5030" stroke={ink} strokeWidth="2.1" />
       </g>
-      <g className={animated ? 'et-step-r' : undefined}>
+      <g className={stepRClass}>
         <ellipse cx="40" cy="56" rx="5.2" ry="4" fill="#7a5030" stroke={ink} strokeWidth="2.1" />
       </g>
       <path
@@ -163,12 +301,67 @@ function ChibiAvatarArtwork({ avatar = {}, animated = false }) {
       ) : (
         <path d="M23 39 L41 39 L42 54 L22 54 Z" fill={outfit.accent} opacity="0.88" />
       )}
-      <g className={animated ? 'et-arm-l' : undefined}>
+      <g className={armLClass}>
         <ellipse cx="14.5" cy="46" rx="4.5" ry="4" fill={skinHex} stroke={ink} strokeWidth="2" />
       </g>
-      <g className={animated ? 'et-arm-r' : undefined}>
+      <g className={armRClass}>
         <ellipse cx="49.5" cy="46" rx="4.5" ry="4" fill={skinHex} stroke={ink} strokeWidth="2" />
+        {/* Contextual Hand Props */}
+        {animated && workMode === 'watering' && (
+          <g transform="translate(53, 44) rotate(26)">
+            <rect x="-5" y="-5" width="12" height="9" rx="2.5" fill="#38bdf8" stroke={ink} strokeWidth="1.6" />
+            <line x1="7" y1="-2" x2="14" y2="-5" stroke="#0284c7" strokeWidth="2.4" strokeLinecap="round" />
+            <circle cx="15" cy="-5" r="2" fill="#7dd3fc" stroke={ink} strokeWidth="1" />
+            <circle cx="17" cy="2" r="1.9" fill="#38bdf8" className="et-drop-fall" />
+            <circle cx="19" cy="4" r="1.7" fill="#7dd3fc" className="et-drop-fall" style={{ animationDelay: '-0.25s' }} />
+            <circle cx="15" cy="5" r="1.5" fill="#38bdf8" className="et-drop-fall" style={{ animationDelay: '-0.48s' }} />
+          </g>
+        )}
+        {animated && workMode === 'planting' && (
+          <g transform="translate(52, 46)">
+            <circle cx="2" cy="1" r="2.2" fill="#fde047" stroke={ink} strokeWidth="1" className="et-seed-drop" />
+            <circle cx="6" cy="0" r="2" fill="#eab308" stroke={ink} strokeWidth="1" className="et-seed-drop" style={{ animationDelay: '-0.28s' }} />
+            <circle cx="4" cy="3" r="1.9" fill="#facc15" stroke={ink} strokeWidth="1" className="et-seed-drop" style={{ animationDelay: '-0.52s' }} />
+          </g>
+        )}
+        {animated && workMode === 'crafting' && (
+          <g transform="translate(53, 40) rotate(-18)">
+            <rect x="-1.8" y="-8" width="3.6" height="14" rx="1.4" fill="#94a3b8" stroke={ink} strokeWidth="1.4" />
+            <circle cx="0" cy="-9" r="3.6" fill="#cbd5e1" stroke={ink} strokeWidth="1.4" />
+            <circle cx="4" cy="-12" r="2" fill="#fde047" className="et-sparkle" />
+          </g>
+        )}
+        {animated && workMode === 'idle_work' && (
+          <g transform="translate(52, 41) rotate(-14)">
+            <rect x="-4" y="-6" width="8" height="10" rx="1.5" fill="#fff8e7" stroke={ink} strokeWidth="1.4" />
+            <line x1="-2" y1="-2" x2="2" y2="-2" stroke="#0284c7" strokeWidth="1.3" />
+            <line x1="-2" y1="1" x2="2" y2="1" stroke="#0284c7" strokeWidth="1.3" />
+          </g>
+        )}
+        {animated && workMode === 'selling' && (
+          <g transform="translate(56, 36)">
+            <circle cx="0" cy="0" r="4.8" fill="#facc15" stroke={ink} strokeWidth="1.3" className="et-sparkle" />
+            <text x="0" y="2.6" textAnchor="middle" fontSize="6.5" fontWeight="900" fill={ink}>$</text>
+          </g>
+        )}
       </g>
+
+      {/* Joyfully lifted harvested produce */}
+      {animated && workMode === 'harvesting' && (
+        <g transform="translate(32, -2)">
+          {cropKind === 'wheat' ? (
+            <ellipse cx="0" cy="0" rx="8" ry="5" fill="#facc15" stroke={ink} strokeWidth="1.6" />
+          ) : (
+            <g>
+              <circle cx="0" cy="0" r="6.8" fill="#ef4444" stroke={ink} strokeWidth="1.7" />
+              <path d="M-3 -5 Q0 -9 3 -5" fill="#22c55e" stroke={ink} strokeWidth="1" />
+            </g>
+          )}
+          <circle cx="-11" cy="-3" r="2.2" fill="#fde047" className="et-sparkle" />
+          <circle cx="11" cy="-4" r="2" fill="#fff8e7" className="et-sparkle" style={{ animationDelay: '-0.4s' }} />
+        </g>
+      )}
+
       {hairStyle === 'ponytail' && (
         <ellipse cx="50" cy="24" rx="6.5" ry="9" fill={hairHex} stroke={ink} strokeWidth="2.1" transform="rotate(20 50 24)" />
       )}
@@ -222,72 +415,22 @@ function ChibiAvatarArtwork({ avatar = {}, animated = false }) {
   );
 }
 
-export function ChibiAvatarSvg({ avatar = {}, size = 50, animated = false, className = '' }) {
+export function ChibiAvatarSvg({ avatar = {}, size = 50, animated = false, workMode = 'idle_work', className = '' }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 68" className={className} aria-hidden="true">
-      <ChibiAvatarArtwork avatar={avatar} animated={animated} />
+      <ChibiAvatarArtwork avatar={avatar} animated={animated} workMode={workMode} />
     </svg>
-  );
-}
-
-// Live customized Player Hero rendered directly inside the diorama SVG!
-function LiveHeroCharacter({ avatar = {}, x = 452, y = 434, label = 'Bạn', bubbleType = 'happy', fxBadge = null }) {
-  const scale = 1.06;
-  return (
-    <g
-      style={{
-        transform: `translate(${x}px, ${y}px)`,
-        transition: 'transform 0.9s cubic-bezier(0.34, 1.2, 0.64, 1)',
-        pointerEvents: 'none'
-      }}
-    >
-      {/* Golden Hero Spotlight Ring */}
-      <ellipse cx="0" cy="14" rx="25" ry="9" fill="#fde047" opacity="0.45" className="et-hero-ring" />
-      <ellipse cx="0" cy="14" rx="20" ry="7" fill="none" stroke="#f59e0b" strokeWidth="2.2" />
-
-      {/* Custom Player Vector Bean-Chibi */}
-      <g transform={`translate(${-32 * scale}, ${-52 * scale}) scale(${scale})`}>
-        <ChibiAvatarArtwork avatar={avatar} animated />
-      </g>
-
-      {/* Name / Role Pill under Hero */}
-      <g transform="translate(0, 26)">
-        <rect x="-24" y="-9" width="48" height="17" rx="8" fill="#fde047" stroke={P.outline} strokeWidth="1.9" />
-        <text x="0" y="3" textAnchor="middle" fontSize="9.5" fontWeight="900" fill={P.outline}>
-          {label}
-        </text>
-      </g>
-
-      {/* Mood Bubble */}
-      <CozyStatusBubble x={24} y={-50} type={bubbleType} className="et-bob" />
-
-      {/* Temporary Action FX Floating Badge */}
-      {fxBadge && (
-        <g key={fxBadge.ts} className="et-fx-float" transform="translate(0, -68)">
-          <rect x="-34" y="-12" width="68" height="24" rx="10" fill="#fff8e7" stroke="#f59e0b" strokeWidth="2.2" />
-          <text x="0" y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#b45309">
-            {fxBadge.text}
-          </text>
-        </g>
-      )}
-    </g>
   );
 }
 
 // ==========================================
 // 5-STAGE PROGRESSIVE CROP GROWTH OVERLAY INSIDE EACH FENCE
-// 1. Locked: overgrown weeds/stump
-// 2. Empty: bare raked dry soil (ZERO plants)
-// 3. Planted: dark mounds + seeds waiting for water
-// 4. Growing (0-99%): sprouts (<35%) -> leafy bushes (35-69%) -> blossoms/ripening (70-99%)
-// 5. Ready (100%): transparent -> reveals full illustrated ripe harvest!
 // ==========================================
 function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
   const { poly, vineMask } = zone;
   const cx = poly.reduce((s, p) => s + p[0], 0) / 4;
   const cy = poly.reduce((s, p) => s + p[1], 0) / 4;
 
-  // Ready 100%: hide soil overlay completely so full illustrated ripe harvest shines!
   if (plot && plot.unlocked && plot.state === 'growing') {
     const remainMs = Math.max(0, (plot.readyAtMs || 0) - nowMs);
     if (remainMs <= 0) {
@@ -301,7 +444,6 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
     }
   }
 
-  // Generate 3x3 isometric planting spot coordinates inside the diamond
   const spots = [];
   for (let r = 0; r < 3; r += 1) {
     for (let c = 0; c < 3; c += 1) {
@@ -309,12 +451,10 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
     }
   }
 
-  // Softly mask tall tomato vines peeking above fence for non-ready states
   const renderMask = () => vineMask ? (
     <ellipse cx={vineMask.cx} cy={vineMask.cy} rx={vineMask.rx} ry={vineMask.ry} fill={vineMask.fill} opacity="0.96" />
   ) : null;
 
-  // Wooden back-rail hint so soil plot keeps cozy fenced framing after vineMask
   const renderBackFence = () => {
     if (!vineMask) return null;
     const [N, E, , W] = poly;
@@ -328,7 +468,6 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
     );
   };
 
-  // STATE 1: LOCKED (overgrown wild grass & stumps)
   if (!plot || !plot.unlocked) {
     return (
       <g style={{ pointerEvents: 'none' }}>
@@ -340,7 +479,6 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
             <path d="M-8 4 Q-4 -8 0 4 Q4 -10 9 4 Z" fill="#6d8d3d" stroke="#4e342e" strokeWidth="1.2" opacity="0.9" />
           </g>
         ))}
-        {/* Cute wood stump in middle */}
         <g transform={`translate(${cx}, ${cy + 4})`}>
           <ellipse cx="0" cy="4" rx="14" ry="8" fill="#7a5030" stroke={P.outline} strokeWidth="2" />
           <ellipse cx="0" cy="0" rx="12" ry="6" fill="#c79563" stroke={P.outline} strokeWidth="1.8" />
@@ -350,7 +488,6 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
     );
   }
 
-  // STATE 2: EMPTY (bare raked brown soil, ZERO plants!)
   if (plot.state === 'empty') {
     return (
       <g style={{ pointerEvents: 'none' }}>
@@ -366,7 +503,6 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
     );
   }
 
-  // STATE 3: PLANTED (seed mounds waiting for water)
   if (plot.state === 'planted') {
     return (
       <g style={{ pointerEvents: 'none' }}>
@@ -385,7 +521,6 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
     );
   }
 
-  // STATE 4: GROWING (0% -> 99% progressive 3-phase plants inside wet watered soil)
   const remainMs = Math.max(0, (plot.readyAtMs || 0) - nowMs);
   const totalDur = Math.max(1000, Number(plot.durationMs) || 15000);
   const pct = Math.max(0, Math.min(1, 1 - remainMs / totalDur));
@@ -394,11 +529,9 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
     <g style={{ pointerEvents: 'none' }}>
       {renderMask()}
       {renderBackFence()}
-      {/* Wet rich dark brown watered soil */}
       <polygon points={polyStr(poly)} fill="#8b5c34" stroke="#5c3a1e" strokeWidth="2.5" />
       {spots.map(([sx, sy], idx) => {
         if (pct < 0.35) {
-          // Phase A: Tiny emerging green sprouts
           return (
             <g key={idx} transform={`translate(${sx}, ${sy})`}>
               <ellipse cx="0" cy="3" rx="8.5" ry="4.5" fill="#5e3a1c" opacity="0.85" />
@@ -409,7 +542,6 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
           );
         }
         if (pct < 0.7) {
-          // Phase B: Taller leafy bushes / green stalks
           return kind === 'wheat' ? (
             <g key={idx} transform={`translate(${sx}, ${sy})`}>
               <ellipse cx="0" cy="3" rx="9" ry="4.5" fill="#5e3a1c" opacity="0.7" />
@@ -426,7 +558,6 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
             </g>
           );
         }
-        // Phase C: Blossoms & ripening fruit!
         return kind === 'wheat' ? (
           <g key={idx} transform={`translate(${sx}, ${sy})`}>
             <ellipse cx="0" cy="4" rx="10" ry="5" fill="#5e3a1c" opacity="0.6" />
@@ -453,7 +584,7 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
 }
 
 // ==========================================
-// ILLUSTRATED OVERLAY HELPERS (BUBBLES, TIMERS, BELT ITEMS, WORKERS)
+// BUBBLES, TIMERS, BELT ITEMS & ANIMATED .WEBP HELPERS
 // ==========================================
 function CozyStatusBubble({ x, y, type = 'task', product = 'tomato', className = 'et-bob' }) {
   const bgMap = {
@@ -611,7 +742,6 @@ function FactoryBadgePill({ x, y, level = 1, busy = false, ready = false, remain
   );
 }
 
-// Guaranteed smooth 60 FPS CSS transform conveyor items seated dead-center on belt rails
 function AnimatedBeltItems({ x1, y1, x2, y2, count = 3, duration = 2.6, kind = 'tomato' }) {
   return (
     <g style={{ pointerEvents: 'none' }}>
@@ -655,7 +785,7 @@ function AnimatedBeltItems({ x1, y1, x2, y2, count = 3, duration = 2.6, kind = '
               <g transform="translate(0, -1)">
                 <ellipse cx="0" cy="5.5" rx="9" ry="3" fill={P.outline} opacity="0.26" />
                 <ellipse cx="0" cy="-1" rx="9.5" ry="5.5" fill="#eab308" stroke={P.outline} strokeWidth="1.8" />
-                <line x1="-3" y1="-5" x2="-3" y2="3" stroke={P.outline} strokeWidth="1.2" />
+                <line x1="-3.5" y1="-5" x2="-3.5" y2="3" stroke={P.outline} strokeWidth="1.2" />
                 <line x1="2.5" y1="-5" x2="2.5" y2="3" stroke={P.outline} strokeWidth="1.2" />
               </g>
             )}
@@ -680,21 +810,32 @@ function AnimatedBeltItems({ x1, y1, x2, y2, count = 3, duration = 2.6, kind = '
   );
 }
 
-// Lively squash-and-stretch animated Mystery Farm bean-chibi helper worker (.webp)
-function IllustratedWorker({ spriteKey, x, y, size = 72, bubbleType = null, duration = '1.0s', delay = '0s', flip = false }) {
+function AutoBadge({ label, color = '#16a34a', y = -52 }) {
+  return (
+    <g transform={`translate(0, ${y})`} style={{ pointerEvents: 'none' }}>
+      <rect x="-27" y="-9" width="54" height="17" rx="8" fill={color} stroke="#fff8e7" strokeWidth="1.8" />
+      <text x="0" y="3" textAnchor="middle" fontSize="9" fontWeight="900" fill="#ffffff">
+        {label}
+      </text>
+    </g>
+  );
+}
+
+function IllustratedWorker({ spriteKey, x, y, size = 66, bubbleType = null, autoLabel = '', autoColor = '#16a34a', duration = '1.0s', delay = '0s' }) {
   return (
     <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
-      <g className={flip ? 'et-waddle-flip' : 'et-waddle'} style={{ animationDuration: duration, animationDelay: delay }}>
-        <ellipse cx="0" cy={size * 0.42} rx={size * 0.3} ry={size * 0.1} fill={P.outline} opacity="0.22" />
+      <g className="et-waddle" style={{ animationDuration: duration, animationDelay: delay }}>
+        <ellipse cx="0" cy={size * 0.4} rx={size * 0.28} ry={size * 0.09} fill={P.outline} opacity="0.22" />
         <image
           href={ESSAY_TOWN_SPRITES[spriteKey]}
           x={-size / 2}
-          y={-size * 0.52}
+          y={-size * 0.56}
           width={size}
           height={size}
           preserveAspectRatio="xMidYMid meet"
         />
-        {bubbleType && <CozyStatusBubble x={0} y={-size * 0.56} type={bubbleType} className="" />}
+        {autoLabel && <AutoBadge label={autoLabel} color={autoColor} y={-size * 0.58} />}
+        {bubbleType && !autoLabel && <CozyStatusBubble x={0} y={-size * 0.56} type={bubbleType} className="" />}
       </g>
     </g>
   );
@@ -702,13 +843,13 @@ function IllustratedWorker({ spriteKey, x, y, size = 72, bubbleType = null, dura
 
 // ==========================================
 // MAIN ILLUSTRATED MULTI-REGION DIORAMA MAP
-// Aspect-ratio locked (1120/680) + preserveAspectRatio="xMidYMid meet" -> 1:1 exact coordinates!
-// NO zoom / pan controls.
+// Smooth 60 FPS BFS Road-Path Walker + Contextual Hero Work Animations + Fixed NPC Patrols
 // ==========================================
 export default function EssayTownIsoMap({
   activeRegionId = 'tomato_education',
   avatar = {},
   factories = {},
+  helpers = {},
   inventory = {},
   isVisitMode = false,
   lastAction = null,
@@ -726,7 +867,37 @@ export default function EssayTownIsoMap({
 }) {
   const [hoveredZone, setHoveredZone] = useState(null);
   const [regionOverride, setRegionOverride] = useState(null);
+  const [heroWorkMode, setHeroWorkMode] = useState('idle_work');
   const currentRegion = onSelectRegion ? activeRegionId : (regionOverride || activeRegionId || 'tomato_education');
+
+  // Refs for zero-rerender 60 FPS RAF movement
+  const heroGroupRef = useRef(null);
+  const heroFlipRef = useRef(null);
+  const heroStateRef = useRef({
+    region: 'tomato_education',
+    node: 'factory_desk',
+    x: 478,
+    y: 466,
+    facing: 1,
+    path: [],
+    segIdx: 0,
+    segDist: 0,
+    walkPhase: 0,
+    isWalking: false,
+    arrivalWork: 'idle_work',
+    lastActionTs: 0
+  });
+
+  const npcCarrierGroupRef = useRef(null);
+  const npcCarrierFlipRef = useRef(null);
+  const npcPlanterGroupRef = useRef(null);
+  const npcPlanterFlipRef = useRef(null);
+  const npcStateRef = useRef({
+    carrierDist: 0,
+    carrierDir: 1,
+    planterDist: 0,
+    planterDir: 1
+  });
 
   const tomatoDone = useMemo(() => TOMATO_IDS.filter(id => (sentenceScores?.[id] || 0) >= 1).length, [sentenceScores]);
   const wheatDone = useMemo(() => WHEAT_IDS.filter(id => (sentenceScores?.[id] || 0) >= 1).length, [sentenceScores]);
@@ -750,20 +921,178 @@ export default function EssayTownIsoMap({
   const hasSellableStock = Object.values(inventory || {}).some(v => (Number(v) || 0) > 0);
   const playerBubbleType = lastGradeScore !== null && lastGradeScore < 6 ? 'effort' : 'happy';
 
-  // Compute live Hero position from lastAction
-  const heroCoords = useMemo(() => {
-    const regTargets = REGION_ZONE_TARGETS[currentRegion] || REGION_ZONE_TARGETS.tomato_education;
-    if (lastAction && lastAction.regionId === currentRegion) {
-      const plotZones = currentRegion === 'wheat_environment' ? WHEAT_PLOT_ZONES : TOMATO_PLOT_ZONES;
-      if (typeof lastAction.plotIndex === 'number' && plotZones[lastAction.plotIndex]) {
-        return plotZones[lastAction.plotIndex].heroTarget;
+  const planterHired = Number(helpers?.auto_planter?.level || 0) >= 1 && Boolean(helpers?.auto_planter?.enabled);
+  const harvesterHired = Number(helpers?.auto_harvester?.level || 0) >= 1 && Boolean(helpers?.auto_harvester?.enabled);
+  const sellerHired = Number(helpers?.auto_seller?.level || 0) >= 1 && Boolean(helpers?.auto_seller?.enabled);
+
+  // Trigger Hero BFS road-path walk when region or lastAction changes
+  useEffect(() => {
+    const graph = ROAD_GRAPHS[currentRegion];
+    if (!graph) return;
+    const st = heroStateRef.current;
+
+    if (st.region !== currentRegion) {
+      const def = graph.defaultNode;
+      const [dx, dy] = graph.nodes[def];
+      st.region = currentRegion;
+      st.node = def;
+      st.x = dx;
+      st.y = dy;
+      st.path = [];
+      st.isWalking = false;
+      st.arrivalWork = 'idle_work';
+      if (heroGroupRef.current) {
+        heroGroupRef.current.setAttribute('transform', `translate(${dx}, ${dy})`);
       }
-      if (lastAction.zone && regTargets[lastAction.zone]) {
-        return regTargets[lastAction.zone];
+      npcStateRef.current.carrierDist = 0;
+      npcStateRef.current.carrierDir = 1;
+      npcStateRef.current.planterDist = 0;
+      npcStateRef.current.planterDir = 1;
+    }
+
+    if (lastAction && lastAction.regionId === currentRegion && lastAction.ts !== st.lastActionTs) {
+      st.lastActionTs = lastAction.ts;
+      let targetNode = graph.defaultNode;
+      if (typeof lastAction.plotIndex === 'number' && graph.plotNodes[lastAction.plotIndex]) {
+        targetNode = graph.plotNodes[lastAction.plotIndex];
+      } else if (lastAction.zone && graph.zoneNodes[lastAction.zone]) {
+        targetNode = graph.zoneNodes[lastAction.zone];
+      }
+      const pts = findRoadPath(graph, st.node, targetNode);
+      st.arrivalWork = lastAction.actionType || 'idle_work';
+      st.node = targetNode;
+      if (pts.length > 1) {
+        // Ensure first waypoint matches actual current position so zero jump occurs!
+        pts[0] = [st.x, st.y];
+        st.path = pts;
+        st.segIdx = 0;
+        st.segDist = 0;
+        st.isWalking = true;
+        setHeroWorkMode('walking');
+      } else {
+        setHeroWorkMode(st.arrivalWork);
       }
     }
-    return regTargets.default;
   }, [currentRegion, lastAction]);
+
+  // Unified 60 FPS RAF loop for Hero road walking & NPC road patrols
+  useEffect(() => {
+    const graph = ROAD_GRAPHS[currentRegion];
+    if (!graph) return undefined;
+
+    const carrierPts = (graph.patrolCarrier || []).map(n => graph.nodes[n]).filter(Boolean);
+    const planterPts = (graph.patrolPlanter || []).map(n => graph.nodes[n]).filter(Boolean);
+    const carrierMetrics = buildPolylineMetrics(carrierPts);
+    const planterMetrics = buildPolylineMetrics(planterPts);
+
+    let rafId = 0;
+    let prevTs = performance.now();
+
+    const HERO_SPEED = 255; // px/s
+    const CARRIER_SPEED = 66;
+    const PLANTER_SPEED = 58;
+
+    const tick = (now) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - prevTs) / 1000));
+      prevTs = now;
+
+      // 1. Hero smooth road walking
+      const st = heroStateRef.current;
+      if (st.isWalking && st.path.length > 1) {
+        let step = HERO_SPEED * dt;
+        while (step > 0 && st.segIdx < st.path.length - 1) {
+          const [ax, ay] = st.path[st.segIdx];
+          const [bx, by] = st.path[st.segIdx + 1];
+          const segLen = Math.hypot(bx - ax, by - ay);
+          if (segLen < 0.01) {
+            st.segIdx += 1;
+            st.segDist = 0;
+            continue;
+          }
+          const remain = segLen - st.segDist;
+          if (step < remain) {
+            st.segDist += step;
+            const t = st.segDist / segLen;
+            st.x = ax + (bx - ax) * t;
+            st.y = ay + (by - ay) * t;
+            if (Math.abs(bx - ax) > 0.5) st.facing = bx >= ax ? 1 : -1;
+            step = 0;
+          } else {
+            step -= remain;
+            st.segIdx += 1;
+            st.segDist = 0;
+            st.x = bx;
+            st.y = by;
+            if (Math.abs(bx - ax) > 0.5) st.facing = bx >= ax ? 1 : -1;
+          }
+        }
+        st.walkPhase += dt * 13;
+        const hopY = -Math.abs(Math.sin(st.walkPhase)) * 5.2;
+        if (heroGroupRef.current) {
+          heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${(st.y + hopY).toFixed(1)})`);
+        }
+        if (heroFlipRef.current) {
+          heroFlipRef.current.setAttribute('transform', `scale(${st.facing}, 1)`);
+        }
+        if (st.segIdx >= st.path.length - 1) {
+          st.isWalking = false;
+          st.path = [];
+          if (heroGroupRef.current) {
+            heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
+          }
+          setHeroWorkMode(st.arrivalWork || 'idle_work');
+        }
+      } else if (heroGroupRef.current) {
+        heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
+      }
+
+      // 2. NPC Carrier Patrol strictly along verified dirt road
+      const nSt = npcStateRef.current;
+      if (carrierMetrics.total > 1 && npcCarrierGroupRef.current) {
+        nSt.carrierDist += CARRIER_SPEED * dt * nSt.carrierDir;
+        if (nSt.carrierDist >= carrierMetrics.total) {
+          nSt.carrierDist = carrierMetrics.total;
+          nSt.carrierDir = -1;
+        } else if (nSt.carrierDist <= 0) {
+          nSt.carrierDist = 0;
+          nSt.carrierDir = 1;
+        }
+        const p = samplePolyline(carrierMetrics, nSt.carrierDist);
+        const hop = -Math.abs(Math.sin(nSt.carrierDist * 0.14)) * 4.2;
+        const tilt = Math.sin(nSt.carrierDist * 0.14) * 3.5;
+        const dir = (p.dx * nSt.carrierDir) >= 0 ? 1 : -1;
+        npcCarrierGroupRef.current.setAttribute('transform', `translate(${p.x.toFixed(1)}, ${(p.y + hop).toFixed(1)})`);
+        if (npcCarrierFlipRef.current) {
+          npcCarrierFlipRef.current.setAttribute('transform', `rotate(${tilt.toFixed(1)}) scale(${dir}, 1)`);
+        }
+      }
+
+      // 3. NPC Planter Patrol strictly along verified dirt road
+      if (planterMetrics.total > 1 && npcPlanterGroupRef.current) {
+        nSt.planterDist += PLANTER_SPEED * dt * nSt.planterDir;
+        if (nSt.planterDist >= planterMetrics.total) {
+          nSt.planterDist = planterMetrics.total;
+          nSt.planterDir = -1;
+        } else if (nSt.planterDist <= 0) {
+          nSt.planterDist = 0;
+          nSt.planterDir = 1;
+        }
+        const p = samplePolyline(planterMetrics, nSt.planterDist);
+        const hop = -Math.abs(Math.sin(nSt.planterDist * 0.14)) * 4.0;
+        const tilt = Math.sin(nSt.planterDist * 0.14) * 3.2;
+        const dir = (p.dx * nSt.planterDir) >= 0 ? 1 : -1;
+        npcPlanterGroupRef.current.setAttribute('transform', `translate(${p.x.toFixed(1)}, ${(p.y + hop).toFixed(1)})`);
+        if (npcPlanterFlipRef.current) {
+          npcPlanterFlipRef.current.setAttribute('transform', `rotate(${tilt.toFixed(1)}) scale(${dir}, 1)`);
+        }
+      }
+
+      rafId = requestAnimationFrame(tick);
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [currentRegion]);
 
   const activeFxBadge = lastAction && (nowMs - (lastAction.ts || 0) < 2600) && lastAction.text
     ? lastAction
@@ -795,6 +1124,9 @@ export default function EssayTownIsoMap({
           ? ESSAY_TOWN_SPRITES.scene_pumpkin_cafe
           : ESSAY_TOWN_SPRITES.scene_tomato_farm;
 
+  const heroCropKind = currentRegion === 'wheat_environment' ? 'wheat' : 'tomato';
+  const heroInitPos = ROAD_GRAPHS[currentRegion]?.nodes?.[ROAD_GRAPHS[currentRegion]?.defaultNode] || [478, 466];
+
   return (
     <div className="et-map relative w-full aspect-[1120/680] max-h-[640px] mx-auto rounded-2xl border-2 border-[#4e342e]/40 overflow-hidden select-none bg-[#b3c572] shadow-[0_6px_0_rgba(78,52,46,0.2)]">
       <style>{`
@@ -809,26 +1141,53 @@ export default function EssayTownIsoMap({
           75% { transform: translateY(-4.5px) rotate(0deg) scale(0.96, 1.05); }
         }
         @keyframes et-hero-waddle {
-          0%, 100% { transform: translateY(0px) rotate(-2.5deg) scale(1, 1); }
-          25% { transform: translateY(-3.5px) rotate(0deg) scale(0.97, 1.04); }
-          50% { transform: translateY(0px) rotate(2.5deg) scale(1.03, 0.97); }
-          75% { transform: translateY(-3.5px) rotate(0deg) scale(0.97, 1.04); }
+          0%, 100% { transform: translateY(0px) rotate(-2deg) scale(1, 1); }
+          50% { transform: translateY(-2.5px) rotate(2deg) scale(1.02, 0.98); }
         }
-        @keyframes et-step-l {
-          0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-3px); }
+        @keyframes et-hero-walking {
+          0%, 100% { transform: rotate(-4deg) scale(0.98, 1.03); }
+          50% { transform: rotate(4deg) scale(1.03, 0.97); }
         }
-        @keyframes et-step-r {
-          0%, 100% { transform: translateY(-3px); }
-          50% { transform: translateY(0px); }
+        @keyframes et-hero-bend {
+          0%, 100% { transform: translateY(0px) rotate(0deg); }
+          50% { transform: translateY(5px) rotate(7deg) scale(1.02, 0.95); }
         }
+        @keyframes et-hero-harvest {
+          0%, 100% { transform: translateY(0px) scale(1, 1); }
+          40% { transform: translateY(-7px) scale(0.96, 1.06); }
+          70% { transform: translateY(1px) scale(1.04, 0.95); }
+        }
+        @keyframes et-step-l { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-3px); } }
+        @keyframes et-step-r { 0%, 100% { transform: translateY(-3px); } 50% { transform: translateY(0px); } }
+        @keyframes et-step-fast-l { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-5px); } }
+        @keyframes et-step-fast-r { 0%, 100% { transform: translateY(-5px); } 50% { transform: translateY(1px); } }
         @keyframes et-arm-l {
           0%, 100% { transform: translateY(0px) rotate(-8deg); transform-origin: 18px 44px; }
-          50% { transform: translateY(-2px) rotate(12deg); transform-origin: 18px 44px; }
+          50% { transform: translateY(-2px) rotate(10deg); transform-origin: 18px 44px; }
         }
-        @keyframes et-arm-r {
-          0%, 100% { transform: translateY(-2px) rotate(12deg); transform-origin: 46px 44px; }
-          50% { transform: translateY(0px) rotate(-8deg); transform-origin: 46px 44px; }
+        @keyframes et-arm-work {
+          0%, 100% { transform: translateY(0px) rotate(-10deg); transform-origin: 46px 44px; }
+          50% { transform: translateY(-3px) rotate(18deg); transform-origin: 46px 44px; }
+        }
+        @keyframes et-arm-fast-l {
+          0%, 100% { transform: rotate(-18deg); transform-origin: 18px 44px; }
+          50% { transform: rotate(18deg); transform-origin: 18px 44px; }
+        }
+        @keyframes et-arm-fast-r {
+          0%, 100% { transform: rotate(18deg); transform-origin: 46px 44px; }
+          50% { transform: rotate(-18deg); transform-origin: 46px 44px; }
+        }
+        @keyframes et-arm-wave {
+          0%, 100% { transform: rotate(-28deg); transform-origin: 46px 44px; }
+          50% { transform: rotate(-52deg); transform-origin: 46px 44px; }
+        }
+        @keyframes et-drop-fall {
+          0% { transform: translate(0px, 0px); opacity: 0.95; }
+          100% { transform: translate(2px, 14px); opacity: 0; }
+        }
+        @keyframes et-seed-drop {
+          0% { transform: translate(0px, 0px); opacity: 1; }
+          100% { transform: translate(1px, 13px); opacity: 0; }
         }
         @keyframes et-eye-blink {
           0%, 92%, 100% { transform: scaleY(1); transform-origin: 32px 27.5px; }
@@ -858,36 +1217,29 @@ export default function EssayTownIsoMap({
           92% { opacity: 1; }
           100% { transform: translate(var(--et-x2), var(--et-y2)); opacity: 0; }
         }
-        @keyframes et-road-walk-a {
-          0% { transform: translate(310px, 558px) scaleX(1); }
-          48% { transform: translate(735px, 592px) scaleX(1); }
-          50% { transform: translate(735px, 592px) scaleX(-1); }
-          98% { transform: translate(310px, 558px) scaleX(-1); }
-          100% { transform: translate(310px, 558px) scaleX(1); }
-        }
-        @keyframes et-road-walk-b {
-          0% { transform: translate(332px, 162px) scaleX(-1); }
-          48% { transform: translate(118px, 315px) scaleX(-1); }
-          50% { transform: translate(118px, 315px) scaleX(1); }
-          98% { transform: translate(332px, 162px) scaleX(1); }
-          100% { transform: translate(332px, 162px) scaleX(-1); }
-        }
         .et-bob { animation: et-bob 1.3s ease-in-out infinite; }
         .et-waddle { animation: et-waddle 0.95s ease-in-out infinite; transform-origin: center bottom; }
-        .et-waddle-flip { animation: et-waddle 0.95s ease-in-out infinite; transform-origin: center bottom; }
-        .et-hero-waddle { animation: et-hero-waddle 1.05s ease-in-out infinite; transform-origin: 32px 58px; }
-        .et-step-l { animation: et-step-l 0.52s ease-in-out infinite; }
-        .et-step-r { animation: et-step-r 0.52s ease-in-out infinite; }
+        .et-hero-waddle { animation: et-hero-waddle 1.3s ease-in-out infinite; transform-origin: 32px 58px; }
+        .et-hero-walking { animation: et-hero-walking 0.3s ease-in-out infinite; transform-origin: 32px 58px; }
+        .et-hero-bend { animation: et-hero-bend 0.65s ease-in-out infinite; transform-origin: 32px 58px; }
+        .et-hero-harvest { animation: et-hero-harvest 0.6s ease-in-out infinite; transform-origin: 32px 58px; }
+        .et-step-l { animation: et-step-l 0.6s ease-in-out infinite; }
+        .et-step-r { animation: et-step-r 0.6s ease-in-out infinite; }
+        .et-step-fast-l { animation: et-step-fast-l 0.28s ease-in-out infinite; }
+        .et-step-fast-r { animation: et-step-fast-r 0.28s ease-in-out infinite; }
         .et-arm-l { animation: et-arm-l 0.95s ease-in-out infinite; }
-        .et-arm-r { animation: et-arm-r 0.95s ease-in-out infinite; }
+        .et-arm-work { animation: et-arm-work 0.62s ease-in-out infinite; }
+        .et-arm-fast-l { animation: et-arm-fast-l 0.28s ease-in-out infinite; }
+        .et-arm-fast-r { animation: et-arm-fast-r 0.28s ease-in-out infinite; }
+        .et-arm-wave { animation: et-arm-wave 0.45s ease-in-out infinite; }
+        .et-drop-fall { animation: et-drop-fall 0.65s linear infinite; }
+        .et-seed-drop { animation: et-seed-drop 0.72s ease-in infinite; }
         .et-eye-blink { animation: et-eye-blink 4.2s ease-in-out infinite; }
         .et-sparkle { animation: et-sparkle 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
         .et-hero-ring { animation: et-hero-ring 2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
         .et-fx-float { animation: et-fx-float 2.4s ease-out forwards; }
         .et-steam { animation: et-steam 2.3s ease-out infinite; }
         .et-conveyor-item { animation: et-conveyor-slide linear infinite; }
-        .et-walk-a { animation: et-road-walk-a 14s ease-in-out infinite; }
-        .et-walk-b { animation: et-road-walk-b 12s ease-in-out infinite; }
         .et-hotspot { fill: #fde047; fill-opacity: 0; stroke: #fde047; stroke-width: 0; transition: all 0.16s ease; }
         .et-hotspot:hover { fill-opacity: 0.14; stroke-width: 3; stroke-dasharray: 8 6; }
       `}</style>
@@ -943,20 +1295,18 @@ export default function EssayTownIsoMap({
         </div>
       )}
 
-      {/* 1:1 Aspect-Matched Illustrated Diorama Scene + Calibrated Dynamic Layers */}
+      {/* 1:1 Aspect-Matched Illustrated Diorama Scene */}
       <svg viewBox="0 0 1120 680" preserveAspectRatio="xMidYMid meet" className="w-full h-full block">
         <image href={activeSceneHref} x="0" y="0" width="1120" height="680" preserveAspectRatio="xMidYMid meet" />
 
         {/* ============ REGION 1: TOMATO FARM ============ */}
         {currentRegion === 'tomato_education' && (
           <g>
-            {/* 4 Progressive 5-Stage Crop Overlays inside the exact wooden fences */}
             {TOMATO_PLOT_ZONES.map((z, idx) => {
               const plot = plots?.tomato_education?.[idx] || { index: idx, unlocked: idx === 0, state: 'empty' };
               return <PlotSoilStageOverlay key={`tp-soil-${idx}`} zone={z} plot={plot} nowMs={nowMs} kind="tomato" />;
             })}
 
-            {/* 3 Visually Calibrated Animated Conveyor Belts (verified on verify_tomato_align.png) */}
             <AnimatedBeltItems
               x1={250} y1={321} x2={318} y2={357}
               count={Math.min(4, 1 + juiceLvl)}
@@ -976,7 +1326,6 @@ export default function EssayTownIsoMap({
               kind="crate"
             />
 
-            {/* Soft Steam Puffs rising from active machines */}
             {(juiceBusy || juiceLvl >= 2) && (
               <g style={{ pointerEvents: 'none' }}>
                 <circle cx="526" cy="272" r="9" fill="#fff8e7" className="et-steam" />
@@ -984,24 +1333,71 @@ export default function EssayTownIsoMap({
               </g>
             )}
 
-            {/* Lively Mystery-Farm Bean-Chibi Helper Workers */}
-            <IllustratedWorker spriteKey="worker_chef" x={668} y={376} size={62} duration="1.05s" delay="-0.35s" />
-            <g className="et-walk-a" style={{ pointerEvents: 'none' }}>
-              <IllustratedWorker spriteKey="worker_basket" x={0} y={0} size={66} duration="0.82s" bubbleType="happy_blue" />
-            </g>
-            <g className="et-walk-b" style={{ pointerEvents: 'none' }}>
-              <IllustratedWorker spriteKey="worker_farmer" x={0} y={0} size={62} duration="0.92s" delay="-0.25s" />
+            {/* Stationary Factory Chef + Delivery Engineer */}
+            <IllustratedWorker
+              spriteKey="worker_chef"
+              x={668} y={376} size={60}
+              autoLabel={harvesterHired ? `Auto Lv.${helpers.auto_harvester.level}` : ''}
+              autoColor="#d97706"
+              duration="1.05s" delay="-0.35s"
+            />
+            {sellerHired && (
+              <IllustratedWorker
+                spriteKey="worker_engineer"
+                x={872} y={596} size={58}
+                autoLabel={`Auto Lv.${helpers.auto_seller.level}`}
+                autoColor="#0284c7"
+                duration="1.1s"
+              />
+            )}
+
+            {/* Fixed Road-Patrol NPC Carrier (Auto-Harvester) */}
+            <g ref={npcCarrierGroupRef} transform="translate(176, 252)" style={{ pointerEvents: 'none' }}>
+              <g ref={npcCarrierFlipRef}>
+                <ellipse cx="0" cy="24" rx="18" ry="6" fill={P.outline} opacity="0.22" />
+                <image href={ESSAY_TOWN_SPRITES.worker_basket} x="-31" y="-34" width="62" height="62" preserveAspectRatio="xMidYMid meet" />
+              </g>
+              {harvesterHired ? (
+                <AutoBadge label={`Auto Lv.${helpers.auto_harvester.level}`} color="#d97706" y={-40} />
+              ) : (
+                <CozyStatusBubble x={0} y={-46} type="happy_blue" className="" />
+              )}
             </g>
 
-            {/* LIVE Customized Player Hero Character (walks to acted plot/factory!) */}
-            <LiveHeroCharacter
-              avatar={avatar}
-              x={heroCoords[0]}
-              y={heroCoords[1]}
-              label={isVisitMode ? 'Khách' : 'Bạn'}
-              bubbleType={playerBubbleType}
-              fxBadge={activeFxBadge}
-            />
+            {/* Fixed Road-Patrol NPC Planter (Auto-Planter) */}
+            <g ref={npcPlanterGroupRef} transform="translate(814, 224)" style={{ pointerEvents: 'none' }}>
+              <g ref={npcPlanterFlipRef}>
+                <ellipse cx="0" cy="24" rx="18" ry="6" fill={P.outline} opacity="0.22" />
+                <image href={ESSAY_TOWN_SPRITES.worker_farmer} x="-30" y="-34" width="60" height="60" preserveAspectRatio="xMidYMid meet" />
+              </g>
+              {planterHired && <AutoBadge label={`Auto Lv.${helpers.auto_planter.level}`} color="#16a34a" y={-40} />}
+            </g>
+
+            {/* LIVE Customized Player Hero (BFS road-walking + contextual work animations!) */}
+            <g ref={heroGroupRef} transform={`translate(${heroInitPos[0]}, ${heroInitPos[1]})`} style={{ pointerEvents: 'none' }}>
+              <ellipse cx="0" cy="14" rx="24" ry="8.5" fill="#fde047" opacity="0.45" className="et-hero-ring" />
+              <ellipse cx="0" cy="14" rx="19" ry="6.5" fill="none" stroke="#f59e0b" strokeWidth="2.2" />
+              <g ref={heroFlipRef}>
+                <g transform="translate(-33.9, -55.1) scale(1.06)">
+                  <ChibiAvatarArtwork avatar={avatar} animated workMode={heroWorkMode} cropKind={heroCropKind} />
+                </g>
+              </g>
+              <g transform="translate(0, 26)">
+                <rect x="-24" y="-9" width="48" height="17" rx="8" fill="#fde047" stroke={P.outline} strokeWidth="1.9" />
+                <text x="0" y="3" textAnchor="middle" fontSize="9.5" fontWeight="900" fill={P.outline}>
+                  {isVisitMode ? 'Khách' : 'Bạn'}
+                </text>
+              </g>
+              <CozyStatusBubble x={24} y={-50} type={playerBubbleType} className="et-bob" />
+              {activeFxBadge && (
+                <g key={activeFxBadge.ts} className="et-fx-float" transform="translate(0, -68)">
+                  <rect x="-36" y="-12" width="72" height="24" rx="10" fill="#fff8e7" stroke="#f59e0b" strokeWidth="2.2" />
+                  <text x="0" y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#b45309">
+                    {activeFxBadge.text}
+                  </text>
+                </g>
+              )}
+            </g>
 
             {/* 4 Clickable Farm Plot Hotspots + Live Timer / Progress Badges */}
             {TOMATO_PLOT_ZONES.map((z, idx) => {
@@ -1021,7 +1417,6 @@ export default function EssayTownIsoMap({
               );
             })}
 
-            {/* Juicer Press Hotspot + Level Badge */}
             <rect
               x="472" y="268" width="108" height="148" rx="14"
               className="et-hotspot cursor-pointer"
@@ -1030,16 +1425,8 @@ export default function EssayTownIsoMap({
               onMouseEnter={() => setHoveredZone('juice_factory')}
               onMouseLeave={() => setHoveredZone(null)}
             />
-            <FactoryBadgePill
-              x={526} y={260}
-              level={juiceLvl}
-              busy={juiceBusy}
-              ready={juiceReady}
-              remainMs={(juiceFac.readyAtMs || 0) - nowMs}
-              product="juice"
-            />
+            <FactoryBadgePill x={526} y={260} level={juiceLvl} busy={juiceBusy} ready={juiceReady} remainMs={(juiceFac.readyAtMs || 0) - nowMs} product="juice" />
 
-            {/* Canning Machine Hotspot + Level Badge */}
             <rect
               x="602" y="268" width="90" height="106" rx="14"
               className="et-hotspot cursor-pointer"
@@ -1048,16 +1435,8 @@ export default function EssayTownIsoMap({
               onMouseEnter={() => setHoveredZone('can_factory')}
               onMouseLeave={() => setHoveredZone(null)}
             />
-            <FactoryBadgePill
-              x={648} y={258}
-              level={canLvl}
-              busy={canBusy}
-              ready={canReady}
-              remainMs={(canFac.readyAtMs || 0) - nowMs}
-              product="can"
-            />
+            <FactoryBadgePill x={648} y={258} level={canLvl} busy={canBusy} ready={canReady} remainMs={(canFac.readyAtMs || 0) - nowMs} product="can" />
 
-            {/* Delivery Truck Hotspot */}
             <rect
               x="832" y="462" width="265" height="170" rx="20"
               className="et-hotspot cursor-pointer"
@@ -1068,7 +1447,6 @@ export default function EssayTownIsoMap({
             />
             {hasSellableStock && !isVisitMode && <CozyStatusBubble x={962} y={456} type="harvest" product="coin" />}
 
-            {/* Fallback Mastery CTA if player somehow maxed before auto-unlock */}
             {!isVisitMode && tomatoMastered && !wheatUnlocked && (
               <g
                 className="cursor-pointer et-bob"
@@ -1088,44 +1466,63 @@ export default function EssayTownIsoMap({
         {/* ============ REGION 2: BAKERY VALLEY ============ */}
         {currentRegion === 'wheat_environment' && (
           <g>
-            {/* 4 Progressive 5-Stage Wheat Plot Overlays */}
             {wheatUnlocked && WHEAT_PLOT_ZONES.map((z, idx) => {
               const plot = plots?.wheat_environment?.[idx] || { index: idx, unlocked: idx === 0, state: 'empty' };
               return <PlotSoilStageOverlay key={`wp-soil-${idx}`} zone={z} plot={plot} nowMs={nowMs} kind="wheat" />;
             })}
 
-            {/* 3 Visually Calibrated Bakery Conveyor Belts (verified on verify_bakery_align.png) */}
-            <AnimatedBeltItems
-              x1={142} y1={272} x2={318} y2={368}
-              count={Math.min(4, 1 + bakeryLvl)}
-              duration={bakeryLvl >= 3 ? 1.8 : 2.8}
-              kind="wheat"
-            />
-            <AnimatedBeltItems
-              x1={466} y1={370} x2={584} y2={312}
-              count={Math.min(3, 1 + bakeryLvl)}
-              duration={bakeryLvl >= 3 ? 1.7 : 2.6}
-              kind="dough"
-            />
-            <AnimatedBeltItems
-              x1={622} y1={476} x2={766} y2={554}
-              count={Math.min(4, 1 + bakeryLvl)}
-              duration={bakeryLvl >= 3 ? 1.8 : 2.7}
-              kind="bread"
+            <AnimatedBeltItems x1={142} y1={272} x2={318} y2={368} count={Math.min(4, 1 + bakeryLvl)} duration={bakeryLvl >= 3 ? 1.8 : 2.8} kind="wheat" />
+            <AnimatedBeltItems x1={466} y1={370} x2={584} y2={312} count={Math.min(3, 1 + bakeryLvl)} duration={bakeryLvl >= 3 ? 1.7 : 2.6} kind="dough" />
+            <AnimatedBeltItems x1={622} y1={476} x2={766} y2={554} count={Math.min(4, 1 + bakeryLvl)} duration={bakeryLvl >= 3 ? 1.8 : 2.7} kind="bread" />
+
+            <IllustratedWorker
+              spriteKey="worker_chef"
+              x={635} y={405} size={64}
+              autoLabel={harvesterHired ? `Auto Lv.${helpers.auto_harvester.level}` : ''}
+              autoColor="#d97706"
+              duration="0.98s"
+              bubbleType={wheatUnlocked ? 'happy' : null}
             />
 
-            {/* Lively Helper Bakers + Live Customized Player Hero */}
-            <IllustratedWorker spriteKey="worker_chef" x={635} y={405} size={66} duration="0.98s" bubbleType={wheatUnlocked ? 'happy' : null} />
-            <IllustratedWorker spriteKey="worker_engineer" x={450} y={425} size={62} duration="1.1s" delay="-0.3s" />
+            {/* Road-Patrol NPCs along verified bakery corridors */}
+            <g ref={npcCarrierGroupRef} transform="translate(298, 496)" style={{ pointerEvents: 'none' }}>
+              <g ref={npcCarrierFlipRef}>
+                <image href={ESSAY_TOWN_SPRITES.worker_basket} x="-30" y="-34" width="60" height="60" preserveAspectRatio="xMidYMid meet" />
+              </g>
+              {harvesterHired && <AutoBadge label={`Auto Lv.${helpers.auto_harvester.level}`} color="#d97706" y={-38} />}
+            </g>
+            <g ref={npcPlanterGroupRef} transform="translate(802, 212)" style={{ pointerEvents: 'none' }}>
+              <g ref={npcPlanterFlipRef}>
+                <image href={ESSAY_TOWN_SPRITES.worker_farmer} x="-29" y="-33" width="58" height="58" preserveAspectRatio="xMidYMid meet" />
+              </g>
+              {planterHired && <AutoBadge label={`Auto Lv.${helpers.auto_planter.level}`} color="#16a34a" y={-38} />}
+            </g>
+
             {wheatUnlocked && (
-              <LiveHeroCharacter
-                avatar={avatar}
-                x={heroCoords[0]}
-                y={heroCoords[1]}
-                label={isVisitMode ? 'Khách' : 'Bạn'}
-                bubbleType={playerBubbleType}
-                fxBadge={activeFxBadge}
-              />
+              <g ref={heroGroupRef} transform={`translate(${heroInitPos[0]}, ${heroInitPos[1]})`} style={{ pointerEvents: 'none' }}>
+                <ellipse cx="0" cy="14" rx="24" ry="8.5" fill="#fde047" opacity="0.45" className="et-hero-ring" />
+                <ellipse cx="0" cy="14" rx="19" ry="6.5" fill="none" stroke="#f59e0b" strokeWidth="2.2" />
+                <g ref={heroFlipRef}>
+                  <g transform="translate(-33.9, -55.1) scale(1.06)">
+                    <ChibiAvatarArtwork avatar={avatar} animated workMode={heroWorkMode} cropKind="wheat" />
+                  </g>
+                </g>
+                <g transform="translate(0, 26)">
+                  <rect x="-24" y="-9" width="48" height="17" rx="8" fill="#fde047" stroke={P.outline} strokeWidth="1.9" />
+                  <text x="0" y="3" textAnchor="middle" fontSize="9.5" fontWeight="900" fill={P.outline}>
+                    {isVisitMode ? 'Khách' : 'Bạn'}
+                  </text>
+                </g>
+                <CozyStatusBubble x={24} y={-50} type={playerBubbleType} className="et-bob" />
+                {activeFxBadge && (
+                  <g key={activeFxBadge.ts} className="et-fx-float" transform="translate(0, -68)">
+                    <rect x="-36" y="-12" width="72" height="24" rx="10" fill="#fff8e7" stroke="#f59e0b" strokeWidth="2.2" />
+                    <text x="0" y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#b45309">
+                      {activeFxBadge.text}
+                    </text>
+                  </g>
+                )}
+              </g>
             )}
 
             {wheatUnlocked ? (
@@ -1154,14 +1551,7 @@ export default function EssayTownIsoMap({
                   onMouseEnter={() => setHoveredZone('bakery')}
                   onMouseLeave={() => setHoveredZone(null)}
                 />
-                <FactoryBadgePill
-                  x={590} y={248}
-                  level={bakeryLvl}
-                  busy={bakeryBusy}
-                  ready={bakeryReady}
-                  remainMs={(bakeryFac.readyAtMs || 0) - nowMs}
-                  product="bread"
-                />
+                <FactoryBadgePill x={590} y={248} level={bakeryLvl} busy={bakeryBusy} ready={bakeryReady} remainMs={(bakeryFac.readyAtMs || 0) - nowMs} product="bread" />
               </>
             ) : (
               <g data-et-interactive="true" className="cursor-pointer" transform="translate(560, 340)" onClick={() => onClickLockedZone?.('wheat_environment')}>

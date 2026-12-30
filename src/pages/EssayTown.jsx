@@ -12,9 +12,9 @@ import {
   Lock,
   ShieldCheck,
   Shirt,
+  ShoppingBag,
   Sprout,
   Star,
-  Store,
   Trophy,
   Unlock,
   Users
@@ -30,11 +30,11 @@ import {
   getPlotGrowDurationMs
 } from '../constants/essayTownData';
 import EssayTownIsoMap, { ChibiAvatarSvg } from '../components/essaytown/EssayTownIsoMap';
+import EssayTownShopPanel from '../components/essaytown/EssayTownShopPanel';
 import EssayTownTranslationPanel from '../components/essaytown/EssayTownTranslationPanel';
 import {
   EssayTownEssayBookPanel,
   EssayTownFriendsPanel,
-  EssayTownMarketPanel,
   EssayTownTournamentPanel,
   EssayTownWardrobePanel
 } from '../components/essaytown/EssayTownSocialAndEvents';
@@ -73,6 +73,7 @@ export default function EssayTown({
   const [lastGrade, setLastGrade] = useState(null);
   const [lastAction, setLastAction] = useState(null);
   const [autoUnlockedBanner, setAutoUnlockedBanner] = useState(null);
+  const [afkReport, setAfkReport] = useState(null);
   const [busy, setBusy] = useState(false);
   const [visitingTown, setVisitingTown] = useState(null);
   const [visitMeta, setVisitMeta] = useState(null);
@@ -88,10 +89,10 @@ export default function EssayTown({
   const translationBoxRef = useRef(null);
   const fxTimerRef = useRef(null);
 
-  const triggerAction = useCallback((regionId, zone, plotIndex, text) => {
+  const triggerAction = useCallback((regionId, zone, plotIndex, text, actionType = 'idle_work') => {
     const ts = Date.now();
     setNowMs(ts);
-    setLastAction({ regionId, zone, plotIndex, text, ts });
+    setLastAction({ regionId, zone, plotIndex, text, actionType, ts });
     if (fxTimerRef.current) clearTimeout(fxTimerRef.current);
     fxTimerRef.current = setTimeout(() => {
       setNowMs(Date.now());
@@ -128,6 +129,7 @@ export default function EssayTown({
     }
     setLockedForUser(false);
     setState(data);
+    if (data.afkReport) setAfkReport(data.afkReport);
     onStudentAccessChanged?.(Boolean(data.studentAccess));
     setLoading(false);
   }, [fetchJson, onStudentAccessChanged]);
@@ -172,6 +174,61 @@ export default function EssayTown({
     setState(prev => (prev ? { ...prev, profile: data.profile, stats: data.stats || prev.stats } : prev));
     setNowMs(Date.now());
   };
+
+  // Smart 12s live AFK Helper tick (only fires when helpers are enabled AND work is ready)
+  useEffect(() => {
+    if (visitingTown || !profile) return undefined;
+    const h = profile.helpers || {};
+    const planterOn = (h.auto_planter?.level || 0) >= 1 && Boolean(h.auto_planter?.enabled);
+    const harvesterOn = (h.auto_harvester?.level || 0) >= 1 && Boolean(h.auto_harvester?.enabled);
+    const sellerOn = (h.auto_seller?.level || 0) >= 1 && Boolean(h.auto_seller?.enabled);
+    if (!planterOn && !harvesterOn && !sellerOn) return undefined;
+
+    const hasPendingHelperWork = () => {
+      const now = Date.now();
+      for (const regionId of profile.unlockedChains || []) {
+        const seedKey = regionId === 'wheat_environment' ? 'wheat' : 'tomato';
+        const plots = profile.plots?.[regionId] || [];
+        if (planterOn && plots.some(p => p?.unlocked && (p.state === 'planted' || (p.state === 'empty' && (profile.seeds?.[seedKey] || 0) >= 1)))) {
+          return true;
+        }
+        if (harvesterOn && plots.some(p => p?.unlocked && p.state === 'growing' && (p.readyAtMs || 0) <= now)) {
+          return true;
+        }
+      }
+      if (harvesterOn) {
+        const facs = profile.factories || {};
+        if (
+          (facs.juice_factory?.state === 'processing' && (facs.juice_factory?.readyAtMs || 0) <= now) ||
+          (facs.can_factory?.state === 'processing' && (facs.can_factory?.readyAtMs || 0) <= now) ||
+          (facs.bakery?.state === 'processing' && (facs.bakery?.readyAtMs || 0) <= now) ||
+          (facs.juice_factory?.state === 'idle' && (profile.inventory?.tomato || 0) >= 1) ||
+          (facs.can_factory?.state === 'idle' && (profile.inventory?.tomato_juice || 0) >= 1) ||
+          (profile.unlockedChains?.includes('wheat_environment') && facs.bakery?.state === 'idle' && (profile.inventory?.wheat || 0) >= 1)
+        ) {
+          return true;
+        }
+      }
+      if (sellerOn) {
+        for (const pid of ['tomato_can', 'bread', 'tomato_juice']) {
+          if ((profile.inventory?.[pid] || 0) > 2) return true;
+        }
+      }
+      return false;
+    };
+
+    const timer = setInterval(async () => {
+      if (!hasPendingHelperWork()) return;
+      const { ok, data } = await fetchJson('/api/sync/essaytown/helpers/tick', { method: 'POST' });
+      if (ok && data?.acted) {
+        setState(prev => (prev ? { ...prev, profile: data.profile, stats: data.stats || prev.stats } : prev));
+        setNowMs(Date.now());
+        if (data.summary) setAfkReport(data.summary);
+        showToast?.('NPC Trợ Lý vừa tự động chăm sóc nông trại!', 'success');
+      }
+    }, 12000);
+    return () => clearInterval(timer);
+  }, [fetchJson, profile, showToast, visitingTown]);
 
   const handleToggleStudentAccess = async () => {
     if (!isStaff || busy) return;
@@ -274,19 +331,19 @@ export default function EssayTown({
     const plotZone = regionId === 'wheat_environment' ? 'wheat_field' : 'tomato_field';
     if (data.autoUnlockedRegion) {
       setAutoUnlockedBanner(data.autoUnlockedRegion);
-      triggerAction(regionId, plotZone, plotIndex, 'Lv.Up!');
+      triggerAction(regionId, plotZone, plotIndex, 'Lv.Up!', 'harvesting');
       showToast?.(`Chúc mừng! Đã tự động mở khóa ${data.autoUnlockedRegion.title} (+${data.autoUnlockedRegion.rewardCoins} Xu)!`, 'success');
     } else if (endpoint.endsWith('/buy')) {
-      triggerAction(regionId, plotZone, plotIndex, 'Mở ruộng!');
+      triggerAction(regionId, plotZone, plotIndex, 'Mở ruộng!', 'planting');
       showToast?.(`Đã mua Ô ruộng #${plotIndex + 1} (-${data.spentCoins} Xu)!`, 'success');
     } else if (endpoint.endsWith('/plant')) {
-      triggerAction(regionId, plotZone, plotIndex, 'Gieo hạt!');
+      triggerAction(regionId, plotZone, plotIndex, 'Gieo hạt!', 'planting');
       showToast?.(`Đã gieo hạt vào Ô #${plotIndex + 1}! Bấm Tưới nước để cây lớn.`, 'success');
     } else if (endpoint.endsWith('/water')) {
-      triggerAction(regionId, plotZone, plotIndex, 'Tưới!');
+      triggerAction(regionId, plotZone, plotIndex, 'Tưới!', 'watering');
       showToast?.(`Đã tưới nước! Chờ ${formatDuration(data.durationMs)} để thu hoạch.`, 'success');
     } else if (endpoint.endsWith('/harvest')) {
-      triggerAction(regionId, plotZone, plotIndex, `+${data.harvested.bonusCoins} Xu!`);
+      triggerAction(regionId, plotZone, plotIndex, `+${data.harvested.bonusCoins} Xu!`, 'harvesting');
       showToast?.(`Thu hoạch +${data.harvested.qty} nông sản & +${data.harvested.bonusCoins} Xu!`, 'success');
     }
   };
@@ -321,16 +378,16 @@ export default function EssayTown({
     const facRegion = factoryId === 'bakery' ? 'wheat_environment' : 'tomato_education';
     if (data.autoUnlockedRegion) {
       setAutoUnlockedBanner(data.autoUnlockedRegion);
-      triggerAction(facRegion, factoryId, null, 'Lv.Up!');
+      triggerAction(facRegion, factoryId, null, 'Lv.Up!', 'crafting');
       showToast?.(`Chúc mừng! Đã tự động mở khóa ${data.autoUnlockedRegion.title} (+${data.autoUnlockedRegion.rewardCoins} Xu)!`, 'success');
     } else if (action === 'upgrade') {
-      triggerAction(facRegion, factoryId, null, `Lv.${data.factory.level}!`);
+      triggerAction(facRegion, factoryId, null, `Lv.${data.factory.level}!`, 'crafting');
       showToast?.(`Nâng cấp thành công lên Lv.${data.factory.level}!`, 'success');
     } else if (action === 'process') {
-      triggerAction(facRegion, factoryId, null, 'Bắt đầu!');
+      triggerAction(facRegion, factoryId, null, 'Bắt đầu!', 'crafting');
       showToast?.('Nhà máy bắt đầu chế biến mẻ mới!', 'success');
     } else if (action === 'collect') {
-      triggerAction(facRegion, factoryId, null, `+${data.collected.bonusCoins} Xu!`);
+      triggerAction(facRegion, factoryId, null, `+${data.collected.bonusCoins} Xu!`, 'harvesting');
       showToast?.(`Thu +${data.collected.qty} thành phẩm & +${data.collected.bonusCoins} Xu!`, 'success');
     }
   };
@@ -359,10 +416,67 @@ export default function EssayTown({
     setBusy(false);
     if (ok) {
       applyProfileUpdate(data);
-      triggerAction(activeFarmRegion, 'delivery_truck', null, `+${data.earned} Xu!`);
+      triggerAction(activeFarmRegion, 'delivery_truck', null, `+${data.earned} Xu!`, 'selling');
       showToast?.(`Đã bán hàng: +${data.earned} Xu!`, 'success');
     } else {
       showToast?.(data?.error || 'Không bán được.', 'error');
+    }
+  };
+
+  const handleHireHelper = async (helperId) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/helpers/hire', {
+      method: 'POST',
+      body: JSON.stringify({ helperId })
+    });
+    setBusy(false);
+    if (ok) {
+      applyProfileUpdate(data);
+      if (data.afkReport) setAfkReport(data.afkReport);
+      triggerAction(activeFarmRegion, activeFarmRegion === 'wheat_environment' ? 'wheat_field' : 'tomato_field', null, 'Thuê NPC!', 'planting');
+      showToast?.(`Đã thuê/nâng cấp NPC Trợ Lý Lv.${data.level} (-${data.spentCoins} Xu)!`, 'success');
+    } else {
+      showToast?.(data?.error || 'Không thuê được NPC.', 'error');
+    }
+  };
+
+  const handleToggleHelper = async (helperId, enabled) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/helpers/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ helperId, enabled })
+    });
+    setBusy(false);
+    if (ok) {
+      applyProfileUpdate(data);
+      showToast?.(enabled ? 'Đã bật NPC tự động!' : 'Đã tạm cho NPC nghỉ.', 'info');
+    } else {
+      showToast?.(data?.error || 'Không đổi được trạng thái NPC.', 'error');
+    }
+  };
+
+  const handleBuyShopItem = async (itemId) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/shop/buy', {
+      method: 'POST',
+      body: JSON.stringify({ itemId })
+    });
+    setBusy(false);
+    if (!ok) {
+      showToast?.(data?.error || 'Không mua được vật phẩm.', 'error');
+      return;
+    }
+    applyProfileUpdate(data);
+    const fieldZone = activeFarmRegion === 'wheat_environment' ? 'wheat_field' : 'tomato_field';
+    if (itemId === 'rain_cloud') {
+      triggerAction(activeFarmRegion, fieldZone, 0, 'Mưa mát!', 'watering');
+      showToast?.('Mây Mưa Thần Kỳ đã tưới & giảm 2 phút chờ!', 'success');
+    } else if (itemId === 'golden_fertilizer') {
+      triggerAction(activeFarmRegion, fieldZone, 0, 'Chín rồi!', 'harvesting');
+      showToast?.('Phân Bón Siêu Tốc đã làm chín ngay 100%!', 'success');
+    } else {
+      triggerAction(activeFarmRegion, fieldZone, 0, `+${data.effect?.qty || 1} hạt!`, 'planting');
+      showToast?.(`Đã mua ${data.effect?.qty || 1} hạt giống (-${data.spentCoins} Xu)!`, 'success');
     }
   };
 
@@ -559,6 +673,7 @@ export default function EssayTown({
     buildingsBuilt: state.stats?.buildingsBuilt || ['tomato_field'],
     plots: profile.plots,
     factories: profile.factories,
+    helpers: profile.helpers,
     regionMastery: state.stats?.regionMastery,
     sentenceScores: profile.sentenceScores,
     unlockedChains: profile.unlockedChains,
@@ -643,6 +758,10 @@ export default function EssayTown({
 
       {!visitingTown && (
         <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto" data-et-interactive="true">
+          <button type="button" onClick={() => setActiveTab('market')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#bbf7d0]/95 hover:bg-[#86efac] border-2 border-[#4e342e] text-xs font-extrabold text-[#14532d] shadow-[0_2px_0_#4e342e]">
+            <ShoppingBag className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Cửa hàng</span>
+          </button>
           <button type="button" onClick={() => setActiveTab('wardrobe')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fff8e7]/95 hover:bg-[#fef3d6] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]">
             <Shirt className="w-3.5 h-3.5 text-[#d96b52]" />
             <span className="hidden sm:inline">Tủ đồ</span>
@@ -838,6 +957,38 @@ export default function EssayTown({
         </div>
       )}
 
+      {/* AFK Helper Summary Banner */}
+      {afkReport && !visitingTown && (
+        <div
+          data-testid="afk-helper-banner"
+          className="rounded-2xl bg-[#dcfce7] border-2 border-[#166534] p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-[#14532d] shadow-[0_3px_0_rgba(22,101,52,0.2)]"
+        >
+          <div className="space-y-0.5">
+            <p className="font-extrabold text-sm">
+              Báo cáo NPC Trợ Lý (tự động chăm nông trại)
+            </p>
+            <p className="font-semibold">
+              {[
+                afkReport.harvested > 0 ? `Thu hoạch ${afkReport.harvested} ô` : null,
+                afkReport.planted > 0 ? `Gieo ${afkReport.planted} ô` : null,
+                afkReport.watered > 0 ? `Tưới ${afkReport.watered} ô` : null,
+                afkReport.factoryCollected > 0 ? `Gom xưởng ${afkReport.factoryCollected} mẻ` : null,
+                afkReport.factoryStarted > 0 ? `Chạy xưởng ${afkReport.factoryStarted} mẻ` : null,
+                afkReport.soldQty > 0 ? `Tự bán ${afkReport.soldQty} món` : null,
+                afkReport.coinsEarned > 0 ? `Thu về +${afkReport.coinsEarned} Xu` : null
+              ].filter(Boolean).join(' · ') || 'Đội NPC đã kiểm tra nông trại của bạn.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAfkReport(null)}
+            className="px-3 py-1 rounded-full bg-white border border-[#166534] text-[#166534] font-bold shrink-0"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
+
       {/* Full-Bleed Static Multi-Region Diorama (NO ZOOM) */}
       <EssayTownIsoMap
         activeRegionId={viewedRegionId}
@@ -845,6 +996,7 @@ export default function EssayTown({
         avatar={mapSource.avatar}
         buildingsBuilt={mapSource.buildingsBuilt}
         factories={mapSource.factories}
+        helpers={mapSource.helpers || {}}
         inventory={mapSource.inventory || {}}
         isVisitMode={Boolean(visitingTown)}
         lastAction={lastAction}
@@ -950,7 +1102,7 @@ export default function EssayTown({
             {[
               { id: 'play', label: 'Ruộng, Nhà máy & Dịch câu', icon: Factory },
               { id: 'book', label: 'Sổ Bài Luận', icon: BookOpen },
-              { id: 'market', label: 'Xe Tải & Bán hàng', icon: Store },
+              { id: 'market', label: 'Cửa Hàng & Thuê NPC', icon: ShoppingBag },
               { id: 'wardrobe', label: 'Nhân Vật & Tủ Đồ', icon: Shirt },
               { id: 'friends', label: 'Bạn Bè & Đi Thăm', icon: Users },
               { id: 'event', label: 'Event Đấu Giải', icon: Trophy }
@@ -1198,10 +1350,13 @@ export default function EssayTown({
           )}
 
           {activeTab === 'market' && (
-            <EssayTownMarketPanel
+            <EssayTownShopPanel
               busy={busy}
+              onBuyShopItem={handleBuyShopItem}
+              onHireHelper={handleHireHelper}
+              onOpenWardrobe={() => setActiveTab('wardrobe')}
               onSellProduct={handleSellProduct}
-              onUnlockChain={handleUnlockChain}
+              onToggleHelper={handleToggleHelper}
               profile={profile}
             />
           )}

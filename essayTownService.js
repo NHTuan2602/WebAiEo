@@ -11,10 +11,12 @@
 import crypto from 'node:crypto';
 import {
   createDefaultFactories,
+  createDefaultHelpers,
   createDefaultPlotsForRegion,
   ESSAY_TOWN_CHAINS,
   ESSAY_TOWN_FACTORY_CONFIG,
   ESSAY_TOWN_HARVEST_REWARDS,
+  ESSAY_TOWN_HELPERS,
   ESSAY_TOWN_HINT_COSTS,
   ESSAY_TOWN_MAX_VISIT_REWARDS_PER_DAY,
   ESSAY_TOWN_NPC_TOWNS,
@@ -23,6 +25,7 @@ import {
   ESSAY_TOWN_REGION_LEVELUP_BONUS_COINS,
   ESSAY_TOWN_RESCUE_FAIL_THRESHOLD,
   ESSAY_TOWN_SEED_SHOP_COST,
+  ESSAY_TOWN_SHOP_BOOSTERS,
   ESSAY_TOWN_STUDY_SPEEDUP_MS,
   ESSAY_TOWN_TOURNAMENT_MIN_AVG,
   ESSAY_TOWN_VISIT_REWARD_COINS,
@@ -203,6 +206,19 @@ export function normalizeEssayTownProfile(raw = {}, username = '') {
     }
   }
 
+  const defHelpers = createDefaultHelpers();
+  const rawHelpers = raw?.helpers && typeof raw.helpers === 'object' ? raw.helpers : {};
+  const helpers = {};
+  for (const hid of Object.keys(defHelpers)) {
+    const hCfg = ESSAY_TOWN_HELPERS[hid];
+    const maxLvl = hCfg ? hCfg.levels.length : 0;
+    const h = rawHelpers[hid];
+    helpers[hid] = {
+      level: Math.max(0, Math.min(maxLvl, Math.floor(Number(h?.level) || 0))),
+      enabled: typeof h?.enabled === 'boolean' ? h.enabled : true
+    };
+  }
+
   const rawSeeds = raw?.seeds && typeof raw.seeds === 'object' ? raw.seeds : {};
   const hasLegacyProgress = Object.keys(sentenceScores).length > 0 || (Number(raw?.totalCoinsEarned) || 0) > 0;
   const onboardingDone = typeof raw?.onboardingDone === 'boolean' ? raw.onboardingDone : hasLegacyProgress;
@@ -227,6 +243,8 @@ export function normalizeEssayTownProfile(raw = {}, username = '') {
     regionLevelBonus: Math.max(0, Math.floor(Number(raw?.regionLevelBonus) || 0)),
     plots,
     factories,
+    helpers,
+    lastHelperTickMs: Math.max(0, Number(raw?.lastHelperTickMs) || 0),
     activeChainId: unlockedChains.includes(raw?.activeChainId) ? raw.activeChainId : unlockedChains[0],
     unlockedChains,
     inventory,
@@ -343,6 +361,157 @@ function checkAndAutoUnlockNextRegion(profile) {
   return null;
 }
 
+function runAfkHelpersCatchup(profile, nowMs = Date.now()) {
+  const summary = {
+    harvested: 0,
+    planted: 0,
+    watered: 0,
+    factoryCollected: 0,
+    factoryStarted: 0,
+    soldQty: 0,
+    coinsEarned: 0
+  };
+  let mutated = false;
+  const helpers = profile?.helpers || {};
+  const unlockedRegions = Array.isArray(profile?.unlockedChains) ? profile.unlockedChains : ['tomato_education'];
+
+  // 1. Auto-Harvester & Factory Operator
+  const harvester = helpers.auto_harvester;
+  if (harvester && harvester.level >= 1 && harvester.enabled) {
+    const hSpeedMult = harvester.level >= 3 ? 0.8 : (harvester.level === 2 ? 0.9 : 1);
+    for (const [fid, cfg] of Object.entries(ESSAY_TOWN_FACTORY_CONFIG)) {
+      if (!unlockedRegions.includes(cfg.regionId)) continue;
+      const fac = profile.factories?.[fid];
+      if (!fac) continue;
+      if (fac.state === 'processing' && (fac.readyAtMs || 0) <= nowMs) {
+        const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
+        const qty = Math.max(1, fac.pendingOutputQty || lvlCfg.outputQty);
+        profile.inventory[cfg.outputId] = (profile.inventory[cfg.outputId] || 0) + qty;
+        profile.coins += lvlCfg.bonusCoins;
+        profile.totalCoinsEarned += lvlCfg.bonusCoins;
+        fac.state = 'idle';
+        fac.startedAtMs = 0;
+        fac.readyAtMs = 0;
+        fac.durationMs = 0;
+        fac.pendingOutputQty = 0;
+        summary.factoryCollected += 1;
+        summary.coinsEarned += lvlCfg.bonusCoins;
+        mutated = true;
+      }
+    }
+
+    for (const regionId of unlockedRegions) {
+      const plotList = profile.plots?.[regionId];
+      if (!Array.isArray(plotList)) continue;
+      const reward = ESSAY_TOWN_HARVEST_REWARDS[regionId] || ESSAY_TOWN_HARVEST_REWARDS.tomato_education;
+      for (const plot of plotList) {
+        if (plot && plot.unlocked && plot.state === 'growing' && (plot.readyAtMs || 0) <= nowMs) {
+          plot.state = 'empty';
+          plot.plantedAtMs = 0;
+          plot.readyAtMs = 0;
+          plot.durationMs = 0;
+          profile.inventory[reward.productId] = (profile.inventory[reward.productId] || 0) + reward.qty;
+          profile.coins += reward.bonusCoins;
+          profile.totalCoinsEarned += reward.bonusCoins;
+          profile.totalHarvests = (profile.totalHarvests || 0) + 1;
+          profile.tutorialStep = 5;
+          summary.harvested += 1;
+          summary.coinsEarned += reward.bonusCoins;
+          mutated = true;
+        }
+      }
+    }
+
+    // Start idle factories when raw input is available
+    for (const [fid, cfg] of Object.entries(ESSAY_TOWN_FACTORY_CONFIG)) {
+      if (!unlockedRegions.includes(cfg.regionId)) continue;
+      const fac = profile.factories?.[fid];
+      if (!fac || fac.state !== 'idle') continue;
+      const haveInput = Number(profile.inventory[cfg.inputId] || 0);
+      if (haveInput >= 1) {
+        const lvlCfg = cfg.levels.find(l => l.level === fac.level) || cfg.levels[0];
+        const dur = Math.max(5000, Math.round(lvlCfg.durationMs * hSpeedMult));
+        profile.inventory[cfg.inputId] = haveInput - 1;
+        fac.state = 'processing';
+        fac.startedAtMs = nowMs;
+        fac.durationMs = dur;
+        fac.readyAtMs = nowMs + dur;
+        fac.pendingOutputQty = lvlCfg.outputQty;
+        summary.factoryStarted += 1;
+        mutated = true;
+      }
+    }
+  }
+
+  // 2. Auto-Planter & Waterer
+  const planter = helpers.auto_planter;
+  if (planter && planter.level >= 1 && planter.enabled) {
+    const pSpeedMult = planter.level >= 3 ? 0.8 : (planter.level === 2 ? 0.9 : 1);
+    for (const regionId of unlockedRegions) {
+      const plotList = profile.plots?.[regionId];
+      if (!Array.isArray(plotList)) continue;
+      const seedKey = regionId === 'wheat_environment' ? 'wheat' : 'tomato';
+      // First water any already-planted plots
+      for (const plot of plotList) {
+        if (plot && plot.unlocked && plot.state === 'planted') {
+          const rawDur = getPlotGrowDurationMs(profile.totalPlanted || 0, regionId);
+          const dur = Math.max(10000, Math.round(rawDur * pSpeedMult));
+          profile.totalPlanted = (profile.totalPlanted || 0) + 1;
+          plot.state = 'growing';
+          plot.plantedAtMs = nowMs;
+          plot.durationMs = dur;
+          plot.readyAtMs = nowMs + dur;
+          summary.watered += 1;
+          mutated = true;
+        }
+      }
+      // Then plant + water empty unlocked plots using REAL seeds in inventory (never free seeds)
+      for (const plot of plotList) {
+        if (plot && plot.unlocked && plot.state === 'empty' && (profile.seeds[seedKey] || 0) >= 1) {
+          profile.seeds[seedKey] -= 1;
+          const rawDur = getPlotGrowDurationMs(profile.totalPlanted || 0, regionId);
+          const dur = Math.max(10000, Math.round(rawDur * pSpeedMult));
+          profile.totalPlanted = (profile.totalPlanted || 0) + 1;
+          plot.state = 'growing';
+          plot.plantedAtMs = nowMs;
+          plot.durationMs = dur;
+          plot.readyAtMs = nowMs + dur;
+          summary.planted += 1;
+          summary.watered += 1;
+          mutated = true;
+        }
+      }
+    }
+  }
+
+  // 3. Auto-Seller (keeps buffer of 2 per finished product)
+  const seller = helpers.auto_seller;
+  if (seller && seller.level >= 1 && seller.enabled) {
+    const bonusMult = seller.level >= 2 ? 1.15 : 1.0;
+    for (const pid of ['tomato_can', 'bread', 'tomato_juice']) {
+      const prod = ESSAY_TOWN_PRODUCTS[pid];
+      if (!prod) continue;
+      const have = Number(profile.inventory[pid] || 0);
+      if (have > 2) {
+        const excess = have - 2;
+        const earned = Math.round(excess * prod.sellPrice * bonusMult);
+        profile.inventory[pid] = 2;
+        profile.coins += earned;
+        profile.totalCoinsEarned += earned;
+        summary.soldQty += excess;
+        summary.coinsEarned += earned;
+        mutated = true;
+      }
+    }
+  }
+
+  if (mutated) {
+    profile.lastHelperTickMs = nowMs;
+    profile.updatedAtMs = nowMs;
+  }
+  return { mutated, summary };
+}
+
 function computeProfileStats(profile) {
   const scores = Object.values(profile.sentenceScores || {}).filter(n => typeof n === 'number' && n > 0);
   const avgScore = scores.length > 0
@@ -391,6 +560,7 @@ function buildPublicTownSnapshot(profile, displayName, isNpc = false) {
     buildingsBuilt: stats.buildingsBuilt,
     plots: profile.plots,
     factories: profile.factories,
+    helpers: profile.helpers,
     regionMastery: stats.regionMastery,
     sentenceScores: profile.sentenceScores,
     sentenceTexts: profile.sentenceTexts,
@@ -861,6 +1031,8 @@ export async function handleEssayTownRequest({
     // 1. GET /essaytown/state
     if (req.method === 'GET' && reqUrl === '/essaytown/state') {
       const profile = ensureUserEssayTownProfile(store, viewer.username);
+      const { mutated: helperMutated, summary: afkSummary } = runAfkHelpersCatchup(profile, Date.now());
+      if (helperMutated) save();
       const friends = buildFriendsSummaryList(store, profile);
       const tournaments = (store.essayTownTournaments || [])
         .filter(t => isStaff || t.status !== 'draft')
@@ -871,6 +1043,7 @@ export async function handleEssayTownRequest({
         studentAccess,
         isStaff,
         profile,
+        afkReport: helperMutated ? afkSummary : null,
         stats: computeProfileStats(profile),
         friends,
         npcTowns: ESSAY_TOWN_NPC_TOWNS.map(t => ({
@@ -1457,6 +1630,166 @@ export async function handleEssayTownRequest({
       profile.updatedAtMs = Date.now();
       save();
       sendJsonResponse(res, 200, { ok: true, earned, sold: { productId, qty }, profile });
+      return true;
+    }
+
+    // 6B. POST /essaytown/helpers/hire
+    if (req.method === 'POST' && reqUrl === '/essaytown/helpers/hire') {
+      const body = await readJsonBody(req);
+      const helperId = String(body?.helperId || '').trim();
+      const cfg = ESSAY_TOWN_HELPERS[helperId];
+      if (!cfg) {
+        sendJsonResponse(res, 400, { ok: false, error: 'NPC trợ lý không hợp lệ.' });
+        return true;
+      }
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      const h = profile.helpers[helperId] || { level: 0, enabled: true };
+      const maxLevel = cfg.levels.length;
+      if (h.level >= maxLevel) {
+        sendJsonResponse(res, 400, { ok: false, error: `${cfg.name} đã đạt cấp tối đa (Lv.${maxLevel}).` });
+        return true;
+      }
+      const nextLvl = cfg.levels.find(l => l.level === h.level + 1);
+      if (!nextLvl) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Không tìm thấy cấp nâng cấp tiếp theo.' });
+        return true;
+      }
+      if (profile.coins < nextLvl.cost) {
+        sendJsonResponse(res, 400, { ok: false, error: `Cần ${nextLvl.cost} Xu để thuê/nâng cấp ${cfg.name} (hiện có ${profile.coins} Xu).` });
+        return true;
+      }
+      profile.coins -= nextLvl.cost;
+      profile.helpers[helperId] = { level: nextLvl.level, enabled: true };
+      const { mutated: acted, summary } = runAfkHelpersCatchup(profile, Date.now());
+      profile.updatedAtMs = Date.now();
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        helperId,
+        level: nextLvl.level,
+        spentCoins: nextLvl.cost,
+        afkReport: acted ? summary : null,
+        profile,
+        stats: computeProfileStats(profile)
+      });
+      return true;
+    }
+
+    // 6C. POST /essaytown/helpers/toggle
+    if (req.method === 'POST' && reqUrl === '/essaytown/helpers/toggle') {
+      const body = await readJsonBody(req);
+      const helperId = String(body?.helperId || '').trim();
+      if (!ESSAY_TOWN_HELPERS[helperId]) {
+        sendJsonResponse(res, 400, { ok: false, error: 'NPC trợ lý không hợp lệ.' });
+        return true;
+      }
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      const h = profile.helpers[helperId];
+      if (!h || h.level < 1) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Bạn chưa thuê NPC trợ lý này.' });
+        return true;
+      }
+      h.enabled = Boolean(body?.enabled);
+      profile.updatedAtMs = Date.now();
+      save();
+      sendJsonResponse(res, 200, { ok: true, helperId, enabled: h.enabled, profile, stats: computeProfileStats(profile) });
+      return true;
+    }
+
+    // 6D. POST /essaytown/helpers/tick
+    if (req.method === 'POST' && reqUrl === '/essaytown/helpers/tick') {
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      const { mutated, summary } = runAfkHelpersCatchup(profile, Date.now());
+      if (mutated) save();
+      sendJsonResponse(res, 200, { ok: true, acted: mutated, summary, profile, stats: computeProfileStats(profile) });
+      return true;
+    }
+
+    // 6E. POST /essaytown/shop/buy (seed packs & boosters)
+    if (req.method === 'POST' && reqUrl === '/essaytown/shop/buy') {
+      const body = await readJsonBody(req);
+      const itemId = String(body?.itemId || '').trim();
+      const item = ESSAY_TOWN_SHOP_BOOSTERS.find(x => x.id === itemId);
+      if (!item) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Vật phẩm cửa hàng không hợp lệ.' });
+        return true;
+      }
+      const profile = ensureUserEssayTownProfile(store, viewer.username);
+      if (item.requiresChain && !profile.unlockedChains.includes(item.requiresChain)) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Cần mở khóa vùng đất tương ứng trước khi mua vật phẩm này.' });
+        return true;
+      }
+      if (profile.coins < item.cost) {
+        sendJsonResponse(res, 400, { ok: false, error: `Cần ${item.cost} Xu để mua ${item.title} (hiện có ${profile.coins} Xu).` });
+        return true;
+      }
+      profile.coins -= item.cost;
+      const nowMs = Date.now();
+      const effect = {};
+
+      if (item.kind === 'seed') {
+        profile.seeds[item.seedType] = (profile.seeds[item.seedType] || 0) + item.qty;
+        effect.seedType = item.seedType;
+        effect.qty = item.qty;
+      } else if (item.id === 'rain_cloud') {
+        let wateredPlots = 0;
+        let spedUp = 0;
+        for (const regionId of profile.unlockedChains) {
+          for (const plot of profile.plots?.[regionId] || []) {
+            if (!plot || !plot.unlocked) continue;
+            if (plot.state === 'planted') {
+              const dur = getPlotGrowDurationMs(profile.totalPlanted || 0, regionId);
+              profile.totalPlanted = (profile.totalPlanted || 0) + 1;
+              plot.state = 'growing';
+              plot.plantedAtMs = nowMs;
+              plot.durationMs = dur;
+              plot.readyAtMs = Math.max(nowMs, nowMs + dur - item.speedupMs);
+              wateredPlots += 1;
+            } else if (plot.state === 'growing' && plot.readyAtMs > nowMs) {
+              plot.readyAtMs = Math.max(nowMs, plot.readyAtMs - item.speedupMs);
+              spedUp += 1;
+            }
+          }
+        }
+        for (const fac of Object.values(profile.factories || {})) {
+          if (fac.state === 'processing' && fac.readyAtMs > nowMs) {
+            fac.readyAtMs = Math.max(nowMs, fac.readyAtMs - item.speedupMs);
+            spedUp += 1;
+          }
+        }
+        effect.wateredPlots = wateredPlots;
+        effect.spedUp = spedUp;
+      } else if (item.id === 'golden_fertilizer') {
+        let ripenedPlots = 0;
+        let finishedFactories = 0;
+        for (const regionId of profile.unlockedChains) {
+          for (const plot of profile.plots?.[regionId] || []) {
+            if (plot && plot.unlocked && plot.state === 'growing' && plot.readyAtMs > nowMs) {
+              plot.readyAtMs = nowMs;
+              ripenedPlots += 1;
+            }
+          }
+        }
+        for (const fac of Object.values(profile.factories || {})) {
+          if (fac.state === 'processing' && fac.readyAtMs > nowMs) {
+            fac.readyAtMs = nowMs;
+            finishedFactories += 1;
+          }
+        }
+        effect.ripenedPlots = ripenedPlots;
+        effect.finishedFactories = finishedFactories;
+      }
+
+      profile.updatedAtMs = nowMs;
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        itemId: item.id,
+        spentCoins: item.cost,
+        effect,
+        profile,
+        stats: computeProfileStats(profile)
+      });
       return true;
     }
 

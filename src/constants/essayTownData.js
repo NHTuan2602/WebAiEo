@@ -96,6 +96,58 @@ export function createDefaultFactories() {
   };
 }
 
+export const ESSAY_TOWN_HELPERS = {
+  auto_planter: {
+    id: 'auto_planter',
+    name: 'Bác Nông Dân Tự Gieo & Tưới',
+    spriteKey: 'worker_farmer',
+    roleLabel: 'Tự gieo hạt & tưới nước khi AFK',
+    levels: [
+      { level: 1, cost: 45, speedReductionPct: 0, desc: 'Tự động gieo hạt có sẵn & tưới nước mọi ô trống khi bạn AFK hoặc đang dịch bài.' },
+      { level: 2, cost: 95, speedReductionPct: 10, desc: 'Tưới chăm kỹ hơn: cây trồng tự động nhanh chín hơn 10%.' },
+      { level: 3, cost: 160, speedReductionPct: 20, desc: 'Bậc thầy làm vườn: cây trồng tự động nhanh chín hơn 20%.' }
+    ]
+  },
+  auto_harvester: {
+    id: 'auto_harvester',
+    name: 'Cô Gái Thu Hoạch & Băng Chuyền',
+    spriteKey: 'worker_basket',
+    roleLabel: 'Tự thu hoạch & chạy nhà máy khi AFK',
+    levels: [
+      { level: 1, cost: 65, speedReductionPct: 0, desc: 'Tự động thu hoạch cây đã chín, gom thành phẩm nhà máy và nạp nguyên liệu vào xưởng rảnh.' },
+      { level: 2, cost: 125, speedReductionPct: 10, desc: 'Vận hành băng chuyền mượt hơn: xưởng chạy tự động nhanh hơn 10%.' },
+      { level: 3, cost: 190, speedReductionPct: 20, desc: 'Băng chuyền siêu tốc: xưởng chạy tự động nhanh hơn 20%.' }
+    ]
+  },
+  auto_seller: {
+    id: 'auto_seller',
+    name: 'Tài Xế Giao Hàng Tự Động',
+    spriteKey: 'worker_engineer',
+    roleLabel: 'Tự bán thành phẩm dư kiếm Xu thụ động',
+    levels: [
+      { level: 1, cost: 110, priceBonusPct: 0, desc: 'Khi thành phẩm (Nước ép, Lon, Bánh mì) đạt từ 3 món trở lên, tự bán phần dư (giữ lại 2 món) để sinh Xu kể cả khi offline.' },
+      { level: 2, cost: 190, priceBonusPct: 15, desc: 'Khách quen trả giá cao: tự động bán được thưởng thêm +15% Xu.' }
+    ]
+  }
+};
+
+export function createDefaultHelpers() {
+  return {
+    auto_planter: { level: 0, enabled: true },
+    auto_harvester: { level: 0, enabled: true },
+    auto_seller: { level: 0, enabled: true }
+  };
+}
+
+export const ESSAY_TOWN_SHOP_BOOSTERS = [
+  { id: 'seed_tomato_1', kind: 'seed', seedType: 'tomato', qty: 1, cost: 5, title: '1 Hạt Cà chua', desc: 'Gieo ngay tại ruộng Vùng 1.' },
+  { id: 'seed_tomato_5', kind: 'seed', seedType: 'tomato', qty: 5, cost: 22, title: 'Gói 5 Hạt Cà chua', desc: 'Tiết kiệm 3 Xu, đủ cho NPC tự gieo khi AFK.' },
+  { id: 'seed_wheat_1', kind: 'seed', seedType: 'wheat', qty: 1, cost: 5, requiresChain: 'wheat_environment', title: '1 Hạt Lúa mì', desc: 'Gieo ngay tại ruộng Vùng 2.' },
+  { id: 'seed_wheat_5', kind: 'seed', seedType: 'wheat', qty: 5, cost: 22, requiresChain: 'wheat_environment', title: 'Gói 5 Hạt Lúa mì', desc: 'Tiết kiệm 3 Xu cho Vùng 2.' },
+  { id: 'rain_cloud', kind: 'booster', cost: 18, speedupMs: 120000, title: 'Mây Mưa Thần Kỳ', desc: 'Tưới toàn bộ hạt mới gieo và giảm ngay 2 phút cho tất cả cây & xưởng đang chạy.' },
+  { id: 'golden_fertilizer', kind: 'booster', cost: 35, title: 'Phân Bón Siêu Tốc', desc: 'Làm chín ngay 100% toàn bộ cây đang trồng và hoàn thành ngay mẻ nhà máy đang ép.' }
+];
+
 export const ESSAY_TOWN_VISIT_REWARD_COINS = 5;
 export const ESSAY_TOWN_MAX_VISIT_REWARDS_PER_DAY = 5;
 export const ESSAY_TOWN_TOURNAMENT_MIN_AVG = 7.0;
