@@ -26,6 +26,14 @@ export const ESSAY_TOWN_PALETTE = {
 };
 
 export const ESSAY_TOWN_SPRITES = {
+  scene_tomato_farm: '/assets/essaytown/scene_tomato_farm.webp',
+  scene_bakery_valley: '/assets/essaytown/scene_bakery_valley.webp',
+  scene_dairy_farm: '/assets/essaytown/scene_dairy_farm.webp',
+  scene_pumpkin_cafe: '/assets/essaytown/scene_pumpkin_cafe.webp',
+  worker_farmer: '/assets/essaytown/worker_farmer.webp',
+  worker_basket: '/assets/essaytown/worker_basket.webp',
+  worker_chef: '/assets/essaytown/worker_chef.webp',
+  worker_engineer: '/assets/essaytown/worker_engineer.webp',
   main_hall: '/assets/essaytown/main_hall.webp',
   water_tower: '/assets/essaytown/water_tower.webp',
   plot_weeds: '/assets/essaytown/plot_weeds.webp',
