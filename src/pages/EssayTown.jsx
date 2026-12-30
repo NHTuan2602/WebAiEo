@@ -366,62 +366,102 @@ export default function EssayTown({
     unlockedChains: profile.unlockedChains
   };
 
-  return (
-    <div className="max-w-6xl mx-auto px-4 py-5 space-y-4">
-      {/* Header Resource HUD */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl p-3.5">
-        <div className="flex flex-wrap items-center gap-2.5">
+  const floatingHud = (
+    <div className="flex flex-wrap items-start justify-between gap-2">
+      {/* Top-Left Warm Pill Badges */}
+      <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto" data-et-interactive="true">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fff8e7]/95 hover:bg-[#fef3d6] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e] transition-transform active:translate-y-0.5"
+        >
+          <ChevronLeft className="w-4 h-4" />
+          <span className="hidden sm:inline">Thoát</span>
+        </button>
+
+        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#fff8e7]/95 border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]">
+          <span className="w-5 h-5 rounded-full bg-[#fde047] border border-[#4e342e] flex items-center justify-center shrink-0">
+            <Star className="w-3 h-3 fill-[#f59e0b] text-[#4e342e]" />
+          </span>
+          <span>Lv.{state.stats?.townLevel || 1}</span>
+        </div>
+
+        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#fff8e7]/95 border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] tabular-nums shadow-[0_2px_0_#4e342e]">
+          <span className="w-5 h-5 rounded-full bg-[#facc15] border border-[#4e342e] flex items-center justify-center shrink-0">
+            <Coins className="w-3 h-3 text-[#4e342e]" />
+          </span>
+          <span>{profile.coins} Xu</span>
+        </div>
+
+        <div className="hidden md:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fef3d6]/95 border-2 border-[#4e342e] text-xs font-bold text-[#4e342e] shadow-[0_2px_0_#4e342e]">
+          <span className="font-mono font-extrabold">{profile.friendCode}</span>
+          <span className="opacity-60">·</span>
+          <span>TB {state.stats?.avgScore || 0}/10</span>
+        </div>
+
+        {isStaff && (
           <button
             type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
+            data-testid="essaytown-toggle-student-access"
+            disabled={busy}
+            onClick={handleToggleStudentAccess}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-extrabold border-2 border-[#4e342e] shadow-[0_2px_0_#4e342e] transition-transform active:translate-y-0.5 ${
+              state.studentAccess
+                ? 'bg-[#86efac] text-[#14532d]'
+                : 'bg-[#fde68a] text-[#4e342e]'
+            }`}
           >
-            <ChevronLeft className="w-4 h-4" /> Thoát
+            {state.studentAccess ? <Unlock className="w-3.5 h-3.5" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+            <span>{state.studentAccess ? 'Học sinh: Đang MỞ' : 'Học sinh: Đang KHÓA'}</span>
           </button>
-          <div>
-            <h1 className="text-base sm:text-lg font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
-              <span>EssayTown</span>
-              <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8] text-xs font-bold">
-                Lv.{state.stats?.townLevel || 1}
-              </span>
-            </h1>
-            <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
-              Mã bạn: <strong className="font-mono text-[#0369A1] dark:text-[#38BDF8]">{profile.friendCode}</strong> · TB viết: <strong>{state.stats?.avgScore || 0}/10</strong>
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-xs font-bold tabular-nums">
-            <Coins className="w-4 h-4" /> {profile.coins} Xu
-          </div>
-          {isStaff && (
-            <button
-              type="button"
-              data-testid="essaytown-toggle-student-access"
-              disabled={busy}
-              onClick={handleToggleStudentAccess}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold border transition-colors ${
-                state.studentAccess
-                  ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 text-emerald-700 dark:text-emerald-300'
-                  : 'bg-[#0F172A] dark:bg-[#27272A] border-[#0F172A] text-amber-300'
-              }`}
-            >
-              {state.studentAccess ? <Unlock className="w-3.5 h-3.5" /> : <ShieldCheck className="w-3.5 h-3.5" />}
-              <span>{state.studentAccess ? 'Học sinh: Đang MỞ' : 'Học sinh: Đang KHÓA'}</span>
-            </button>
-          )}
-        </div>
+        )}
       </div>
 
+      {/* Top-Right Quick Game Action Pills */}
+      {!visitingTown && (
+        <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto" data-et-interactive="true">
+          <button
+            type="button"
+            onClick={() => setActiveTab('wardrobe')}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fff8e7]/95 hover:bg-[#fef3d6] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]"
+            title="Nhân vật & Tủ đồ"
+          >
+            <Shirt className="w-3.5 h-3.5 text-[#d96b52]" />
+            <span className="hidden sm:inline">Tủ đồ</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('friends')}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fff8e7]/95 hover:bg-[#fef3d6] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]"
+            title="Bạn bè & Đi thăm"
+          >
+            <Users className="w-3.5 h-3.5 text-[#0284c7]" />
+            <span className="hidden sm:inline">Bạn bè</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('event')}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-[#fde047]/95 hover:bg-[#facc15] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]"
+            title="Event Đấu giải"
+          >
+            <Trophy className="w-3.5 h-3.5 text-[#b45309]" />
+            <span className="hidden sm:inline">Đấu giải</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="max-w-6xl mx-auto px-3 sm:px-4 py-4 space-y-4">
       {/* Visit Mode Banner */}
       {visitingTown && (
-        <div className="rounded-xl bg-sky-50 dark:bg-sky-950/35 border border-sky-300 dark:border-sky-800/70 p-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs space-y-0.5">
-            <p className="font-bold text-sm text-[#0F172A] dark:text-[#FAFAFA]">
+        <div className="rounded-2xl bg-[#fff8e7] border-2 border-[#4e342e] p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-[0_3px_0_rgba(78,52,46,0.2)]">
+          <div className="text-xs space-y-0.5 text-[#4e342e]">
+            <p className="font-extrabold text-sm">
               Đang thăm thị trấn: {visitingTown.displayName} ({visitingTown.friendCode})
             </p>
-            <p className="text-[#475569] dark:text-[#A1A1AA]">
+            <p className="opacity-85">
               Lv.{visitingTown.townLevel} · {visitingTown.factoriesCount} nhà máy · TB {visitingTown.avgScore}/10 · {visitingTown.completedEssays} bài luận xong
             </p>
           </div>
@@ -430,7 +470,7 @@ export default function EssayTown({
               type="button"
               disabled={busy || visitMeta?.alreadyRewardedToday}
               onClick={handleClaimVisitReward}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-xs font-bold"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#facc15] hover:bg-[#eab308] disabled:opacity-50 border-2 border-[#4e342e] text-[#4e342e] text-xs font-extrabold shadow-[0_2px_0_#4e342e]"
             >
               <Star className="w-3.5 h-3.5" />
               <span>{visitMeta?.alreadyRewardedToday ? 'Đã nhận thưởng hôm nay' : 'Tặng sao (+5 Xu)'}</span>
@@ -438,7 +478,7 @@ export default function EssayTown({
             <button
               type="button"
               onClick={() => { setVisitingTown(null); setVisitMeta(null); }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#fff8e7] hover:bg-[#f4e2b8] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Về thị trấn của tôi
             </button>
@@ -446,12 +486,14 @@ export default function EssayTown({
         </div>
       )}
 
-      {/* Full-Town 2.5D Isometric Map */}
+      {/* Full-Bleed Cozy 2D Isometric Map with Floating Game HUD */}
       <EssayTownIsoMap
         activeZone={activeSentence?.buildingZone || 'tomato_field'}
         avatar={mapSource.avatar}
         buildingsBuilt={mapSource.buildingsBuilt}
+        inventory={visitingTown ? {} : (profile.inventory || {})}
         isVisitMode={Boolean(visitingTown)}
+        lastGradeScore={lastGrade?.grade?.score ?? null}
         onClickLockedZone={chainId => {
           if (visitingTown) return;
           setActiveTab('market');
@@ -474,6 +516,7 @@ export default function EssayTown({
           }
         }}
         sentenceScores={mapSource.sentenceScores}
+        topHud={floatingHud}
         unlockedChains={mapSource.unlockedChains}
       />
 
@@ -499,7 +542,7 @@ export default function EssayTown({
       ) : (
         <>
           {/* Navigation Tabs */}
-          <div className="flex flex-wrap gap-1.5 bg-[#F8FAFC] dark:bg-[#09090B] p-1 rounded-xl border border-[#E2E8F0] dark:border-[#27272A]">
+          <div className="flex flex-wrap gap-1.5 bg-[#fef3d6] dark:bg-[#18181B] p-1.5 rounded-2xl border-2 border-[#4e342e]/30 dark:border-[#27272A]">
             {[
               { id: 'play', label: 'Dịch & Vận hành', icon: Factory },
               { id: 'book', label: 'Sổ Bài Luận', icon: BookOpen },
@@ -514,10 +557,10 @@ export default function EssayTown({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-colors ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold transition-all ${
                     activeTab === tab.id
-                      ? 'bg-white dark:bg-[#18181B] text-[#0369A1] dark:text-[#38BDF8] border border-[#E2E8F0] dark:border-[#27272A]'
-                      : 'text-[#475569] dark:text-[#A1A1AA] border border-transparent hover:text-[#0F172A] dark:hover:text-[#FAFAFA]'
+                      ? 'bg-[#fff8e7] dark:bg-[#27272A] text-[#4e342e] dark:text-[#fde68a] border-2 border-[#4e342e] shadow-[0_2px_0_#4e342e]'
+                      : 'text-[#6d4c41] dark:text-[#A1A1AA] border-2 border-transparent hover:bg-[#fff8e7]/60'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />
