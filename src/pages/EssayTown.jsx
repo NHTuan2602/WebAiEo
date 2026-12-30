@@ -559,7 +559,7 @@ export default function EssayTown({
       triggerAction(facRegion, factoryId, null, `Lv.${data.factory.level}!`, 'crafting');
       showToast?.(`Nâng cấp thành công lên Lv.${data.factory.level}!`, 'success');
     } else if (action === 'process') {
-      triggerAction(facRegion, factoryId, null, 'Bắt đầu!', 'crafting');
+      triggerAction(facRegion, factoryId, null, 'Bắt đầu!', 'station_work');
       showToast?.('Nhà máy bắt đầu chế biến mẻ mới!', 'success');
     } else if (action === 'collect') {
       triggerAction(facRegion, factoryId, null, `+${data.collected.bonusCoins} Xu!`, 'harvesting');
@@ -1229,6 +1229,19 @@ export default function EssayTown({
             const match = ch?.sentences.find(s => s.buildingZone === zone && !(profile.sentenceScores?.[s.id] >= 1))
               || ch?.sentences.find(s => s.buildingZone === zone);
             if (match) setSelectedSentenceId(match.id);
+          }
+          if (ESSAY_TOWN_FACTORY_CONFIG[zone]) {
+            const fCfg = ESSAY_TOWN_FACTORY_CONFIG[zone];
+            const fac = profile.factories?.[zone] || { level: 1, state: 'idle' };
+            const fRegion = fCfg.regionId;
+            if (fac.state === 'processing' && (fac.readyAtMs || 0) <= nowMs) {
+              handleFactoryAction(zone, 'collect');
+            } else if (fac.state === 'idle') {
+              handleFactoryAction(zone, 'process');
+            } else {
+              triggerAction(fRegion, zone, null, '', 'station_work');
+              showToast?.(`Nhà máy đang chế biến, còn ${formatDuration((fac.readyAtMs || 0) - nowMs)}! Dịch câu 8-10 Xu giảm -30s.`, 'info');
+            }
           }
         }}
         plots={mapSource.plots}

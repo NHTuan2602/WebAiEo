@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
 import {
   ESSAY_TOWN_HELPERS,
@@ -56,7 +56,7 @@ const REGION_VISUALS = {
     fieldZone: 'tomato_field',
     productKind: 'tomato',
     harvestColor: '#ef4444',
-    chefPos: [396, 364],
+    chefPos: [424, 396],
     sellerPos: [884, 608],
     truckHit: { x: 832, y: 462, w: 265, h: 170, bx: 962, by: 456 },
     plots: [
@@ -79,16 +79,16 @@ const REGION_VISUALS = {
         plot0_gate: [176, 252], nw_road: [108, 286], hub_west: [118, 354], w_curve: [182, 408],
         plot1_gate: [256, 444], sw_road: [382, 520], south_west: [438, 608], south_mid: [630, 626],
         truck_gate: [814, 594], se_curve: [882, 444], east_road: [858, 386], plot3_gate: [838, 344],
-        east_north: [844, 254], plot2_gate: [814, 224], factory_entry: [568, 522], factory_desk: [478, 466], factory_can: [598, 412]
+        east_north: [844, 254], plot2_gate: [814, 224], factory_entry: [568, 522], factory_desk: [478, 466], chef_station: [424, 396], factory_can: [598, 412]
       },
       edges: [
         ['plot0_gate', 'nw_road'], ['nw_road', 'hub_west'], ['hub_west', 'w_curve'], ['w_curve', 'plot1_gate'],
         ['plot1_gate', 'sw_road'], ['sw_road', 'south_west'], ['south_west', 'south_mid'], ['south_mid', 'truck_gate'],
         ['truck_gate', 'se_curve'], ['se_curve', 'east_road'], ['east_road', 'plot3_gate'], ['plot3_gate', 'east_north'],
-        ['east_north', 'plot2_gate'], ['south_mid', 'factory_entry'], ['factory_entry', 'factory_desk'], ['factory_desk', 'factory_can']
+        ['east_north', 'plot2_gate'], ['south_mid', 'factory_entry'], ['factory_entry', 'factory_desk'], ['factory_desk', 'chef_station'], ['factory_desk', 'factory_can']
       ],
       defaultNode: 'factory_desk',
-      zoneNodes: { tomato_field: 'plot0_gate', juice_factory: 'factory_desk', can_factory: 'factory_can', delivery_truck: 'truck_gate' },
+      zoneNodes: { tomato_field: 'plot0_gate', juice_factory: 'chef_station', can_factory: 'chef_station', delivery_truck: 'truck_gate' },
       plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
       patrolCarrier: ['plot0_gate', 'nw_road', 'hub_west', 'w_curve', 'plot1_gate', 'sw_road', 'south_west', 'south_mid', 'truck_gate', 'se_curve', 'east_road', 'plot3_gate', 'east_north', 'plot2_gate'],
       patrolPlanter: ['plot2_gate', 'east_north', 'plot3_gate', 'east_road', 'se_curve', 'truck_gate', 'south_mid', 'south_west', 'sw_road', 'plot1_gate', 'w_curve', 'hub_west', 'nw_road', 'plot0_gate']
@@ -116,16 +116,16 @@ const REGION_VISUALS = {
     graph: {
       nodes: {
         plot0_gate: [266, 224], plot1_gate: [298, 496], sw_road: [370, 560], south_mid: [488, 588],
-        bakery_door: [568, 498], factory_desk: [538, 442], factory_oven: [602, 408],
+        bakery_door: [568, 498], factory_desk: [538, 442], chef_station: [586, 404], factory_oven: [602, 408],
         plot2_gate: [802, 212], east_top: [840, 246], plot3_gate: [852, 316], east_mid: [832, 368], east_south: [802, 412]
       },
       edges: [
         ['plot1_gate', 'sw_road'], ['sw_road', 'south_mid'], ['south_mid', 'bakery_door'],
-        ['bakery_door', 'factory_desk'], ['factory_desk', 'factory_oven'],
+        ['bakery_door', 'factory_desk'], ['factory_desk', 'chef_station'], ['factory_desk', 'factory_oven'],
         ['plot2_gate', 'east_top'], ['east_top', 'plot3_gate'], ['plot3_gate', 'east_mid'], ['east_mid', 'east_south']
       ],
       defaultNode: 'factory_desk',
-      zoneNodes: { wheat_field: 'plot1_gate', bakery: 'factory_oven', delivery_truck: 'south_mid' },
+      zoneNodes: { wheat_field: 'plot1_gate', bakery: 'chef_station', delivery_truck: 'south_mid' },
       plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
       patrolCarrier: ['plot1_gate', 'sw_road', 'south_mid', 'bakery_door', 'factory_desk', 'factory_oven'],
       patrolPlanter: ['plot2_gate', 'east_top', 'plot3_gate', 'east_mid', 'east_south']
@@ -135,28 +135,28 @@ const REGION_VISUALS = {
     fieldZone: 'dairy_field',
     productKind: 'milk',
     harvestColor: '#f8fafc',
-    chefPos: [548, 412],
-    sellerPos: [656, 586],
+    chefPos: [452, 418],
+    sellerPos: [644, 594],
     truckHit: { x: 752, y: 468, w: 230, h: 150, bx: 866, by: 460 },
     plots: [
-      { poly: [[178, 250], [272, 304], [174, 362], [80, 308]], drawOwnFence: true, vineMask: null, bx: 176, by: 262 },
-      { poly: [[156, 412], [262, 474], [154, 538], [48, 476]], drawOwnFence: true, vineMask: null, bx: 156, by: 426 },
-      { poly: [[934, 180], [1028, 234], [932, 290], [838, 236]], drawOwnFence: true, vineMask: null, bx: 934, by: 194 },
-      { poly: [[972, 366], [1082, 430], [970, 496], [860, 432]], drawOwnFence: true, vineMask: null, bx: 970, by: 380 }
+      { poly: [[158, 318], [244, 368], [134, 434], [48, 384]], soilStyle: 'pasture', vineMask: null, bx: 146, by: 332 },
+      { poly: [[190, 405], [266, 449], [150, 518], [74, 474]], soilStyle: 'pasture', vineMask: null, bx: 174, by: 420 },
+      { poly: [[822, 36], [898, 82], [822, 128], [746, 82]], soilStyle: 'pasture', vineMask: null, bx: 822, by: 48 },
+      { poly: [[1036, 396], [1106, 436], [1036, 478], [966, 436]], soilStyle: 'pasture', vineMask: null, bx: 1036, by: 404 }
     ],
-    belts: [{ x1: 676, y1: 406, x2: 818, y2: 488, kind: 'cheese', facId: 'cheese_factory' }],
+    belts: [{ x1: 688, y1: 405, x2: 856, y2: 497, kind: 'cheese', facId: 'cheese_factory' }],
     factories: [{ id: 'cheese_factory', x: 332, y: 182, w: 368, h: 292, bx: 516, by: 204, product: 'cheese' }],
     graph: {
       nodes: {
         plot0_gate: [232, 356], plot1_gate: [248, 536], south_west: [364, 594], south_mid: [560, 610],
-        truck_gate: [778, 566], east_low: [856, 492], plot3_gate: [846, 430], plot2_gate: [824, 276], factory_desk: [518, 432]
+        truck_gate: [778, 566], east_low: [856, 492], plot3_gate: [928, 432], plot2_gate: [824, 180], factory_desk: [518, 432], chef_station: [452, 418]
       },
       edges: [
-        ['plot1_gate', 'south_west'], ['south_west', 'south_mid'], ['south_mid', 'truck_gate'],
-        ['truck_gate', 'east_low'], ['east_low', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk']
+        ['plot0_gate', 'plot1_gate'], ['plot1_gate', 'south_west'], ['south_west', 'south_mid'], ['south_mid', 'truck_gate'],
+        ['truck_gate', 'east_low'], ['east_low', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk'], ['factory_desk', 'chef_station']
       ],
       defaultNode: 'factory_desk',
-      zoneNodes: { dairy_field: 'plot1_gate', cheese_factory: 'factory_desk', delivery_truck: 'truck_gate' },
+      zoneNodes: { dairy_field: 'plot1_gate', cheese_factory: 'chef_station', delivery_truck: 'truck_gate' },
       plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
       patrolCarrier: ['plot1_gate', 'south_west', 'south_mid', 'truck_gate', 'east_low', 'plot3_gate', 'plot2_gate'],
       patrolPlanter: ['plot2_gate', 'plot3_gate', 'east_low', 'truck_gate', 'south_mid', 'south_west', 'plot1_gate']
@@ -166,31 +166,32 @@ const REGION_VISUALS = {
     fieldZone: 'coffee_field',
     productKind: 'pumpkin',
     harvestColor: '#f97316',
-    chefPos: [548, 396],
-    sellerPos: [656, 578],
+    chefPos: [488, 434],
+    sellerPos: [624, 576],
     truckHit: { x: 780, y: 452, w: 230, h: 150, bx: 892, by: 444 },
     plots: [
-      { poly: [[122, 286], [216, 340], [116, 404], [24, 346]], drawOwnFence: false, vineMask: null, bx: 120, by: 300 },
-      { poly: [[304, 88], [386, 134], [302, 180], [220, 134]], drawOwnFence: true, vineMask: null, bx: 304, by: 100 },
-      { poly: [[804, 118], [892, 168], [802, 218], [714, 168]], drawOwnFence: true, vineMask: null, bx: 804, by: 130 },
-      { poly: [[994, 260], [1106, 326], [992, 402], [886, 336]], drawOwnFence: false, vineMask: null, bx: 992, by: 274 }
+      { poly: [[122, 290], [172, 319], [68, 382], [18, 353]], vineMask: null, bx: 96, by: 306 },
+      { poly: [[174, 321], [224, 350], [120, 412], [70, 384]], vineMask: null, bx: 150, by: 344 },
+      { poly: [[996, 286], [1050, 318], [942, 382], [888, 350]], vineMask: null, bx: 966, by: 304 },
+      { poly: [[1052, 320], [1106, 351], [996, 414], [944, 383]], vineMask: null, bx: 1024, by: 342 }
     ],
     belts: [
-      { x1: 232, y1: 502, x2: 366, y2: 434, kind: 'pumpkin', facId: 'cafe_roastery' },
-      { x1: 698, y1: 448, x2: 864, y2: 536, kind: 'crate', facId: 'cafe_roastery' }
+      { x1: 232, y1: 520, x2: 396, y2: 429, kind: 'pumpkin', facId: 'cafe_roastery' },
+      { x1: 534, y1: 366, x2: 670, y2: 438, kind: 'coffee', facId: 'cafe_roastery' },
+      { x1: 716, y1: 442, x2: 878, y2: 518, kind: 'crate', facId: 'cafe_roastery' }
     ],
     factories: [{ id: 'cafe_roastery', x: 350, y: 196, w: 365, h: 318, bx: 532, by: 208, product: 'coffee' }],
     graph: {
       nodes: {
-        plot0_gate: [238, 434], plot1_gate: [298, 224], south_west: [396, 612], south_mid: [586, 618],
-        truck_gate: [740, 580], east_mid: [882, 488], plot3_gate: [876, 358], plot2_gate: [824, 248], factory_desk: [524, 428]
+        plot0_gate: [212, 416], plot1_gate: [248, 434], south_west: [396, 612], south_mid: [586, 618],
+        truck_gate: [740, 580], east_mid: [882, 488], plot3_gate: [908, 416], plot2_gate: [866, 354], factory_desk: [524, 428], chef_station: [488, 434]
       },
       edges: [
-        ['plot0_gate', 'south_west'], ['south_west', 'south_mid'], ['south_mid', 'truck_gate'],
-        ['truck_gate', 'east_mid'], ['east_mid', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk']
+        ['plot0_gate', 'plot1_gate'], ['plot1_gate', 'south_west'], ['south_west', 'south_mid'], ['south_mid', 'truck_gate'],
+        ['truck_gate', 'east_mid'], ['east_mid', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk'], ['factory_desk', 'chef_station']
       ],
       defaultNode: 'factory_desk',
-      zoneNodes: { coffee_field: 'plot0_gate', cafe_roastery: 'factory_desk', delivery_truck: 'truck_gate' },
+      zoneNodes: { coffee_field: 'plot0_gate', cafe_roastery: 'chef_station', delivery_truck: 'truck_gate' },
       plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
       patrolCarrier: ['plot0_gate', 'south_west', 'south_mid', 'truck_gate', 'east_mid', 'plot3_gate', 'plot2_gate'],
       patrolPlanter: ['plot2_gate', 'plot3_gate', 'east_mid', 'truck_gate', 'south_mid', 'south_west', 'plot0_gate']
@@ -214,14 +215,14 @@ const REGION_VISUALS = {
     graph: {
       nodes: {
         plot0_gate: [232, 286], west_mid: [198, 356], plot1_gate: [264, 426], south_west: [398, 522],
-        south_mid: [562, 616], truck_gate: [748, 574], east_mid: [872, 472], plot3_gate: [808, 356], plot2_gate: [782, 256], factory_desk: [518, 412]
+        south_mid: [562, 616], truck_gate: [748, 574], east_mid: [872, 472], plot3_gate: [808, 356], plot2_gate: [782, 256], factory_desk: [518, 412], chef_station: [446, 378]
       },
       edges: [
         ['plot0_gate', 'west_mid'], ['west_mid', 'plot1_gate'], ['plot1_gate', 'south_west'], ['south_west', 'south_mid'],
-        ['south_mid', 'truck_gate'], ['truck_gate', 'east_mid'], ['east_mid', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk']
+        ['south_mid', 'truck_gate'], ['truck_gate', 'east_mid'], ['east_mid', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk'], ['factory_desk', 'chef_station']
       ],
       defaultNode: 'factory_desk',
-      zoneNodes: { carrot_field: 'plot1_gate', carrot_mill: 'factory_desk', delivery_truck: 'truck_gate' },
+      zoneNodes: { carrot_field: 'plot1_gate', carrot_mill: 'chef_station', delivery_truck: 'truck_gate' },
       plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
       patrolCarrier: ['plot0_gate', 'west_mid', 'plot1_gate', 'south_west', 'south_mid', 'truck_gate', 'east_mid', 'plot3_gate', 'plot2_gate'],
       patrolPlanter: ['plot2_gate', 'plot3_gate', 'east_mid', 'truck_gate', 'south_mid', 'south_west', 'plot1_gate', 'west_mid', 'plot0_gate']
@@ -245,14 +246,14 @@ const REGION_VISUALS = {
     graph: {
       nodes: {
         plot0_gate: [312, 330], plot1_gate: [250, 398], south_west: [392, 510], south_mid: [512, 596],
-        truck_gate: [690, 540], east_mid: [812, 470], plot3_gate: [782, 364], plot2_gate: [748, 266], factory_desk: [528, 398]
+        truck_gate: [690, 540], east_mid: [812, 470], plot3_gate: [782, 364], plot2_gate: [748, 266], factory_desk: [528, 398], chef_station: [544, 346]
       },
       edges: [
         ['plot0_gate', 'plot1_gate'], ['plot1_gate', 'south_west'], ['south_west', 'south_mid'], ['south_mid', 'truck_gate'],
-        ['truck_gate', 'east_mid'], ['east_mid', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk']
+        ['truck_gate', 'east_mid'], ['east_mid', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk'], ['factory_desk', 'chef_station']
       ],
       defaultNode: 'factory_desk',
-      zoneNodes: { mushroom_field: 'plot1_gate', mushroom_dryer: 'factory_desk', delivery_truck: 'truck_gate' },
+      zoneNodes: { mushroom_field: 'plot1_gate', mushroom_dryer: 'chef_station', delivery_truck: 'truck_gate' },
       plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
       patrolCarrier: ['plot0_gate', 'plot1_gate', 'south_west', 'south_mid', 'truck_gate', 'east_mid', 'plot3_gate', 'plot2_gate'],
       patrolPlanter: ['plot2_gate', 'plot3_gate', 'east_mid', 'truck_gate', 'south_mid', 'south_west', 'plot1_gate', 'plot0_gate']
@@ -276,20 +277,34 @@ const REGION_VISUALS = {
     graph: {
       nodes: {
         plot0_gate: [254, 322], plot1_gate: [214, 394], south_west: [396, 506], south_mid: [546, 594],
-        truck_gate: [738, 572], east_mid: [848, 476], plot3_gate: [826, 380], plot2_gate: [766, 278], factory_desk: [528, 408]
+        truck_gate: [738, 572], east_mid: [848, 476], plot3_gate: [826, 380], plot2_gate: [766, 278], factory_desk: [528, 408], chef_station: [462, 344]
       },
       edges: [
         ['plot0_gate', 'plot1_gate'], ['plot1_gate', 'south_west'], ['south_west', 'south_mid'], ['south_mid', 'truck_gate'],
-        ['truck_gate', 'east_mid'], ['east_mid', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk']
+        ['truck_gate', 'east_mid'], ['east_mid', 'plot3_gate'], ['plot3_gate', 'plot2_gate'], ['south_mid', 'factory_desk'], ['factory_desk', 'chef_station']
       ],
       defaultNode: 'factory_desk',
-      zoneNodes: { vineyard_field: 'plot1_gate', grape_press: 'factory_desk', delivery_truck: 'truck_gate' },
+      zoneNodes: { vineyard_field: 'plot1_gate', grape_press: 'chef_station', delivery_truck: 'truck_gate' },
       plotNodes: ['plot0_gate', 'plot1_gate', 'plot2_gate', 'plot3_gate'],
       patrolCarrier: ['plot0_gate', 'plot1_gate', 'south_west', 'south_mid', 'truck_gate', 'east_mid', 'plot3_gate', 'plot2_gate'],
       patrolPlanter: ['plot2_gate', 'plot3_gate', 'east_mid', 'truck_gate', 'south_mid', 'south_west', 'plot1_gate', 'plot0_gate']
     }
   }
 };
+
+function findNearestGraphNode(graph, x, y) {
+  if (!graph?.nodes) return null;
+  let bestKey = graph.defaultNode || Object.keys(graph.nodes)[0];
+  let bestDist = Infinity;
+  for (const [key, [nx, ny]] of Object.entries(graph.nodes)) {
+    const d = Math.hypot(nx - x, ny - y);
+    if (d < bestDist) {
+      bestDist = d;
+      bestKey = key;
+    }
+  }
+  return bestKey;
+}
 
 function findRoadPath(graph, fromNode, toNode) {
   if (!graph || !graph.nodes[toNode]) return [];
@@ -391,10 +406,121 @@ function StorybookFace({ skinHex, isFemale = false, animated = false }) {
   );
 }
 
+// Shared articulated hand/tool/particle animation at each region's work station
+function StationWorkAnimation({ regionId = 'tomato_education' }) {
+  if (regionId === 'tomato_education') {
+    return (
+      <g>
+        <rect x="44" y="34" width="16" height="10" rx="2.5" fill="#cbd5e1" stroke={INK} strokeWidth="1.2" opacity="0.95" />
+        <path d="M52 30 Q52 25 56 25 Q59 25 59 31" fill="none" stroke="#94a3b8" strokeWidth="2.4" strokeLinecap="round" />
+        <line x1="59" y1="31" x2="59" y2="41" stroke="#38bdf8" strokeWidth="2.6" strokeDasharray="3 2.5" className="et-water-stream" />
+        <g className="et-scrub-l">
+          <ellipse cx="48" cy="41" rx="3.4" ry="2.8" fill="#fcd9b6" stroke={INK} strokeWidth="1.35" />
+        </g>
+        <g className="et-scrub-r">
+          <ellipse cx="55" cy="41" rx="3.4" ry="2.8" fill="#fcd9b6" stroke={INK} strokeWidth="1.35" />
+          <circle cx="52" cy="40" r="5" fill="#ef4444" stroke={INK} strokeWidth="1.4" />
+          <path d="M50 35.5 L52 37 L54 35.5" fill="none" stroke="#16a34a" strokeWidth="1.3" strokeLinecap="round" />
+        </g>
+        <circle cx="47" cy="36" r="1.8" fill="#7dd3fc" stroke="#0284c7" strokeWidth="0.7" className="et-splash-l" />
+        <circle cx="58" cy="36" r="1.9" fill="#bae6fd" stroke="#0284c7" strokeWidth="0.7" className="et-splash-r" />
+        <circle cx="50" cy="34" r="2.2" fill="#e0f2fe" stroke="#38bdf8" strokeWidth="0.8" opacity="0.9" className="et-bubble-rise" />
+        <circle cx="56" cy="32" r="1.6" fill="#ffffff" stroke="#7dd3fc" strokeWidth="0.7" opacity="0.9" className="et-bubble-rise" style={{ animationDelay: '-0.6s' }} />
+      </g>
+    );
+  }
+  if (regionId === 'wheat_environment') {
+    return (
+      <g>
+        <g className="et-dough-squash">
+          <ellipse cx="52" cy="45" rx="9" ry="5" fill="#fef3c7" stroke={INK} strokeWidth="1.5" />
+        </g>
+        <g className="et-knead-press">
+          <ellipse cx="47" cy="41" rx="3.4" ry="2.8" fill="#fcd9b6" stroke={INK} strokeWidth="1.3" />
+          <ellipse cx="56" cy="41" rx="3.4" ry="2.8" fill="#fcd9b6" stroke={INK} strokeWidth="1.3" />
+        </g>
+        <circle cx="48" cy="38" r="2.6" fill="#ffffff" opacity="0.8" className="et-bubble-rise" />
+        <circle cx="56" cy="37" r="2.1" fill="#ffffff" opacity="0.7" className="et-bubble-rise" style={{ animationDelay: '-0.5s' }} />
+      </g>
+    );
+  }
+  if (regionId === 'dairy_cheese') {
+    return (
+      <g>
+        <ellipse cx="52" cy="44" rx="8.5" ry="4.2" fill="#f8fafc" stroke={INK} strokeWidth="1.4" />
+        <ellipse cx="52" cy="44" rx="5" ry="2.2" fill="none" stroke="#fde68a" strokeWidth="1.2" strokeDasharray="3 2" />
+        <g className="et-stir-paddle">
+          <rect x="50.8" y="29" width="2.8" height="15" rx="1.2" fill="#a16207" stroke={INK} strokeWidth="1.2" />
+          <ellipse cx="52.2" cy="33" rx="3.5" ry="2.8" fill="#fcd9b6" stroke={INK} strokeWidth="1.3" />
+        </g>
+        <circle cx="48" cy="40" r="1.8" fill="#ffffff" stroke="#fde047" strokeWidth="0.7" className="et-bubble-rise" />
+        <circle cx="56" cy="39" r="1.5" fill="#ffffff" stroke="#fde047" strokeWidth="0.7" className="et-bubble-rise" style={{ animationDelay: '-0.7s' }} />
+      </g>
+    );
+  }
+  if (regionId === 'coffee_cafe') {
+    return (
+      <g>
+        <rect x="52" y="41" width="9" height="8.5" rx="2" fill="#fff8e7" stroke={INK} strokeWidth="1.4" />
+        <path d="M61 43 Q64.5 45 61 47.5" fill="none" stroke={INK} strokeWidth="1.3" />
+        <ellipse cx="56.5" cy="41.5" rx="3.6" ry="1.4" fill="#78350f" />
+        <g className="et-kettle-pour">
+          <path d="M40 32 L49 32 L48 39 L41 39 Z" fill="#c2410c" stroke={INK} strokeWidth="1.3" />
+          <path d="M49 34 Q54 34 55 37" fill="none" stroke="#ea580c" strokeWidth="2.1" strokeLinecap="round" />
+          <line x1="55" y1="37" x2="56" y2="42" stroke="#78350f" strokeWidth="1.8" className="et-water-stream" />
+        </g>
+        <circle cx="56" cy="36" r="2.2" fill="#fff8e7" opacity="0.82" className="et-bubble-rise" />
+        <circle cx="58" cy="33" r="1.8" fill="#fff8e7" opacity="0.7" className="et-bubble-rise" style={{ animationDelay: '-0.8s' }} />
+      </g>
+    );
+  }
+  if (regionId === 'carrot_garden') {
+    return (
+      <g>
+        <line x1="52" y1="27" x2="52" y2="40" stroke="#38bdf8" strokeWidth="2.4" strokeDasharray="3 2.5" className="et-water-stream" />
+        <g className="et-scrub-l">
+          <path d="M45 43 L58 39 L59 44 L46 47 Z" fill="#f97316" stroke={INK} strokeWidth="1.3" />
+          <path d="M58 40 L62 37 M59 42 L63 41" stroke="#16a34a" strokeWidth="1.5" strokeLinecap="round" />
+          <ellipse cx="48" cy="40" rx="3.2" ry="2.6" fill="#fcd9b6" stroke={INK} strokeWidth="1.3" />
+        </g>
+        <circle cx="48" cy="35" r="1.8" fill="#7dd3fc" className="et-splash-l" />
+        <circle cx="57" cy="36" r="1.8" fill="#bae6fd" className="et-splash-r" />
+        <circle cx="55" cy="32" r="2" fill="#fde047" className="et-sparkle" />
+      </g>
+    );
+  }
+  if (regionId === 'mushroom_forest') {
+    return (
+      <g>
+        <rect x="43" y="43" width="18" height="4.5" rx="1.5" fill="#9c6b43" stroke={INK} strokeWidth="1.3" />
+        <g className="et-scrub-r">
+          <path d="M46 42 Q50 34 54 42 Z" fill="#b45309" stroke={INK} strokeWidth="1.3" />
+          <path d="M52 42 Q56 35 60 42 Z" fill="#92400e" stroke={INK} strokeWidth="1.3" />
+          <ellipse cx="52" cy="39" rx="3.1" ry="2.5" fill="#fcd9b6" stroke={INK} strokeWidth="1.25" />
+        </g>
+        <circle cx="49" cy="35" r="2" fill="#fde047" opacity="0.8" className="et-bubble-rise" />
+        <circle cx="57" cy="34" r="1.8" fill="#fef08a" opacity="0.75" className="et-bubble-rise" style={{ animationDelay: '-0.6s' }} />
+      </g>
+    );
+  }
+  return (
+    <g>
+      <rect x="46" y="41" width="13" height="9" rx="2" fill="#7a5030" stroke={INK} strokeWidth="1.35" />
+      <ellipse cx="52.5" cy="41.5" rx="5.5" ry="2" fill="#9333ea" />
+      <g className="et-press-pump">
+        <line x1="44" y1="31" x2="60" y2="33" stroke="#92400e" strokeWidth="3.2" strokeLinecap="round" />
+        <ellipse cx="53" cy="32" rx="3.3" ry="2.6" fill="#fcd9b6" stroke={INK} strokeWidth="1.3" />
+      </g>
+      <circle cx="51" cy="46" r="1.9" fill="#a855f7" className="et-drop-fall" />
+      <circle cx="55" cy="45" r="1.7" fill="#c084fc" className="et-drop-fall" style={{ animationDelay: '-0.3s' }} />
+    </g>
+  );
+}
+
 // ==========================================
 // 1. UNIFIED PLAYER HERO AVATAR (UNMISTAKABLE FEMALE VS MALE!)
 // ==========================================
-function ChibiAvatarArtwork({ avatar = {}, animated = false, workMode = 'idle_work', cropKind = 'tomato' }) {
+function ChibiAvatarArtwork({ avatar = {}, animated = false, workMode = 'idle_work', cropKind = 'tomato', regionId = 'tomato_education' }) {
   const skinHex = (ESSAY_TOWN_WARDROBE.skins.find(s => s.id === avatar?.skin) || ESSAY_TOWN_WARDROBE.skins[0]).hex;
   const hairHex = (ESSAY_TOWN_WARDROBE.hairColors.find(h => h.id === avatar?.hairColor) || ESSAY_TOWN_WARDROBE.hairColors[0]).hex;
   const outfit = ESSAY_TOWN_WARDROBE.outfits.find(o => o.id === avatar?.outfit) || ESSAY_TOWN_WARDROBE.outfits[0];
@@ -403,17 +529,13 @@ function ChibiAvatarArtwork({ avatar = {}, animated = false, workMode = 'idle_wo
   const isFemale = avatar?.gender !== 'male';
   const isFarmerPlaid = outfit.id === 'farmer';
 
-  const bodyAnimClass = !animated
-    ? undefined
-    : workMode === 'walking' ? 'et-hero-walking'
-      : workMode === 'harvesting' ? 'et-hero-harvest'
-        : workMode === 'planting' ? 'et-hero-bend' : 'et-hero-waddle';
-
-  const stepLClass = animated ? (workMode === 'walking' ? 'et-step-fast-l' : 'et-step-l') : undefined;
-  const stepRClass = animated ? (workMode === 'walking' ? 'et-step-fast-r' : 'et-step-r') : undefined;
-  const armLClass = animated ? (workMode === 'walking' ? 'et-arm-fast-l' : 'et-arm-l') : undefined;
+  // NO sideways body rocking when standing! Gentle breathing only; stride ONLY when walking.
+  const bodyAnimClass = !animated ? undefined : (workMode === 'walking' ? 'et-hero-walking' : 'et-breathe');
+  const stepLClass = animated && workMode === 'walking' ? 'et-step-fast-l' : undefined;
+  const stepRClass = animated && workMode === 'walking' ? 'et-step-fast-r' : undefined;
+  const armLClass = animated && workMode === 'walking' ? 'et-arm-fast-l' : undefined;
   const armRClass = animated
-    ? (workMode === 'walking' ? 'et-arm-fast-r' : (workMode === 'selling' ? 'et-arm-wave' : 'et-arm-work'))
+    ? (workMode === 'walking' ? 'et-arm-fast-r' : (workMode === 'selling' ? 'et-arm-wave' : undefined))
     : undefined;
 
   return (
@@ -439,48 +561,53 @@ function ChibiAvatarArtwork({ avatar = {}, animated = false, workMode = 'idle_wo
         </g>
       )}
 
-      <g className={armLClass}><ellipse cx="14.5" cy="46" rx="4.4" ry="3.8" fill={skinHex} stroke={INK} strokeWidth="1.75" /></g>
-      <g className={armRClass}>
-        <ellipse cx="49.5" cy="46" rx="4.4" ry="3.8" fill={skinHex} stroke={INK} strokeWidth="1.75" />
-        {animated && workMode === 'watering' && (
-          <g transform="translate(53, 44) rotate(26)">
-            <rect x="-5" y="-5" width="12" height="9" rx="2.5" fill="#38bdf8" stroke={INK} strokeWidth="1.5" />
-            <line x1="7" y1="-2" x2="14" y2="-5" stroke="#0284c7" strokeWidth="2.3" strokeLinecap="round" />
-            <circle cx="17" cy="2" r="1.8" fill="#38bdf8" className="et-drop-fall" />
-            <circle cx="19" cy="4" r="1.6" fill="#7dd3fc" className="et-drop-fall" style={{ animationDelay: '-0.25s' }} />
+      {animated && workMode === 'station_work' ? (
+        <StationWorkAnimation regionId={regionId} />
+      ) : (
+        <>
+          <g className={armLClass}><ellipse cx="14.5" cy="46" rx="4.4" ry="3.8" fill={skinHex} stroke={INK} strokeWidth="1.75" /></g>
+          <g className={armRClass}>
+            <ellipse cx="49.5" cy="46" rx="4.4" ry="3.8" fill={skinHex} stroke={INK} strokeWidth="1.75" />
+            {animated && workMode === 'watering' && (
+              <g transform="translate(52, 43) rotate(24)">
+                <rect x="-5" y="-5" width="12" height="9" rx="2.5" fill="#38bdf8" stroke={INK} strokeWidth="1.5" />
+                <line x1="7" y1="-2" x2="14" y2="-5" stroke="#0284c7" strokeWidth="2.3" strokeLinecap="round" />
+                <circle cx="16" cy="2" r="1.8" fill="#38bdf8" className="et-drop-fall" />
+                <circle cx="19" cy="4" r="1.6" fill="#7dd3fc" className="et-drop-fall" style={{ animationDelay: '-0.22s' }} />
+                <circle cx="14" cy="5" r="1.5" fill="#bae6fd" className="et-drop-fall" style={{ animationDelay: '-0.44s' }} />
+                <ellipse cx="17" cy="14" rx="5" ry="2" fill="#7dd3fc" opacity="0.5" className="et-hero-ring" />
+              </g>
+            )}
+            {animated && workMode === 'planting' && (
+              <g transform="translate(51, 45)">
+                <g className="et-trowel-dig">
+                  <rect x="0" y="-1" width="9" height="2.4" rx="1" fill="#78350f" stroke={INK} strokeWidth="1" />
+                  <path d="M9 -3 L15 0 L9 3 Z" fill="#94a3b8" stroke={INK} strokeWidth="1.1" />
+                </g>
+                <circle cx="5" cy="3" r="2.1" fill="#fde047" stroke={INK} strokeWidth="0.9" className="et-seed-drop" />
+                <circle cx="9" cy="2" r="1.9" fill="#eab308" stroke={INK} strokeWidth="0.9" className="et-seed-drop" style={{ animationDelay: '-0.3s' }} />
+              </g>
+            )}
+            {animated && workMode === 'idle_work' && (
+              <g transform="translate(52, 41) rotate(-12)">
+                <rect x="-4" y="-6" width="8" height="10" rx="1.5" fill="#fff8e7" stroke={INK} strokeWidth="1.35" />
+                <line x1="-2" y1="-2" x2="2" y2="-2" stroke="#0284c7" strokeWidth="1.25" />
+                <line x1="-2" y1="1" x2="2" y2="1" stroke="#0284c7" strokeWidth="1.25" />
+              </g>
+            )}
+            {animated && workMode === 'selling' && (
+              <g transform="translate(56, 36)">
+                <circle cx="0" cy="0" r="4.8" fill="#facc15" stroke={INK} strokeWidth="1.3" className="et-sparkle" />
+                <text x="0" y="2.6" textAnchor="middle" fontSize="6.5" fontWeight="900" fill={INK}>$</text>
+              </g>
+            )}
           </g>
-        )}
-        {animated && workMode === 'planting' && (
-          <g transform="translate(52, 46)">
-            <circle cx="2" cy="1" r="2.1" fill="#fde047" stroke={INK} strokeWidth="0.9" className="et-seed-drop" />
-            <circle cx="6" cy="0" r="1.9" fill="#eab308" stroke={INK} strokeWidth="0.9" className="et-seed-drop" style={{ animationDelay: '-0.28s' }} />
-          </g>
-        )}
-        {animated && workMode === 'crafting' && (
-          <g transform="translate(53, 40) rotate(-18)">
-            <rect x="-1.8" y="-8" width="3.6" height="14" rx="1.4" fill="#94a3b8" stroke={INK} strokeWidth="1.3" />
-            <circle cx="0" cy="-9" r="3.4" fill="#cbd5e1" stroke={INK} strokeWidth="1.3" />
-            <circle cx="4" cy="-12" r="2" fill="#fde047" className="et-sparkle" />
-          </g>
-        )}
-        {animated && workMode === 'idle_work' && (
-          <g transform="translate(52, 41) rotate(-14)">
-            <rect x="-4" y="-6" width="8" height="10" rx="1.5" fill="#fff8e7" stroke={INK} strokeWidth="1.35" />
-            <line x1="-2" y1="-2" x2="2" y2="-2" stroke="#0284c7" strokeWidth="1.25" />
-            <line x1="-2" y1="1" x2="2" y2="1" stroke="#0284c7" strokeWidth="1.25" />
-          </g>
-        )}
-        {animated && workMode === 'selling' && (
-          <g transform="translate(56, 36)">
-            <circle cx="0" cy="0" r="4.8" fill="#facc15" stroke={INK} strokeWidth="1.3" className="et-sparkle" />
-            <text x="0" y="2.6" textAnchor="middle" fontSize="6.5" fontWeight="900" fill={INK}>$</text>
-          </g>
-        )}
-      </g>
+        </>
+      )}
 
       {animated && workMode === 'harvesting' && (
-        <g transform="translate(32, -2)">
-          <circle cx="0" cy="0" r="6.8" fill={cropKind === 'grape' ? '#9333ea' : (cropKind === 'wheat' ? '#eab308' : (cropKind === 'carrot' || cropKind === 'pumpkin' ? '#f97316' : '#ef4444'))} stroke={INK} strokeWidth="1.6" />
+        <g className="et-lift-up" transform="translate(32, -2)">
+          <circle cx="0" cy="0" r="6.8" fill={cropKind === 'grape' ? '#9333ea' : (cropKind === 'wheat' ? '#eab308' : (cropKind === 'carrot' || cropKind === 'pumpkin' ? '#f97316' : (cropKind === 'milk' ? '#f8fafc' : '#ef4444')))} stroke={INK} strokeWidth="1.6" />
           <circle cx="-11" cy="-3" r="2.2" fill="#fde047" className="et-sparkle" />
           <circle cx="11" cy="-4" r="2" fill="#fff8e7" className="et-sparkle" style={{ animationDelay: '-0.4s' }} />
         </g>
@@ -617,10 +744,10 @@ function SellerNpcArtwork() {
 // ==========================================
 // 3. REGION-SPECIFIC ANIMATED CHEF (PAUSES CALMLY WHEN FACTORIES ARE IDLE!)
 // ==========================================
-function RegionChefArtwork({ regionId = 'tomato_education', x = 396, y = 364, level = 1, isWorking = false }) {
+function RegionChefArtwork({ regionId = 'tomato_education', x = 424, y = 396, level = 1, isWorking = false }) {
   return (
     <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
-      <g className="et-hero-waddle" style={{ animationDuration: isWorking ? '0.88s' : '2.2s' }}>
+      <g className="et-breathe" style={{ animationDuration: isWorking ? '1.4s' : '2.4s' }}>
         <g transform="translate(-28, -46) scale(0.92)">
           <ellipse cx="32" cy="60" rx="15" ry="5" fill={INK} opacity="0.24" />
           <ellipse cx="24" cy="55" rx="5" ry="3.8" fill="#475569" stroke={INK} strokeWidth="1.85" />
@@ -633,76 +760,14 @@ function RegionChefArtwork({ regionId = 'tomato_education', x = 396, y = 364, le
           <circle cx="32" cy="5" r="6.4" fill="#ffffff" stroke={INK} strokeWidth="1.8" />
           <circle cx="40" cy="7" r="5.8" fill="#ffffff" stroke={INK} strokeWidth="1.8" />
 
-          <g className={isWorking ? 'et-arm-work' : undefined}>
-            {regionId === 'tomato_education' && (
-              <g transform="translate(50, 44)">
-                <circle cx="0" cy="0" r="6.2" fill="#ef4444" stroke={INK} strokeWidth="1.5" />
-                {isWorking && (
-                  <>
-                    <circle cx="-5" cy="-6" r="2.3" fill="#7dd3fc" stroke="#0284c7" strokeWidth="1" className="et-drop-fall" />
-                    <circle cx="5" cy="-5" r="2" fill="#bae6fd" stroke="#0284c7" strokeWidth="0.9" className="et-drop-fall" style={{ animationDelay: '-0.3s' }} />
-                    <circle cx="0" cy="-10" r="2.6" fill="#e0f2fe" opacity="0.9" className="et-steam" />
-                  </>
-                )}
-              </g>
-            )}
-            {regionId === 'wheat_environment' && (
-              <g transform="translate(50, 45)">
-                <ellipse cx="0" cy="1" rx="8" ry="5" fill="#fef3c7" stroke={INK} strokeWidth="1.5" />
-                {isWorking && (
-                  <>
-                    <circle cx="-4" cy="-6" r="3" fill="#ffffff" opacity="0.85" className="et-steam" />
-                    <circle cx="5" cy="-8" r="2.2" fill="#fb923c" className="et-sparkle" />
-                  </>
-                )}
-              </g>
-            )}
-            {regionId === 'dairy_cheese' && (
-              <g transform="translate(50, 43)">
-                <rect x="-5" y="-4" width="10" height="9" rx="2" fill="#facc15" stroke={INK} strokeWidth="1.5" />
-                <line x1="0" y1="-11" x2="0" y2="-4" stroke="#7a5030" strokeWidth="2.5" />
-                {isWorking && <circle cx="6" cy="-6" r="2" fill="#fef9c3" className="et-drop-fall" />}
-              </g>
-            )}
-            {regionId === 'coffee_cafe' && (
-              <g transform="translate(50, 42)">
-                <rect x="-5" y="-4" width="10" height="10" rx="2" fill="#78350f" stroke={INK} strokeWidth="1.5" />
-                <path d="M5 -2 Q9 0 5 4" fill="none" stroke={INK} strokeWidth="1.5" />
-                {isWorking && (
-                  <>
-                    <circle cx="0" cy="-10" r="3" fill="#fff8e7" opacity="0.85" className="et-steam" />
-                    <circle cx="3" cy="-15" r="2.4" fill="#fff8e7" opacity="0.7" className="et-steam" style={{ animationDelay: '-0.8s' }} />
-                  </>
-                )}
-              </g>
-            )}
-            {regionId === 'carrot_garden' && (
-              <g transform="translate(50, 44)">
-                <ellipse cx="0" cy="0" rx="7" ry="3.2" fill="#f97316" stroke={INK} strokeWidth="1.4" />
-                {isWorking && (
-                  <>
-                    <circle cx="6" cy="-4" r="2.2" fill="#fb923c" stroke={INK} strokeWidth="0.9" className="et-seed-drop" />
-                    <circle cx="-4" cy="-6" r="2" fill="#7dd3fc" className="et-drop-fall" />
-                  </>
-                )}
-              </g>
-            )}
-            {regionId === 'mushroom_forest' && (
-              <g transform="translate(50, 44)">
-                <path d="M-6 2 Q0 -8 6 2 Z" fill="#b45309" stroke={INK} strokeWidth="1.4" />
-                <rect x="-2" y="2" width="4" height="5" fill="#fef3c7" stroke={INK} strokeWidth="1.2" />
-                {isWorking && <circle cx="0" cy="-9" r="2.2" fill="#fde047" className="et-sparkle" />}
-              </g>
-            )}
-            {regionId === 'vineyard_cellar' && (
-              <g transform="translate(50, 44)">
-                <circle cx="-2" cy="-2" r="3.4" fill="#9333ea" stroke={INK} strokeWidth="1.1" />
-                <circle cx="3" cy="-2" r="3.4" fill="#7e22ce" stroke={INK} strokeWidth="1.1" />
-                <circle cx="0.5" cy="2" r="3.4" fill="#a855f7" stroke={INK} strokeWidth="1.1" />
-                {isWorking && <circle cx="4" cy="6" r="2" fill="#a855f7" className="et-drop-fall" />}
-              </g>
-            )}
-          </g>
+          {isWorking ? (
+            <StationWorkAnimation regionId={regionId} />
+          ) : (
+            <g>
+              <ellipse cx="14.5" cy="46" rx="4.2" ry="3.6" fill="#fcd9b6" stroke={INK} strokeWidth="1.7" />
+              <ellipse cx="49.5" cy="46" rx="4.2" ry="3.6" fill="#fcd9b6" stroke={INK} strokeWidth="1.7" />
+            </g>
+          )}
         </g>
       </g>
       <AutoBadge label={isWorking ? `Bếp Lv.${level}` : `Chờ NL Lv.${level}`} color={isWorking ? '#d97706' : '#64748b'} y={-58} />
@@ -767,7 +832,7 @@ function AmbientWorldMotion({ regionId, factories = {}, nowMs = 0 }) {
   if (regionId === 'dairy_cheese') {
     return (
       <g style={{ pointerEvents: 'none' }}>
-        <g transform="translate(258, 70)">
+        <g transform="translate(264, 52)">
           <g className="et-spin" style={{ animationDuration: '11s' }}>
             {[0, 90, 180, 270].map(deg => (
               <rect key={deg} x="-3" y="-34" width="6" height="32" rx="1.5" fill="#f5e6c8" stroke={INK} strokeWidth="1.3" transform={`rotate(${deg})`} />
@@ -776,13 +841,13 @@ function AmbientWorldMotion({ regionId, factories = {}, nowMs = 0 }) {
           </g>
         </g>
         {cheeseRunning && (
-          <g transform="translate(598, 352)">
+          <g transform="translate(606, 366)">
             <g className="et-spin" style={{ animationDuration: '3.2s' }}>
               <circle cx="0" cy="0" r="14" fill="none" stroke="#f59e0b" strokeWidth="4" strokeDasharray="6 4" />
             </g>
           </g>
         )}
-        <circle cx="424" cy="92" r="8" fill="#fff8e7" className="et-steam" />
+        <circle cx="418" cy="66" r="8" fill="#fff8e7" className="et-steam" />
       </g>
     );
   }
@@ -808,10 +873,10 @@ function AmbientWorldMotion({ regionId, factories = {}, nowMs = 0 }) {
   if (regionId === 'coffee_cafe') {
     return (
       <g style={{ pointerEvents: 'none' }}>
-        <circle cx="575" cy="224" r="12" fill="#fde047" opacity="0.32" className="et-hero-ring" />
-        <circle cx="578" cy="354" r="10" fill="#fde047" opacity="0.28" className="et-hero-ring" />
+        <circle cx="578" cy="220" r="12" fill="#fde047" opacity="0.32" className="et-hero-ring" />
+        <circle cx="584" cy="344" r="10" fill="#fde047" opacity="0.28" className="et-hero-ring" />
         {cafeRunning && (
-          <g transform="translate(638, 256)">
+          <g transform="translate(606, 224)">
             <g className="et-spin" style={{ animationDuration: '3.2s' }}>
               <circle cx="0" cy="0" r="11" fill="none" stroke="#eab308" strokeWidth="3.5" strokeDasharray="5 4" />
             </g>
@@ -857,39 +922,21 @@ function AmbientWorldMotion({ regionId, factories = {}, nowMs = 0 }) {
 }
 
 // ==========================================
-// 5. PROGRESSIVE 5-STAGE CROP OVERLAY (+ OPTIONAL WOODEN FENCE!)
+// 5. PROGRESSIVE 5-STAGE CROP OVERLAY (PASTURE-FRIENDLY & ZERO FLOATING STICKERS!)
 // ==========================================
 function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
-  const { poly, vineMask, drawOwnFence } = zone;
+  const { poly, vineMask, soilStyle } = zone;
+  const isPasture = soilStyle === 'pasture';
   const cx = poly.reduce((s, p) => s + p[0], 0) / 4;
   const cy = poly.reduce((s, p) => s + p[1], 0) / 4;
-
-  const renderFenceBorder = () => {
-    if (!drawOwnFence) return null;
-    return (
-      <g stroke={INK} strokeWidth="1.8" strokeLinejoin="round">
-        <polygon points={polyStr(poly)} fill="none" stroke="#9c6b43" strokeWidth="6.5" />
-        <polygon points={polyStr(poly)} fill="none" stroke={INK} strokeWidth="1.4" />
-        {poly.map(([px, py], i) => (
-          <rect key={i} x={px - 4} y={py - 10} width="8" height="14" rx="2" fill="#b47b4c" stroke={INK} strokeWidth="1.5" />
-        ))}
-      </g>
-    );
-  };
 
   if (plot && plot.unlocked && plot.state === 'growing') {
     const remainMs = Math.max(0, (plot.readyAtMs || 0) - nowMs);
     if (remainMs <= 0) {
       return (
         <g style={{ pointerEvents: 'none' }}>
-          {drawOwnFence && (
-            <>
-              <polygon points={polyStr(poly)} fill="#8b5c34" opacity="0.88" />
-              {renderFenceBorder()}
-            </>
-          )}
-          <circle cx={cx - 32} cy={cy - 18} r="4.5" fill="#fde047" className="et-sparkle" />
-          <circle cx={cx + 28} cy={cy - 10} r="3.5" fill="#fff8e7" className="et-sparkle" style={{ animationDelay: '-0.6s' }} />
+          <circle cx={cx - 26} cy={cy - 14} r="4.5" fill="#fde047" className="et-sparkle" />
+          <circle cx={cx + 22} cy={cy - 8} r="3.5" fill="#fff8e7" className="et-sparkle" style={{ animationDelay: '-0.6s' }} />
           <circle cx={cx} cy={cy + 8} r="4" fill="#fde047" className="et-sparkle" style={{ animationDelay: '-1.1s' }} />
         </g>
       );
@@ -898,7 +945,7 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
 
   const spots = [];
   for (let r = 0; r < 3; r += 1) {
-    for (let c = 0; c < 3; c += 1) spots.push(bilerpDiamond(poly, 0.22 + c * 0.28, 0.22 + r * 0.28));
+    for (let c = 0; c < 3; c += 1) spots.push(bilerpDiamond(poly, 0.24 + c * 0.26, 0.24 + r * 0.26));
   }
 
   const renderMask = () => vineMask ? <ellipse cx={vineMask.cx} cy={vineMask.cy} rx={vineMask.rx} ry={vineMask.ry} fill={vineMask.fill} opacity="0.96" /> : null;
@@ -919,15 +966,16 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
     return (
       <g style={{ pointerEvents: 'none' }}>
         {renderMask()}{renderBackFence()}
-        <polygon points={polyStr(poly)} fill="#8aa856" stroke="#5f7836" strokeWidth="2.5" opacity="0.96" />
-        {spots.slice(0, 6).map(([sx, sy], idx) => (
-          <path key={idx} transform={`translate(${sx}, ${sy})`} d="M-8 4 Q-4 -8 0 4 Q4 -10 9 4 Z" fill="#6d8d3d" stroke={INK} strokeWidth="1.2" opacity="0.9" />
+        <polygon points={polyStr(poly)} fill={isPasture ? '#96bc62' : '#8aa856'} stroke="#5f7836" strokeWidth={isPasture ? 1.8 : 2.5} fillOpacity={isPasture ? 0.56 : 0.94} />
+        {spots.slice(0, 5).map(([sx, sy], idx) => (
+          <path key={idx} transform={`translate(${sx}, ${sy})`} d="M-7 3 Q-3 -7 0 3 Q3 -8 7 3 Z" fill="#6d8d3d" stroke={INK} strokeWidth="1.1" opacity="0.85" />
         ))}
-        <g transform={`translate(${cx}, ${cy + 4})`}>
-          <ellipse cx="0" cy="4" rx="14" ry="8" fill="#7a5030" stroke={INK} strokeWidth="1.8" />
-          <ellipse cx="0" cy="0" rx="12" ry="6" fill="#c79563" stroke={INK} strokeWidth="1.6" />
-        </g>
-        {renderFenceBorder()}
+        {!isPasture && (
+          <g transform={`translate(${cx}, ${cy + 2})`}>
+            <ellipse cx="0" cy="3" rx="11" ry="6" fill="#7a5030" stroke={INK} strokeWidth="1.6" />
+            <ellipse cx="0" cy="0" rx="9" ry="4.5" fill="#c79563" stroke={INK} strokeWidth="1.4" />
+          </g>
+        )}
       </g>
     );
   }
@@ -936,13 +984,27 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
     return (
       <g style={{ pointerEvents: 'none' }}>
         {renderMask()}{renderBackFence()}
-        <polygon points={polyStr(poly)} fill="#c29563" stroke="#8c6239" strokeWidth="2.5" />
-        {[0.22, 0.41, 0.60, 0.79].map((v, i) => {
-          const [ax, ay] = bilerpDiamond(poly, 0.08, v);
-          const [bx, by] = bilerpDiamond(poly, 0.92, v);
-          return <line key={i} x1={ax} y1={ay} x2={bx} y2={by} stroke="#9c6b43" strokeWidth="4.5" strokeLinecap="round" opacity="0.72" />;
-        })}
-        {renderFenceBorder()}
+        {isPasture ? (
+          <>
+            <polygon points={polyStr(poly)} fill="#a7ce6e" stroke="#6d8d3d" strokeWidth="1.8" strokeDasharray="5 4" fillOpacity="0.52" />
+            {spots.slice(0, 6).map(([sx, sy], i) => (
+              <g key={i} transform={`translate(${sx}, ${sy})`}>
+                <circle cx="-2.2" cy="0" r="2.2" fill="#4ade80" stroke="#166534" strokeWidth="0.9" />
+                <circle cx="2.2" cy="0" r="2.2" fill="#86efac" stroke="#166534" strokeWidth="0.9" />
+                <circle cx="0" cy="-2.2" r="2.2" fill="#22c55e" stroke="#166534" strokeWidth="0.9" />
+              </g>
+            ))}
+          </>
+        ) : (
+          <>
+            <polygon points={polyStr(poly)} fill="#c29563" stroke="#8c6239" strokeWidth="2.2" />
+            {[0.24, 0.44, 0.64, 0.82].map((v, i) => {
+              const [ax, ay] = bilerpDiamond(poly, 0.1, v);
+              const [bx, by] = bilerpDiamond(poly, 0.9, v);
+              return <line key={i} x1={ax} y1={ay} x2={bx} y2={by} stroke="#9c6b43" strokeWidth="3.8" strokeLinecap="round" opacity="0.72" />;
+            })}
+          </>
+        )}
       </g>
     );
   }
@@ -951,15 +1013,14 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
     return (
       <g style={{ pointerEvents: 'none' }}>
         {renderMask()}{renderBackFence()}
-        <polygon points={polyStr(poly)} fill="#b1804f" stroke="#7d532d" strokeWidth="2.5" />
+        <polygon points={polyStr(poly)} fill={isPasture ? '#8dbd5a' : '#b1804f'} stroke={isPasture ? '#557b31' : '#7d532d'} strokeWidth="2" fillOpacity={isPasture ? 0.56 : 0.96} />
         {spots.map(([sx, sy], idx) => (
           <g key={idx} transform={`translate(${sx}, ${sy})`}>
-            <ellipse cx="0" cy="2" rx="10" ry="5.5" fill="#825329" stroke="#5d3818" strokeWidth="1.2" />
-            <circle cx="-2.5" cy="0" r="2.2" fill="#f3d28f" stroke={INK} strokeWidth="0.9" />
-            <circle cx="2.5" cy="1" r="2" fill="#f3d28f" stroke={INK} strokeWidth="0.9" />
+            <ellipse cx="0" cy="2" rx="8" ry="4.5" fill={isPasture ? '#5c8c33' : '#825329'} stroke="#5d3818" strokeWidth="1" />
+            <circle cx="-2.2" cy="0" r="2" fill={isPasture ? '#fef9c3' : '#f3d28f'} stroke={INK} strokeWidth="0.8" />
+            <circle cx="2.2" cy="1" r="1.8" fill={isPasture ? '#ffffff' : '#f3d28f'} stroke={INK} strokeWidth="0.8" />
           </g>
         ))}
-        {renderFenceBorder()}
       </g>
     );
   }
@@ -967,45 +1028,44 @@ function PlotSoilStageOverlay({ zone, plot, nowMs, kind = 'tomato' }) {
   const remainMs = Math.max(0, (plot.readyAtMs || 0) - nowMs);
   const totalDur = Math.max(1000, Number(plot.durationMs) || 15000);
   const pct = Math.max(0, Math.min(1, 1 - remainMs / totalDur));
-  const ripeColor = kind === 'grape' ? '#a855f7' : (kind === 'wheat' ? '#facc15' : (kind === 'carrot' || kind === 'pumpkin' ? '#fb923c' : '#facc15'));
+  const ripeColor = kind === 'grape' ? '#a855f7' : (kind === 'wheat' ? '#facc15' : (kind === 'carrot' || kind === 'pumpkin' ? '#fb923c' : (kind === 'milk' ? '#ffffff' : '#facc15')));
 
   return (
     <g style={{ pointerEvents: 'none' }}>
       {renderMask()}{renderBackFence()}
-      <polygon points={polyStr(poly)} fill="#8b5c34" stroke="#5c3a1e" strokeWidth="2.5" />
+      <polygon points={polyStr(poly)} fill={isPasture ? '#7cb342' : '#8b5c34'} stroke={isPasture ? '#4e7724' : '#5c3a1e'} strokeWidth="2" fillOpacity={isPasture ? 0.52 : 0.95} />
       {spots.map(([sx, sy], idx) => {
         if (pct < 0.35) {
           return (
             <g key={idx} transform={`translate(${sx}, ${sy})`}>
-              <ellipse cx="0" cy="3" rx="8.5" ry="4.5" fill="#5e3a1c" opacity="0.85" />
-              <line x1="0" y1="2" x2="0" y2="-8" stroke="#4ade80" strokeWidth="2.6" strokeLinecap="round" />
-              <ellipse cx="-4.5" cy="-9" rx="4.5" ry="2.6" fill="#4ade80" stroke="#166534" strokeWidth="1.2" transform="rotate(-24 -4.5 -9)" />
-              <ellipse cx="4.5" cy="-9" rx="4.5" ry="2.6" fill="#86efac" stroke="#166534" strokeWidth="1.2" transform="rotate(24 4.5 -9)" />
+              <ellipse cx="0" cy="2.5" rx="7" ry="3.8" fill={isPasture ? '#4e7724' : '#5e3a1c'} opacity="0.7" />
+              <line x1="0" y1="2" x2="0" y2="-7" stroke="#4ade80" strokeWidth="2.4" strokeLinecap="round" />
+              <ellipse cx="-4" cy="-8" rx="4" ry="2.2" fill="#4ade80" stroke="#166534" strokeWidth="1.1" transform="rotate(-24 -4 -8)" />
+              <ellipse cx="4" cy="-8" rx="4" ry="2.2" fill="#86efac" stroke="#166534" strokeWidth="1.1" transform="rotate(24 4 -8)" />
             </g>
           );
         }
         if (pct < 0.7) {
           return (
             <g key={idx} transform={`translate(${sx}, ${sy})`}>
-              <ellipse cx="0" cy="4" rx="10" ry="5" fill="#5e3a1c" opacity="0.7" />
-              <circle cx="-5" cy="-8" r="6.8" fill="#22c55e" stroke="#14532d" strokeWidth="1.3" />
-              <circle cx="5" cy="-10" r="6.5" fill="#4ade80" stroke="#14532d" strokeWidth="1.3" />
-              <circle cx="0" cy="-16" r="7" fill="#16a34a" stroke="#14532d" strokeWidth="1.3" />
+              <ellipse cx="0" cy="3" rx="8" ry="4" fill={isPasture ? '#4e7724' : '#5e3a1c'} opacity="0.6" />
+              <circle cx="-4.2" cy="-7" r="5.6" fill="#22c55e" stroke="#14532d" strokeWidth="1.2" />
+              <circle cx="4.2" cy="-8.5" r="5.4" fill="#4ade80" stroke="#14532d" strokeWidth="1.2" />
+              <circle cx="0" cy="-13.5" r="5.8" fill="#16a34a" stroke="#14532d" strokeWidth="1.2" />
             </g>
           );
         }
         return (
           <g key={idx} transform={`translate(${sx}, ${sy})`}>
-            <ellipse cx="0" cy="4" rx="10" ry="5" fill="#5e3a1c" opacity="0.65" />
-            <circle cx="-6" cy="-10" r="7.2" fill="#16a34a" stroke="#14532d" strokeWidth="1.3" />
-            <circle cx="6" cy="-12" r="6.8" fill="#22c55e" stroke="#14532d" strokeWidth="1.3" />
-            <circle cx="0" cy="-20" r="7.8" fill="#15803d" stroke="#14532d" strokeWidth="1.3" />
-            <circle cx="-3" cy="-14" r="3.4" fill={ripeColor} stroke={INK} strokeWidth="1" />
-            <circle cx="4" cy="-9" r="3" fill={ripeColor} stroke={INK} strokeWidth="1" />
+            <ellipse cx="0" cy="3" rx="8" ry="4" fill={isPasture ? '#4e7724' : '#5e3a1c'} opacity="0.55" />
+            <circle cx="-5" cy="-8.5" r="6" fill="#16a34a" stroke="#14532d" strokeWidth="1.2" />
+            <circle cx="5" cy="-10" r="5.6" fill="#22c55e" stroke="#14532d" strokeWidth="1.2" />
+            <circle cx="0" cy="-16.5" r="6.4" fill="#15803d" stroke="#14532d" strokeWidth="1.2" />
+            <circle cx="-2.4" cy="-11.5" r="2.8" fill={ripeColor} stroke={INK} strokeWidth="0.9" />
+            <circle cx="3.2" cy="-7.5" r="2.6" fill={ripeColor} stroke={INK} strokeWidth="0.9" />
           </g>
         );
       })}
-      {renderFenceBorder()}
     </g>
   );
 }
@@ -1105,11 +1165,135 @@ function FactoryBadgePill({ x, y, level = 1, busy = false, ready = false, remain
   );
 }
 
+function BeltItemSprite({ kind = 'tomato' }) {
+  if (kind === 'crate') {
+    return (
+      <g transform="translate(0, -1)">
+        <ellipse cx="0" cy="8.5" rx="10.5" ry="3.8" fill={INK} opacity="0.3" />
+        <rect x="-9.5" y="-8" width="19" height="16" rx="2.5" fill="#d49a68" stroke={INK} strokeWidth="1.8" />
+        <line x1="-8.5" y1="6.5" x2="8.5" y2="-6.5" stroke="#9c6b43" strokeWidth="1.6" />
+        <rect x="-6" y="-5.5" width="12" height="3.6" rx="1" fill="#ef4444" stroke={INK} strokeWidth="0.9" />
+      </g>
+    );
+  }
+  if (kind === 'juice') {
+    return (
+      <g transform="translate(0, -1)">
+        <ellipse cx="0" cy="8" rx="6" ry="2.5" fill={INK} opacity="0.28" />
+        <rect x="-5.5" y="-6" width="11" height="13.5" rx="3" fill="#fb923c" stroke={INK} strokeWidth="1.7" />
+        <rect x="-3" y="-10" width="6" height="4.2" rx="1.2" fill="#fde047" stroke={INK} strokeWidth="1.2" />
+        <line x1="-2.5" y1="-2" x2="-2.5" y2="4" stroke="#ffffff" strokeWidth="1.4" opacity="0.6" strokeLinecap="round" />
+      </g>
+    );
+  }
+  if (kind === 'cheese') {
+    return (
+      <g transform="translate(0, -1)">
+        <ellipse cx="0" cy="7" rx="10.5" ry="4" fill={INK} opacity="0.28" />
+        <path d="M-10 -2 L-10 3 A10 4.8 0 0 0 10 3 L10 -2 Z" fill="#eab308" stroke={INK} strokeWidth="1.6" />
+        <ellipse cx="0" cy="-2" rx="10" ry="4.8" fill="#fde047" stroke={INK} strokeWidth="1.6" />
+        <circle cx="-4" cy="-2.2" r="1.7" fill="#ca8a04" opacity="0.7" />
+        <circle cx="3.8" cy="-1" r="2.1" fill="#ca8a04" opacity="0.65" />
+        <circle cx="0.5" cy="-4.2" r="1.2" fill="#ca8a04" opacity="0.7" />
+      </g>
+    );
+  }
+  if (kind === 'pumpkin') {
+    return (
+      <g transform="translate(0, -1)">
+        <ellipse cx="0" cy="7" rx="9.5" ry="3.5" fill={INK} opacity="0.28" />
+        <ellipse cx="-4.5" cy="0" rx="5.2" ry="6.4" fill="#ea580c" stroke={INK} strokeWidth="1.5" />
+        <ellipse cx="4.5" cy="0" rx="5.2" ry="6.4" fill="#ea580c" stroke={INK} strokeWidth="1.5" />
+        <ellipse cx="0" cy="0" rx="5.6" ry="7" fill="#fb923c" stroke={INK} strokeWidth="1.6" />
+        <path d="M0 -6.5 Q1.5 -11 4 -10" fill="none" stroke="#15803d" strokeWidth="2.4" strokeLinecap="round" />
+      </g>
+    );
+  }
+  if (kind === 'coffee') {
+    return (
+      <g transform="translate(0, -1)">
+        <ellipse cx="0" cy="7.5" rx="7" ry="2.8" fill={INK} opacity="0.28" />
+        <rect x="-5.5" y="-5" width="11" height="11" rx="2.2" fill="#fff8e7" stroke={INK} strokeWidth="1.6" />
+        <path d="M5.5 -2.5 Q9.2 -0.5 5.5 2.5" fill="none" stroke={INK} strokeWidth="1.5" />
+        <ellipse cx="0" cy="-4.5" rx="4.6" ry="1.8" fill="#78350f" />
+        <path d="M-1.5 -8 Q0 -11 1.5 -13" fill="none" stroke="#fff8e7" strokeWidth="1.3" opacity="0.85" strokeLinecap="round" />
+      </g>
+    );
+  }
+  if (kind === 'bread') {
+    return (
+      <g transform="translate(0, -1)">
+        <ellipse cx="0" cy="6.5" rx="10" ry="3.4" fill={INK} opacity="0.26" />
+        <ellipse cx="0" cy="0" rx="10" ry="6.2" fill="#e6a84c" stroke={INK} strokeWidth="1.6" />
+        <line x1="-5" y1="-3" x2="-2" y2="2" stroke="#92400e" strokeWidth="1.5" strokeLinecap="round" />
+        <line x1="0" y1="-3.5" x2="2.5" y2="2" stroke="#92400e" strokeWidth="1.5" strokeLinecap="round" />
+        <line x1="5" y1="-3" x2="7" y2="1.5" stroke="#92400e" strokeWidth="1.5" strokeLinecap="round" />
+      </g>
+    );
+  }
+  if (kind === 'wheat') {
+    return (
+      <g transform="translate(0, -1) rotate(-18)">
+        <ellipse cx="0" cy="5.5" rx="8" ry="2.8" fill={INK} opacity="0.24" />
+        <ellipse cx="-3" cy="-2" rx="3" ry="6" fill="#facc15" stroke={INK} strokeWidth="1.2" />
+        <ellipse cx="3" cy="-2" rx="3" ry="6" fill="#eab308" stroke={INK} strokeWidth="1.2" />
+        <rect x="-5" y="1" width="10" height="2.6" rx="1" fill="#b45309" stroke={INK} strokeWidth="1" />
+      </g>
+    );
+  }
+  if (kind === 'dough') {
+    return (
+      <g transform="translate(0, -1)">
+        <ellipse cx="0" cy="6" rx="8.5" ry="3" fill={INK} opacity="0.24" />
+        <ellipse cx="0" cy="0" rx="8.5" ry="5.5" fill="#fef3c7" stroke={INK} strokeWidth="1.6" />
+        <ellipse cx="-2.5" cy="-2" rx="2.5" ry="1.4" fill="#ffffff" opacity="0.7" />
+      </g>
+    );
+  }
+  if (kind === 'carrot') {
+    return (
+      <g transform="translate(0, -1) rotate(-22)">
+        <path d="M-8 2 L6 -4 L7 2 L-7 6 Z" fill="#f97316" stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M6 -3 L11 -6 M7 -1 L12 -2 M6 1 L10 3" stroke="#16a34a" strokeWidth="1.6" strokeLinecap="round" />
+      </g>
+    );
+  }
+  if (kind === 'mushroom') {
+    return (
+      <g transform="translate(0, -1)">
+        <ellipse cx="0" cy="7" rx="6.5" ry="2.4" fill={INK} opacity="0.25" />
+        <rect x="-3.2" y="0" width="6.4" height="6.8" rx="1.6" fill="#fef3c7" stroke={INK} strokeWidth="1.4" />
+        <path d="M-8.5 1 Q0 -9.5 8.5 1 Z" fill="#b45309" stroke={INK} strokeWidth="1.5" />
+        <circle cx="-3" cy="-2.5" r="1.3" fill="#fef3c7" />
+        <circle cx="3" cy="-3.2" r="1.1" fill="#fef3c7" />
+      </g>
+    );
+  }
+  if (kind === 'grape') {
+    return (
+      <g transform="translate(0, -1)">
+        <ellipse cx="0" cy="7.5" rx="6.8" ry="2.5" fill={INK} opacity="0.26" />
+        <circle cx="-3.5" cy="-2" r="3.4" fill="#9333ea" stroke={INK} strokeWidth="1.2" />
+        <circle cx="3.5" cy="-2" r="3.4" fill="#7e22ce" stroke={INK} strokeWidth="1.2" />
+        <circle cx="0" cy="-1.5" r="3.2" fill="#a855f7" stroke={INK} strokeWidth="1.1" />
+        <circle cx="-2" cy="2.5" r="3.1" fill="#7e22ce" stroke={INK} strokeWidth="1.2" />
+        <circle cx="2" cy="2.5" r="3.1" fill="#9333ea" stroke={INK} strokeWidth="1.2" />
+        <ellipse cx="3" cy="-6.8" rx="3.2" ry="1.8" fill="#4ade80" stroke={INK} strokeWidth="1" transform="rotate(-20 3 -6.8)" />
+      </g>
+    );
+  }
+  // Default: plump red tomato + green calyx
+  return (
+    <g transform="translate(0, -1)">
+      <ellipse cx="0" cy="6.5" rx="7.8" ry="3" fill={INK} opacity="0.28" />
+      <circle cx="0" cy="-0.5" r="7.5" fill="#ef4444" stroke={INK} strokeWidth="1.7" />
+      <path d="M-4 -6.5 L0 -4.5 L4 -6.5 L1.5 -3 L0 -8.2 L-1.5 -3 Z" fill="#16a34a" stroke={INK} strokeWidth="0.9" strokeLinejoin="round" />
+      <circle cx="-2.6" cy="-2.2" r="1.8" fill="#ffffff" opacity="0.55" />
+    </g>
+  );
+}
+
 function AnimatedBeltItems({ x1, y1, x2, y2, count = 3, duration = 2.6, kind = 'tomato' }) {
-  const fillMap = {
-    tomato: '#ef4444', juice: '#fb923c', crate: '#d49a68', wheat: '#eab308', dough: '#fef3c7',
-    bread: '#e6a84c', cheese: '#facc15', pumpkin: '#f97316', carrot: '#f97316', mushroom: '#b45309', grape: '#9333ea'
-  };
   return (
     <g style={{ pointerEvents: 'none' }}>
       {Array.from({ length: count }).map((_, i) => {
@@ -1117,24 +1301,7 @@ function AnimatedBeltItems({ x1, y1, x2, y2, count = 3, duration = 2.6, kind = '
         const style = { '--et-x1': `${x1}px`, '--et-y1': `${y1}px`, '--et-x2': `${x2}px`, '--et-y2': `${y2}px`, animationDuration: `${duration}s`, animationDelay: delay };
         return (
           <g key={i} className="et-conveyor-item" style={style}>
-            {kind === 'crate' ? (
-              <g transform="translate(0, -1)">
-                <ellipse cx="0" cy="8.5" rx="10.5" ry="3.8" fill={INK} opacity="0.3" />
-                <rect x="-10" y="-8.5" width="20" height="17" rx="2.8" fill="#d49a68" stroke={INK} strokeWidth="1.9" />
-                <rect x="-6.5" y="-6.5" width="13" height="3.8" rx="1" fill="#ef4444" opacity="0.9" />
-              </g>
-            ) : kind === 'juice' ? (
-              <g transform="translate(0, -1)">
-                <rect x="-5.5" y="-6.5" width="11" height="14" rx="2.8" fill="#fb923c" stroke={INK} strokeWidth="1.7" />
-                <rect x="-3" y="-10" width="6" height="4.2" rx="1.2" fill="#fde047" stroke={INK} strokeWidth="1.2" />
-              </g>
-            ) : (
-              <g transform="translate(0, -1)">
-                <ellipse cx="0" cy="6" rx="7.5" ry="2.8" fill={INK} opacity="0.28" />
-                <circle cx="0" cy="-1" r="8" fill={fillMap[kind] || '#ef4444'} stroke={INK} strokeWidth="1.9" />
-                <circle cx="-2.4" cy="-3.2" r="2" fill="#ffffff" opacity="0.55" />
-              </g>
-            )}
+            <BeltItemSprite kind={kind} />
           </g>
         );
       })}
@@ -1236,7 +1403,8 @@ export default function EssayTownIsoMap({
     : ESSAY_TOWN_REGION_ORDER.slice(0, Math.min(ESSAY_TOWN_REGION_ORDER.length, highestUnlockedIdx + 2));
   const hiddenRegionCount = isStaff ? 0 : Math.max(0, ESSAY_TOWN_REGION_ORDER.length - visibleRegionIds.length);
 
-  useEffect(() => {
+  // Synchronous DOM transform init so React re-renders NEVER snap hero/NPC back 1 frame!
+  useLayoutEffect(() => {
     const graph = visual.graph;
     if (!graph) return;
     const st = heroStateRef.current;
@@ -1248,31 +1416,85 @@ export default function EssayTownIsoMap({
       st.x = dx;
       st.y = dy;
       st.path = [];
+      st.segIdx = 0;
+      st.segDist = 0;
+      st.walkPhase = 0;
       st.isWalking = false;
       st.arrivalWork = 'idle_work';
-      if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${dx}, ${dy})`);
       npcStateRef.current = { carrierDist: 0, carrierDir: 1, planterDist: 0, planterDir: 1 };
     }
-    if (lastAction && lastAction.regionId === currentRegion && lastAction.ts !== st.lastActionTs) {
-      st.lastActionTs = lastAction.ts;
-      let targetNode = graph.defaultNode;
-      if (typeof lastAction.plotIndex === 'number' && graph.plotNodes[lastAction.plotIndex]) targetNode = graph.plotNodes[lastAction.plotIndex];
-      else if (lastAction.zone && graph.zoneNodes[lastAction.zone]) targetNode = graph.zoneNodes[lastAction.zone];
-      const pts = findRoadPath(graph, st.node, targetNode);
-      st.arrivalWork = lastAction.actionType || 'idle_work';
+    if (heroGroupRef.current) {
+      heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${st.y.toFixed(1)})`);
+    }
+    if (heroFlipRef.current) {
+      heroFlipRef.current.setAttribute('transform', `scale(${st.facing}, 1)`);
+    }
+    if (harvesterHired && npcCarrierGroupRef.current && graph.patrolCarrier?.length) {
+      const cMetrics = buildPolylineMetrics(graph.patrolCarrier.map(n => graph.nodes[n]).filter(Boolean));
+      const cp = samplePolyline(cMetrics, npcStateRef.current.carrierDist || 0);
+      npcCarrierGroupRef.current.setAttribute('transform', `translate(${cp.x.toFixed(1)}, ${cp.y.toFixed(1)})`);
+    }
+    if (planterHired && npcPlanterGroupRef.current && graph.patrolPlanter?.length) {
+      const pMetrics = buildPolylineMetrics(graph.patrolPlanter.map(n => graph.nodes[n]).filter(Boolean));
+      const pp = samplePolyline(pMetrics, npcStateRef.current.planterDist || 0);
+      npcPlanterGroupRef.current.setAttribute('transform', `translate(${pp.x.toFixed(1)}, ${pp.y.toFixed(1)})`);
+    }
+  }, [currentRegion, isRegionUnlocked, visual.graph, harvesterHired, planterHired]);
+
+  useEffect(() => {
+    const graph = visual.graph;
+    if (!graph) return;
+    const st = heroStateRef.current;
+    const startWalkTo = (targetNode, arrivalWork) => {
+      const startNode = findNearestGraphNode(graph, st.x, st.y) || st.node;
+      const pts = findRoadPath(graph, startNode, targetNode);
+      st.arrivalWork = arrivalWork;
       st.node = targetNode;
       if (pts.length > 1) {
         pts[0] = [st.x, st.y];
         st.path = pts;
         st.segIdx = 0;
         st.segDist = 0;
+        st.walkPhase = 0;
         st.isWalking = true;
         setHeroWorkMode('walking');
       } else {
-        setHeroWorkMode(st.arrivalWork);
+        const [tx, ty] = graph.nodes[targetNode] || [st.x, st.y];
+        st.x = tx;
+        st.y = ty;
+        st.isWalking = false;
+        st.path = [];
+        if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${tx.toFixed(1)}, ${ty.toFixed(1)})`);
+        setHeroWorkMode(arrivalWork);
       }
+    };
+
+    if (lastAction && lastAction.regionId === currentRegion && lastAction.ts !== st.lastActionTs) {
+      st.lastActionTs = lastAction.ts;
+      let targetNode = graph.defaultNode;
+      if (typeof lastAction.plotIndex === 'number' && graph.plotNodes[lastAction.plotIndex]) targetNode = graph.plotNodes[lastAction.plotIndex];
+      else if (lastAction.zone && graph.zoneNodes[lastAction.zone]) {
+        targetNode = (chefHired && graph.zoneNodes[lastAction.zone] === 'chef_station') ? 'factory_desk' : graph.zoneNodes[lastAction.zone];
+      }
+      const nextWork = (lastAction.actionType === 'station_work' || lastAction.actionType === 'crafting')
+        ? (chefHired ? 'idle_work' : 'station_work')
+        : (lastAction.actionType || 'idle_work');
+      startWalkTo(targetNode, nextWork);
+      return;
     }
-  }, [currentRegion, lastAction, visual.graph]);
+
+    // Solo Hero automatically runs the washing/crafting station when no Chef NPC is hired!
+    const recentManualAction = lastAction && (nowMs - (lastAction.ts || 0) < 2400) && lastAction.actionType !== 'station_work' && lastAction.actionType !== 'crafting';
+    if (!chefHired && anyRegionFactoryProcessing && !isVisitMode && !recentManualAction && graph.nodes.chef_station) {
+      if (st.node !== 'chef_station' || (!st.isWalking && heroWorkMode !== 'station_work')) {
+        startWalkTo('chef_station', 'station_work');
+      }
+    } else if (!anyRegionFactoryProcessing && heroWorkMode === 'station_work') {
+      setHeroWorkMode('idle_work');
+    } else if (chefHired && st.node === 'chef_station' && graph.nodes.factory_desk) {
+      startWalkTo('factory_desk', 'idle_work');
+    }
+  }, [currentRegion, lastAction, visual.graph, chefHired, anyRegionFactoryProcessing, isVisitMode, nowMs, heroWorkMode]);
 
   useEffect(() => {
     if (!isRegionUnlocked) return undefined;
@@ -1312,8 +1534,8 @@ export default function EssayTownIsoMap({
             if (Math.abs(bx - ax) > 0.5) st.facing = bx >= ax ? 1 : -1;
           }
         }
-        st.walkPhase += dt * 13;
-        const hopY = -Math.abs(Math.sin(st.walkPhase)) * 5.2;
+        st.walkPhase += dt * 12;
+        const hopY = -Math.abs(Math.sin(st.walkPhase)) * 4.5;
         if (heroGroupRef.current) heroGroupRef.current.setAttribute('transform', `translate(${st.x.toFixed(1)}, ${(st.y + hopY).toFixed(1)})`);
         if (heroFlipRef.current) heroFlipRef.current.setAttribute('transform', `scale(${st.facing}, 1)`);
         if (st.segIdx >= st.path.length - 1) {
@@ -1362,7 +1584,6 @@ export default function EssayTownIsoMap({
   const hasSellableStock = Object.values(inventory || {}).some(v => (Number(v) || 0) > 0);
   const playerBubbleType = lastGradeScore !== null && lastGradeScore < 6 ? 'effort' : 'happy';
   const activeSceneHref = ESSAY_TOWN_SPRITES[meta.spriteKey] || ESSAY_TOWN_SPRITES.scene_tomato_farm;
-  const heroInitPos = visual.graph?.nodes?.[visual.graph.defaultNode] || [478, 466];
 
   const switchRegion = (rid) => {
     if (!onSelectRegion) setRegionOverride(rid);
@@ -1383,11 +1604,21 @@ export default function EssayTownIsoMap({
         @keyframes et-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         @keyframes et-leaf-drift { 0% { transform: translate(0, 0) rotate(0deg); opacity: 0.9; } 50% { transform: translate(-22px, 38px) rotate(110deg); opacity: 0.8; } 100% { transform: translate(12px, 76px) rotate(220deg); opacity: 0; } }
         @keyframes et-firefly { 0%, 100% { transform: translate(0, 0) scale(0.7); opacity: 0.25; } 50% { transform: translate(12px, -16px) scale(1.25); opacity: 0.95; } }
-        @keyframes et-waddle { 0%, 100% { transform: translateY(0px) rotate(-3deg); } 50% { transform: translateY(-4px) rotate(3deg); } }
-        @keyframes et-hero-waddle { 0%, 100% { transform: translateY(0px) rotate(-2deg) scale(1, 1); } 50% { transform: translateY(-2.5px) rotate(2deg) scale(1.02, 0.98); } }
-        @keyframes et-hero-walking { 0%, 100% { transform: rotate(-4deg) scale(0.98, 1.03); } 50% { transform: rotate(4deg) scale(1.03, 0.97); } }
-        @keyframes et-hero-bend { 0%, 100% { transform: translateY(0px) rotate(0deg); } 50% { transform: translateY(5px) rotate(7deg) scale(1.02, 0.95); } }
-        @keyframes et-hero-harvest { 0%, 100% { transform: translateY(0px) scale(1, 1); } 40% { transform: translateY(-7px) scale(0.96, 1.06); } 70% { transform: translateY(1px) scale(1.04, 0.95); } }
+        @keyframes et-breathe { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.014, 0.986); } }
+        @keyframes et-hero-walking { 0%, 100% { transform: rotate(0deg) scale(1, 1); } 25% { transform: rotate(-2.5deg) scale(0.99, 1.02); } 75% { transform: rotate(2.5deg) scale(1.02, 0.99); } }
+        @keyframes et-water-stream { 0% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: -11; } }
+        @keyframes et-scrub-l { 0%, 100% { transform: translate(-2px, 0px); } 50% { transform: translate(2.5px, -1px); } }
+        @keyframes et-scrub-r { 0%, 100% { transform: translate(2px, 0px); } 50% { transform: translate(-2.5px, 1px); } }
+        @keyframes et-splash-l { 0% { transform: translate(0, 0) scale(0.7); opacity: 0.9; } 100% { transform: translate(-7px, -6px) scale(1.1); opacity: 0; } }
+        @keyframes et-splash-r { 0% { transform: translate(0, 0) scale(0.7); opacity: 0.9; } 100% { transform: translate(7px, -6px) scale(1.1); opacity: 0; } }
+        @keyframes et-bubble-rise { 0% { transform: translateY(0px) scale(0.7); opacity: 0.9; } 100% { transform: translateY(-13px) scale(1.25); opacity: 0; } }
+        @keyframes et-knead-press { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(4px); } }
+        @keyframes et-dough-squash { 0%, 100% { transform: scale(1, 1); transform-origin: 52px 46px; } 50% { transform: scale(1.12, 0.84); transform-origin: 52px 46px; } }
+        @keyframes et-stir-paddle { 0% { transform: translate(-2.5px, 0px) rotate(-6deg); transform-origin: 52px 42px; } 50% { transform: translate(2.5px, 1px) rotate(6deg); transform-origin: 52px 42px; } 100% { transform: translate(-2.5px, 0px) rotate(-6deg); transform-origin: 52px 42px; } }
+        @keyframes et-kettle-pour { 0%, 100% { transform: rotate(0deg); transform-origin: 45px 36px; } 50% { transform: rotate(12deg); transform-origin: 45px 36px; } }
+        @keyframes et-press-pump { 0%, 100% { transform: translateY(-2px); } 50% { transform: translateY(5px); } }
+        @keyframes et-trowel-dig { 0%, 100% { transform: rotate(-14deg) translateY(0px); transform-origin: 0px 0px; } 50% { transform: rotate(22deg) translateY(3px); transform-origin: 0px 0px; } }
+        @keyframes et-lift-up { 0%, 100% { transform: translate(32px, -2px); } 50% { transform: translate(32px, -9px); } }
         @keyframes et-step-l { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-3px); } }
         @keyframes et-step-r { 0%, 100% { transform: translateY(-3px); } 50% { transform: translateY(0px); } }
         @keyframes et-step-fast-l { 0%, 100% { transform: translateY(1px); } 50% { transform: translateY(-5px); } }
@@ -1409,11 +1640,21 @@ export default function EssayTownIsoMap({
         .et-spin { animation: et-spin linear infinite; transform-box: fill-box; transform-origin: center; }
         .et-leaf-drift { animation: et-leaf-drift 4.8s ease-in-out infinite; }
         .et-firefly { animation: et-firefly 3.2s ease-in-out infinite; }
-        .et-waddle { animation: et-waddle 0.95s ease-in-out infinite; transform-origin: center bottom; }
-        .et-hero-waddle { animation: et-hero-waddle 1.3s ease-in-out infinite; transform-origin: 32px 58px; }
-        .et-hero-walking { animation: et-hero-walking 0.3s ease-in-out infinite; transform-origin: 32px 58px; }
-        .et-hero-bend { animation: et-hero-bend 0.65s ease-in-out infinite; transform-origin: 32px 58px; }
-        .et-hero-harvest { animation: et-hero-harvest 0.6s ease-in-out infinite; transform-origin: 32px 58px; }
+        .et-breathe { animation: et-breathe 2.4s ease-in-out infinite; transform-origin: 32px 58px; }
+        .et-hero-walking { animation: et-hero-walking 0.34s ease-in-out infinite; transform-origin: 32px 58px; }
+        .et-water-stream { animation: et-water-stream 0.45s linear infinite; }
+        .et-scrub-l { animation: et-scrub-l 0.34s ease-in-out infinite; }
+        .et-scrub-r { animation: et-scrub-r 0.34s ease-in-out infinite; }
+        .et-splash-l { animation: et-splash-l 0.65s ease-out infinite; }
+        .et-splash-r { animation: et-splash-r 0.65s ease-out infinite; }
+        .et-bubble-rise { animation: et-bubble-rise 1.35s ease-out infinite; }
+        .et-knead-press { animation: et-knead-press 0.55s ease-in-out infinite; }
+        .et-dough-squash { animation: et-dough-squash 0.55s ease-in-out infinite; }
+        .et-stir-paddle { animation: et-stir-paddle 0.9s ease-in-out infinite; }
+        .et-kettle-pour { animation: et-kettle-pour 1.4s ease-in-out infinite; }
+        .et-press-pump { animation: et-press-pump 0.72s ease-in-out infinite; }
+        .et-trowel-dig { animation: et-trowel-dig 0.62s ease-in-out infinite; }
+        .et-lift-up { animation: et-lift-up 0.9s ease-in-out infinite; }
         .et-step-l { animation: et-step-l 0.6s ease-in-out infinite; }
         .et-step-r { animation: et-step-r 0.6s ease-in-out infinite; }
         .et-step-fast-l { animation: et-step-fast-l 0.28s ease-in-out infinite; }
@@ -1556,34 +1797,34 @@ export default function EssayTownIsoMap({
             {/* Hired NPC #4: Unified Vector Seller NPC on clear ground */}
             {sellerHired && (
               <g transform={`translate(${visual.sellerPos[0]}, ${visual.sellerPos[1]})`} style={{ pointerEvents: 'none' }}>
-                <g className="et-waddle"><SellerNpcArtwork /></g>
+                <g className="et-breathe"><SellerNpcArtwork /></g>
                 <AutoBadge label={`Bán Lv.${sellerLvl}`} color="#0284c7" y={-54} />
               </g>
             )}
 
-            {/* Hired NPC #2: Dynamic Empty/Full Basket Harvester */}
+            {/* Hired NPC #2: Dynamic Empty/Full Basket Harvester (NO JSX transform -> zero RAF snap!) */}
             {harvesterHired && (
-              <g ref={npcCarrierGroupRef} transform={`translate(${visual.graph.nodes[visual.graph.patrolCarrier[0]][0]}, ${visual.graph.nodes[visual.graph.patrolCarrier[0]][1]})`} style={{ pointerEvents: 'none' }}>
+              <g ref={npcCarrierGroupRef} style={{ pointerEvents: 'none' }}>
                 <g ref={npcCarrierFlipRef}><HarvesterNpcArtwork cropColor={visual.harvestColor} fillRef={harvesterFillRef} /></g>
                 <AutoBadge label={`Hái Lv.${harvesterLvl}`} color="#d97706" y={-54} />
               </g>
             )}
 
-            {/* Hired NPC #1: Unified Vector Planter NPC */}
+            {/* Hired NPC #1: Unified Vector Planter NPC (NO JSX transform -> zero RAF snap!) */}
             {planterHired && (
-              <g ref={npcPlanterGroupRef} transform={`translate(${visual.graph.nodes[visual.graph.patrolPlanter[0]][0]}, ${visual.graph.nodes[visual.graph.patrolPlanter[0]][1]})`} style={{ pointerEvents: 'none' }}>
+              <g ref={npcPlanterGroupRef} style={{ pointerEvents: 'none' }}>
                 <g ref={npcPlanterFlipRef}><PlanterNpcArtwork /></g>
                 <AutoBadge label={`Gieo Lv.${planterLvl}`} color="#16a34a" y={-54} />
               </g>
             )}
 
-            {/* LIVE Customized Player Hero */}
-            <g ref={heroGroupRef} transform={`translate(${heroInitPos[0]}, ${heroInitPos[1]})`} style={{ pointerEvents: 'none' }}>
+            {/* LIVE Customized Player Hero (NO JSX transform -> zero 1-frame jerk!) */}
+            <g ref={heroGroupRef} style={{ pointerEvents: 'none' }}>
               <ellipse cx="0" cy="14" rx="24" ry="8.5" fill="#fde047" opacity="0.45" className="et-hero-ring" />
               <ellipse cx="0" cy="14" rx="19" ry="6.5" fill="none" stroke="#f59e0b" strokeWidth="2.2" />
               <g ref={heroFlipRef}>
                 <g transform="translate(-33.9, -55.1) scale(1.06)">
-                  <ChibiAvatarArtwork avatar={avatar} animated workMode={heroWorkMode} cropKind={visual.productKind} />
+                  <ChibiAvatarArtwork avatar={avatar} animated workMode={heroWorkMode} cropKind={visual.productKind} regionId={currentRegion} />
                 </g>
               </g>
               <g transform="translate(0, 26)">

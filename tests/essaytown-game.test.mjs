@@ -977,6 +977,14 @@ test('Static contracts: IeltsWorldHub lazy-loaded, GameArena clean, no zoom, zer
   assert.equal(pageSrc.includes('shortage-ielts-modal'), true);
   assert.equal(pageSrc.includes('fixed inset-0 z-50'), true);
   assert.equal(pageSrc.includes('floatingNotice='), true);
+  assert.equal(pageSrc.includes('handleFactoryAction(zone'), true);
+  assert.equal(mapSrc.includes('useLayoutEffect'), true);
+  assert.equal(mapSrc.includes('StationWorkAnimation'), true);
+  assert.equal(mapSrc.includes('et-breathe'), true);
+  assert.equal(mapSrc.includes('chef_station'), true);
+  assert.equal(mapSrc.includes('findNearestGraphNode'), true);
+  assert.equal(mapSrc.includes('transform={`translate(${heroInitPos'), false);
+  assert.equal(mapSrc.includes('BeltItemSprite'), true);
   const hubSrc = fs.readFileSync(path.join(root, 'src/pages/IeltsWorldHub.jsx'), 'utf8');
   assert.equal(hubSrc.includes('world-hub-coming-soon'), true);
   for (const rel of [
