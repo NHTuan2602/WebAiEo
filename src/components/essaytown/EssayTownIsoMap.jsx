@@ -1,294 +1,192 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, Minus, Plus } from 'lucide-react';
+import { ArrowRight, Lock, Maximize2, Minus, Plus } from 'lucide-react';
 import { ESSAY_TOWN_WARDROBE } from '../../constants/essayTownData';
 import { ESSAY_TOWN_PALETTE as P, IsoSpriteOrFallback } from './essayTownSprites';
 
 // ==========================================
-// 2:1 ISOMETRIC GEOMETRY & ROAD GRAPH
+// REGION DEFINITIONS & ROAD GRAPH
 // ==========================================
-const isoPt = (cx, cy, u, v) => [cx + (u - v), cy + (u + v) * 0.5];
-const isoPoly = (pts) => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+const REGIONS = [
+  { id: 'tomato_education', shortLabel: 'Vùng 1: Cà chua', title: 'Tomato Farm', total: 12, unlockCost: 0 },
+  { id: 'wheat_environment', shortLabel: 'Vùng 2: Bánh mì', title: 'Bakery Valley', total: 8, unlockCost: 85 },
+  { id: 'dairy_cheese', shortLabel: 'Vùng 3: Phô mai', title: 'Dairy Farm', total: 0, unlockCost: 220, preview: true },
+  { id: 'coffee_cafe', shortLabel: 'Vùng 4: Cà phê', title: 'Pumpkin & Cafe', total: 0, unlockCost: 380, preview: true }
+];
 
-// Road junction nodes aligned precisely to the cream dirt road network
-const ROAD_NODES = {
-  hall: { x: 560, y: 175 },
-  top_mid: { x: 560, y: 235 },
-  top_left: { x: 355, y: 270 },
-  top_right: { x: 755, y: 295 },
-  mid_hub: { x: 525, y: 345 },
-  mid_left: { x: 315, y: 395 },
-  mid_right: { x: 735, y: 405 },
-  bot_hub: { x: 530, y: 465 },
-  entrance: { x: 360, y: 520 },
-  bot_right: { x: 725, y: 515 }
+const TOMATO_ROAD_NODES = {
+  plots_top: { x: 300, y: 248 },
+  tomato_entry: { x: 378, y: 392 },
+  tomato_mid: { x: 560, y: 455 },
+  tomato_exit: { x: 742, y: 425 },
+  truck_stop: { x: 855, y: 492 },
+  plots_bot: { x: 280, y: 505 }
 };
 
-const ROAD_ADJ = {
-  hall: ['top_mid'],
-  top_mid: ['hall', 'top_left', 'top_right', 'mid_hub'],
-  top_left: ['top_mid', 'mid_left'],
-  top_right: ['top_mid', 'mid_right'],
-  mid_hub: ['top_mid', 'mid_left', 'mid_right', 'bot_hub'],
-  mid_left: ['top_left', 'mid_hub', 'entrance'],
-  mid_right: ['top_right', 'mid_hub', 'bot_right'],
-  bot_hub: ['mid_hub', 'entrance', 'bot_right'],
-  entrance: ['mid_left', 'bot_hub'],
-  bot_right: ['mid_right', 'bot_hub']
+const TOMATO_ZONE_TO_NODE = {
+  tomato_field: 'plots_top',
+  juice_factory: 'tomato_entry',
+  can_factory: 'tomato_exit',
+  delivery_truck: 'truck_stop'
 };
 
-const ZONE_TO_NODE = {
-  tomato_field: 'top_left',
-  juice_factory: 'mid_hub',
-  can_factory: 'top_right',
-  delivery_truck: 'entrance',
-  wheat_field: 'mid_left',
-  bakery: 'mid_left'
+const WHEAT_ZONE_TO_NODE = {
+  wheat_field: 'plots_top',
+  bakery: 'tomato_mid',
+  delivery_truck: 'truck_stop'
 };
-
-function findRoadPath(startKey, goalKey) {
-  if (!startKey || !goalKey || startKey === goalKey) return [goalKey || 'top_left'];
-  const queue = [[startKey]];
-  const seen = new Set([startKey]);
-  while (queue.length > 0) {
-    const path = queue.shift();
-    const last = path[path.length - 1];
-    for (const next of ROAD_ADJ[last] || []) {
-      if (next === goalKey) return [...path, next];
-      if (!seen.has(next)) {
-        seen.add(next);
-        queue.push([...path, next]);
-      }
-    }
-  }
-  return [goalKey];
-}
-
-// Cozy decorative tufts & tiny flowers (deterministic positions, zero render-time randomness)
-const GRASS_TUFTS = [
-  [85, 110], [160, 175], [220, 95], [405, 115], [710, 120], [875, 130], [985, 185],
-  [90, 290], [140, 445], [88, 560], [210, 595], [485, 620], [640, 620], [910, 595],
-  [1020, 470], [995, 315], [1060, 225], [60, 415], [420, 595], [815, 600], [935, 250]
-];
-
-const DAISY_SPOTS = [
-  [125, 145, '#fff8e7'], [265, 125, '#fde68a'], [355, 150, '#fff8e7'], [785, 145, '#fff8e7'],
-  [930, 165, '#fde68a'], [120, 355, '#fff8e7'], [175, 520, '#fde68a'], [440, 635, '#fff8e7'],
-  [890, 540, '#fff8e7'], [985, 385, '#fde68a'], [75, 215, '#fde68a'], [1045, 545, '#fff8e7']
-];
-
-const PERIMETER_TREES = [
-  [92, 185, 1.0], [178, 132, 0.9], [285, 108, 0.85], [420, 92, 0.82],
-  [795, 96, 0.88], [915, 138, 1.0], [1015, 208, 0.96], [1038, 355, 0.92],
-  [1005, 525, 1.0], [88, 495, 0.95], [135, 592, 0.88]
-];
-
-const BUSH_SPOTS = [
-  [218, 228], [676, 178], [860, 265], [160, 390], [938, 438], [655, 590], [295, 610]
-];
-
-const STUMP_SPOTS = [
-  [148, 262], [866, 342], [952, 588]
-];
 
 const ZONE_META = {
   tomato_field: { title: 'Ruộng Cà chua', hint: 'Bấm để dọn cỏ, gieo trồng & thu hoạch' },
-  juice_factory: { title: 'Xưởng Nước ép Cà chua', hint: 'Bấm để xây & chạy dây chuyền ép nước' },
-  can_factory: { title: 'Xưởng Đóng lon Cà chua', hint: 'Bấm để xây & vận hành băng chuyền đóng lon' },
-  delivery_truck: { title: 'Xe Tải Giao Hàng', hint: 'Bấm để bán nông sản & mở xưởng mới' },
-  wheat_field: { title: 'Lúa mì & Tiệm Bánh mì', hint: 'Bấm để mở/dịch chuỗi Environment' },
-  dairy_locked: { title: 'Trại Sữa & Xưởng Phô mai', hint: 'Khu mở rộng sắp ra mắt (220 Xu)' },
-  cafe_locked: { title: 'Đồn điền & Quán Cà phê', hint: 'Khu mở rộng sắp ra mắt (380 Xu)' }
+  juice_factory: { title: 'Xưởng Cắt Mái: Ép Cà chua', hint: 'Bấm để xây & chạy băng chuyền rửa / ép nước' },
+  can_factory: { title: 'Dây Chuyền Đóng Lon & Xuất Hàng', hint: 'Bấm để đóng hộp & đẩy thùng ra xe tải' },
+  delivery_truck: { title: 'Xe Tải Giao Hàng', hint: 'Bấm để bán nông sản & mở vùng đất mới' },
+  wheat_field: { title: 'Ruộng Lúa mì Vàng', hint: 'Bấm để trồng & thu hoạch lúa mì (Vùng 2)' },
+  bakery: { title: 'Lò Bánh Mì Khổng Lồ', hint: 'Bấm để chạy băng chuyền xay bột & nướng bánh' }
 };
 
+const GRASS_TUFTS = [
+  [70, 125], [160, 155], [405, 118], [725, 125], [960, 150], [1045, 225],
+  [85, 315], [1035, 365], [115, 560], [450, 610], [670, 615], [995, 585]
+];
+
+const DAISY_SPOTS = [
+  [125, 185, '#fff8e7'], [340, 145, '#fde68a'], [825, 140, '#fff8e7'], [980, 210, '#fde68a'],
+  [145, 425, '#fff8e7'], [945, 395, '#fde68a'], [395, 575, '#fff8e7'], [780, 585, '#fde68a']
+];
+
+const TREES_BACK = [
+  [88, 138, 1.0], [178, 108, 0.88], [935, 118, 0.92], [1032, 162, 1.02]
+];
+
 // ==========================================
-// UPGRADED WARM-OUTLINE CHIBI AVATAR
+// MYSTERY FARM SQUISHY BEAN-CHIBI AVATAR
+// Wide marshmallow head, simple wide-set dot eyes, stubby round bean torso, thick #4e342e outline.
 // ==========================================
-export function ChibiAvatarSvg({ avatar = {}, size = 48, className = '' }) {
+export function ChibiAvatarSvg({ avatar = {}, size = 50, pose = 'idle', className = '' }) {
   const skinHex = (ESSAY_TOWN_WARDROBE.skins.find(s => s.id === avatar?.skin) || ESSAY_TOWN_WARDROBE.skins[0]).hex;
   const hairHex = (ESSAY_TOWN_WARDROBE.hairColors.find(h => h.id === avatar?.hairColor) || ESSAY_TOWN_WARDROBE.hairColors[0]).hex;
   const outfit = ESSAY_TOWN_WARDROBE.outfits.find(o => o.id === avatar?.outfit) || ESSAY_TOWN_WARDROBE.outfits[0];
   const hairStyle = avatar?.hairStyle || 'bob';
   const acc = avatar?.accessory || 'none';
   const ink = P.outline;
+  const isFarmerPlaid = outfit.id === 'farmer';
 
   return (
-    <svg width={size} height={size} viewBox="0 0 60 72" className={className} aria-hidden="true">
-      <ellipse cx="30" cy="65" rx="14" ry="5" fill={ink} opacity="0.24" />
-      {/* Boots */}
-      <rect x="20" y="57" width="8.5" height="7" rx="3.5" fill="#7a5030" stroke={ink} strokeWidth="1.6" />
-      <rect x="31.5" y="57" width="8.5" height="7" rx="3.5" fill="#7a5030" stroke={ink} strokeWidth="1.6" />
-      {/* Body */}
-      <path d="M18 40 C18 35, 42 35, 42 40 L44 56 C44 59, 16 59, 16 56 Z" fill={outfit.color} stroke={ink} strokeWidth="2.1" />
-      <path d="M23 41 L37 41 L38 56 L22 56 Z" fill={outfit.accent} opacity="0.92" />
-      <circle cx="25" cy="43.5" r="1.6" fill="#fde047" />
-      <circle cx="35" cy="43.5" r="1.6" fill="#fde047" />
-      {/* Hands */}
-      <circle cx="15" cy="47" r="4.3" fill={skinHex} stroke={ink} strokeWidth="1.8" />
-      <circle cx="45" cy="47" r="4.3" fill={skinHex} stroke={ink} strokeWidth="1.8" />
+    <svg width={size} height={size} viewBox="0 0 64 68" className={className} aria-hidden="true">
+      {/* Ground shadow */}
+      <ellipse cx="32" cy="61" rx="15" ry="5" fill={ink} opacity="0.24" />
+
+      {/* Stubby little boots */}
+      <ellipse cx="24" cy="56" rx="5.2" ry="4" fill="#7a5030" stroke={ink} strokeWidth="2.1" />
+      <ellipse cx="40" cy="56" rx="5.2" ry="4" fill="#7a5030" stroke={ink} strokeWidth="2.1" />
+
+      {/* Compact round bean torso */}
+      <path
+        d="M17 41 C17 34, 47 34, 47 41 L48 52 C48 56, 16 56, 16 52 Z"
+        fill={isFarmerPlaid ? '#d96b52' : outfit.color}
+        stroke={ink}
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+      {/* Cozy plaid lines for farmer overalls */}
+      {isFarmerPlaid ? (
+        <g opacity="0.65">
+          <line x1="25" y1="36" x2="25" y2="55" stroke="#fff8e7" strokeWidth="1.6" />
+          <line x1="39" y1="36" x2="39" y2="55" stroke="#fff8e7" strokeWidth="1.6" />
+          <line x1="17" y1="45" x2="47" y2="45" stroke="#7f1d1d" strokeWidth="1.6" />
+          <circle cx="25" cy="40" r="1.6" fill="#fde047" />
+          <circle cx="39" cy="40" r="1.6" fill="#fde047" />
+        </g>
+      ) : (
+        <path d="M23 39 L41 39 L42 54 L22 54 Z" fill={outfit.accent} opacity="0.88" />
+      )}
+
+      {/* Stubby arms matching pose */}
+      {pose === 'carry' ? (
+        <g>
+          <ellipse cx="18" cy="46" rx="4.6" ry="4" fill={skinHex} stroke={ink} strokeWidth="2" />
+          <ellipse cx="46" cy="46" rx="4.6" ry="4" fill={skinHex} stroke={ink} strokeWidth="2" />
+          {/* Wooden harvest basket held in front */}
+          <rect x="20" y="42" width="24" height="12" rx="3" fill="#c9935d" stroke={ink} strokeWidth="2" />
+          <circle cx="27" cy="42" r="3.6" fill="#ef4444" stroke={ink} strokeWidth="1.3" />
+          <circle cx="32" cy="41" r="3.8" fill="#dc2626" stroke={ink} strokeWidth="1.3" />
+          <circle cx="37" cy="42" r="3.6" fill="#ef4444" stroke={ink} strokeWidth="1.3" />
+        </g>
+      ) : pose === 'work' ? (
+        <g>
+          <ellipse cx="15" cy="43" rx="4.8" ry="4" fill={skinHex} stroke={ink} strokeWidth="2" transform="rotate(-22 15 43)" />
+          <ellipse cx="49" cy="46" rx="4.8" ry="4" fill={skinHex} stroke={ink} strokeWidth="2" transform="rotate(20 49 46)" />
+        </g>
+      ) : (
+        <g>
+          <ellipse cx="14.5" cy="46" rx="4.5" ry="4" fill={skinHex} stroke={ink} strokeWidth="2" />
+          <ellipse cx="49.5" cy="46" rx="4.5" ry="4" fill={skinHex} stroke={ink} strokeWidth="2" />
+        </g>
+      )}
+
       {/* Back hair */}
       {hairStyle === 'ponytail' && (
-        <ellipse cx="45" cy="24" rx="6" ry="9" fill={hairHex} stroke={ink} strokeWidth="1.8" transform="rotate(18 45 24)" />
+        <ellipse cx="50" cy="24" rx="6.5" ry="9" fill={hairHex} stroke={ink} strokeWidth="2.1" transform="rotate(20 50 24)" />
       )}
       {hairStyle === 'bob' && (
-        <rect x="12.5" y="15.5" width="35" height="23" rx="12" fill={hairHex} stroke={ink} strokeWidth="1.9" />
+        <rect x="11" y="13" width="42" height="25" rx="14" fill={hairHex} stroke={ink} strokeWidth="2.3" />
       )}
       {hairStyle === 'bun' && (
-        <circle cx="30" cy="8" r="7" fill={hairHex} stroke={ink} strokeWidth="1.9" />
+        <circle cx="32" cy="8.5" r="7.5" fill={hairHex} stroke={ink} strokeWidth="2.1" />
       )}
-      {/* Chibi Head */}
-      <circle cx="30" cy="24.5" r="14.5" fill={skinHex} stroke={ink} strokeWidth="2.2" />
-      <path d="M15.5 23 C15.5 10, 44.5 10, 44.5 23 C40 17, 21.5 17, 15.5 23 Z" fill={hairHex} stroke={ink} strokeWidth="1.8" />
-      {/* Eyes & blush */}
-      <circle cx="24" cy="26.5" r="2.3" fill={ink} />
-      <circle cx="36" cy="26.5" r="2.3" fill={ink} />
-      <circle cx="24.8" cy="25.6" r="0.8" fill="#ffffff" />
-      <circle cx="36.8" cy="25.6" r="0.8" fill="#ffffff" />
-      <ellipse cx="20.5" cy="29.5" rx="2.5" ry="1.3" fill="#fca5a5" opacity="0.8" />
-      <ellipse cx="39.5" cy="29.5" rx="2.5" ry="1.3" fill="#fca5a5" opacity="0.8" />
-      <path d="M26.5 31.5 Q30 35 33.5 31.5" fill="none" stroke={ink} strokeWidth="1.8" strokeLinecap="round" />
-      {/* Accessories */}
+
+      {/* Squishy marshmallow bean head */}
+      <rect x="13" y="12" width="38" height="27.5" rx="14" fill={skinHex} stroke={ink} strokeWidth="2.5" />
+
+      {/* Soft rounded bangs */}
+      <path
+        d="M13 24 C13 10, 51 10, 51 24 C47 17.5, 42 18, 38 20 C34 15.5, 29 16, 25 20 C21 17.5, 16.5 18, 13 24 Z"
+        fill={hairHex}
+        stroke={ink}
+        strokeWidth="2.1"
+        strokeLinejoin="round"
+      />
+
+      {/* Mystery Farm signature wide-set simple dot eyes & rosy ovals */}
+      <circle cx="24" cy="27.5" r="2.3" fill={ink} />
+      <circle cx="40" cy="27.5" r="2.3" fill={ink} />
+      <ellipse cx="19.5" cy="31" rx="3" ry="1.6" fill="#fca5a5" opacity="0.85" />
+      <ellipse cx="44.5" cy="31" rx="3" ry="1.6" fill="#fca5a5" opacity="0.85" />
+      <path d="M29.5 32 Q32 34.5 34.5 32" fill="none" stroke={ink} strokeWidth="1.9" strokeLinecap="round" />
+
+      {/* Cute hats & accessories */}
       {acc === 'glasses' && (
-        <g fill="none" stroke={ink} strokeWidth="1.8">
-          <circle cx="24" cy="26.5" r="4.8" />
-          <circle cx="36" cy="26.5" r="4.8" />
-          <line x1="28.8" y1="26.5" x2="31.2" y2="26.5" />
+        <g fill="none" stroke={ink} strokeWidth="1.9">
+          <circle cx="24" cy="27.5" r="5" />
+          <circle cx="40" cy="27.5" r="5" />
+          <line x1="29" y1="27.5" x2="35" y2="27.5" />
         </g>
       )}
       {acc === 'straw_hat' && (
         <g>
-          <ellipse cx="30" cy="13.5" rx="20" ry="5.5" fill="#fde047" stroke={ink} strokeWidth="2" />
-          <path d="M18.5 13.5 C18.5 3.5, 41.5 3.5, 41.5 13.5 Z" fill="#facc15" stroke={ink} strokeWidth="2" />
-          <rect x="18.5" y="10.5" width="23" height="3.2" fill={P.roofRed} stroke={ink} strokeWidth="1" />
+          <ellipse cx="32" cy="14" rx="22" ry="6.2" fill="#f5c967" stroke={ink} strokeWidth="2.2" />
+          <path d="M19 14 C19 3, 45 3, 45 14 Z" fill="#f2b84b" stroke={ink} strokeWidth="2.2" />
+          <rect x="19" y="10.2" width="26" height="3.6" fill={P.roofRed} stroke={ink} strokeWidth="1.2" />
         </g>
       )}
       {acc === 'chef_hat' && (
         <g>
-          <rect x="20" y="9" width="20" height="7" rx="2" fill="#fff8e7" stroke={ink} strokeWidth="1.8" />
-          <circle cx="24" cy="7" r="5" fill="#fff8e7" stroke={ink} strokeWidth="1.8" />
-          <circle cx="30" cy="5.5" r="5.5" fill="#fff8e7" stroke={ink} strokeWidth="1.8" />
-          <circle cx="36" cy="7" r="5" fill="#fff8e7" stroke={ink} strokeWidth="1.8" />
+          <rect x="20" y="9" width="24" height="7" rx="2.5" fill="#fff8e7" stroke={ink} strokeWidth="2" />
+          <circle cx="24" cy="7" r="5.5" fill="#fff8e7" stroke={ink} strokeWidth="2" />
+          <circle cx="32" cy="5.5" r="6" fill="#fff8e7" stroke={ink} strokeWidth="2" />
+          <circle cx="40" cy="7" r="5.5" fill="#fff8e7" stroke={ink} strokeWidth="2" />
         </g>
       )}
       {acc === 'crown' && (
-        <path d="M19 14 L21 4.5 L27 10.5 L30 2.5 L33 10.5 L39 4.5 L41 14 Z" fill="#facc15" stroke={ink} strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M19 14 L21 4 L28 10 L32 2 L36 10 L43 4 L45 14 Z" fill="#facc15" stroke={ink} strokeWidth="2" strokeLinejoin="round" />
       )}
     </svg>
   );
 }
 
 // ==========================================
-// REUSABLE COZY ISOMETRIC PRIMITIVES
+// REUSABLE COZY UI PRIMITIVES (BUBBLES, GEARS, BELTS)
 // ==========================================
-function IsoFenceRail({ x1, y1, x2, y2 }) {
-  return (
-    <g>
-      <line x1={x1} y1={y1 - 14} x2={x2} y2={y2 - 14} stroke={P.outline} strokeWidth="6.5" strokeLinecap="round" />
-      <line x1={x1} y1={y1 - 14} x2={x2} y2={y2 - 14} stroke={P.fenceWood} strokeWidth="3.5" strokeLinecap="round" />
-      <line x1={x1} y1={y1 - 6} x2={x2} y2={y2 - 6} stroke={P.outline} strokeWidth="6.5" strokeLinecap="round" />
-      <line x1={x1} y1={y1 - 6} x2={x2} y2={y2 - 6} stroke="#b37e4e" strokeWidth="3.5" strokeLinecap="round" />
-    </g>
-  );
-}
-
-function IsoFencePost({ x, y }) {
-  return (
-    <g>
-      <rect x={x - 4} y={y - 22} width="8" height="22" rx="1.5" fill={P.fenceWood} stroke={P.outline} strokeWidth="2" />
-      <rect x={x - 4.5} y={y - 23} width="9" height="4" rx="1" fill="#c9935d" stroke={P.outline} strokeWidth="1.5" />
-    </g>
-  );
-}
-
-function IsoWoodenFencePlot({ cx, cy, sizeU = 68, sizeV = 56, groundFill = '#94c45c', children }) {
-  const n = isoPt(cx, cy, -sizeU / 2, -sizeV / 2);
-  const e = isoPt(cx, cy, sizeU / 2, -sizeV / 2);
-  const s = isoPt(cx, cy, sizeU / 2, sizeV / 2);
-  const w = isoPt(cx, cy, -sizeU / 2, sizeV / 2);
-
-  return (
-    <g>
-      <polygon points={isoPoly([n, e, s, w])} fill={P.outline} opacity="0.18" transform="translate(4, 7)" />
-      <polygon points={isoPoly([n, e, s, w])} fill={groundFill} stroke={P.outline} strokeWidth="2.2" />
-      {/* Back fences */}
-      <IsoFenceRail x1={w[0]} y1={w[1]} x2={n[0]} y2={n[1]} />
-      <IsoFenceRail x1={n[0]} y1={n[1]} x2={e[0]} y2={e[1]} />
-      <IsoFencePost x={n[0]} y={n[1]} />
-      <IsoFencePost x={w[0]} y={w[1]} />
-      <IsoFencePost x={e[0]} y={e[1]} />
-      {/* Plot interior props */}
-      {children}
-      {/* Front fences with cozy gap at bottom edge */}
-      <IsoFenceRail x1={w[0]} y1={w[1]} x2={s[0]} y2={s[1]} />
-      <IsoFenceRail x1={s[0]} y1={s[1]} x2={e[0]} y2={e[1]} />
-      <IsoFencePost x={s[0]} y={s[1]} />
-    </g>
-  );
-}
-
-function IsoOpenRoofWorkshop({
-  cx,
-  cy,
-  u = 92,
-  v = 72,
-  wallH = 30,
-  floorFill = '#e9cfa0',
-  wallOuter = P.roofRed,
-  wallShade = P.roofDark,
-  wallInner = '#f8e6c1',
-  children
-}) {
-  const n = isoPt(cx, cy, -u / 2, -v / 2);
-  const e = isoPt(cx, cy, u / 2, -v / 2);
-  const s = isoPt(cx, cy, u / 2, v / 2);
-  const w = isoPt(cx, cy, -u / 2, v / 2);
-  const up = (pt, h = wallH) => [pt[0], pt[1] - h];
-
-  return (
-    <g>
-      {/* Unified directional drop shadow */}
-      <polygon points={isoPoly([n, e, s, w])} fill={P.outline} opacity="0.2" transform="translate(8, 10)" />
-      {/* Floor base */}
-      <polygon points={isoPoly([n, e, s, w])} fill={floorFill} stroke={P.outline} strokeWidth="2.2" />
-      {/* Back-left inner wall */}
-      <polygon points={isoPoly([w, n, up(n), up(w)])} fill={wallInner} stroke={P.outline} strokeWidth="2" />
-      {/* Back-right inner wall */}
-      <polygon points={isoPoly([n, e, up(e), up(n)])} fill="#edd6a9" stroke={P.outline} strokeWidth="2" />
-      {/* Wall top rims (back) */}
-      <line x1={up(w)[0]} y1={up(w)[1]} x2={up(n)[0]} y2={up(n)[1]} stroke={P.outline} strokeWidth="7" strokeLinecap="round" />
-      <line x1={up(w)[0]} y1={up(w)[1]} x2={up(n)[0]} y2={up(n)[1]} stroke={P.roadFill} strokeWidth="3.5" strokeLinecap="round" />
-      <line x1={up(n)[0]} y1={up(n)[1]} x2={up(e)[0]} y2={up(e)[1]} stroke={P.outline} strokeWidth="7" strokeLinecap="round" />
-      <line x1={up(n)[0]} y1={up(n)[1]} x2={up(e)[0]} y2={up(e)[1]} stroke={P.roadFill} strokeWidth="3.5" strokeLinecap="round" />
-      {/* Interior floor machinery & crates */}
-      {children}
-      {/* Front-left cutaway terracotta outer wall (lower height for open-roof visibility) */}
-      <polygon points={isoPoly([w, s, up(s, 17), up(w, 22)])} fill={wallOuter} stroke={P.outline} strokeWidth="2.1" />
-      {/* Subtle plank stripes on front-left wall */}
-      <line x1={w[0] + (s[0] - w[0]) * 0.3} y1={w[1] + (s[1] - w[1]) * 0.3 - 19} x2={w[0] + (s[0] - w[0]) * 0.3} y2={w[1] + (s[1] - w[1]) * 0.3} stroke={P.outline} strokeWidth="1.2" opacity="0.45" />
-      <line x1={w[0] + (s[0] - w[0]) * 0.65} y1={w[1] + (s[1] - w[1]) * 0.65 - 18} x2={w[0] + (s[0] - w[0]) * 0.65} y2={w[1] + (s[1] - w[1]) * 0.65} stroke={P.outline} strokeWidth="1.2" opacity="0.45" />
-      {/* Front-right cutaway terracotta wall with open doorway */}
-      <polygon points={isoPoly([s, e, up(e, 22), up(s, 17)])} fill={wallShade} stroke={P.outline} strokeWidth="2.1" />
-      {/* Doorway cutout */}
-      <polygon
-        points={isoPoly([
-          [s[0] + (e[0] - s[0]) * 0.25, s[1] + (e[1] - s[1]) * 0.25],
-          [s[0] + (e[0] - s[0]) * 0.55, s[1] + (e[1] - s[1]) * 0.55],
-          [s[0] + (e[0] - s[0]) * 0.55, s[1] + (e[1] - s[1]) * 0.55 - 13],
-          [s[0] + (e[0] - s[0]) * 0.25, s[1] + (e[1] - s[1]) * 0.25 - 14]
-        ])}
-        fill="#5c3a21"
-        stroke={P.outline}
-        strokeWidth="1.6"
-      />
-      {/* Cream cutaway rims (front) */}
-      <line x1={up(w, 22)[0]} y1={up(w, 22)[1]} x2={up(s, 17)[0]} y2={up(s, 17)[1]} stroke={P.outline} strokeWidth="6.5" strokeLinecap="round" />
-      <line x1={up(w, 22)[0]} y1={up(w, 22)[1]} x2={up(s, 17)[0]} y2={up(s, 17)[1]} stroke={P.roadFill} strokeWidth="3.2" strokeLinecap="round" />
-      <line x1={up(s, 17)[0]} y1={up(s, 17)[1]} x2={up(e, 22)[0]} y2={up(e, 22)[1]} stroke={P.outline} strokeWidth="6.5" strokeLinecap="round" />
-      <line x1={up(s, 17)[0]} y1={up(s, 17)[1]} x2={up(e, 22)[0]} y2={up(e, 22)[1]} stroke={P.roadFill} strokeWidth="3.2" strokeLinecap="round" />
-    </g>
-  );
-}
-
-// Bouncy circular status bubble (zero clutter text)
 function CozyStatusBubble({ x, y, type = 'task', product = 'tomato', className = 'et-bob' }) {
   const palette = {
     task: '#fde047',
@@ -302,11 +200,9 @@ function CozyStatusBubble({ x, y, type = 'task', product = 'tomato', className =
   return (
     <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
       <g className={className}>
-        {/* Tail */}
         <polygon points="-4,10 4,10 0,18" fill={bg} stroke={P.outline} strokeWidth="2" strokeLinejoin="round" />
-        {/* Circle */}
         <circle cx="0" cy="0" r="13.5" fill={bg} stroke={P.outline} strokeWidth="2.2" />
-        <circle cx="0" cy="0" r="10.5" fill="none" stroke="#ffffff" strokeWidth="1.2" opacity="0.55" />
+        <circle cx="0" cy="0" r="10.2" fill="none" stroke="#ffffff" strokeWidth="1.2" opacity="0.55" />
         {type === 'task' && (
           <g>
             <rect x="-2.2" y="-7.5" width="4.4" height="9.5" rx="2" fill={P.outline} />
@@ -315,9 +211,9 @@ function CozyStatusBubble({ x, y, type = 'task', product = 'tomato', className =
         )}
         {(type === 'happy' || type === 'happy_blue') && (
           <g>
-            <circle cx="-4" cy="-2.2" r="1.7" fill={P.outline} />
-            <circle cx="4" cy="-2.2" r="1.7" fill={P.outline} />
-            <path d="M-5.5 2.5 Q0 7.5 5.5 2.5" fill="none" stroke={P.outline} strokeWidth="2" strokeLinecap="round" />
+            <circle cx="-4" cy="-2" r="1.7" fill={P.outline} />
+            <circle cx="4" cy="-2" r="1.7" fill={P.outline} />
+            <path d="M-5.5 2.6 Q0 7.2 5.5 2.6" fill="none" stroke={P.outline} strokeWidth="2" strokeLinecap="round" />
           </g>
         )}
         {type === 'effort' && (
@@ -352,12 +248,18 @@ function CozyStatusBubble({ x, y, type = 'task', product = 'tomato', className =
             <text x="0" y="3.5" textAnchor="middle" fontSize="9" fontWeight="900" fill={P.outline}>$</text>
           </g>
         )}
+        {type === 'harvest' && product === 'bread' && (
+          <g>
+            <ellipse cx="0" cy="1" rx="6.5" ry="4.5" fill="#e6a84c" stroke={P.outline} strokeWidth="1.5" />
+            <line x1="-2.5" y1="-1" x2="-1" y2="3" stroke={P.outline} strokeWidth="1.2" />
+            <line x1="1.5" y1="-1" x2="3" y2="3" stroke={P.outline} strokeWidth="1.2" />
+          </g>
+        )}
       </g>
     </g>
   );
 }
 
-// Compact green circular pie progress gauge matching reference factory dials
 function CozyPieProgress({ x, y, pct = 0.72 }) {
   const r = 9.5;
   const circ = 2 * Math.PI * r;
@@ -382,124 +284,682 @@ function CozyPieProgress({ x, y, pct = 0.72 }) {
   );
 }
 
-// Compact wooden lock price plaque for expansion plots
-function WoodenLockPlaque({ x, y, priceText = '85 Xu' }) {
+function GearCog({ cx, cy, r = 10, fill = '#cbd5e1', speed = '5s', reverse = false }) {
   return (
-    <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
-      <rect x="-36" y="-12" width="72" height="24" rx="8" fill="#b87d4b" stroke={P.outline} strokeWidth="2.2" />
-      <rect x="-33" y="-9" width="66" height="6" rx="3" fill="#d49a68" opacity="0.55" />
-      {/* Mini lock */}
-      <g transform="translate(-22, 0)">
-        <path d="M-3 -1 L-3 -4.5 A3 3 0 0 1 3 -4.5 L3 -1" fill="none" stroke="#fff8e7" strokeWidth="1.8" />
-        <rect x="-4.5" y="-1.5" width="9" height="7" rx="1.8" fill="#fde047" stroke={P.outline} strokeWidth="1.3" />
-      </g>
-      <text x="6" y="4" textAnchor="middle" fontSize="10.5" fontWeight="800" fill="#fff8e7">
-        {priceText}
-      </text>
-    </g>
-  );
-}
-
-// Helper NPC worker strolling gently along the cream road loop
-function HelperWorkerSvg({ spriteKey, avatar, bubbleType = 'happy_blue', duration = 11, delay = 0 }) {
-  return (
-    <g
-      className={spriteKey === 'worker_male' ? 'et-stroll-a' : 'et-stroll-b'}
-      style={{ animationDuration: `${duration}s`, animationDelay: `${delay}s`, pointerEvents: 'none' }}
-    >
-      <g className="et-bob" style={{ animationDuration: '0.85s' }}>
-        <IsoSpriteOrFallback
-          spriteKey={spriteKey}
-          x={-18}
-          y={-40}
-          width={36}
-          height={44}
-          fallback={
-            <g transform="translate(-19, -46)">
-              <ChibiAvatarSvg avatar={avatar} size={38} />
-            </g>
-          }
-        />
-        <CozyStatusBubble x={0} y={-50} type={bubbleType} className="" />
+    <g transform={`translate(${cx}, ${cy})`}>
+      <g className={reverse ? 'et-spin-rev' : 'et-spin'} style={{ animationDuration: speed }}>
+        {[0, 45, 90, 135].map(deg => (
+          <rect
+            key={deg}
+            x={-r * 0.25}
+            y={-r * 1.18}
+            width={r * 0.5}
+            height={r * 2.36}
+            rx="2"
+            fill={fill}
+            stroke={P.outline}
+            strokeWidth="1.4"
+            transform={`rotate(${deg})`}
+          />
+        ))}
+        <circle cx="0" cy="0" r={r * 0.8} fill={fill} stroke={P.outline} strokeWidth="1.6" />
+        <circle cx="0" cy="0" r={r * 0.32} fill="#785032" stroke={P.outline} strokeWidth="1.2" />
       </g>
     </g>
   );
 }
 
-// ==========================================
-// COZY LANDMARK FALLBACKS (MAIN HALL & WATER TOWER)
-// ==========================================
-function MainHallFallback() {
+function AnimatedBeltItems({ x1, y1, x2, y2, count = 3, duration = 2.6, kind = 'tomato', active = true }) {
+  if (!active) return null;
+  const pathId = `belt-${x1}-${y1}-${x2}-${y2}-${kind}`.replace(/[^a-zA-Z0-9_-]/g, '');
+  return (
+    <g style={{ pointerEvents: 'none' }}>
+      <defs>
+        <path id={pathId} d={`M${x1},${y1} L${x2},${y2}`} />
+      </defs>
+      {Array.from({ length: count }).map((_, i) => {
+        const begin = `${-(duration / count) * i}s`;
+        return (
+          <g key={i}>
+            <animateMotion dur={`${duration}s`} repeatCount="indefinite" begin={begin}>
+              <mpath href={`#${pathId}`} />
+            </animateMotion>
+            {kind === 'tomato' && (
+              <g transform="translate(0, -4)">
+                <circle cx="0" cy="0" r="6" fill="#ef4444" stroke={P.outline} strokeWidth="1.6" />
+                <path d="M-2.5 -4.5 Q0 -7.5 2.5 -4.5" fill="#22c55e" stroke={P.outline} strokeWidth="1" />
+              </g>
+            )}
+            {kind === 'juice' && (
+              <g transform="translate(0, -6)">
+                <rect x="-4.5" y="-4" width="9" height="11" rx="2.2" fill="#fb923c" stroke={P.outline} strokeWidth="1.5" />
+                <rect x="-2.5" y="-7.5" width="5" height="4" rx="1" fill="#fde047" stroke={P.outline} strokeWidth="1.2" />
+              </g>
+            )}
+            {kind === 'crate' && (
+              <g transform="translate(0, -6)">
+                <rect x="-8" y="-7" width="16" height="13" rx="2" fill="#d49a68" stroke={P.outline} strokeWidth="1.7" />
+                <line x1="-8" y1="-1" x2="8" y2="-1" stroke={P.outline} strokeWidth="1.2" />
+                <rect x="-5" y="-5" width="10" height="3" fill="#ef4444" opacity="0.85" />
+              </g>
+            )}
+            {kind === 'wheat' && (
+              <g transform="translate(0, -5)">
+                <ellipse cx="0" cy="0" rx="7" ry="4.5" fill="#eab308" stroke={P.outline} strokeWidth="1.5" />
+                <line x1="-3" y1="-3" x2="-3" y2="3" stroke={P.outline} strokeWidth="1.1" />
+              </g>
+            )}
+            {kind === 'dough' && (
+              <g transform="translate(0, -4)">
+                <ellipse cx="0" cy="0" rx="6.5" ry="5" fill="#fef3c7" stroke={P.outline} strokeWidth="1.5" />
+              </g>
+            )}
+            {kind === 'bread' && (
+              <g transform="translate(0, -5)">
+                <ellipse cx="0" cy="0" rx="8" ry="5.5" fill="#e6a84c" stroke={P.outline} strokeWidth="1.7" />
+                <line x1="-3" y1="-3" x2="-1" y2="2" stroke={P.outline} strokeWidth="1.2" />
+                <line x1="2" y1="-3" x2="4" y2="2" stroke={P.outline} strokeWidth="1.2" />
+              </g>
+            )}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+function ConveyorTrack({ x1, y1, x2, y2, width = 18, active = true }) {
   return (
     <g>
-      {/* Ground shadow */}
-      <ellipse cx="560" cy="142" rx="88" ry="30" fill={P.outline} opacity="0.2" />
-      {/* Base hedge & yard */}
-      <ellipse cx="486" cy="134" rx="22" ry="12" fill="#6fb042" stroke={P.outline} strokeWidth="2" />
-      <ellipse cx="634" cy="134" rx="22" ry="12" fill="#6fb042" stroke={P.outline} strokeWidth="2" />
-      {/* Main 2-story cream body */}
-      <rect x="492" y="72" width="136" height="66" rx="3" fill={P.wallCream} stroke={P.outline} strokeWidth="2.4" />
-      <polygon points="492,72 560,34 628,72" fill={P.wallCream} stroke={P.outline} strokeWidth="2.4" />
-      {/* Terracotta shingle roof */}
-      <polygon points="480,76 560,24 640,76 626,82 560,38 494,82" fill={P.roofRed} stroke={P.outline} strokeWidth="2.5" strokeLinejoin="round" />
-      <polygon points="494,76 560,34 626,76" fill="none" stroke={P.roofDark} strokeWidth="1.5" opacity="0.5" />
-      {/* Gable dormer & clock */}
-      <rect x="543" y="22" width="34" height="34" rx="3" fill={P.wallCream} stroke={P.outline} strokeWidth="2.2" />
-      <polygon points="536,26 560,8 584,26" fill={P.roofRed} stroke={P.outline} strokeWidth="2.2" strokeLinejoin="round" />
-      <circle cx="560" cy="39" r="9.5" fill="#fff8e7" stroke={P.outline} strokeWidth="2" />
-      <line x1="560" y1="39" x2="560" y2="33" stroke={P.outline} strokeWidth="1.8" strokeLinecap="round" />
-      <line x1="560" y1="39" x2="564.5" y2="41" stroke={P.outline} strokeWidth="1.8" strokeLinecap="round" />
-      {/* Shuttered Windows */}
-      {[[506, 86], [596, 86], [506, 112], [596, 112]].map(([wx, wy], i) => (
-        <g key={i}>
-          <rect x={wx} y={wy} width="18" height="17" rx="2" fill="#8ecae6" stroke={P.outline} strokeWidth="1.8" />
-          <line x1={wx + 9} y1={wy} x2={wx + 9} y2={wy + 17} stroke={P.outline} strokeWidth="1.2" />
-          <rect x={wx - 4} y={wy} width="4" height="17" fill="#689f38" stroke={P.outline} strokeWidth="1.2" />
-          <rect x={wx + 18} y={wy} width="4" height="17" fill="#689f38" stroke={P.outline} strokeWidth="1.2" />
-        </g>
-      ))}
-      {/* Front Door & Steps */}
-      <rect x="544" y="102" width="32" height="36" rx="3" fill={P.fenceWood} stroke={P.outline} strokeWidth="2.1" />
-      <line x1="560" y1="102" x2="560" y2="138" stroke={P.outline} strokeWidth="1.5" />
-      <circle cx="556" cy="121" r="1.8" fill="#fde047" />
-      <circle cx="564" cy="121" r="1.8" fill="#fde047" />
-      <rect x="537" y="136" width="46" height="7" rx="2" fill="#dfcb9b" stroke={P.outline} strokeWidth="1.8" />
+      <line x1={x1} y1={y1 + 5} x2={x2} y2={y2 + 5} stroke={P.outline} strokeWidth={width + 5} strokeLinecap="round" opacity="0.28" />
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={P.outline} strokeWidth={width + 4} strokeLinecap="round" />
+      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#8f837a" strokeWidth={width - 2} strokeLinecap="round" />
+      <line
+        x1={x1}
+        y1={y1}
+        x2={x2}
+        y2={y2}
+        stroke="#e7dfd6"
+        strokeWidth={width - 6}
+        strokeDasharray="6 7"
+        strokeLinecap="round"
+        className={active ? 'et-belt' : ''}
+      />
     </g>
   );
 }
 
-function WaterTowerFallback() {
+function CuteCow({ x, y, flip = false }) {
   return (
-    <g transform="translate(765, 130)">
-      <ellipse cx="0" cy="70" rx="34" ry="12" fill={P.outline} opacity="0.2" />
-      {/* X-braced timber stilts */}
-      <line x1="-22" y1="12" x2="-26" y2="68" stroke={P.outline} strokeWidth="7" strokeLinecap="round" />
-      <line x1="-22" y1="12" x2="-26" y2="68" stroke={P.fenceWood} strokeWidth="3.5" strokeLinecap="round" />
-      <line x1="22" y1="12" x2="26" y2="68" stroke={P.outline} strokeWidth="7" strokeLinecap="round" />
-      <line x1="22" y1="12" x2="26" y2="68" stroke={P.fenceWood} strokeWidth="3.5" strokeLinecap="round" />
-      <line x1="0" y1="14" x2="0" y2="72" stroke={P.outline} strokeWidth="7" strokeLinecap="round" />
-      <line x1="0" y1="14" x2="0" y2="72" stroke="#855834" strokeWidth="3.5" strokeLinecap="round" />
-      <line x1="-24" y1="30" x2="24" y2="54" stroke={P.outline} strokeWidth="3.2" />
-      <line x1="24" y1="30" x2="-24" y2="54" stroke={P.outline} strokeWidth="3.2" />
-      {/* Platform deck */}
-      <rect x="-32" y="8" width="64" height="8" rx="2.5" fill={P.fenceWood} stroke={P.outline} strokeWidth="2" />
-      {/* Wooden barrel tank */}
-      <rect x="-27" y="-34" width="54" height="44" rx="5" fill={P.roofRed} stroke={P.outline} strokeWidth="2.4" />
-      <line x1="-27" y1="-22" x2="27" y2="-22" stroke={P.outline} strokeWidth="2.2" />
-      <line x1="-27" y1="-4" x2="27" y2="-4" stroke={P.outline} strokeWidth="2.2" />
-      <line x1="-10" y1="-34" x2="-10" y2="10" stroke={P.outline} strokeWidth="1.2" opacity="0.35" />
-      <line x1="10" y1="-34" x2="10" y2="10" stroke={P.outline} strokeWidth="1.2" opacity="0.35" />
-      {/* Conical roof */}
-      <polygon points="-34,-32 0,-56 34,-32" fill={P.roofDark} stroke={P.outline} strokeWidth="2.4" strokeLinejoin="round" />
-      <circle cx="0" cy="-58" r="3" fill="#fde047" stroke={P.outline} strokeWidth="1.6" />
+    <g transform={`translate(${x}, ${y}) ${flip ? 'scale(-1, 1)' : ''}`}>
+      <ellipse cx="0" cy="12" rx="16" ry="5.5" fill={P.outline} opacity="0.18" />
+      <rect x="-12" y="4" width="4.5" height="8" rx="2" fill="#fff8e7" stroke={P.outline} strokeWidth="1.8" />
+      <rect x="6" y="4" width="4.5" height="8" rx="2" fill="#fff8e7" stroke={P.outline} strokeWidth="1.8" />
+      <ellipse cx="0" cy="0" rx="15" ry="10.5" fill="#fff8e7" stroke={P.outline} strokeWidth="2.1" />
+      <ellipse cx="-4" cy="-2" rx="5.5" ry="4" fill="#6d4c41" />
+      <ellipse cx="7" cy="2" rx="4" ry="3" fill="#6d4c41" />
+      <circle cx="13" cy="-5" r="7.5" fill="#fff8e7" stroke={P.outline} strokeWidth="2.1" />
+      <ellipse cx="16.5" cy="-2.5" rx="4.5" ry="3" fill="#fbcfe8" stroke={P.outline} strokeWidth="1.6" />
+      <circle cx="12" cy="-7" r="1.4" fill={P.outline} />
+      <circle cx="15" cy="-7" r="1.4" fill={P.outline} />
     </g>
   );
 }
 
 // ==========================================
-// MAIN COZY 2D ISOMETRIC MAP COMPONENT
+// REGION 1: GIANT CUTAWAY TOMATO FACTORY DIORAMA
+// ==========================================
+function TomatoRegionDiorama({
+  tomatoProgress,
+  juiceBuilt,
+  juiceRunning,
+  canBuilt,
+  canRunning,
+  inventory,
+  onSelectZone,
+  setHoveredZone,
+  onClickLockedNext,
+  showNextRegionCta
+}) {
+  const plotSprite = tomatoProgress < 3 ? 'plot_weeds' : tomatoProgress < 5 ? 'plot_tomato_growing' : 'plot_tomato_ready';
+
+  return (
+    <g>
+      {/* Cream dirt roads curving around the Giant Tomato Factory */}
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+        {[
+          'M180,275 Q340,260 400,375 Q440,468 560,468 Q710,468 855,495 L985,525',
+          'M270,515 Q420,475 560,468',
+          'M180,275 L90,235',
+          'M855,495 L920,385'
+        ].map((d, i) => (
+          <path key={`tr-e-${i}`} d={d} stroke={P.roadGrassEdge} strokeWidth="48" />
+        ))}
+        {[
+          'M180,275 Q340,260 400,375 Q440,468 560,468 Q710,468 855,495 L985,525',
+          'M270,515 Q420,475 560,468',
+          'M180,275 L90,235',
+          'M855,495 L920,385'
+        ].map((d, i) => (
+          <path key={`tr-s-${i}`} d={d} stroke={P.roadEdge} strokeWidth="40" />
+        ))}
+        {[
+          'M180,275 Q340,260 400,375 Q440,468 560,468 Q710,468 855,495 L985,525',
+          'M270,515 Q420,475 560,468',
+          'M180,275 L90,235',
+          'M855,495 L920,385'
+        ].map((d, i) => (
+          <path key={`tr-m-${i}`} d={d} stroke={P.roadFill} strokeWidth="32" />
+        ))}
+      </g>
+
+      {/* Surrounding wooden-fenced Tomato Plots (using real .webp sprites!) */}
+      <g
+        data-et-interactive="true"
+        className="cursor-pointer"
+        onClick={() => onSelectZone?.('tomato_field')}
+        onMouseEnter={() => setHoveredZone('tomato_field')}
+        onMouseLeave={() => setHoveredZone(null)}
+      >
+        <IsoSpriteOrFallback spriteKey={plotSprite} x={72} y={175} width={235} height={174} fallback={null} />
+        <IsoSpriteOrFallback spriteKey={plotSprite} x={770} y={168} width={225} height={166} fallback={null} />
+        <IsoSpriteOrFallback spriteKey={plotSprite} x={102} y={405} width={228} height={170} fallback={null} />
+        {tomatoProgress < 6 ? (
+          <CozyStatusBubble x={190} y={182} type="task" />
+        ) : (
+          <CozyStatusBubble x={190} y={182} type="harvest" product="tomato" />
+        )}
+      </g>
+
+      {/* Stacked wooden crates beside the tomato entrance */}
+      <g transform="translate(342, 336)">
+        <rect x="0" y="0" width="24" height="20" rx="3" fill="#c9935d" stroke={P.outline} strokeWidth="2" />
+        <rect x="26" y="4" width="22" height="18" rx="3" fill="#b87d4b" stroke={P.outline} strokeWidth="2" />
+        {tomatoProgress >= 5 && (
+          <>
+            <circle cx="8" cy="0" r="4" fill="#ef4444" stroke={P.outline} strokeWidth="1.2" />
+            <circle cx="16" cy="0" r="4" fill="#dc2626" stroke={P.outline} strokeWidth="1.2" />
+          </>
+        )}
+      </g>
+
+      {/* ================================================== */}
+      {/* CENTERPIECE: GIANT CUTAWAY RED TOMATO FACTORY      */}
+      {/* ================================================== */}
+      <g transform="translate(560, 320)">
+        {/* Ground shadow under giant tomato */}
+        <ellipse cx="6" cy="148" rx="192" ry="52" fill={P.outline} opacity="0.24" />
+
+        {/* Exterior giant glossy red tomato shell */}
+        <ellipse cx="0" cy="10" rx="188" ry="145" fill="#d94235" stroke={P.outline} strokeWidth="4" />
+        {/* Soft warm top highlight */}
+        <path d="M-128 -78 Q-40 -142 98 -105" fill="none" stroke="#ff8a75" strokeWidth="16" strokeLinecap="round" opacity="0.35" />
+
+        {/* Lush 5-leaf green calyx crown on top */}
+        <g transform="translate(0, -132)">
+          <path d="M0 0 C-30 -28, -76 -16, -86 12 C-52 8, -28 18, -12 22 Z" fill="#5da637" stroke={P.outline} strokeWidth="3.2" strokeLinejoin="round" />
+          <path d="M0 0 C30 -28, 76 -16, 86 12 C52 8, 28 18, 12 22 Z" fill="#6fb042" stroke={P.outline} strokeWidth="3.2" strokeLinejoin="round" />
+          <path d="M0 0 C-18 -38, 18 -38, 0 0 Z" fill="#7fc24f" stroke={P.outline} strokeWidth="3" />
+          <path d="M-8 10 C-30 28, -22 50, -4 52 C6 34, 8 22, 0 10 Z" fill="#7fc24f" stroke={P.outline} strokeWidth="3" strokeLinejoin="round" />
+          <path d="M8 10 C30 28, 22 50, 4 52 C-6 34, -8 22, 0 10 Z" fill="#5da637" stroke={P.outline} strokeWidth="3" strokeLinejoin="round" />
+          {/* Curved stem */}
+          <path d="M-5 4 C-8 -28, 14 -40, 22 -30 C10 -24, 6 -12, 8 6 Z" fill="#4f8f2c" stroke={P.outline} strokeWidth="3" strokeLinejoin="round" />
+        </g>
+
+        {/* Sliced-open juicy red inner rim with golden seeds */}
+        <ellipse cx="0" cy="24" rx="154" ry="118" fill="#ea5d49" stroke={P.outline} strokeWidth="3.2" />
+        {[
+          [-136, -6], [-130, -32], [-116, -54], [-96, -70],
+          [136, -6], [130, -32], [116, -54], [96, -70],
+          [-128, 52], [128, 52]
+        ].map(([sx, sy], i) => (
+          <ellipse key={`seed-${i}`} cx={sx} cy={sy} rx="4.5" ry="2.6" fill="#fde08a" transform={`rotate(${sx * 0.25} ${sx} ${sy})`} />
+        ))}
+
+        {/* Warm wooden factory floor cutaway interior */}
+        <path
+          d="M-136 22 C-136 -56, 136 -56, 136 22 C136 106, -136 106, -136 22 Z"
+          fill="#eed2a4"
+          stroke={P.outline}
+          strokeWidth="3"
+        />
+        {/* Wooden floor plank lines */}
+        <g stroke="#d2b17f" strokeWidth="1.6" opacity="0.75">
+          {[-18, 6, 30, 54, 78].map(fy => (
+            <line key={fy} x1="-122" y1={fy} x2="122" y2={fy} />
+          ))}
+        </g>
+
+        {/* ---- STATION 1 & 2: JUICE WASH & PRESS (Clickable) ---- */}
+        <g
+          data-et-interactive="true"
+          className={`cursor-pointer ${juiceRunning ? 'et-vibrate' : ''}`}
+          onClick={() => onSelectZone?.('juice_factory')}
+          onMouseEnter={() => setHoveredZone('juice_factory')}
+          onMouseLeave={() => setHoveredZone(null)}
+        >
+          {/* Exterior input conveyor chute coming in from left tomato plots */}
+          <ConveyorTrack x1={-222} y1={42} x2={-118} y2={24} width={16} active={juiceBuilt && tomatoProgress >= 3} />
+          <AnimatedBeltItems x1={-222} y1={42} x2={-118} y2={24} count={3} duration={2.6} kind="tomato" active={juiceBuilt && tomatoProgress >= 3} />
+
+          {juiceBuilt ? (
+            <g>
+              {/* Stainless washing sink */}
+              <rect x="-118" y="4" width="46" height="32" rx="5" fill="#d9e4ec" stroke={P.outline} strokeWidth="2.4" />
+              <rect x="-110" y="10" width="30" height="18" rx="3" fill="#7dd3fc" stroke={P.outline} strokeWidth="1.6" />
+              {/* Faucet */}
+              <path d="M-95 4 L-95 -8 Q-95 -14 -86 -10" fill="none" stroke={P.outline} strokeWidth="3.5" strokeLinecap="round" />
+
+              {/* Conveyor #1: Sink -> Central Juicer */}
+              <ConveyorTrack x1={-72} y1={22} x2={-18} y2={4} width={15} active={juiceRunning} />
+              <AnimatedBeltItems x1={-72} y1={22} x2={-18} y2={4} count={2} duration={2.2} kind="tomato" active={juiceRunning} />
+
+              {/* Central Juicer Press Machine with rotating gear cogs */}
+              <rect x="-22" y="-34" width="52" height="58" rx="7" fill="#f7f2e7" stroke={P.outline} strokeWidth="2.8" />
+              <rect x="-14" y="-24" width="36" height="22" rx="4" fill="#fb923c" stroke={P.outline} strokeWidth="2" />
+              <circle cx="-4" cy="10" r="3.2" fill={juiceRunning ? '#22c55e' : '#facc15'} stroke={P.outline} strokeWidth="1.2" />
+              <circle cx="8" cy="10" r="3.2" fill="#ef4444" stroke={P.outline} strokeWidth="1.2" />
+              <GearCog cx={-28} cy={-16} r={9.5} fill="#cbd5e1" speed="4.5s" />
+              <GearCog cx={35} cy={-20} r={8} fill="#fde08a" speed="3.8s" reverse />
+
+              {/* Steam puffs when juice factory is running */}
+              {juiceRunning && (
+                <g>
+                  <circle cx="14" cy="-42" r="7" fill="#fff8e7" className="et-steam" />
+                  <circle cx="22" cy="-46" r="5.5" fill="#fff8e7" className="et-steam" style={{ animationDelay: '-1.1s' }} />
+                </g>
+              )}
+
+              {/* Cute sorting table + bobbing Mystery-Farm bean-chibi worker */}
+              <rect x="-76" y="48" width="60" height="28" rx="4" fill="#c9935d" stroke={P.outline} strokeWidth="2.3" />
+              <circle cx="-58" cy="56" r="4.5" fill="#ef4444" stroke={P.outline} strokeWidth="1.3" />
+              <circle cx="-46" cy="58" r="4.5" fill="#dc2626" stroke={P.outline} strokeWidth="1.3" />
+              <circle cx="-32" cy="56" r="4.5" fill="#ef4444" stroke={P.outline} strokeWidth="1.3" />
+              <g transform="translate(-44, 62)">
+                <g className={juiceRunning ? 'et-bob' : ''} style={{ animationDuration: '0.9s' }}>
+                  <ChibiAvatarSvg
+                    avatar={{ skin: 'light', hairStyle: 'short', hairColor: 'brown', outfit: 'farmer', accessory: 'none' }}
+                    pose="work"
+                    size={46}
+                  />
+                </g>
+              </g>
+
+              {juiceRunning && <CozyPieProgress x={4} y={-48} pct={0.78} />}
+              {(inventory?.tomato_juice || 0) > 0 && (
+                <CozyStatusBubble x={-48} y={-28} type="harvest" product="juice" />
+              )}
+            </g>
+          ) : (
+            <g>
+              {/* Tidy wooden construction site inside the giant tomato */}
+              <rect x="-94" y="10" width="76" height="14" rx="3" fill="#c9935d" stroke={P.outline} strokeWidth="2.2" />
+              <rect x="-82" y="-2" width="76" height="14" rx="3" fill="#b87d4b" stroke={P.outline} strokeWidth="2.2" />
+              <rect x="-12" y="20" width="32" height="28" rx="4" fill="#d49a68" stroke={P.outline} strokeWidth="2.2" />
+              <CozyStatusBubble x={-42} y={-34} type="task" />
+            </g>
+          )}
+        </g>
+
+        {/* ---- STATION 3: CANNING, BOXING & EXTERIOR EXIT CONVEYOR ---- */}
+        <g
+          data-et-interactive="true"
+          className={`cursor-pointer ${canRunning ? 'et-vibrate' : ''}`}
+          onClick={() => onSelectZone?.('can_factory')}
+          onMouseEnter={() => setHoveredZone('can_factory')}
+          onMouseLeave={() => setHoveredZone(null)}
+        >
+          {/* Conveyor #2: Juicer -> Canning Machine */}
+          <ConveyorTrack x1={30} y1={10} x2={82} y2={24} width={15} active={canBuilt && juiceRunning} />
+          <AnimatedBeltItems x1={30} y1={10} x2={82} y2={24} count={2} duration={2.2} kind="juice" active={canBuilt && juiceRunning} />
+
+          {canBuilt ? (
+            <g>
+              {/* Canning Machine */}
+              <rect x="64" y="-12" width="48" height="46" rx="6" fill="#fff8e7" stroke={P.outline} strokeWidth="2.6" />
+              <rect x="72" y="-2" width="32" height="16" rx="3" fill="#ef4444" stroke={P.outline} strokeWidth="1.8" />
+              <rect x="72" y="18" width="32" height="6" rx="2" fill="#94a3b8" />
+
+              {/* Jar shelf */}
+              <rect x="26" y="48" width="54" height="26" rx="4" fill="#b87d4b" stroke={P.outline} strokeWidth="2.2" />
+              {[34, 46, 58, 70].map(jx => (
+                <rect key={jx} x={jx} y="38" width="9" height="13" rx="2" fill="#ef4444" stroke={P.outline} strokeWidth="1.4" />
+              ))}
+
+              {/* Second bobbing bean-chibi worker packing crates */}
+              <g transform="translate(88, 42)">
+                <g className={canRunning ? 'et-bob' : ''} style={{ animationDuration: '1.05s' }}>
+                  <ChibiAvatarSvg
+                    avatar={{ skin: 'fair', hairStyle: 'bob', hairColor: 'blonde', outfit: 'chef', accessory: 'chef_hat' }}
+                    pose="work"
+                    size={44}
+                  />
+                </g>
+              </g>
+
+              {/* Exterior Exit Conveyor #3 pushing sealed shipping boxes out of the Giant Tomato! */}
+              <ConveyorTrack x1={110} y1={38} x2={228} y2={88} width={17} active={canRunning} />
+              <AnimatedBeltItems x1={110} y1={38} x2={228} y2={88} count={3} duration={2.8} kind="crate" active={canRunning} />
+
+              {canRunning && <CozyPieProgress x={88} y={-28} pct={0.86} />}
+              {(inventory?.tomato_can || 0) > 0 && (
+                <CozyStatusBubble x={116} y={-6} type="harvest" product="can" />
+              )}
+            </g>
+          ) : (
+            <g>
+              <rect x="52" y="18" width="46" height="28" rx="4" fill="#c9935d" stroke={P.outline} strokeWidth="2.2" strokeDasharray="5 3" />
+              <CozyStatusBubble x={75} y={-8} type="task" />
+            </g>
+          )}
+        </g>
+
+        {/* Exit ramp crates ready for the cream truck */}
+        <g transform="translate(218, 86)">
+          <rect x="0" y="0" width="24" height="20" rx="3" fill="#c9935d" stroke={P.outline} strokeWidth="2" />
+          <rect x="20" y="8" width="22" height="18" rx="3" fill="#b87d4b" stroke={P.outline} strokeWidth="2" />
+        </g>
+      </g>
+
+      {/* Cream Vintage Delivery Truck (real .webp!) at exit conveyor */}
+      <g
+        data-et-interactive="true"
+        className="cursor-pointer"
+        onClick={() => onSelectZone?.('delivery_truck')}
+        onMouseEnter={() => setHoveredZone('delivery_truck')}
+        onMouseLeave={() => setHoveredZone(null)}
+      >
+        <g className="et-bob" style={{ animationDuration: '2.8s' }}>
+          <ellipse cx="892" cy="542" rx="68" ry="22" fill={P.outline} opacity="0.22" />
+          <IsoSpriteOrFallback spriteKey="delivery_truck" x={800} y={405} width={182} height={162} fallback={null} />
+        </g>
+        {Object.values(inventory || {}).some(v => (Number(v) || 0) > 0) && (
+          <CozyStatusBubble x={895} y={402} type="harvest" product="coin" />
+        )}
+      </g>
+
+      {/* Wooden ESSAYTOWN entrance gate sign */}
+      <g transform="translate(560, 560)">
+        <ellipse cx="0" cy="24" rx="54" ry="11" fill={P.outline} opacity="0.2" />
+        <rect x="-42" y="2" width="8" height="22" rx="2" fill={P.fenceDark} stroke={P.outline} strokeWidth="2" />
+        <rect x="34" y="2" width="8" height="22" rx="2" fill={P.fenceDark} stroke={P.outline} strokeWidth="2" />
+        <rect x="-54" y="-20" width="108" height="26" rx="7" fill={P.fenceWood} stroke={P.outline} strokeWidth="2.5" />
+        <rect x="-48" y="-15" width="96" height="16" rx="3.5" fill="#b87d4b" />
+        <text x="0" y="-3" textAnchor="middle" fontSize="11.5" fontWeight="900" fill="#fff8e7" letterSpacing="0.8">
+          TOMATO FARM
+        </text>
+      </g>
+
+      {/* Pulsing CTA button when Region 1 (12/12) is complete & Region 2 is locked */}
+      {showNextRegionCta && (
+        <g
+          data-et-interactive="true"
+          className="cursor-pointer et-bob"
+          transform="translate(940, 290)"
+          onClick={() => onClickLockedNext?.('wheat_environment')}
+        >
+          <rect x="-86" y="-20" width="172" height="40" rx="14" fill="#fde047" stroke={P.outline} strokeWidth="2.8" />
+          <text x="0" y="4" textAnchor="middle" fontSize="11.5" fontWeight="900" fill={P.outline}>
+            Sang Vùng 2: Bánh mì (85 Xu)
+          </text>
+        </g>
+      )}
+    </g>
+  );
+}
+
+// ==========================================
+// REGION 2: GIANT CUTAWAY BREAD-LOAF BAKERY DIORAMA
+// ==========================================
+function BakeryRegionDiorama({
+  wheatUnlocked,
+  wheatProgress,
+  bakeryBuilt,
+  onSelectZone,
+  setHoveredZone,
+  onClickUnlock
+}) {
+  const wheatStage = wheatProgress >= 3 ? 'tall' : wheatProgress >= 1 ? 'sprout' : 'empty';
+
+  return (
+    <g>
+      {/* Warm golden valley tint */}
+      <rect x="-700" y="-450" width="2520" height="1600" fill="#d9e28c" opacity="0.35" />
+
+      {/* Cream dirt roads */}
+      <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+        {['M195,295 Q360,295 435,385 L560,468 L855,495', 'M180,505 L560,468'].map((d, i) => (
+          <path key={`wr-e-${i}`} d={d} stroke="#a6ba64" strokeWidth="48" />
+        ))}
+        {['M195,295 Q360,295 435,385 L560,468 L855,495', 'M180,505 L560,468'].map((d, i) => (
+          <path key={`wr-s-${i}`} d={d} stroke={P.roadEdge} strokeWidth="40" />
+        ))}
+        {['M195,295 Q360,295 435,385 L560,468 L855,495', 'M180,505 L560,468'].map((d, i) => (
+          <path key={`wr-m-${i}`} d={d} stroke={P.roadFill} strokeWidth="32" />
+        ))}
+      </g>
+
+      {/* Wooden-fenced Wheat Field Plot */}
+      <g
+        data-et-interactive="true"
+        className="cursor-pointer"
+        onClick={() => (wheatUnlocked ? onSelectZone?.('wheat_field') : onClickUnlock?.('wheat_environment'))}
+        onMouseEnter={() => setHoveredZone('wheat_field')}
+        onMouseLeave={() => setHoveredZone(null)}
+      >
+        <g transform="translate(175, 290)">
+          <polygon points="0,-58 108,0 0,58 -108,0" fill="#8b5a33" stroke={P.outline} strokeWidth="3.2" />
+          {wheatUnlocked ? (
+            wheatStage === 'empty' ? (
+              <g>
+                <ellipse cx="-26" cy="-4" rx="18" ry="8" fill="#6d4323" />
+                <ellipse cx="22" cy="10" rx="22" ry="9" fill="#6d4323" />
+              </g>
+            ) : (
+              [-55, -28, 0, 28, 55].map((wx, i) => (
+                <g key={i} className="et-sway" style={{ animationDelay: `${i * 0.25}s` }}>
+                  <rect
+                    x={wx - 6}
+                    y={wheatStage === 'tall' ? -28 : -10}
+                    width="12"
+                    height={wheatStage === 'tall' ? 38 : 18}
+                    rx="4"
+                    fill={wheatStage === 'tall' ? '#f0c050' : '#7fc24f'}
+                    stroke={P.outline}
+                    strokeWidth="1.8"
+                  />
+                </g>
+              ))
+            )
+          ) : (
+            <g>
+              <ellipse cx="-22" cy="2" rx="18" ry="11" fill="#eab308" stroke={P.outline} strokeWidth="2.2" />
+              <ellipse cx="22" cy="-6" rx="16" ry="10" fill="#facc15" stroke={P.outline} strokeWidth="2.2" />
+            </g>
+          )}
+        </g>
+        {wheatUnlocked && wheatProgress < 4 && <CozyStatusBubble x={175} y={208} type="task" />}
+      </g>
+
+      {/* Spinning wooden windmill landmark */}
+      <g transform="translate(880, 250)">
+        <ellipse cx="0" cy="68" rx="34" ry="12" fill={P.outline} opacity="0.2" />
+        <polygon points="-24,68 -14,-16 14,-16 24,68" fill={P.wallCream} stroke={P.outline} strokeWidth="2.6" />
+        <polygon points="-20,-16 0,-36 20,-16" fill={P.roofRed} stroke={P.outline} strokeWidth="2.4" />
+        <g transform="translate(0, -10)">
+          <g className={wheatUnlocked ? 'et-spin' : ''} style={{ animationDuration: '6s' }}>
+            <rect x="-4" y="-44" width="8" height="88" rx="2.5" fill={P.fenceWood} stroke={P.outline} strokeWidth="1.8" />
+            <rect x="-44" y="-4" width="88" height="8" rx="2.5" fill={P.fenceWood} stroke={P.outline} strokeWidth="1.8" />
+          </g>
+          <circle cx="0" cy="0" r="6" fill="#fde047" stroke={P.outline} strokeWidth="2" />
+        </g>
+      </g>
+
+      {/* GIANT CUTAWAY GOLDEN BREAD-LOAF BAKERY */}
+      <g
+        data-et-interactive="true"
+        className={`cursor-pointer ${bakeryBuilt ? 'et-vibrate' : ''}`}
+        transform="translate(560, 325)"
+        onClick={() => (wheatUnlocked ? onSelectZone?.('bakery') : onClickUnlock?.('wheat_environment'))}
+        onMouseEnter={() => setHoveredZone('bakery')}
+        onMouseLeave={() => setHoveredZone(null)}
+      >
+        <ellipse cx="6" cy="140" rx="192" ry="50" fill={P.outline} opacity="0.22" />
+        {/* Bread crust dome */}
+        <path
+          d="M-178 46 C-182 -102, -92 -136, 0 -136 C92 -136, 182 -102, 178 46 C178 118, 120 138, 0 138 C-120 138, -178 118, -178 46 Z"
+          fill="#d98a38"
+          stroke={P.outline}
+          strokeWidth="4"
+        />
+        {/* Golden score marks on top crust */}
+        <path d="M-85 -98 Q-65 -114 -45 -96" fill="none" stroke="#f7cf86" strokeWidth="10" strokeLinecap="round" opacity="0.7" />
+        <path d="M-18 -110 Q4 -124 24 -108" fill="none" stroke="#f7cf86" strokeWidth="10" strokeLinecap="round" opacity="0.7" />
+        <path d="M50 -98 Q70 -114 90 -96" fill="none" stroke="#f7cf86" strokeWidth="10" strokeLinecap="round" opacity="0.7" />
+
+        {/* Cutaway soft cream interior floor */}
+        <path
+          d="M-144 38 C-144 -56, 144 -56, 144 38 C144 102, -144 102, -144 38 Z"
+          fill="#f8ebd1"
+          stroke={P.outline}
+          strokeWidth="3"
+        />
+
+        {/* Multi-stage bakery conveyors */}
+        <ConveyorTrack x1={-215} y1={42} x2={-100} y2={26} width={16} active={wheatUnlocked} />
+        <AnimatedBeltItems x1={-215} y1={42} x2={-100} y2={26} count={3} duration={2.6} kind="wheat" active={wheatUnlocked} />
+
+        {wheatUnlocked ? (
+          <g>
+            {/* Flour mill hopper */}
+            <rect x="-108" y="-12" width="46" height="48" rx="6" fill="#fff8e7" stroke={P.outline} strokeWidth="2.4" />
+            <GearCog cx={-84} cy={-20} r={9} fill="#e6a84c" speed="4.2s" />
+            <ConveyorTrack x1={-60} y1={22} x2={-8} y2={8} width={15} active={bakeryBuilt} />
+            <AnimatedBeltItems x1={-60} y1={22} x2={-8} y2={8} count={2} duration={2.2} kind="dough" active={bakeryBuilt} />
+
+            {/* Glowing brick bread oven */}
+            <rect x="-18" y="-26" width="76" height="58" rx="14" fill="#c2593f" stroke={P.outline} strokeWidth="2.8" />
+            <path d="M-2 32 L-2 2 C-2 -14, 42 -14, 42 2 L42 32 Z" fill="#fb923c" stroke={P.outline} strokeWidth="2.2" />
+            <path d="M8 32 L8 12 C8 4, 32 4, 32 12 L32 32 Z" fill="#fde047" />
+            {bakeryBuilt && (
+              <>
+                <circle cx="20" cy="-36" r="7" fill="#fff8e7" className="et-steam" />
+                <CozyPieProgress x={54} y={-32} pct={0.76} />
+              </>
+            )}
+
+            {/* Bean-chibi Baker */}
+            <g transform="translate(88, 36)">
+              <g className={bakeryBuilt ? 'et-bob' : ''} style={{ animationDuration: '1s' }}>
+                <ChibiAvatarSvg
+                  avatar={{ skin: 'light', hairStyle: 'bun', hairColor: 'brown', outfit: 'chef', accessory: 'chef_hat' }}
+                  pose="work"
+                  size={48}
+                />
+              </g>
+            </g>
+
+            {/* Exterior Exit Conveyor carrying warm golden loaves! */}
+            <ConveyorTrack x1={58} y1={26} x2={220} y2={86} width={17} active={bakeryBuilt} />
+            <AnimatedBeltItems x1={58} y1={26} x2={220} y2={86} count={3} duration={2.7} kind="bread" active={bakeryBuilt} />
+          </g>
+        ) : (
+          <g>
+            <rect x="-66" y="4" width="132" height="54" rx="12" fill="#b87d4b" opacity="0.28" stroke={P.outline} strokeDasharray="6 4" strokeWidth="2" />
+          </g>
+        )}
+      </g>
+
+      {/* Cream delivery truck waiting at exit */}
+      <g className="et-bob" style={{ animationDuration: '2.8s' }}>
+        <IsoSpriteOrFallback spriteKey="delivery_truck" x={800} y={405} width={182} height={162} fallback={null} />
+      </g>
+
+      {/* Locked overlay card prompting instant unlock of Region 2 */}
+      {!wheatUnlocked && (
+        <g data-et-interactive="true" className="cursor-pointer" transform="translate(560, 345)" onClick={() => onClickUnlock?.('wheat_environment')}>
+          <rect x="-152" y="-44" width="304" height="88" rx="18" fill="#fff8e7" stroke={P.outline} strokeWidth="3.5" />
+          <text x="0" y="-10" textAnchor="middle" fontSize="15" fontWeight="900" fill={P.outline}>
+            Vùng 2: Lúa mì &amp; Lò Bánh mì
+          </text>
+          <rect x="-82" y="6" width="164" height="28" rx="12" fill="#fde047" stroke={P.outline} strokeWidth="2.2" />
+          <text x="0" y="24" textAnchor="middle" fontSize="12" fontWeight="900" fill={P.outline}>
+            Mở khóa ngay · 85 Xu
+          </text>
+        </g>
+      )}
+
+      {/* Region Sign */}
+      <g transform="translate(560, 560)">
+        <rect x="-54" y="-20" width="108" height="26" rx="7" fill={P.fenceWood} stroke={P.outline} strokeWidth="2.5" />
+        <text x="0" y="-3" textAnchor="middle" fontSize="11.5" fontWeight="900" fill="#fff8e7" letterSpacing="0.8">
+          BAKERY VALLEY
+        </text>
+      </g>
+    </g>
+  );
+}
+
+// ==========================================
+// REGION 3 & 4 PREVIEW DIORAMAS (CHEESE WHEEL & PUMPKIN CAFE)
+// ==========================================
+function CheesePreviewDiorama() {
+  return (
+    <g>
+      <CuteCow x={190} y={280} />
+      <CuteCow x={900} y={320} flip />
+      <CuteCow x={235} y={485} />
+      {/* Giant Cutaway Golden Cheese Wheel */}
+      <g transform="translate(560, 325)">
+        <ellipse cx="4" cy="138" rx="182" ry="48" fill={P.outline} opacity="0.22" />
+        <path d="M-168 -24 C-168 -116, 168 -116, 168 -24 L168 62 C168 128, -168 128, -168 62 Z" fill="#f0b440" stroke={P.outline} strokeWidth="4" />
+        <ellipse cx="0" cy="-24" rx="168" ry="62" fill="#f8d268" stroke={P.outline} strokeWidth="3.2" />
+        <path d="M-126 16 C-126 -38, 126 -38, 126 16 C126 92, -126 92, -126 16 Z" fill="#f8ebd1" stroke={P.outline} strokeWidth="3" />
+        <ConveyorTrack x1={-90} y1={34} x2={165} y2={68} width={16} active />
+        <AnimatedBeltItems x1={-90} y1={34} x2={165} y2={68} count={3} duration={2.8} kind="crate" active />
+        <rect x="-45" y="-12" width="76" height="46" rx="8" fill="#e2e8f0" stroke={P.outline} strokeWidth="2.4" />
+        <g transform="translate(62, 22)"><ChibiAvatarSvg avatar={{ outfit: 'chef', accessory: 'chef_hat' }} pose="work" size={44} /></g>
+      </g>
+      <g transform="translate(560, 338)">
+        <rect x="-126" y="-32" width="252" height="64" rx="16" fill="#fff8e7" opacity="0.96" stroke={P.outline} strokeWidth="3" />
+        <text x="0" y="-4" textAnchor="middle" fontSize="14" fontWeight="900" fill={P.outline}>Vùng 3: Trại Sữa &amp; Phô mai</text>
+        <text x="0" y="18" textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#7a5030">Sắp ra mắt · Mở khóa 220 Xu</text>
+      </g>
+    </g>
+  );
+}
+
+function PumpkinCafePreviewDiorama() {
+  return (
+    <g>
+      <rect x="-700" y="-450" width="2520" height="1600" fill="#c7b56b" opacity="0.32" />
+      <g transform="translate(560, 325)">
+        <ellipse cx="4" cy="142" rx="188" ry="48" fill={P.outline} opacity="0.22" />
+        {/* Giant Cutaway Pumpkin Coffee Roaster House */}
+        <ellipse cx="0" cy="8" rx="176" ry="132" fill="#e07a32" stroke={P.outline} strokeWidth="4" />
+        <path d="M-12 -118 C-16 -156, 18 -164, 24 -144 C10 -138, 12 -120, 12 -114 Z" fill="#6b5028" stroke={P.outline} strokeWidth="3" />
+        <path d="M-126 16 C-126 -54, 126 -54, 126 16 C126 98, -126 98, -126 16 Z" fill="#f3dfc1" stroke={P.outline} strokeWidth="3" />
+        {/* Two-floor timber deck */}
+        <line x1="-114" y1="14" x2="114" y2="14" stroke={P.outline} strokeWidth="5" />
+        <ConveyorTrack x1={-198} y1={72} x2={-44} y2={58} width={15} active />
+        <ConveyorTrack x1={48} y1={58} x2={198} y2={78} width={15} active />
+        <AnimatedBeltItems x1={48} y1={58} x2={198} y2={78} count={3} duration={2.8} kind="crate" active />
+        <g transform="translate(-52, 2)"><ChibiAvatarSvg avatar={{ outfit: 'engineer', hairColor: 'blonde' }} pose="work" size={40} /></g>
+      </g>
+      <g transform="translate(560, 338)">
+        <rect x="-132" y="-32" width="264" height="64" rx="16" fill="#fff8e7" opacity="0.96" stroke={P.outline} strokeWidth="3" />
+        <text x="0" y="-4" textAnchor="middle" fontSize="14" fontWeight="900" fill={P.outline}>Vùng 4: Bí ngô &amp; Quán Cà phê</text>
+        <text x="0" y="18" textAnchor="middle" fontSize="11.5" fontWeight="700" fill="#7a5030">Sắp ra mắt · Mở khóa 380 Xu</text>
+      </g>
+    </g>
+  );
+}
+
+// ==========================================
+// MAIN MULTI-REGION COZY DIORAMA COMPONENT
 // ==========================================
 export default function EssayTownIsoMap({
+  activeRegionId = 'tomato_education',
   activeZone = 'tomato_field',
   avatar = {},
   buildingsBuilt = ['tomato_field'],
@@ -507,6 +967,7 @@ export default function EssayTownIsoMap({
   isVisitMode = false,
   lastGradeScore = null,
   onClickLockedZone = null,
+  onSelectRegion = null,
   onSelectZone = null,
   sentenceScores = {},
   topHud = null,
@@ -515,116 +976,77 @@ export default function EssayTownIsoMap({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [hoveredZone, setHoveredZone] = useState(null);
-  const [playerNode, setPlayerNode] = useState(ZONE_TO_NODE[activeZone] || 'top_left');
+  const [localRegion, setLocalRegion] = useState(activeRegionId);
   const dragRef = useRef({ active: false, startX: 0, startY: 0, originX: 0, originY: 0 });
-  const playerNodeRef = useRef(playerNode);
 
   useEffect(() => {
-    playerNodeRef.current = playerNode;
-  }, [playerNode]);
+    setLocalRegion(activeRegionId);
+  }, [activeRegionId]);
 
-  // Step the main Chibi avatar smoothly along cream road waypoints
-  const targetNode = ZONE_TO_NODE[activeZone] || 'top_left';
-  useEffect(() => {
-    const start = playerNodeRef.current;
-    if (start === targetNode) return undefined;
-    const path = findRoadPath(start, targetNode);
-    const steps = path.slice(1);
-    if (steps.length === 0) return undefined;
-    let idx = 0;
-    const timer = setInterval(() => {
-      if (idx >= steps.length) {
-        clearInterval(timer);
-        return;
-      }
-      setPlayerNode(steps[idx]);
-      idx += 1;
-    }, 460);
-    return () => clearInterval(timer);
-  }, [targetNode]);
+  const currentRegion = localRegion || 'tomato_education';
 
-  const tomatoProgress = useMemo(
-    () => ['t1', 't2', 't3', 't4', 't5', 't6'].filter(id => (sentenceScores?.[id] || 0) >= 1).length,
-    [sentenceScores]
-  );
-  const juiceProgress = useMemo(
-    () => ['t7', 't8', 't9'].filter(id => (sentenceScores?.[id] || 0) >= 1).length,
-    [sentenceScores]
-  );
-  const canProgress = useMemo(
-    () => ['t10', 't11', 't12'].filter(id => (sentenceScores?.[id] || 0) >= 1).length,
-    [sentenceScores]
-  );
-  const wheatProgress = useMemo(
-    () => ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8'].filter(id => (sentenceScores?.[id] || 0) >= 1).length,
-    [sentenceScores]
-  );
+  const tomatoIds = ['t1', 't2', 't3', 't4', 't5', 't6', 't7', 't8', 't9', 't10', 't11', 't12'];
+  const wheatIds = ['w1', 'w2', 'w3', 'w4', 'w5', 'w6', 'w7', 'w8'];
+
+  const tomatoDone = useMemo(() => tomatoIds.filter(id => (sentenceScores?.[id] || 0) >= 1).length, [sentenceScores]);
+  const tomatoProgress = useMemo(() => ['t1', 't2', 't3', 't4', 't5', 't6'].filter(id => (sentenceScores?.[id] || 0) >= 1).length, [sentenceScores]);
+  const wheatDone = useMemo(() => wheatIds.filter(id => (sentenceScores?.[id] || 0) >= 1).length, [sentenceScores]);
 
   const juiceBuilt = buildingsBuilt.includes('juice_factory') || (sentenceScores?.t7 || 0) >= 1;
   const juiceRunning = (sentenceScores?.t8 || 0) >= 1 || (sentenceScores?.t9 || 0) >= 1;
   const canBuilt = buildingsBuilt.includes('can_factory') || (sentenceScores?.t10 || 0) >= 1;
   const canRunning = (sentenceScores?.t11 || 0) >= 1 || (sentenceScores?.t12 || 0) >= 1;
   const wheatUnlocked = unlockedChains.includes('wheat_environment');
+  const bakeryBuilt = buildingsBuilt.includes('bakery') || (sentenceScores?.w4 || 0) >= 1;
 
-  const totalInventoryCount = Object.values(inventory || {}).reduce((acc, v) => acc + (Number(v) || 0), 0);
-  const tomatoSpriteKey = tomatoProgress < 3 ? 'plot_weeds' : tomatoProgress < 5 ? 'plot_tomato_growing' : 'plot_tomato_ready';
-
-  const avatarCoords = ROAD_NODES[playerNode] || ROAD_NODES.top_left;
+  const targetNodeKey = currentRegion === 'wheat_environment'
+    ? (WHEAT_ZONE_TO_NODE[activeZone] || 'plots_top')
+    : (TOMATO_ZONE_TO_NODE[activeZone] || 'plots_top');
+  const playerPos = TOMATO_ROAD_NODES[targetNodeKey] || TOMATO_ROAD_NODES.plots_top;
   const workerBubbleType = lastGradeScore !== null && lastGradeScore < 6 ? 'effort' : 'happy';
+
+  const switchRegion = (rid) => {
+    setLocalRegion(rid);
+    setPan({ x: 0, y: 0 });
+    setZoom(1);
+    onSelectRegion?.(rid);
+  };
 
   const handlePointerDown = (e) => {
     if (e.target.closest?.('[data-et-interactive="true"]')) return;
-    dragRef.current = {
-      active: true,
-      startX: e.clientX,
-      startY: e.clientY,
-      originX: pan.x,
-      originY: pan.y
-    };
+    dragRef.current = { active: true, startX: e.clientX, startY: e.clientY, originX: pan.x, originY: pan.y };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
 
   const handlePointerMove = (e) => {
     if (!dragRef.current.active) return;
-    const dx = e.clientX - dragRef.current.startX;
-    const dy = e.clientY - dragRef.current.startY;
     setPan({
-      x: Math.max(-240, Math.min(240, dragRef.current.originX + dx)),
-      y: Math.max(-160, Math.min(160, dragRef.current.originY + dy))
+      x: Math.max(-240, Math.min(240, dragRef.current.originX + (e.clientX - dragRef.current.startX))),
+      y: Math.max(-160, Math.min(160, dragRef.current.originY + (e.clientY - dragRef.current.startY)))
     });
   };
 
-  const handlePointerUp = () => {
-    dragRef.current.active = false;
-  };
+  const handlePointerUp = () => { dragRef.current.active = false; };
 
   const handleWheel = (e) => {
     e.preventDefault();
-    const delta = e.deltaY > 0 ? -0.1 : 0.1;
-    setZoom(prev => Math.max(0.75, Math.min(1.75, Math.round((prev + delta) * 100) / 100)));
-  };
-
-  const resetCamera = () => {
-    setZoom(1);
-    setPan({ x: 0, y: 0 });
+    setZoom(prev => Math.max(0.75, Math.min(1.75, Math.round((prev + (e.deltaY > 0 ? -0.1 : 0.1)) * 100) / 100)));
   };
 
   const tooltipContent = useMemo(() => {
-    if (!hoveredZone) return null;
+    if (!hoveredZone || !ZONE_META[hoveredZone]) return null;
     const meta = ZONE_META[hoveredZone];
-    if (!meta) return null;
-    let progress = '';
-    if (hoveredZone === 'tomato_field') progress = `${tomatoProgress}/6 câu`;
-    else if (hoveredZone === 'juice_factory') progress = `${juiceProgress}/3 câu`;
-    else if (hoveredZone === 'can_factory') progress = `${canProgress}/3 câu`;
-    else if (hoveredZone === 'wheat_field') progress = wheatUnlocked ? `${wheatProgress}/8 câu` : 'Chưa mở · 85 Xu';
-    else if (hoveredZone === 'delivery_truck') progress = `${totalInventoryCount} món trong kho`;
-    return { ...meta, progress };
-  }, [hoveredZone, tomatoProgress, juiceProgress, canProgress, wheatProgress, wheatUnlocked, totalInventoryCount]);
+    let badge = '';
+    if (hoveredZone === 'tomato_field') badge = `${tomatoProgress}/6 câu`;
+    else if (hoveredZone === 'juice_factory') badge = `${['t7', 't8', 't9'].filter(id => (sentenceScores?.[id] || 0) >= 1).length}/3 câu`;
+    else if (hoveredZone === 'can_factory') badge = `${['t10', 't11', 't12'].filter(id => (sentenceScores?.[id] || 0) >= 1).length}/3 câu`;
+    else if (hoveredZone === 'wheat_field' || hoveredZone === 'bakery') badge = wheatUnlocked ? `${wheatDone}/8 câu` : 'Chưa mở · 85 Xu';
+    return { ...meta, badge };
+  }, [hoveredZone, tomatoProgress, wheatDone, wheatUnlocked, sentenceScores]);
 
   return (
     <div
-      className="et-map relative w-full h-[460px] sm:h-[540px] lg:h-[600px] rounded-2xl border-2 border-[#4e342e]/35 overflow-hidden select-none cursor-grab active:cursor-grabbing bg-[#a9d674] shadow-[0_6px_0_rgba(78,52,46,0.18)]"
+      className="et-map relative w-full h-[470px] sm:h-[550px] lg:h-[610px] rounded-2xl border-2 border-[#4e342e]/35 overflow-hidden select-none cursor-grab active:cursor-grabbing bg-[#a9d674] shadow-[0_6px_0_rgba(78,52,46,0.18)]"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -635,7 +1057,7 @@ export default function EssayTownIsoMap({
       <style>{`
         @keyframes et-bob {
           0%, 100% { transform: translateY(0px); }
-          50% { transform: translateY(-4.5px); }
+          50% { transform: translateY(-4px); }
         }
         @keyframes et-sway {
           0%, 100% { transform: rotate(-2deg); }
@@ -643,619 +1065,202 @@ export default function EssayTownIsoMap({
         }
         @keyframes et-vibrate {
           0%, 100% { transform: translate(0px, 0px); }
-          30% { transform: translate(-0.8px, 0.6px); }
-          70% { transform: translate(0.8px, -0.6px); }
+          30% { transform: translate(-0.8px, 0.5px); }
+          70% { transform: translate(0.8px, -0.5px); }
         }
         @keyframes et-steam {
-          0% { transform: translateY(0px) scale(0.75); opacity: 0.78; }
-          100% { transform: translateY(-24px) scale(1.45); opacity: 0; }
+          0% { transform: translateY(0px) scale(0.7); opacity: 0.78; }
+          100% { transform: translateY(-24px) scale(1.4); opacity: 0; }
         }
         @keyframes et-spin {
           from { transform: rotate(0deg); }
           to { transform: rotate(360deg); }
         }
+        @keyframes et-spin-rev {
+          from { transform: rotate(360deg); }
+          to { transform: rotate(0deg); }
+        }
         @keyframes et-belt {
           from { stroke-dashoffset: 0; }
-          to { stroke-dashoffset: -20; }
+          to { stroke-dashoffset: -26; }
         }
         @keyframes et-pie-spin {
           from { stroke-dashoffset: 0; }
-          to { stroke-dashoffset: -32; }
+          to { stroke-dashoffset: -30; }
         }
-        @keyframes et-stroll-a {
-          0% { transform: translate(560px, 235px); }
-          33% { transform: translate(355px, 270px); }
-          66% { transform: translate(525px, 345px); }
-          100% { transform: translate(560px, 235px); }
+        @keyframes et-helper-walk {
+          0% { transform: translate(235px, 270px); }
+          50% { transform: translate(495px, 472px); }
+          100% { transform: translate(235px, 270px); }
         }
-        @keyframes et-stroll-b {
-          0% { transform: translate(530px, 465px); }
-          33% { transform: translate(735px, 405px); }
-          66% { transform: translate(525px, 345px); }
-          100% { transform: translate(530px, 465px); }
-        }
-        .et-bob { animation: et-bob 1.5s ease-in-out infinite; }
+        .et-bob { animation: et-bob 1.4s ease-in-out infinite; }
         .et-sway { transform-box: fill-box; transform-origin: bottom center; animation: et-sway 3s ease-in-out infinite; }
         .et-vibrate { animation: et-vibrate 0.3s linear infinite; }
-        .et-steam { animation: et-steam 2.3s ease-out infinite; }
-        .et-spin { transform-box: fill-box; transform-origin: center; animation: et-spin 5.5s linear infinite; }
-        .et-belt { animation: et-belt 0.85s linear infinite; }
-        .et-pie-spin { animation: et-pie-spin 2.4s linear infinite; }
-        .et-stroll-a { animation: et-stroll-a linear infinite; }
-        .et-stroll-b { animation: et-stroll-b linear infinite; }
+        .et-steam { animation: et-steam 2.2s ease-out infinite; }
+        .et-spin { transform-box: fill-box; transform-origin: center; animation: et-spin 5s linear infinite; }
+        .et-spin-rev { transform-box: fill-box; transform-origin: center; animation: et-spin-rev 5s linear infinite; }
+        .et-belt { animation: et-belt 0.75s linear infinite; }
+        .et-pie-spin { animation: et-pie-spin 2.2s linear infinite; }
+        .et-helper-walk { animation: et-helper-walk 11s ease-in-out infinite; }
       `}</style>
 
       {/* Top Floating Cozy Game HUD Slot */}
-      {topHud && (
-        <div className="absolute top-3 left-3 right-3 z-30 pointer-events-none">
-          {topHud}
-        </div>
-      )}
+      {topHud && <div className="absolute top-3 left-3 right-3 z-30 pointer-events-none">{topHud}</div>}
 
-      {/* Visit mode badge */}
-      {isVisitMode && (
-        <div className="absolute bottom-3 left-3 z-20 px-3 py-1 rounded-full bg-[#fff8e7]/95 border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]">
-          Chế độ tham quan bạn bè (Chỉ xem)
-        </div>
-      )}
+      {/* Bottom-Left Region Progression Bar */}
+      <div
+        className="absolute bottom-3 left-3 z-30 flex flex-wrap items-center gap-1.5 max-w-[calc(100%-150px)]"
+        data-et-interactive="true"
+      >
+        {REGIONS.map(reg => {
+          const isCurrent = currentRegion === reg.id;
+          const isUnlocked = reg.id === 'tomato_education' || (reg.id === 'wheat_environment' && wheatUnlocked);
+          const countLabel = reg.id === 'tomato_education'
+            ? `${tomatoDone}/12`
+            : reg.id === 'wheat_environment'
+              ? (wheatUnlocked ? `${wheatDone}/8` : `${reg.unlockCost} Xu`)
+              : `${reg.unlockCost} Xu`;
+          return (
+            <button
+              key={reg.id}
+              type="button"
+              onClick={() => switchRegion(reg.id)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-extrabold border-2 border-[#4e342e] shadow-[0_2px_0_#4e342e] transition-all ${
+                isCurrent
+                  ? 'bg-[#fde047] text-[#4e342e] -translate-y-0.5'
+                  : 'bg-[#fff8e7]/95 hover:bg-[#fef3d6] text-[#4e342e]'
+              }`}
+            >
+              {!isUnlocked && <Lock className="w-3 h-3 shrink-0" />}
+              <span>{reg.shortLabel}</span>
+              <span className="text-[11px] opacity-80">{countLabel}</span>
+              {isCurrent && reg.id === 'tomato_education' && tomatoDone >= 12 && !wheatUnlocked && (
+                <ArrowRight className="w-3 h-3 text-[#b45309]" />
+              )}
+            </button>
+          );
+        })}
+      </div>
 
-      {/* Hover Tooltip Pill (only shows when hovering a zone, zero clutter at rest) */}
+      {/* Hover Tooltip Pill */}
       {tooltipContent && (
-        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-[#fff8e7]/95 border-2 border-[#4e342e] shadow-[0_3px_0_#4e342e] text-xs text-[#4e342e] flex items-center gap-2 whitespace-nowrap">
+        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 pointer-events-none px-3.5 py-1.5 rounded-full bg-[#fff8e7]/95 border-2 border-[#4e342e] shadow-[0_3px_0_#4e342e] text-xs text-[#4e342e] flex items-center gap-2 whitespace-nowrap">
           <span className="font-extrabold">{tooltipContent.title}</span>
-          {tooltipContent.progress && (
+          {tooltipContent.badge && (
             <span className="px-2 py-0.5 rounded-full bg-[#fde047] border border-[#4e342e] font-bold text-[11px]">
-              {tooltipContent.progress}
+              {tooltipContent.badge}
             </span>
           )}
           <span className="hidden sm:inline opacity-80">{tooltipContent.hint}</span>
         </div>
       )}
 
-      {/* Warm Cozy Camera Controls */}
+      {/* Camera Zoom Controls */}
       <div
-        className="absolute bottom-3 right-3 z-20 flex items-center gap-1 bg-[#fff8e7]/95 border-2 border-[#4e342e] rounded-full px-1.5 py-1 shadow-[0_3px_0_#4e342e]"
+        className="absolute bottom-3 right-3 z-30 flex items-center gap-1 bg-[#fff8e7]/95 border-2 border-[#4e342e] rounded-full px-1.5 py-1 shadow-[0_3px_0_#4e342e]"
         data-et-interactive="true"
       >
-        <button
-          type="button"
-          onClick={() => setZoom(z => Math.max(0.75, Math.round((z - 0.15) * 100) / 100))}
-          className="p-1 rounded-full hover:bg-[#f4e2b8] text-[#4e342e]"
-          aria-label="Thu nhỏ bản đồ"
-        >
+        <button type="button" onClick={() => setZoom(z => Math.max(0.75, Math.round((z - 0.15) * 100) / 100))} className="p-1 rounded-full hover:bg-[#f4e2b8] text-[#4e342e]" aria-label="Thu nhỏ bản đồ">
           <Minus className="w-3.5 h-3.5" />
         </button>
-        <span className="text-xs font-extrabold tabular-nums px-1 text-[#4e342e]">
-          {Math.round(zoom * 100)}%
-        </span>
-        <button
-          type="button"
-          onClick={() => setZoom(z => Math.min(1.75, Math.round((z + 0.15) * 100) / 100))}
-          className="p-1 rounded-full hover:bg-[#f4e2b8] text-[#4e342e]"
-          aria-label="Phóng to bản đồ"
-        >
+        <span className="text-xs font-extrabold tabular-nums px-1 text-[#4e342e]">{Math.round(zoom * 100)}%</span>
+        <button type="button" onClick={() => setZoom(z => Math.min(1.75, Math.round((z + 0.15) * 100) / 100))} className="p-1 rounded-full hover:bg-[#f4e2b8] text-[#4e342e]" aria-label="Phóng to bản đồ">
           <Plus className="w-3.5 h-3.5" />
         </button>
-        <button
-          type="button"
-          onClick={resetCamera}
-          className="p-1 rounded-full hover:bg-[#f4e2b8] text-[#4e342e]"
-          aria-label="Đặt lại góc nhìn"
-        >
+        <button type="button" onClick={() => { setZoom(1); setPan({ x: 0, y: 0 }); }} className="p-1 rounded-full hover:bg-[#f4e2b8] text-[#4e342e]" aria-label="Đặt lại góc nhìn">
           <Maximize2 className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      {/* Interactive Full-Bleed Pastel Grass Isometric World */}
+      {/* Full-Bleed Diorama SVG Viewport */}
       <div
         className="w-full h-full flex items-center justify-center transition-transform duration-150 ease-out"
         style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
       >
         <svg viewBox="0 0 1120 680" preserveAspectRatio="xMidYMid slice" className="w-full h-full">
-          {/* Oversized warm grass background (zero void at any zoom/pan) */}
+          {/* Oversized warm pastel grass background */}
           <rect x="-700" y="-450" width="2520" height="1600" fill={P.grassBase} />
-
-          {/* Subtle diagonal isometric mowed grass stripes */}
           <g opacity="0.42" fill={P.grassShade}>
             {[-4, -2, 0, 2, 4, 6, 8].map(i => (
-              <polygon
-                key={i}
-                points={`${-500 + i * 240},-300 ${-380 + i * 240},-300 ${650 + i * 240},1050 ${530 + i * 240},1050`}
-              />
+              <polygon key={i} points={`${-500 + i * 240},-300 ${-380 + i * 240},-300 ${650 + i * 240},1050 ${530 + i * 240},1050`} />
             ))}
           </g>
-
-          {/* Soft grass highlights & lawn border */}
-          <ellipse cx="560" cy="360" rx="465" ry="265" fill={P.grassLight} opacity="0.28" />
-
-          {/* Tiny 3-blade grass tufts */}
           {GRASS_TUFTS.map(([gx, gy], idx) => (
-            <path
-              key={`tuft-${idx}`}
-              d={`M${gx - 4},${gy} L${gx - 6},${gy - 7} M${gx},${gy} L${gx},${gy - 9} M${gx + 4},${gy} L${gx + 6},${gy - 7}`}
-              stroke="#7ca84c"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-            />
+            <path key={`t-${idx}`} d={`M${gx - 4},${gy} L${gx - 6},${gy - 7} M${gx},${gy} L${gx},${gy - 9} M${gx + 4},${gy} L${gx + 6},${gy - 7}`} stroke="#7ca84c" strokeWidth="2.1" strokeLinecap="round" />
           ))}
-
-          {/* Tiny pastel daisy dots */}
-          {DAISY_SPOTS.map(([dx, dy, color], idx) => (
-            <g key={`daisy-${idx}`} transform={`translate(${dx}, ${dy})`}>
-              <circle cx="0" cy="0" r="3.4" fill={color} stroke={P.outline} strokeWidth="1" />
+          {DAISY_SPOTS.map(([dx, dy, col], idx) => (
+            <g key={`d-${idx}`} transform={`translate(${dx}, ${dy})`}>
+              <circle cx="0" cy="0" r="3.4" fill={col} stroke={P.outline} strokeWidth="1" />
               <circle cx="0" cy="0" r="1.2" fill="#f59e0b" />
             </g>
           ))}
-
-          {/* Soft shrubs & tree stumps */}
-          {BUSH_SPOTS.map(([bx, by], idx) => (
-            <g key={`bush-${idx}`} transform={`translate(${bx}, ${by})`}>
-              <ellipse cx="2" cy="8" rx="18" ry="8" fill={P.outline} opacity="0.16" />
-              <circle cx="-8" cy="2" r="10" fill="#6fb042" stroke={P.outline} strokeWidth="2" />
-              <circle cx="8" cy="3" r="9.5" fill="#5e9c37" stroke={P.outline} strokeWidth="2" />
-              <circle cx="0" cy="-4" r="12" fill="#7fc24f" stroke={P.outline} strokeWidth="2" />
-              <circle cx="-4" cy="-7" r="4" fill="#b4e187" opacity="0.65" />
-            </g>
-          ))}
-          {STUMP_SPOTS.map(([sx, sy], idx) => (
-            <g key={`stump-${idx}`} transform={`translate(${sx}, ${sy})`}>
-              <ellipse cx="2" cy="6" rx="11" ry="5" fill={P.outline} opacity="0.18" />
-              <rect x="-8" y="-6" width="16" height="11" rx="3" fill={P.fenceWood} stroke={P.outline} strokeWidth="2" />
-              <ellipse cx="0" cy="-6" rx="8" ry="4" fill="#dfcb9b" stroke={P.outline} strokeWidth="1.8" />
-              <ellipse cx="0" cy="-6" rx="3.5" ry="1.6" fill="none" stroke={P.fenceWood} strokeWidth="1.1" />
-            </g>
-          ))}
-
-          {/* Cozy cream dirt road network with soft green grass border */}
-          <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-            {/* Layer 1: soft grass edge */}
-            {[
-              'M560,150 L560,235',
-              'M560,235 L355,270 L315,395 L360,520 L530,465 L725,515 L735,405 L755,295 L560,235',
-              'M560,235 L525,345 L530,465',
-              'M315,395 L525,345 L735,405',
-              'M195,595 L360,520',
-              'M560,235 L730,195'
-            ].map((d, i) => (
-              <path key={`edge-${i}`} d={d} stroke={P.roadGrassEdge} strokeWidth="46" />
-            ))}
-            {/* Layer 2: warm road shoulder */}
-            {[
-              'M560,150 L560,235',
-              'M560,235 L355,270 L315,395 L360,520 L530,465 L725,515 L735,405 L755,295 L560,235',
-              'M560,235 L525,345 L530,465',
-              'M315,395 L525,345 L735,405',
-              'M195,595 L360,520',
-              'M560,235 L730,195'
-            ].map((d, i) => (
-              <path key={`shld-${i}`} d={d} stroke={P.roadEdge} strokeWidth="38" />
-            ))}
-            {/* Layer 3: cream main road */}
-            {[
-              'M560,150 L560,235',
-              'M560,235 L355,270 L315,395 L360,520 L530,465 L725,515 L735,405 L755,295 L560,235',
-              'M560,235 L525,345 L530,465',
-              'M315,395 L525,345 L735,405',
-              'M195,595 L360,520',
-              'M560,235 L730,195'
-            ].map((d, i) => (
-              <path key={`road-${i}`} d={d} stroke={P.roadFill} strokeWidth="31" />
-            ))}
-          </g>
-
-          {/* Subtle stepping pebbles on the cream road */}
-          {[[560, 200], [450, 255], [648, 265], [420, 370], [630, 375], [450, 492], [620, 490], [285, 555]].map(([px, py], idx) => (
-            <ellipse key={`peb-${idx}`} cx={px} cy={py} rx="6" ry="3" fill={P.roadEdge} opacity="0.7" />
-          ))}
-
-          {/* Top-back decorative trees */}
-          {PERIMETER_TREES.slice(0, 6).map(([tx, ty, sc], i) => (
-            <g key={`tree-b-${i}`} transform={`translate(${tx}, ${ty}) scale(${sc})`} className="et-sway" style={{ animationDelay: `${i * 0.45}s` }}>
-              <ellipse cx="4" cy="18" rx="18" ry="8" fill={P.outline} opacity="0.18" />
-              <rect x="-6" y="-2" width="12" height="20" rx="3" fill={P.fenceWood} stroke={P.outline} strokeWidth="2.1" />
-              <circle cx="0" cy="-16" r="21" fill="#6fb042" stroke={P.outline} strokeWidth="2.2" />
-              <circle cx="-8" cy="-21" r="10" fill="#a2d96c" opacity="0.75" />
-            </g>
-          ))}
-
-          {/* TOP LANDMARKS: MAIN HALL & WATER TOWER */}
-          <IsoSpriteOrFallback
-            spriteKey="main_hall"
-            x={472}
-            y={12}
-            width={176}
-            height={146}
-            fallback={<MainHallFallback />}
-          />
-          <IsoSpriteOrFallback
-            spriteKey="water_tower"
-            x={710}
-            y={64}
-            width={110}
-            height={140}
-            fallback={<WaterTowerFallback />}
-          />
-
-          {/* ZONE 1: TOMATO FIELD (Sprite-first .webp plots!) */}
-          <g
-            data-et-interactive="true"
-            className="cursor-pointer"
-            onClick={() => onSelectZone?.('tomato_field')}
-            onMouseEnter={() => setHoveredZone('tomato_field')}
-            onMouseLeave={() => setHoveredZone(null)}
-          >
-            {/* Unified soft drop shadow under plot */}
-            <polygon points={isoPoly([isoPt(240, 295, -80, -68), isoPt(240, 295, 80, -68), isoPt(240, 295, 80, 68), isoPt(240, 295, -80, 68)])} fill={P.outline} opacity="0.15" transform="translate(5, 8)" />
-            <IsoSpriteOrFallback
-              spriteKey={tomatoSpriteKey}
-              x={116}
-              y={198}
-              width={248}
-              height={186}
-              fallback={
-                <IsoWoodenFencePlot cx={240} cy={292} sizeU={126} sizeV={106} groundFill={tomatoProgress < 3 ? '#9dbb61' : '#8d5b35'}>
-                  {tomatoProgress >= 3 ? (
-                    [0, 1, 2].map(row => (
-                      <g key={row}>
-                        {[0, 1, 2].map(col => {
-                          const [px, py] = isoPt(240, 292, -32 + col * 32, -26 + row * 26);
-                          return (
-                            <g key={col} className="et-sway" style={{ animationDelay: `${(row + col) * 0.2}s` }}>
-                              <circle cx={px} cy={py - 4} r="8.5" fill="#5da637" stroke={P.outline} strokeWidth="1.6" />
-                              {tomatoProgress >= 5 && (
-                                <>
-                                  <circle cx={px - 3} cy={py - 3} r="3.2" fill="#ef4444" stroke={P.outline} strokeWidth="1" />
-                                  <circle cx={px + 3} cy={py - 1} r="3" fill="#dc2626" stroke={P.outline} strokeWidth="1" />
-                                </>
-                              )}
-                            </g>
-                          );
-                        })}
-                      </g>
-                    ))
-                  ) : (
-                    <>
-                      <circle cx="220" cy="285" r="10" fill="#7da348" stroke={P.outline} strokeWidth="1.6" />
-                      <circle cx="262" cy="296" r="12" fill="#6d913e" stroke={P.outline} strokeWidth="1.6" />
-                      <rect x="234" y="274" width="14" height="10" rx="2" fill={P.fenceWood} stroke={P.outline} strokeWidth="1.6" />
-                    </>
-                  )}
-                </IsoWoodenFencePlot>
-              }
-            />
-            {tomatoProgress < 6 ? (
-              <CozyStatusBubble x={240} y={208} type="task" />
-            ) : (
-              <CozyStatusBubble x={240} y={208} type="harvest" product="tomato" />
-            )}
-          </g>
-
-          {/* ZONE 2: OPEN-ROOF TOMATO JUICE FACTORY */}
-          <g
-            data-et-interactive="true"
-            className={`cursor-pointer ${juiceRunning ? 'et-vibrate' : ''}`}
-            onClick={() => onSelectZone?.('juice_factory')}
-            onMouseEnter={() => setHoveredZone('juice_factory')}
-            onMouseLeave={() => setHoveredZone(null)}
-          >
-            <IsoSpriteOrFallback
-              spriteKey={juiceBuilt ? 'factory_juice_active' : 'factory_juice_locked'}
-              x={448}
-              y={192}
-              width={210}
-              height={165}
-              fallback={
-                <IsoOpenRoofWorkshop
-                  cx={552}
-                  cy={285}
-                  u={126}
-                  v={92}
-                  floorFill={juiceBuilt ? '#ead1a2' : '#d2c29d'}
-                  wallOuter={juiceBuilt ? P.roofRed : P.fenceWood}
-                  wallShade={juiceBuilt ? P.roofDark : P.fenceDark}
-                >
-                  {juiceBuilt ? (
-                    <g>
-                      {/* Warm wooden conveyor belt inside workshop */}
-                      <line x1="504" y1="286" x2="594" y2="270" stroke={P.outline} strokeWidth="13" strokeLinecap="round" />
-                      <line x1="504" y1="286" x2="594" y2="270" stroke="#94a3b8" strokeWidth="7" strokeDasharray="5 5" className={juiceRunning ? 'et-belt' : ''} strokeLinecap="round" />
-                      {/* 3 compact juicer machines */}
-                      {[518, 548, 578].map((mx, i) => (
-                        <g key={i} transform={`translate(${mx}, ${266 - i * 4})`}>
-                          <rect x="-10" y="-16" width="20" height="22" rx="3" fill="#fff8e7" stroke={P.outline} strokeWidth="1.9" />
-                          <rect x="-7" y="-12" width="14" height="9" rx="2" fill="#fb923c" stroke={P.outline} strokeWidth="1.3" />
-                          <circle cx="0" cy="2" r="2.2" fill={juiceRunning ? '#22c55e' : '#facc15'} />
-                        </g>
-                      ))}
-                      {/* Tomato crates */}
-                      <rect x="496" y="264" width="15" height="12" rx="2" fill="#c9935d" stroke={P.outline} strokeWidth="1.5" />
-                      <circle cx="501" cy="264" r="3" fill="#ef4444" />
-                      <circle cx="507" cy="264" r="3" fill="#ef4444" />
-                      {juiceRunning && (
-                        <>
-                          <circle cx="582" cy="240" r="6" fill="#fff8e7" className="et-steam" />
-                          <circle cx="588" cy="236" r="5" fill="#fff8e7" className="et-steam" style={{ animationDelay: '-1s' }} />
-                        </>
-                      )}
-                    </g>
-                  ) : (
-                    <g>
-                      {/* Timber construction stacks */}
-                      <rect x="520" y="274" width="32" height="8" rx="2" fill="#b87d4b" stroke={P.outline} strokeWidth="1.7" />
-                      <rect x="528" y="267" width="32" height="8" rx="2" fill="#c9935d" stroke={P.outline} strokeWidth="1.7" />
-                      <rect x="572" y="270" width="18" height="16" rx="2" fill="#d49a68" stroke={P.outline} strokeWidth="1.7" />
-                    </g>
-                  )}
-                </IsoOpenRoofWorkshop>
-              }
-            />
-            {juiceRunning ? (
-              <>
-                <CozyPieProgress x={530} y={244} pct={0.78} />
-                <CozyPieProgress x={568} y={236} pct={0.56} />
-                {(inventory?.tomato_juice || 0) > 0 && (
-                  <CozyStatusBubble x={595} y={214} type="harvest" product="juice" />
-                )}
-              </>
-            ) : (
-              <CozyStatusBubble x={552} y={218} type="task" />
-            )}
-          </g>
-
-          {/* ZONE 3: OPEN-ROOF TOMATO CANNING FACTORY */}
-          <g
-            data-et-interactive="true"
-            className={`cursor-pointer ${canRunning ? 'et-vibrate' : ''}`}
-            onClick={() => onSelectZone?.('can_factory')}
-            onMouseEnter={() => setHoveredZone('can_factory')}
-            onMouseLeave={() => setHoveredZone(null)}
-          >
-            <IsoSpriteOrFallback
-              spriteKey={canBuilt ? 'factory_can_active' : 'factory_can_locked'}
-              x={748}
-              y={260}
-              width={210}
-              height={165}
-              fallback={
-                <IsoOpenRoofWorkshop
-                  cx={850}
-                  cy={352}
-                  u={126}
-                  v={94}
-                  floorFill={canBuilt ? '#c7dce8' : '#d2c29d'}
-                  wallOuter={canBuilt ? P.roofRed : P.fenceWood}
-                  wallShade={canBuilt ? P.roofDark : P.fenceDark}
-                  wallInner="#f3e6ca"
-                >
-                  {canBuilt ? (
-                    <g>
-                      {/* Canning line conveyor */}
-                      <line x1="798" y1="354" x2="896" y2="336" stroke={P.outline} strokeWidth="13" strokeLinecap="round" />
-                      <line x1="798" y1="354" x2="896" y2="336" stroke="#cbd5e1" strokeWidth="7" strokeDasharray="5 5" className={canRunning ? 'et-belt' : ''} strokeLinecap="round" />
-                      {/* White canning machine units */}
-                      {[814, 846, 878].map((mx, i) => (
-                        <g key={i} transform={`translate(${mx}, ${334 - i * 4})`}>
-                          <rect x="-11" y="-17" width="22" height="24" rx="3" fill="#fff8e7" stroke={P.outline} strokeWidth="1.9" />
-                          <rect x="-7" y="-12" width="14" height="8" rx="1.5" fill="#ef4444" stroke={P.outline} strokeWidth="1.3" />
-                          <rect x="-7" y="-2" width="14" height="4" fill="#94a3b8" />
-                        </g>
-                      ))}
-                      {/* Stacked red tomato cans */}
-                      <rect x="890" y="346" width="10" height="12" rx="2" fill="#ef4444" stroke={P.outline} strokeWidth="1.4" />
-                      <rect x="901" y="342" width="10" height="12" rx="2" fill="#ef4444" stroke={P.outline} strokeWidth="1.4" />
-                    </g>
-                  ) : (
-                    <g>
-                      <rect x="815" y="342" width="38" height="9" rx="2" fill="#b87d4b" stroke={P.outline} strokeWidth="1.7" />
-                      <rect x="862" y="336" width="20" height="18" rx="2" fill="#d49a68" stroke={P.outline} strokeWidth="1.7" />
-                    </g>
-                  )}
-                </IsoOpenRoofWorkshop>
-              }
-            />
-            {canRunning ? (
-              <>
-                <CozyPieProgress x={826} y={310} pct={0.85} />
-                <CozyPieProgress x={864} y={302} pct={0.62} />
-                {(inventory?.tomato_can || 0) > 0 && (
-                  <CozyStatusBubble x={894} y={280} type="harvest" product="can" />
-                )}
-              </>
-            ) : (
-              <CozyStatusBubble x={850} y={286} type="task" />
-            )}
-          </g>
-
-          {/* ZONE 4: WHEAT FIELD & BAKERY (Unlockable Chain #2 - 85 Xu) */}
-          <g
-            data-et-interactive="true"
-            className="cursor-pointer"
-            onClick={() => (wheatUnlocked ? onSelectZone?.('wheat_field') : onClickLockedZone?.('wheat_environment'))}
-            onMouseEnter={() => setHoveredZone('wheat_field')}
-            onMouseLeave={() => setHoveredZone(null)}
-          >
-            <IsoSpriteOrFallback
-              spriteKey={wheatUnlocked ? 'zone_bakery_active' : 'zone_bakery_locked'}
-              x={135}
-              y={345}
-              width={210}
-              height={160}
-              fallback={
-                <IsoWoodenFencePlot cx={240} cy={432} sizeU={112} sizeV={92} groundFill={wheatUnlocked ? '#f0d473' : '#96c260'}>
-                  {wheatUnlocked ? (
-                    <g>
-                      {/* Golden wheat stalks */}
-                      {[202, 220, 238, 256].map((wx, i) => (
-                        <g key={i} className="et-sway" style={{ animationDelay: `${i * 0.25}s` }}>
-                          <rect x={wx} y="422" width="7" height="22" rx="3" fill="#eab308" stroke={P.outline} strokeWidth="1.4" />
-                        </g>
-                      ))}
-                      {/* Cute mini wooden windmill */}
-                      <g transform="translate(268, 405)">
-                        <polygon points="-12,26 -7,-16 7,-16 12,26" fill={P.wallCream} stroke={P.outline} strokeWidth="2" />
-                        <g transform="translate(0, -10)">
-                          <g className="et-spin">
-                            <rect x="-3" y="-22" width="6" height="44" rx="2" fill={P.fenceWood} stroke={P.outline} strokeWidth="1.4" />
-                            <rect x="-22" y="-3" width="44" height="6" rx="2" fill={P.fenceWood} stroke={P.outline} strokeWidth="1.4" />
-                          </g>
-                        </g>
-                      </g>
-                    </g>
-                  ) : (
-                    <g>
-                      {/* Clean golden hay bales + wooden crate */}
-                      <ellipse cx="222" cy="432" rx="14" ry="9" fill="#eab308" stroke={P.outline} strokeWidth="1.8" />
-                      <ellipse cx="250" cy="422" rx="13" ry="8" fill="#facc15" stroke={P.outline} strokeWidth="1.8" />
-                      <rect x="248" y="438" width="16" height="14" rx="2" fill="#c9935d" stroke={P.outline} strokeWidth="1.7" />
-                    </g>
-                  )}
-                </IsoWoodenFencePlot>
-              }
-            />
-            {wheatUnlocked ? (
-              <CozyStatusBubble x={240} y={358} type="task" />
-            ) : (
-              <WoodenLockPlaque x={240} y={422} priceText="85 Xu" />
-            )}
-          </g>
-
-          {/* EXPANSION ZONE 3: DAIRY & CHEESE (220 Xu - clean fenced pasture) */}
-          <g
-            data-et-interactive="true"
-            className="cursor-pointer"
-            onMouseEnter={() => setHoveredZone('dairy_locked')}
-            onMouseLeave={() => setHoveredZone(null)}
-          >
-            <IsoSpriteOrFallback
-              spriteKey="zone_dairy_locked"
-              x={728}
-              y={428}
-              width={190}
-              height={145}
-              fallback={
-                <IsoWoodenFencePlot cx={824} cy={502} sizeU={108} sizeV={86} groundFill="#96c260">
-                  {/* Milk churns & wooden water trough */}
-                  <rect x="795" y="488" width="34" height="14" rx="3" fill={P.fenceWood} stroke={P.outline} strokeWidth="1.8" />
-                  <rect x="799" y="490" width="26" height="6" rx="2" fill="#7dd3fc" />
-                  <rect x="840" y="492" width="10" height="15" rx="3" fill="#fff8e7" stroke={P.outline} strokeWidth="1.6" />
-                  <rect x="853" y="496" width="10" height="15" rx="3" fill="#e2e8f0" stroke={P.outline} strokeWidth="1.6" />
-                </IsoWoodenFencePlot>
-              }
-            />
-            <WoodenLockPlaque x={824} y={492} priceText="220 Xu" />
-          </g>
-
-          {/* EXPANSION ZONE 4: COFFEE & CAFE (380 Xu - clean fenced garden) */}
-          <g
-            data-et-interactive="true"
-            className="cursor-pointer"
-            onMouseEnter={() => setHoveredZone('cafe_locked')}
-            onMouseLeave={() => setHoveredZone(null)}
-          >
-            <IsoSpriteOrFallback
-              spriteKey="zone_cafe_locked"
-              x={518}
-              y={472}
-              width={186}
-              height={142}
-              fallback={
-                <IsoWoodenFencePlot cx={610} cy={546} sizeU={104} sizeV={84} groundFill="#96c260">
-                  {/* Coffee barrels & cute sapling */}
-                  <rect x="584" y="538" width="14" height="17" rx="4" fill={P.fenceWood} stroke={P.outline} strokeWidth="1.8" />
-                  <rect x="601" y="544" width="14" height="17" rx="4" fill={P.fenceDark} stroke={P.outline} strokeWidth="1.8" />
-                  <circle cx="628" cy="532" r="10" fill="#5da637" stroke={P.outline} strokeWidth="1.8" />
-                  <rect x="625" y="541" width="6" height="10" rx="2" fill="#c9935d" stroke={P.outline} strokeWidth="1.4" />
-                </IsoWoodenFencePlot>
-              }
-            />
-            <WoodenLockPlaque x={610} y={536} priceText="380 Xu" />
-          </g>
-
-          {/* DELIVERY BUS / TRUCK AT BOTTOM-LEFT ENTRANCE (Sprite-first .webp!) */}
-          <g
-            data-et-interactive="true"
-            className="cursor-pointer"
-            onClick={() => onSelectZone?.('delivery_truck')}
-            onMouseEnter={() => setHoveredZone('delivery_truck')}
-            onMouseLeave={() => setHoveredZone(null)}
-          >
-            <g className="et-bob" style={{ animationDuration: '2.8s' }}>
-              <ellipse cx="240" cy="602" rx="68" ry="24" fill={P.outline} opacity="0.2" />
-              <IsoSpriteOrFallback
-                spriteKey="delivery_truck"
-                x={145}
-                y={462}
-                width={175}
-                height={158}
-                fallback={
-                  <g transform="translate(185, 520)">
-                    <rect x="0" y="0" width="84" height="44" rx="10" fill={P.wallCream} stroke={P.outline} strokeWidth="2.4" />
-                    <rect x="48" y="8" width="28" height="22" rx="5" fill="#bae6fd" stroke={P.outline} strokeWidth="2" />
-                    <circle cx="20" cy="46" r="10" fill="#6b5344" stroke={P.outline} strokeWidth="2.2" />
-                    <circle cx="66" cy="46" r="10" fill="#6b5344" stroke={P.outline} strokeWidth="2.2" />
-                  </g>
-                }
-              />
-            </g>
-            {totalInventoryCount > 0 && (
-              <CozyStatusBubble x={256} y={462} type="harvest" product="coin" />
-            )}
-          </g>
-
-          {/* WOODEN ENTRANCE SIGN "ESSAYTOWN" */}
-          <g transform="translate(362, 578)">
-            <polygon points="-50,12 50,12 56,22 -44,22" fill={P.outline} opacity="0.2" />
-            <rect x="-44" y="0" width="8" height="22" rx="2" fill={P.fenceDark} stroke={P.outline} strokeWidth="2" />
-            <rect x="36" y="0" width="8" height="22" rx="2" fill={P.fenceDark} stroke={P.outline} strokeWidth="2" />
-            <rect x="-52" y="-22" width="104" height="28" rx="6" fill={P.fenceWood} stroke={P.outline} strokeWidth="2.4" />
-            <rect x="-47" y="-17" width="94" height="18" rx="3" fill="#b87d4b" stroke={P.outline} strokeWidth="1.2" />
-            <text x="0" y="-4" textAnchor="middle" fontSize="11.5" fontWeight="900" fill="#fff8e7" letterSpacing="0.8">
-              ESSAYTOWN
-            </text>
-          </g>
-
-          {/* Strolling Helper Chibi Workers along cream road loop */}
-          <HelperWorkerSvg
-            spriteKey="worker_male"
-            avatar={{ skin: 'light', hairStyle: 'short', hairColor: 'brown', outfit: 'farmer', accessory: 'straw_hat' }}
-            bubbleType="happy_blue"
-            duration={13}
-            delay={0}
-          />
-          {juiceBuilt && (
-            <HelperWorkerSvg
-              spriteKey="worker_female"
-              avatar={{ skin: 'fair', hairStyle: 'ponytail', hairColor: 'blonde', outfit: 'chef', accessory: 'none' }}
-              bubbleType="happy"
-              duration={15}
-              delay={-4}
-            />
-          )}
-
-          {/* Main Player Chibi Avatar (reflects Wardrobe edits, walks along roads) */}
-          <g
-            transform={`translate(${avatarCoords.x}, ${avatarCoords.y})`}
-            style={{ transition: 'transform 0.44s linear', pointerEvents: 'none' }}
-          >
-            <g className="et-bob" style={{ animationDuration: '1.15s' }}>
-              <foreignObject x="-26" y="-64" width="52" height="66" style={{ overflow: 'visible' }}>
-                <div className="flex items-center justify-center">
-                  <ChibiAvatarSvg avatar={avatar} size={50} />
-                </div>
-              </foreignObject>
-              <CozyStatusBubble x={0} y={-76} type={workerBubbleType} className="" />
-            </g>
-          </g>
-
-          {/* Front-corner framing trees for depth */}
-          {PERIMETER_TREES.slice(6).map(([tx, ty, sc], i) => (
-            <g key={`tree-f-${i}`} transform={`translate(${tx}, ${ty}) scale(${sc})`} className="et-sway" style={{ animationDelay: `${i * 0.5}s`, pointerEvents: 'none' }}>
+          {TREES_BACK.map(([tx, ty, sc], i) => (
+            <g key={`tb-${i}`} transform={`translate(${tx}, ${ty}) scale(${sc})`} className="et-sway" style={{ animationDelay: `${i * 0.4}s` }}>
               <ellipse cx="4" cy="18" rx="18" ry="8" fill={P.outline} opacity="0.18" />
               <rect x="-6" y="-2" width="12" height="20" rx="3" fill={P.fenceWood} stroke={P.outline} strokeWidth="2.1" />
               <circle cx="0" cy="-16" r="22" fill="#6fb042" stroke={P.outline} strokeWidth="2.2" />
-              <circle cx="-8" cy="-22" r="10" fill="#a2d96c" opacity="0.72" />
+              <circle cx="-8" cy="-21" r="10" fill="#a2d96c" opacity="0.72" />
             </g>
           ))}
+
+          {/* Active Region Diorama */}
+          {currentRegion === 'tomato_education' && (
+            <TomatoRegionDiorama
+              canBuilt={canBuilt}
+              canRunning={canRunning}
+              inventory={inventory}
+              juiceBuilt={juiceBuilt}
+              juiceRunning={juiceRunning}
+              onClickLockedNext={onClickLockedZone}
+              onSelectZone={onSelectZone}
+              setHoveredZone={setHoveredZone}
+              showNextRegionCta={!isVisitMode && tomatoDone >= 12 && !wheatUnlocked}
+              tomatoProgress={tomatoProgress}
+            />
+          )}
+          {currentRegion === 'wheat_environment' && (
+            <BakeryRegionDiorama
+              bakeryBuilt={bakeryBuilt}
+              onClickUnlock={onClickLockedZone}
+              onSelectZone={onSelectZone}
+              setHoveredZone={setHoveredZone}
+              wheatProgress={wheatDone}
+              wheatUnlocked={wheatUnlocked}
+            />
+          )}
+          {currentRegion === 'dairy_cheese' && <CheesePreviewDiorama />}
+          {currentRegion === 'coffee_cafe' && <PumpkinCafePreviewDiorama />}
+
+          {/* Strolling Helper Bean-Chibi Worker carrying a basket of tomatoes */}
+          {(currentRegion === 'tomato_education' || currentRegion === 'wheat_environment') && (
+            <g className="et-helper-walk" style={{ pointerEvents: 'none' }}>
+              <g className="et-bob" style={{ animationDuration: '0.85s' }}>
+                <g transform="translate(-22, -52)">
+                  <ChibiAvatarSvg
+                    avatar={{ skin: 'light', hairStyle: 'short', hairColor: 'brown', outfit: 'farmer', accessory: 'straw_hat' }}
+                    pose="carry"
+                    size={44}
+                  />
+                </g>
+                <CozyStatusBubble x={0} y={-62} type="happy_blue" className="" />
+              </g>
+            </g>
+          )}
+
+          {/* Main Player Customized Bean-Chibi Avatar */}
+          {(currentRegion === 'tomato_education' || currentRegion === 'wheat_environment') && (
+            <g
+              transform={`translate(${playerPos.x}, ${playerPos.y})`}
+              style={{ transition: 'transform 0.55s ease-in-out', pointerEvents: 'none' }}
+            >
+              <g className="et-bob" style={{ animationDuration: '1.15s' }}>
+                <g transform="translate(-26, -62)">
+                  <ChibiAvatarSvg avatar={avatar} pose="idle" size={52} />
+                </g>
+                <CozyStatusBubble x={0} y={-74} type={workerBubbleType} className="" />
+              </g>
+            </g>
+          )}
         </svg>
       </div>
     </div>

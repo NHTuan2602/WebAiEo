@@ -46,6 +46,7 @@ export default function EssayTown({
   const [state, setState] = useState(null);
   const [activeTab, setActiveTab] = useState('play'); // 'play' | 'book' | 'market' | 'wardrobe' | 'friends' | 'event'
   const [selectedChainId, setSelectedChainId] = useState('tomato_education');
+  const [viewedRegionId, setViewedRegionId] = useState('tomato_education');
   const [selectedSentenceId, setSelectedSentenceId] = useState('');
   const [lastGrade, setLastGrade] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -181,9 +182,10 @@ export default function EssayTown({
     if (ok) {
       setState(prev => (prev ? { ...prev, profile: data.profile, stats: data.stats || prev.stats } : prev));
       setSelectedChainId(chainId);
+      setViewedRegionId(chainId);
       setSelectedSentenceId('');
       setActiveTab('play');
-      showToast?.('Đã mở khóa chuỗi nhà máy mới!', 'success');
+      showToast?.('Đã mở khóa vùng đất mới!', 'success');
     } else {
       showToast?.(data?.error || 'Chưa đủ Xu.', 'error');
     }
@@ -486,8 +488,11 @@ export default function EssayTown({
         </div>
       )}
 
-      {/* Full-Bleed Cozy 2D Isometric Map with Floating Game HUD */}
+      {/* Full-Bleed Multi-Region Cozy Diorama Map with Floating Game HUD */}
       <EssayTownIsoMap
+        activeRegionId={visitingTown
+          ? (visitingTown.unlockedChains?.includes('wheat_environment') && viewedRegionId === 'wheat_environment' ? 'wheat_environment' : 'tomato_education')
+          : viewedRegionId}
         activeZone={activeSentence?.buildingZone || 'tomato_field'}
         avatar={mapSource.avatar}
         buildingsBuilt={mapSource.buildingsBuilt}
@@ -499,6 +504,14 @@ export default function EssayTown({
           setActiveTab('market');
           handleUnlockChain(chainId);
         }}
+        onSelectRegion={regionId => {
+          setViewedRegionId(regionId);
+          if (!visitingTown && (regionId === 'tomato_education' || regionId === 'wheat_environment') && profile.unlockedChains.includes(regionId)) {
+            setSelectedChainId(regionId);
+            setSelectedSentenceId('');
+            setLastGrade(null);
+          }
+        }}
         onSelectZone={zone => {
           if (visitingTown) return;
           if (zone === 'delivery_truck') {
@@ -508,6 +521,7 @@ export default function EssayTown({
           const cid = ZONE_TO_CHAIN[zone];
           if (cid && profile.unlockedChains.includes(cid)) {
             setSelectedChainId(cid);
+            setViewedRegionId(cid);
             setActiveTab('play');
             const ch = findChainById(cid);
             const match = ch?.sentences.find(s => s.buildingZone === zone && !(profile.sentenceScores?.[s.id] >= 1))
@@ -577,7 +591,7 @@ export default function EssayTown({
                   <button
                     key={ch.id}
                     type="button"
-                    onClick={() => { setSelectedChainId(ch.id); setSelectedSentenceId(''); setLastGrade(null); }}
+                    onClick={() => { setSelectedChainId(ch.id); setViewedRegionId(ch.id); setSelectedSentenceId(''); setLastGrade(null); }}
                     className={`px-3 py-1.5 rounded-md border text-xs font-bold ${
                       activeChain.id === ch.id
                         ? 'bg-[#0369A1] text-white border-[#0369A1]'
@@ -610,6 +624,7 @@ export default function EssayTown({
               profile={profile}
               onRewriteSentence={(cid, sid) => {
                 setSelectedChainId(cid);
+                setViewedRegionId(cid);
                 setSelectedSentenceId(sid);
                 setLastGrade(null);
                 setActiveTab('play');
