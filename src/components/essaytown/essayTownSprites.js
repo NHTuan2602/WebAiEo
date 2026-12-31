@@ -106,6 +106,9 @@ export const ESSAY_TOWN_SPRITES = {
   fish_tuna: '/assets/essaytown/fish_tuna.webp',
   fish_lobster: '/assets/essaytown/fish_lobster.webp',
 
+  // Dedicated NPC dialogue portrait
+  milo_portrait: '/assets/essaytown/milo_portrait.webp',
+
   // Chibi workers (reusing crisp existing watercolor sprites)
   worker_farmer: '/assets/essaytown/worker_farmer.webp',
   worker_chef: '/assets/essaytown/worker_chef.webp',

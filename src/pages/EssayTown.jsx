@@ -1199,7 +1199,7 @@ export default function EssayTown({
               )}
             </div>
           </aside>
-        ) : (
+        ) : tutorialStep === null ? (
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-2 rounded-2xl bg-[#fff9ec]/95 border-2 border-[#4e342e] shadow-[0_4px_0_rgba(78,52,46,0.28)]">
             <span className="text-xs font-extrabold text-[#4e342e] whitespace-nowrap">
               {activeEssay.shortTitle} · {activeProg.scoredCount}/{activeProg.total} câu
@@ -1222,7 +1222,7 @@ export default function EssayTown({
               <Maximize2 className="w-3.5 h-3.5" /> Mở khung dịch
             </button>
           </div>
-        )
+        ) : null
       )}
 
       {/* GUIDED NPC TUTORIAL (MÈO MILO - ALWAYS VISIBLE EVEN INSIDE MODALS) */}

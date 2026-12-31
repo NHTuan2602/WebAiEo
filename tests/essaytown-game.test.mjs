@@ -578,7 +578,8 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.ok(pageSrc.includes('clockOffsetRef'), 'EssayTown.jsx must sync countdown clock to serverNowMs');
   const tutSrc = fs.readFileSync(path.resolve('src/components/essaytown/EssayTownTutorialOverlay.jsx'), 'utf8');
   assert.ok(tutSrc.includes('z-[60]'), 'Tutorial dialogue must stay above Shop/Bag modals (z-[60])');
-  assert.ok(tutSrc.includes('bottom-3 right-3'), 'Tutorial card must stay bottom-right clear of plot_1');
+  assert.ok(tutSrc.includes('max-w-[780px]'), 'Tutorial dialogue must be wide RPG banner (max-w-[780px])');
+  assert.ok(tutSrc.includes('milo_portrait'), 'Tutorial dialogue must display dedicated Milo portrait');
   assert.equal(tutSrc.includes('bottom-16 left-3'), false, 'Tutorial card must NOT overlap plot_1 at bottom-left');
   assert.ok(ESSAY_TOWN_STARTER_HOUSES.zone_2.x < 700, 'Zone 2 starter house must sit on dry hill off the river');
   assert.ok(ESSAY_TOWN_STARTER_HOUSES.zone_1.y < 200, 'Zone 1 starter house must sit above can_factory');
@@ -587,7 +588,7 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
 
   const spritesSrc = fs.readFileSync(path.resolve('src/components/essaytown/essayTownSprites.js'), 'utf8');
   const spriteMatches = [...spritesSrc.matchAll(/['"]\/assets\/essaytown\/([^'"]+\.webp)['"]/g)];
-  assert.ok(spriteMatches.length >= 41, `Expected >= 41 registered EssayTown sprites, got ${spriteMatches.length}`);
+  assert.ok(spriteMatches.length >= 42, `Expected >= 42 registered EssayTown sprites, got ${spriteMatches.length}`);
   for (const m of spriteMatches) {
     assert.ok(fs.existsSync(path.resolve('public/assets/essaytown', m[1])), `Missing sprite file: ${m[1]}`);
   }
