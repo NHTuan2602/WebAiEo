@@ -294,23 +294,16 @@ export default function StudentHome({
                     <span>Đấu Trường Từ Vựng</span>
                   </button>
                 )}
-                {!currentUser?.isGuest && (() => {
-                  const canEnter = currentUser?.role === 'teacher' || Boolean(currentUser?.isSuperAdmin) || Boolean(essayTownStudentAccess);
-                  return (
-                    <button
-                      type="button"
-                      data-testid="open-ielts-world-hub-btn"
-                      onClick={() => onOpenEssayTown?.()}
-                      className={`font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-md border transition-colors inline-flex items-center gap-2 ${
-                        canEnter
-                          ? 'bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
-                          : 'bg-amber-50 dark:bg-amber-950/35 hover:bg-amber-100 dark:hover:bg-amber-950/50 border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300'
-                      }`}
-                    >
-                      <span>{canEnter ? 'Thế Giới IELTS' : 'Thế Giới IELTS · Coming Soon'}</span>
-                    </button>
-                  );
-                })()}
+                {!currentUser?.isGuest && (Boolean(currentUser?.isSuperAdmin) || Boolean(essayTownStudentAccess)) && (
+                  <button
+                    type="button"
+                    data-testid="open-ielts-world-hub-btn"
+                    onClick={() => onOpenEssayTown?.()}
+                    className="font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-md border transition-colors inline-flex items-center gap-2 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300"
+                  >
+                    <span>EssayTown</span>
+                  </button>
+                )}
               </div>
             </div>
 

@@ -17,7 +17,7 @@ export default function IeltsWorldHub({
   onOpenEssayTown = null
 }) {
   const isStaff = currentUser?.role === 'teacher' || Boolean(currentUser?.isSuperAdmin);
-  const canEnterEssayTown = isStaff || Boolean(essayTownStudentAccess);
+  const canEnterEssayTown = Boolean(currentUser?.isSuperAdmin) || Boolean(essayTownStudentAccess);
 
   // Strict lock screen for students / guests while staff-only testing is enabled
   if (!canEnterEssayTown) {

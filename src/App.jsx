@@ -10503,6 +10503,7 @@ export default function App() {
           currentUser={currentUser}
           dailySpeakingPendingCount={dailySpeakingPendingCount}
           darkMode={darkMode}
+          essayTownStudentAccess={essayTownStudentAccess}
           handleLogout={handleLogout}
           notifications={visibleNavbarNotifications}
           onDeleteNotification={handleDeleteNotification}
@@ -11010,7 +11011,7 @@ export default function App() {
       )}
 
       {view === 'ESSAY_TOWN' && currentUser && (
-        <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Đang tải EssayTown...</div>}>
+        <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Loading EssayTown...</div>}>
           <EssayTown
             currentUser={currentUser}
             onBack={() => {

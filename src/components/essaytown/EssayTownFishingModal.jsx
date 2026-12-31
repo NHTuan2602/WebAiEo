@@ -138,7 +138,7 @@ export default function EssayTownFishingModal({
 
     const data = await onCast?.();
     if (!data?.ok || !data?.castId || !data?.fish) {
-      setErrMsg(data?.error || 'Không thể thả câu lúc này.');
+      setErrMsg(data?.error || 'Unable to cast line right now.');
       setPhase('idle');
       return;
     }
@@ -196,7 +196,7 @@ export default function EssayTownFishingModal({
     stopLoops();
     const data = await onReel?.(castId, finalQuality);
     if (!data?.ok) {
-      setErrMsg(data?.error || 'Lượt câu bị gián đoạn.');
+      setErrMsg(data?.error || 'Fishing session interrupted.');
       setActiveCast(null);
       setPhase('idle');
       return;
@@ -306,13 +306,13 @@ export default function EssayTownFishingModal({
           ))}
         </div>
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#e0f2fe] border-2 border-[#0369a1]/40 font-extrabold text-[#0c4a6e] tabular-nums">
-          <Anchor className="w-3.5 h-3.5" /> {catchesToday}/{maxCatches} lượt hôm nay
+          <Anchor className="w-3.5 h-3.5" /> {catchesToday}/{maxCatches} casts today
         </span>
       </div>
 
       {/* Hand-Painted Watercolor Seaside Pier Scene */}
       <div className="relative rounded-2xl overflow-hidden border-[3px] border-[#4e342e] shadow-[0_6px_18px_rgba(78,52,46,0.25)] bg-[#bae6fd]">
-        <svg viewBox="0 0 900 360" className="block w-full h-auto" aria-label="Cầu cảng câu cá EssayTown">
+        <svg viewBox="0 0 900 360" className="block w-full h-auto" aria-label="EssayTown Fishing Pier">
           <image
             href={ESSAY_TOWN_SPRITES.fishing_scene_bg}
             x="0"
@@ -407,7 +407,7 @@ export default function EssayTownFishingModal({
           {phase === 'waiting' && nibbleActive && (
             <g transform={`translate(${bobX}, ${bobY - 40})`}>
               <rect x="-46" y="-14" width="92" height="24" rx="12" fill="#e0f2fe" stroke="#0369a1" strokeWidth="2" />
-              <text x="0" y="3" textAnchor="middle" fontSize="11.5" fontWeight="900" fill="#0c4a6e">...táp nhẹ...</text>
+              <text x="0" y="3" textAnchor="middle" fontSize="11.5" fontWeight="900" fill="#0c4a6e">...nibble...</text>
             </g>
           )}
 
@@ -416,7 +416,7 @@ export default function EssayTownFishingModal({
             <g transform={`translate(${bobX}, 148)`}>
               <rect x="-86" y="-22" width="172" height="38" rx="19" fill="#fde047" stroke="#4e342e" strokeWidth="3" />
               <text x="0" y="3" textAnchor="middle" fontSize="16" fontWeight="900" fill="#4e342e">
-                {feedback === 'perfect' ? 'HOÀN HẢO!' : feedback === 'good' ? 'TRÚNG NHỊP!' : feedback === 'miss' ? 'DÂY CĂNG!' : 'CẮN CÂU! GIẬT!'}
+                {feedback === 'perfect' ? 'PERFECT!' : feedback === 'good' ? 'GOOD!' : feedback === 'miss' ? 'TIGHT LINE!' : 'BITE! REEL NOW!'}
               </text>
             </g>
           )}
@@ -426,8 +426,8 @@ export default function EssayTownFishingModal({
         {phase === 'waiting' && (
           <div className="absolute top-3 left-3 px-3 py-1.5 rounded-full bg-[#fff9ec]/95 border-2 border-[#4e342e] text-xs font-extrabold shadow-sm">
             {feedback === 'early'
-              ? 'Chưa cắn câu! Đợi phao chìm hẳn rồi hãy giật!'
-              : `Đang chờ cá cắn câu... (~${waitSecLabel}s)`}
+              ? 'No bite yet! Wait for the bobber to dip before pulling!'
+              : `Waiting for a bite... (~${waitSecLabel}s)`}
           </div>
         )}
       </div>
@@ -443,7 +443,7 @@ export default function EssayTownFishingModal({
         <div className="p-3 rounded-2xl bg-[#fffdf7] border-2 border-[#4e342e]/30 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
             <div className="flex items-center gap-2">
-              <span>Tiến độ kéo:</span>
+              <span>Reel progress:</span>
               <div className="flex items-center gap-1">
                 {Array.from({ length: hitsNeeded }).map((_, idx) => (
                   <span
@@ -459,9 +459,9 @@ export default function EssayTownFishingModal({
 
             <div className="flex items-center gap-3">
               <span className="px-2 py-0.5 rounded-full bg-[#fef0ca] border border-[#4e342e]/30 text-[11px]">
-                Độ giằng: <strong>{fishMeta.difficultyLabel || 'Vừa'}</strong>
+                Fight: <strong>{fishMeta.difficultyLabel || 'Medium'}</strong>
               </span>
-              <span className="inline-flex items-center gap-0.5" title="Độ bền dây câu">
+              <span className="inline-flex items-center gap-0.5" title="Line durability">
                 {Array.from({ length: maxHearts }).map((_, idx) => (
                   <Heart
                     key={idx}
@@ -493,7 +493,7 @@ export default function EssayTownFishingModal({
             onClick={doPullHit}
             className="w-full py-3 rounded-2xl bg-[#f59e0b] hover:bg-amber-600 border-2 border-[#4e342e] text-white text-sm font-extrabold shadow-[0_3px_0_#4e342e]"
           >
-            Giật cần! ({hits}/{hitsNeeded}) · Phím Space
+            Reel! ({hits}/{hitsNeeded}) · Press Space
           </button>
         </div>
       )}
@@ -506,12 +506,12 @@ export default function EssayTownFishingModal({
           onClick={startCast}
           className="w-full py-3 rounded-2xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-45 border-2 border-[#14532d] text-white text-sm font-extrabold shadow-[0_3px_0_#14532d]"
         >
-          {catchesToday >= maxCatches ? 'Hết lượt câu hôm nay' : 'Ném cần câu! (Phím Space)'}
+          {catchesToday >= maxCatches ? 'Daily cast limit reached' : 'Cast Line! (Press Space)'}
         </button>
       )}
       {phase === 'casting' && (
         <div className="py-3 rounded-2xl bg-[#e0f2fe] border-2 border-[#0369a1]/40 text-center font-extrabold text-sm text-[#0c4a6e]">
-          Đang ném dây câu ra giữa biển...
+          Casting line into the sea...
         </div>
       )}
       {phase === 'waiting' && (
@@ -520,7 +520,7 @@ export default function EssayTownFishingModal({
           onClick={handleEarlyPull}
           className="w-full py-3 rounded-2xl bg-[#fef0ca] hover:bg-[#fde68a] border-2 border-[#4e342e]/40 text-sm font-extrabold text-[#4e342e]"
         >
-          Đợi phao chìm (5-10 giây)... đừng giật sớm!
+          Wait for the bobber to dip (5-10s)... do not pull early!
         </button>
       )}
 
@@ -535,20 +535,20 @@ export default function EssayTownFishingModal({
                 </div>
                 <div>
                   <p className="font-extrabold text-base text-[#14532d]">
-                    {result.hitQuality === 'perfect' ? 'XUẤT SẮC!' : 'BẮT ĐƯỢC RỒI!'} +{result.caughtQty} {result.fish.label}
+                    {result.hitQuality === 'perfect' ? 'AWESOME!' : 'CAUGHT IT!'} +{result.caughtQty} {result.fish.label}
                   </p>
                   <p className="text-[11px] font-bold text-[#166534]">
-                    {result.fish.rarityLabel} · Giá bán: {result.fish.sellPrice} Xu/con (0 Xu tự động)
+                    {result.fish.rarityLabel} · Sell price: {result.fish.sellPrice} Coins each
                   </p>
                   <p className="text-[11px] text-[#5d4037]">
-                    Chế biến tại <strong>Quán Sushi &amp; Hải Sản</strong> hoặc <strong>Tàu Hàng Xuất Khẩu</strong>!
+                    Process at <strong>Sushi &amp; Seafood Bar</strong> or <strong>Export Cargo Ship</strong>!
                   </p>
                 </div>
               </div>
             </div>
           ) : (
             <p className="font-extrabold text-sm text-[#92400e] text-center">
-              Đứt dây rồi! {result.fish.label} khỏe quá đã thoát mất. Thử ném cần lại nhé!
+              Line snapped! {result.fish.label} was too strong and got away. Try casting again!
             </p>
           )}
           <div className="flex flex-wrap gap-2">
@@ -558,7 +558,7 @@ export default function EssayTownFishingModal({
               onClick={startCast}
               className="flex-1 py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-45 border-2 border-[#14532d] text-white font-extrabold"
             >
-              Ném cần tiếp (Space)
+              Cast Again (Space)
             </button>
             {onOpenShop && (
               <button
@@ -566,7 +566,7 @@ export default function EssayTownFishingModal({
                 onClick={onOpenShop}
                 className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#fde047] hover:bg-yellow-300 border-2 border-[#4e342e] text-[#4e342e] font-extrabold"
               >
-                <ShoppingBag className="w-3.5 h-3.5" /> Mở Cửa Hàng bán cá
+                <ShoppingBag className="w-3.5 h-3.5" /> Open Shop to Sell Fish
               </button>
             )}
           </div>
@@ -575,8 +575,8 @@ export default function EssayTownFishingModal({
 
       {/* Recipe Footer */}
       <div className="p-2.5 rounded-xl bg-[#fffdf7] border border-[#4e342e]/20 text-[11px] font-semibold text-[#5d4037] flex flex-wrap gap-x-4 gap-y-1">
-        <span><strong>Tàu Hàng Xuất Khẩu:</strong> 2x Cá Thu Tươi → Thùng Cá Xuất Khẩu (72 Xu)</span>
-        <span><strong>Quán Sushi &amp; Hải Sản:</strong> 2x Cá Hồi Đại Dương → Khay Sushi Cá Hồi (88 Xu)</span>
+        <span><strong>Export Cargo Ship:</strong> 2x Mackerel -&gt; Export Crate (72 Coins)</span>
+        <span><strong>Sushi &amp; Seafood Bar:</strong> 2x Ocean Salmon -&gt; Salmon Sushi Platter (88 Coins)</span>
       </div>
     </div>
   );

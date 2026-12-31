@@ -134,7 +134,7 @@ export default function EssayTown({
       return;
     }
     if (!ok) {
-      setErrorMsg(data?.error || 'Không thể tải dữ liệu EssayTown.');
+      setErrorMsg(data?.error || 'Could not load EssayTown data.');
       setLoading(false);
       return;
     }
@@ -390,7 +390,7 @@ export default function EssayTown({
             itemId,
             qty: Number(qty),
             label: fac.label,
-            desc: alreadyBuilt ? 'Sẵn sàng đặt lại miễn phí (giữ nguyên Lv).' : 'Nhà máy chế biến nông sản.',
+            desc: alreadyBuilt ? 'Ready to re-place for free (keeps current level).' : 'Agricultural processing factory.',
             buildSeconds: alreadyBuilt ? 0 : (isTutorialFast ? 2 : (fac.buildSeconds || 45)),
             thumb: ESSAY_TOWN_SPRITES[thumbKey]
           };
@@ -398,7 +398,7 @@ export default function EssayTown({
         const res = ESSAY_TOWN_RESIDENTS.find(r => r.id === itemId);
         if (res) {
           const resKey = `resident_${res.id.replace('res_', '')}`;
-          return { itemId, qty: Number(qty), label: `Nhà ${res.name}`, desc: res.desc || 'Nhà cư dân.', buildSeconds: 0, thumb: ESSAY_TOWN_SPRITES[resKey] };
+          return { itemId, qty: Number(qty), label: `${res.name}'s House`, desc: res.desc || 'Villager cottage.', buildSeconds: 0, thumb: ESSAY_TOWN_SPRITES[resKey] };
         }
         const deco = ESSAY_TOWN_DECORATIONS.find(d => d.id === itemId);
         return { itemId, qty: Number(qty), label: deco?.label || itemId, desc: deco?.desc || '', buildSeconds: isTutorialFast ? 2 : (deco?.buildSeconds || 5), thumb: ESSAY_TOWN_SPRITES[itemId] };
@@ -524,12 +524,12 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Không thể cập nhật quyền truy cập.', 'error');
+      notify(data?.error || 'Could not update access setting.', 'error');
       return;
     }
     setState(prev => ({ ...prev, config: { ...prev.config, studentAccess: data.config.studentAccess } }));
     onStudentAccessChangedRef.current?.(data.config.studentAccess);
-    notify(data.config.studentAccess ? 'Đã MỞ EssayTown cho học sinh.' : 'Đã KHÓA EssayTown (Coming Soon) cho học sinh.');
+    notify(data.config.studentAccess ? 'EssayTown is now OPEN for students & teachers.' : 'EssayTown is now LOCKED (Admin Only).');
   };
 
   const handleUnlockAllSandbox = async () => {
@@ -541,24 +541,24 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Không thể mở khóa Sandbox.', 'error');
+      notify(data?.error || 'Could not unlock Sandbox.', 'error');
       return;
     }
     setState(data);
     setVisitingTown(null);
     setTutorialStep(null);
     setLastGrade(null);
-    notify('Đã mở FULL Lv.16 (11 công trình, 5 cư dân, 3 vùng đất, 9.999 Xu)!');
+    notify('Unlocked FULL Lv.21 (16 factories, 5 villagers, 4 towns, 9,999 Coins)!');
   };
 
   const handleResetTestTown = async () => {
     if (!isStaff) return;
-    if (!window.confirm('Reset thị trấn test của bạn về Lv.1 (20 Xu, 2 hạt cà chua, 0/16 bài)?')) return;
+    if (!window.confirm('Reset your test town to Lv.1 (20 Coins, 2 tomato seeds, 0/21 essays)?')) return;
     setBusy(true);
     const { ok, data } = await fetchJson('/api/sync/essaytown/admin/reset-test', { method: 'POST' });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Lỗi reset thị trấn test.', 'error');
+      notify(data?.error || 'Failed to reset test town.', 'error');
       return;
     }
     setNowMs(Date.now() + clockOffsetRef.current);
@@ -570,7 +570,7 @@ export default function EssayTown({
     setLastGrade(null);
     setDockOpen(false);
     setTutorialStep(0);
-    notify('Đã reset thị trấn test về Lv.1.');
+    notify('Test town reset to Lv.1.');
   };
 
   const handleStartGuidedTutorial = async () => {
@@ -585,7 +585,7 @@ export default function EssayTown({
     setDockOpen(false);
     setActiveModal(null);
     setTutorialStep(0);
-    notify('Bắt đầu hướng dẫn 7 bước (thời gian trồng/xây/chế biến: 2 giây)!');
+    notify('Starting 7-step tutorial (2s fast timers for plant/build/craft)!');
   };
 
   const handleSubmitSentence = async (sentenceId, text) => {
@@ -596,7 +596,7 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Lỗi chấm câu.', 'error');
+      notify(data?.error || 'Could not grade sentence.', 'error');
       return null;
     }
     setState(prev => ({
@@ -608,14 +608,14 @@ export default function EssayTown({
     setLastGrade({ grade: data.grade, coinDelta: data.coinDelta || 0 });
     if (data.grade?.passed) {
       if (data.bonusSeed) {
-        triggerActionFx({ type: 'plant', label: '+1 Hạt giống!' });
-        notify('Gieo hạt thành công: +1 hạt giống!');
+        triggerActionFx({ type: 'plant', label: '+1 Seed!' });
+        notify('Planting bonus: +1 seed!');
       } else if (data.bonusProduct) {
-        triggerActionFx({ type: 'process', buildingId: activeEssay?.buildingId, label: '+1 Thành phẩm!' });
-        notify('Chế biến xong: +1 nông sản vào kho!');
+        triggerActionFx({ type: 'process', buildingId: activeEssay?.buildingId, label: '+1 Item!' });
+        notify('Crafting bonus: +1 product added to Barn!');
       } else if (data.coinDelta > 0) {
-        triggerActionFx({ type: 'process', buildingId: activeEssay?.buildingId, label: `+${data.coinDelta} Xu!` });
-        notify(`+${data.coinDelta} Xu!`);
+        triggerActionFx({ type: 'process', buildingId: activeEssay?.buildingId, label: `+${data.coinDelta} Coins!` });
+        notify(`+${data.coinDelta} Coins!`);
       }
       if (activeTutStep?.id === 'translate_first') {
         setTutorialStep(2);
@@ -632,11 +632,11 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Không thể mở gợi ý.', 'error');
+      notify(data?.error || 'Could not unlock hint.', 'error');
       return;
     }
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
-    if (data.isFreeRescue) notify('Đã mở câu mẫu cứu trợ miễn phí!');
+    if (data.isFreeRescue) notify('Free rescue model sentence unlocked!');
   };
 
   const handleDeliverOrder = async (essayId) => {
@@ -647,7 +647,7 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Chưa thể giao đơn hàng.', 'error');
+      notify(data?.error || 'Cannot deliver order yet.', 'error');
       return;
     }
     setState(prev => ({
@@ -656,9 +656,9 @@ export default function EssayTown({
       stats: data.stats,
       essays: data.essays || prev.essays
     }));
-    triggerActionFx({ type: 'deliver', label: `+${data.totalAdded} Xu · Lv.${data.townLevel}!` });
-    const bonusTxt = data.qualityBonus > 0 ? ` (gồm +${data.qualityBonus} Xu thưởng chất lượng Band 8+)` : '';
-    notify(`Giao hàng thành công! +${data.totalAdded} Xu${bonusTxt} · Lên Lv.${data.townLevel}!`);
+    triggerActionFx({ type: 'deliver', label: `+${data.totalAdded} Coins · Lv.${data.townLevel}!` });
+    const bonusTxt = data.qualityBonus > 0 ? ` (incl. +${data.qualityBonus} Band 8+ quality bonus)` : '';
+    notify(`Order delivered! +${data.totalAdded} Coins${bonusTxt} · Reached Lv.${data.townLevel}!`);
     setActiveModal(null);
   };
 
@@ -670,7 +670,7 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Chưa đủ điều kiện mở khóa bài luận.', 'error');
+      notify(data?.error || 'Essay unlock requirements not met yet.', 'error');
       return;
     }
     setState(prev => ({
@@ -684,7 +684,7 @@ export default function EssayTown({
     if (found?.sentences?.[0]) setSelectedSentenceId(found.sentences[0].id);
     setActiveModal(null);
     setDockOpen(true);
-    notify(`Đã mở khóa ${found?.shortTitle || 'bài luận mới'}!`);
+    notify(`Unlocked ${found?.shortTitle || 'new essay'}!`);
   };
 
   const handleUnlockZone = async (zoneId) => {
@@ -695,7 +695,7 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Chưa đủ điều kiện mở vùng.', 'error');
+      notify(data?.error || 'Land unlock requirements not met yet.', 'error');
       return;
     }
     setState(prev => ({
@@ -708,7 +708,7 @@ export default function EssayTown({
     if (data.autoUnlockedEssayId) {
       focusEssayInDock(data.autoUnlockedEssayId);
     }
-    notify('Chúc mừng! Bạn đã mở khóa vùng đất mới và bài luận mở đầu!');
+    notify('Unlocked a new region and its opening essay!');
   };
 
   const handleBuyShopItem = async (itemType, itemId, qty = 1) => {
@@ -719,18 +719,18 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Chưa đủ Xu mua vật phẩm.', 'error');
+      notify(data?.error || 'Not enough Coins to buy this item.', 'error');
       return;
     }
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
     if (itemType === 'factory' && itemId === 'juice_factory' && activeTutStep?.id === 'tut_buy_factory') {
       setTutorialStep(4);
       setActiveModal('bag');
-      notify('Đã mua Nhà máy Nước ép vào Túi Xây! Bấm "Đặt lên bản đồ" nhé.');
+      notify('Juice Factory added to Build Bag! Click "Place on Map".');
     } else if (data.addedToBag) {
-      notify('Đã mua vào Túi Xây! Bấm "Túi Xây" để chọn vị trí đặt lên bản đồ.');
+      notify('Added to Build Bag! Open "Build" to place it on the map.');
     } else {
-      notify('Mua thành công!');
+      notify('Purchase complete!');
     }
   };
 
@@ -742,13 +742,13 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Không thể gieo hạt.', 'error');
+      notify(data?.error || 'Could not plant seed.', 'error');
       return;
     }
     setNowMs(Date.now() + clockOffsetRef.current);
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
     if (activeTutStep?.id === 'tut_plant') setTutorialStep(1);
-    notify(`Đã gieo hạt! Đợi ${data.growSeconds || 30}s rồi bấm thu hoạch.`);
+    notify(`Seed planted! Ready in ${data.growSeconds || 30}s.`);
   };
 
   const handleHarvestPlot = async (plotId, fxX, fxY) => {
@@ -759,14 +759,14 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Chưa thể thu hoạch.', 'error');
+      notify(data?.error || 'Crop is not ready to harvest.', 'error');
       return;
     }
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
     const label = ESSAY_TOWN_PRODUCTS[data.harvestedProductId]?.label || data.harvestedProductId;
     triggerActionFx({ type: 'plant', x: fxX, y: fxY, label: `+${data.harvestedQty} ${label}` });
     if (activeTutStep?.id === 'tut_harvest') setTutorialStep(2);
-    notify(`Thu hoạch xong: +${data.harvestedQty} ${label} vào kho (0 Xu tự động).`);
+    notify(`Harvested +${data.harvestedQty} ${label} to Barn.`);
   };
 
   const handleStartFactoryCraft = async (buildingId) => {
@@ -777,12 +777,12 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Chưa thể chế biến.', 'error');
+      notify(data?.error || 'Cannot start crafting yet.', 'error');
       return;
     }
     setNowMs(Date.now() + clockOffsetRef.current);
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
-    notify(`Đã bỏ ${data.inputQty || 1} nguyên liệu vào chế biến! Đợi ${data.craftSeconds || 40}s.`);
+    notify(`Loaded ${data.inputQty || 1} ingredient(s)! Ready in ${data.craftSeconds || 40}s.`);
   };
 
   const handleCollectFactory = async (buildingId, fxX, fxY) => {
@@ -793,14 +793,14 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Chưa thể thu hoạch thành phẩm.', 'error');
+      notify(data?.error || 'Product is not ready to collect.', 'error');
       return;
     }
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
     const label = ESSAY_TOWN_PRODUCTS[data.collectedProductId]?.label || data.collectedProductId;
     triggerActionFx({ type: 'process', x: fxX, y: fxY, label: `+${data.collectedQty} ${label}` });
     if (activeTutStep?.id === 'tut_craft_collect') setTutorialStep(6);
-    notify(`Thu hoạch thành phẩm: +${data.collectedQty} ${label} vào kho! Ra Xe tải để bán.`);
+    notify(`Collected +${data.collectedQty} ${label} to Barn! Sell at the Shop or Truck.`);
   };
 
   const handleUpgradeFactory = async (buildingId) => {
@@ -811,11 +811,11 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Chưa đủ điều kiện nâng cấp nhà máy.', 'error');
+      notify(data?.error || 'Upgrade requirements not met yet.', 'error');
       return;
     }
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
-    notify(`Chúc mừng! Nhà máy đã nâng cấp lên Lv.${data.newLevel}!`);
+    notify(`Factory upgraded to Lv.${data.newLevel}!`);
   };
 
   const handlePlaceItem = async (itemId, zoneId, x, y, flip = false) => {
@@ -826,7 +826,7 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Không thể đặt vật phẩm ở đây.', 'error');
+      notify(data?.error || 'Cannot place item here.', 'error');
       return;
     }
     setPlacingItemId(null);
@@ -835,7 +835,7 @@ export default function EssayTown({
     if (data.placedType === 'factory' && itemId === 'juice_factory' && activeTutStep?.id === 'tut_place_factory') {
       setTutorialStep(5);
     }
-    notify(`Đã điều đội thi công (xây xong sau ${formatBuildDuration(data.buildSeconds)})!`);
+    notify(`Construction started (done in ${formatBuildDuration(data.buildSeconds)})!`);
   };
 
   const handleMoveLayout = async (kind, id, x, y) => {
@@ -844,7 +844,7 @@ export default function EssayTown({
       body: JSON.stringify({ kind, id, x, y })
     });
     if (!ok) {
-      notify(data?.error || 'Không thể lưu vị trí mới.', 'error');
+      notify(data?.error || 'Could not save new position.', 'error');
       return;
     }
     setState(prev => ({ ...prev, profile: data.profile }));
@@ -858,11 +858,11 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Không thể cất vào Túi Xây.', 'error');
+      notify(data?.error || 'Could not store in Build Bag.', 'error');
       return;
     }
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
-    notify('Đã cất vào Túi Xây!');
+    notify('Stored in Build Bag!');
   };
 
   const handleStoreAllLayout = async (zoneId) => {
@@ -873,11 +873,11 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Không thể cất hết vào Túi Xây.', 'error');
+      notify(data?.error || 'Could not store all items.', 'error');
       return;
     }
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
-    notify(`Đã cất ${data.storedCount} công trình vào Túi Xây!${data.skippedBusyCount ? ` (giữ lại ${data.skippedBusyCount} ô đang sản xuất/trồng cây)` : ''}`);
+    notify(`Stored ${data.storedCount} item(s) in Build Bag!${data.skippedBusyCount ? ` (kept ${data.skippedBusyCount} busy item(s))` : ''}`);
   };
 
   const handleRotateLayout = async (kind, id) => {
@@ -886,7 +886,7 @@ export default function EssayTown({
       body: JSON.stringify({ kind, id })
     });
     if (!ok) {
-      notify(data?.error || 'Không thể xoay vật thể.', 'error');
+      notify(data?.error || 'Could not flip object.', 'error');
       return;
     }
     setState(prev => ({ ...prev, profile: data.profile }));
@@ -900,7 +900,7 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Không thể bán nông sản.', 'error');
+      notify(data?.error || 'Could not sell product.', 'error');
       return;
     }
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
@@ -908,7 +908,7 @@ export default function EssayTown({
       setTutorialStep(3);
       setShopTab('build');
     }
-    notify(`Đã bán hàng: +${data.earned} Xu!`);
+    notify(`Sold for +${data.earned} Coins!`);
   };
 
   const handleFishingCast = async () => {
@@ -916,7 +916,7 @@ export default function EssayTown({
     const { ok, data } = await fetchJson('/api/sync/essaytown/fishing/cast', { method: 'POST' });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Không thể thả câu lúc này.', 'error');
+      notify(data?.error || 'Unable to cast line right now.', 'error');
       return { ok: false, error: data?.error };
     }
     return data;
@@ -930,14 +930,14 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Lượt câu bị gián đoạn.', 'error');
+      notify(data?.error || 'Fishing session interrupted.', 'error');
       return { ok: false, error: data?.error };
     }
     if (data.profile) {
       setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
     }
     if (data.caught) {
-      notify(`Câu trúng +${data.caughtQty} ${data.fish?.label || 'cá tươi'} (vào kho)!`);
+      notify(`Caught +${data.caughtQty} ${data.fish?.label || 'fresh fish'} (added to Barn)!`);
     }
     return data;
   };
@@ -950,7 +950,7 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Không tìm thấy mã kết bạn.', 'error');
+      notify(data?.error || 'Friend code not found.', 'error');
       return false;
     }
     setState(prev => ({
@@ -960,7 +960,7 @@ export default function EssayTown({
         ? prev.friends
         : [...prev.friends, data.friend]
     }));
-    notify(`Đã kết bạn với ${data.friend.displayName}!`);
+    notify(`Added friend: ${data.friend.displayName}!`);
     return true;
   };
 
@@ -969,7 +969,7 @@ export default function EssayTown({
     const { ok, data } = await fetchJson(`/api/sync/essaytown/visit/${encodeURIComponent(friendCode)}`);
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Không thể ghé thăm thị trấn.', 'error');
+      notify(data?.error || 'Could not visit town.', 'error');
       return;
     }
     setVisitingTown(data.town);
@@ -991,7 +991,7 @@ export default function EssayTown({
     );
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Không thể gửi tặng hạt giống.', 'error');
+      notify(data?.error || 'Could not send seed gift.', 'error');
       return;
     }
     setState(prev => ({
@@ -1006,12 +1006,12 @@ export default function EssayTown({
       alreadyGiftedToday: true,
       giftSeedsUsedToday: data.giftSeedsUsedToday
     }));
-    notify('Đã tặng +1 Hạt giống cho bạn và nhận +1 Hạt giống cảm ơn (0 Xu)!');
+    notify('Gifted +1 seed and received +1 thank-you seed!');
   };
 
   const handleCopyCode = (code) => {
     navigator.clipboard?.writeText(code).catch(() => {});
-    notify(`Đã sao chép mã: ${code}`);
+    notify(`Copied code: ${code}`);
   };
 
   const handleCreateTournament = async (payload) => {
@@ -1022,11 +1022,11 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Không tạo được giải đấu.', 'error');
+      notify(data?.error || 'Could not create tournament.', 'error');
       return false;
     }
     setState(prev => ({ ...prev, tournaments: [data.tournament, ...(prev.tournaments || [])] }));
-    notify('Đã phát động giải đấu mới!');
+    notify('New tournament launched!');
     return true;
   };
 
@@ -1038,7 +1038,7 @@ export default function EssayTown({
     });
     setBusy(false);
     if (!ok) {
-      notify(data?.error || 'Thao tác giải đấu thất bại.', 'error');
+      notify(data?.error || 'Tournament action failed.', 'error');
       return null;
     }
     if (data.tournament) {
@@ -1076,7 +1076,7 @@ export default function EssayTown({
           <Lock className="w-10 h-10 mx-auto text-[#d97706]" />
           <h1 className="text-2xl font-extrabold text-[#4e342e]">EssayTown - Coming Soon</h1>
           <p className="text-xs sm:text-sm text-[#6d4c41]">
-            EssayTown is currently in private preview for Admins &amp; Teachers before opening to students.
+            EssayTown is currently closed for maintenance. Only Super Admin has access right now.
           </p>
           <button
             type="button"
@@ -1094,9 +1094,9 @@ export default function EssayTown({
     return (
       <div className="fixed inset-0 z-40 h-[100dvh] bg-[#a9d674] flex flex-col items-center justify-center p-6 gap-3">
         <div className="px-5 py-4 rounded-2xl bg-[#fff9ec] border-2 border-[#4e342e] text-center space-y-3">
-          <p className="text-sm font-extrabold text-[#be123c]">{errorMsg || 'Lỗi tải EssayTown.'}</p>
+          <p className="text-sm font-extrabold text-[#be123c]">{errorMsg || 'Failed to load EssayTown.'}</p>
           <button type="button" onClick={loadState} className="px-4 py-2 rounded-xl bg-[#0369A1] text-white text-xs font-extrabold border-2 border-[#4e342e]">
-            Thử lại
+            Retry
           </button>
         </div>
       </div>
@@ -1166,42 +1166,7 @@ export default function EssayTown({
         />
       </div>
 
-      {/* TOP-LEFT ZONE SWITCHER (never overlaps archway, truck, or bottom dock pill!) */}
-      <div
-        data-testid="essaytown-zone-switcher"
-        className="absolute top-[56px] left-3 z-20 flex items-center gap-1 p-1 rounded-2xl bg-[#fff9ec] border-2 border-[#4e342e] shadow-[0_3px_0_rgba(78,52,46,0.24)] max-w-[calc(100vw-24px)] overflow-x-auto"
-        style={{ backgroundColor: 'rgba(255, 249, 236, 0.96)' }}
-      >
-        {ZONE_MANIFESTS.map(z => {
-          const zUnlocked = (mapTownData?.unlockedZones || ['zone_1']).includes(z.id) && !z.comingSoon;
-          const active = viewedZoneId === z.id;
-          const totalEssays = z.unlockGate?.totalEssays || 0;
-          const zDone = essays.filter(e => e.zoneId === z.id && (mapTownData?.completedEssays || []).includes(e.id)).length;
-          return (
-            <button
-              key={z.id}
-              type="button"
-              onClick={() => setViewedZoneId(z.id)}
-              style={active ? {
-                backgroundColor: z.theme?.accentBg || '#dcfce7',
-                borderColor: z.theme?.accentBorder || '#166534',
-                color: z.theme?.accentText || '#14532d'
-              } : undefined}
-              className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border-2 transition-colors ${
-                active ? '' : 'bg-white/90 hover:bg-[#fef0ca] border-transparent text-[#5d4037]'
-              }`}
-            >
-              {!zUnlocked && !z.comingSoon && <Lock className="w-3 h-3 text-[#92400e]" />}
-              <span>{z.shortName}</span>
-              {z.comingSoon ? (
-                <span className="px-1 rounded bg-[#fce7f3] text-[#9d174d] text-[9px]">Soon</span>
-              ) : totalEssays > 0 && zUnlocked && !visitingTown ? (
-                <span className="opacity-75 tabular-nums text-[10px]">{zDone}/{totalEssays}</span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
+      {/* Floating top-left zone switcher removed; towns are selected via the World/Lands modal */}
 
       {/* FLOATING TOP COZY HUD (100% ENGLISH + 50 ENERGY BAR) */}
       <div className={`absolute top-2.5 left-3 right-3 ${shopElevated ? 'z-40' : 'z-20'} pointer-events-none flex flex-wrap items-start justify-between gap-2`}>
@@ -1316,10 +1281,13 @@ export default function EssayTown({
           {canTravelNewLand && (
             <button
               type="button"
-              onClick={handleTravelNewLand}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] border-2 border-[#14532d] text-white text-[11px] sm:text-xs font-extrabold shadow-[0_2px_0_#14532d] animate-pulse"
+              onClick={() => {
+                if (!profile.unlockedZones.includes('zone_2')) handleTravelNewLand();
+                else setActiveModal('world');
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] border-2 border-[#14532d] text-white text-[11px] sm:text-xs font-extrabold shadow-[0_2px_0_#14532d]"
             >
-              <Sparkles className="w-3.5 h-3.5" /> Travel to New Land
+              <Sparkles className="w-3.5 h-3.5" /> {profile.unlockedZones.includes('zone_2') ? 'World Map' : 'Travel to New Land'}
             </button>
           )}
         </div>
@@ -1468,14 +1436,14 @@ export default function EssayTown({
               ) : (
                 <div className="p-4 rounded-xl bg-[#fef3c7] border-2 border-[#4e342e]/25 space-y-2.5 text-xs text-[#4e342e]">
                   <p className="font-extrabold text-sm">{activeEssay.title}</p>
-                  <p className="text-[#6d4c41]">Hoàn thành bài trước đó và trả <strong>{activeEssay.unlockCost} Xu</strong> để mở khóa công trình này.</p>
+                  <p className="text-[#6d4c41]">Complete the previous essay and spend <strong>{activeEssay.unlockCost} Coins</strong> to unlock this building.</p>
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => handleUnlockEssay(activeEssay.id)}
                     className="w-full py-2 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white font-extrabold border-2 border-[#14532d]"
                   >
-                    Mở khóa ({activeEssay.unlockCost} Xu)
+                    Unlock ({activeEssay.unlockCost} Coins)
                   </button>
                 </div>
               )}
@@ -1507,7 +1475,7 @@ export default function EssayTown({
         ) : null
       )}
 
-      {/* GUIDED NPC TUTORIAL (MÈO MILO - ALWAYS VISIBLE EVEN INSIDE MODALS) */}
+      {/* GUIDED NPC TUTORIAL (MILO - ALWAYS VISIBLE EVEN INSIDE MODALS) */}
       {tutorialStep !== null && !visitingTown && profile.onboardingDone && (
         <EssayTownTutorialOverlay
           modalOpen={Boolean(activeModal)}
@@ -1651,12 +1619,13 @@ export default function EssayTown({
           >
             <div className="flex items-center justify-between gap-2 pb-2 border-b-2 border-[#4e342e]/15">
               <h2 className="text-base sm:text-lg font-extrabold text-[#4e342e]">
-                {activeModal === 'book' && 'Essay Book (19 Essays · 3 Lands)'}
+                {activeModal === 'book' && 'Essay Book (21 Essays · 4 Lands)'}
                 {activeModal === 'shop' && 'Town Shop & Cafe'}
                 {activeModal === 'bag' && `Build Bag (${totalBagCount} ready)`}
                 {activeModal === 'friends' && 'Friends & Visits (Gift Seeds)'}
                 {activeModal === 'event' && 'EssayTown Tournaments'}
                 {activeModal === 'fishing' && 'Pier Fishing (Town 3)'}
+                {activeModal === 'world' && 'World Map (4 Towns)'}
                 {activeModal === 'zone' && zoneModalMeta.name}
               </h2>
               <button type="button" onClick={() => setActiveModal(null)} className="p-1.5 rounded-lg hover:bg-[#fef0ca]">
@@ -1706,14 +1675,14 @@ export default function EssayTown({
               <div className="space-y-3 text-xs text-[#4e342e]">
                 {buildBagEntries.length === 0 ? (
                   <div className="p-6 rounded-xl bg-white border-2 border-dashed border-[#4e342e]/30 text-center space-y-2.5">
-                    <p className="font-bold text-[#6d4c41]">Túi Xây đang trống!</p>
-                    <p className="text-[#795548]">Mua thêm Thửa Ruộng Mới, Hồ Nước Nhỏ hoặc Trang Trí trong Cửa Hàng để tự đặt lên bản đồ.</p>
+                    <p className="font-bold text-[#6d4c41]">Your Build Bag is empty!</p>
+                    <p className="text-[#795548]">Buy new Crop Plots, Ponds, or Decorations from the Shop to place them on your map.</p>
                     <button
                       type="button"
                       onClick={() => { setShopTab('build'); setActiveModal('shop'); }}
                       className="px-4 py-2 rounded-xl bg-[#fde047] border-2 border-[#4e342e] font-extrabold"
                     >
-                      Mở Cửa Hàng Xây Dựng
+                      Open Build Shop
                     </button>
                   </div>
                 ) : (
@@ -1740,10 +1709,10 @@ export default function EssayTown({
                             <div className="min-w-0">
                               <p className="font-extrabold text-sm">
                                 {entry.label} <span className="text-[#0369a1]">x{entry.qty}</span>
-                                {isTutBagTarget && <span className="ml-1 text-[10px] text-[#92400e]">· Đặt ngay!</span>}
+                                {isTutBagTarget && <span className="ml-1 text-[10px] text-[#92400e]">· Place now!</span>}
                               </p>
                               <p className="text-[#6d4c41]">{entry.desc}</p>
-                              <p className="text-[11px] font-bold text-[#92400e]">Thời gian xây: {formatBuildDuration(entry.buildSeconds)}</p>
+                              <p className="text-[11px] font-bold text-[#92400e]">Build time: {formatBuildDuration(entry.buildSeconds)}</p>
                             </div>
                           </div>
                           <button
@@ -1754,13 +1723,13 @@ export default function EssayTown({
                               setMoveMode(false);
                               setPlacingItemId(entry.itemId);
                               setDockOpen(false);
-                              notify(`Chạm vị trí hợp lệ (khung xanh) trên bản đồ để đặt ${entry.label}.`);
+                              notify(`Tap a valid green spot on the map to place ${entry.label}.`);
                             }}
                             className={`shrink-0 px-3 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-40 border-2 border-[#14532d] text-white font-extrabold ${
                               isTutBagTarget ? 'ring-2 ring-[#fde047] animate-pulse' : ''
                             }`}
                           >
-                            Đặt lên bản đồ
+                            Place on Map
                           </button>
                         </div>
                       );
@@ -1802,12 +1771,59 @@ export default function EssayTown({
                 onOpenShop={() => { setShopTab('market'); setActiveModal('shop'); }}
               />
             )}
+            {activeModal === 'world' && (
+              <div data-testid="essaytown-zone-switcher" className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-[#4e342e]">
+                {ZONE_MANIFESTS.map(z => {
+                  const zUnlocked = (mapTownData?.unlockedZones || ['zone_1']).includes(z.id) && !z.comingSoon;
+                  const active = viewedZoneId === z.id;
+                  const totalEssays = z.unlockGate?.totalEssays || 0;
+                  const zDone = essays.filter(e => e.zoneId === z.id && (mapTownData?.completedEssays || []).includes(e.id)).length;
+                  return (
+                    <button
+                      key={z.id}
+                      type="button"
+                      onClick={() => {
+                        setViewedZoneId(z.id);
+                        setActiveModal(null);
+                      }}
+                      style={active ? {
+                        backgroundColor: z.theme?.accentBg || '#dcfce7',
+                        borderColor: z.theme?.accentBorder || '#166534',
+                        color: z.theme?.accentText || '#14532d'
+                      } : undefined}
+                      className={`p-3.5 rounded-2xl border-2 text-left flex items-center justify-between gap-2 transition-colors ${
+                        active ? '' : 'bg-white hover:bg-[#fef0ca] border-[#4e342e]/25 text-[#4e342e]'
+                      }`}
+                    >
+                      <div className="space-y-0.5 min-w-0">
+                        <p className="font-extrabold text-sm flex items-center gap-1.5">
+                          {!zUnlocked && !z.comingSoon && <Lock className="w-3.5 h-3.5 text-[#92400e]" />}
+                          <span className="truncate">{z.name || z.shortName}</span>
+                        </p>
+                        <p className="text-[11px] opacity-80 truncate">
+                          {zUnlocked ? `${zDone}/${totalEssays} essays completed` : `Unlock cost: ${z.unlockCost || 0} Coins`}
+                        </p>
+                      </div>
+                      <span className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-extrabold border ${
+                        active
+                          ? 'bg-white/80 border-current'
+                          : zUnlocked
+                            ? 'bg-[#dcfce7] border-[#16a34a]/40 text-[#166534]'
+                            : 'bg-[#fef3c7] border-[#d97706]/40 text-[#92400e]'
+                      }`}>
+                        {active ? 'Current' : zUnlocked ? 'Travel' : 'Locked'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {activeModal === 'zone' && (
               <div className="space-y-3 text-xs sm:text-sm text-[#4e342e]">
                 <p>{zoneModalMeta.desc}</p>
                 <div className="p-3.5 rounded-xl bg-[#fef3c7] border-2 border-[#d97706]/40 space-y-1 text-xs">
-                  <p>Điều kiện bài luận Vùng 1: <strong>{stats.completedZone1EssaysCount ?? stats.completedEssaysCount}/{zoneModalMeta.requiredEssays || 12} bài</strong></p>
-                  <p>Chi phí mở rộng: <strong>{zoneModalMeta.unlockCost} Xu</strong> (hiện có {profile.coins} Xu)</p>
+                  <p>Town 1 Essay Requirement: <strong>{stats.completedZone1EssaysCount ?? stats.completedEssaysCount}/{zoneModalMeta.requiredEssays || 15} essays</strong></p>
+                  <p>Unlock Cost: <strong>{zoneModalMeta.unlockCost} Coins</strong> (have {profile.coins} Coins)</p>
                 </div>
                 {isZoneUnlocked ? (
                   <button
@@ -1818,7 +1834,7 @@ export default function EssayTown({
                     }}
                     className="w-full py-2.5 rounded-xl bg-[#0369A1] hover:bg-[#075985] border-2 border-[#4e342e] text-white text-xs font-extrabold"
                   >
-                    Đã mở khóa · Mở bài luận đầu tiên của vùng này
+                    Unlocked · Open First Essay in This Region
                   </button>
                 ) : (
                   <button
@@ -1827,7 +1843,7 @@ export default function EssayTown({
                     onClick={() => handleUnlockZone(zoneModalMeta.id)}
                     className="w-full py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-45 border-2 border-[#14532d] text-white text-xs font-extrabold"
                   >
-                    Mở khóa {zoneModalMeta.name}
+                    Unlock {zoneModalMeta.name}
                   </button>
                 )}
               </div>

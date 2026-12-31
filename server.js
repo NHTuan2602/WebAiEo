@@ -151,6 +151,9 @@ function matchesIfNoneMatch(ifNoneMatchHeader, etag) {
 }
 
 function resolveStaticCacheControl(filePath, ext, isAsset) {
+  if (/[\\/]assets[\\/]essaytown[\\/]/i.test(String(filePath || ''))) {
+    return 'public, max-age=300, must-revalidate';
+  }
   if (isAsset) return 'public, max-age=31536000, immutable';
   const baseName = path.basename(filePath).toLowerCase();
   if (baseName === 'sw-offline.js' || baseName === 'build-meta.json') return 'no-cache, no-store, must-revalidate';

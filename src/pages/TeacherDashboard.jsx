@@ -1425,14 +1425,14 @@ export default function TeacherDashboard({
                 <Key className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" /> Gemini AI Key
               </button>
             )}
-            {onOpenEssayTown && (
+            {onOpenEssayTown && (Boolean(isViewerSuperAdmin) || Boolean(essayTownStudentAccess)) && (
               <button
                 type="button"
                 data-testid="teacher-open-essaytown-btn"
                 onClick={onOpenEssayTown}
                 className="px-3 py-1.5 rounded-md text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300 inline-flex items-center gap-1.5"
               >
-                <span>Thế Giới IELTS ({essayTownStudentAccess ? 'HS đang mở' : 'Thử nghiệm GV'})</span>
+                <span>EssayTown ({essayTownStudentAccess ? 'Open' : 'Admin Only'})</span>
               </button>
             )}
             {!isViewerSuperAdmin && onOpenVipCheckout && (() => {

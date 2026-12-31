@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ESSAY_TOWN_ASSET_VER } from './essayTownSprites';
 
 // ==========================================
 // ESSAYTOWN v3 ITEM ICON LIBRARY (ZERO TEXT INSIDE ICONS)
@@ -45,7 +46,7 @@ export default function EssayTownItemIcon({ itemId, size = 44, className = '' })
         aria-hidden="true"
       >
         <img
-          src={`/assets/essaytown/items/item_${itemId}.webp`}
+          src={`/assets/essaytown/items/item_${itemId}.webp?v=${ESSAY_TOWN_ASSET_VER}`}
           alt=""
           draggable={false}
           loading="lazy"

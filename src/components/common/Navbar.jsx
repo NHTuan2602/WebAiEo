@@ -31,6 +31,7 @@ export default function Navbar({
   currentUser,
   dailySpeakingPendingCount = 0,
   darkMode,
+  essayTownStudentAccess = false,
   handleLogout,
   notifications = [],
   onDismissNotifications = null,
@@ -136,12 +137,16 @@ export default function Navbar({
             icon: <Gamepad2 className="w-3.5 h-3.5 shrink-0" />,
             onClick: openStudentGamePortal
           },
-          {
-            id: 'ESSAY_TOWN',
-            label: 'EssayTown',
-            icon: <Sprout className="w-3.5 h-3.5 shrink-0" />,
-            onClick: () => (onOpenEssayTown ? onOpenEssayTown() : (onOpenWorldHub ? onOpenWorldHub() : setView('ESSAY_TOWN')))
-          },
+          ...((Boolean(currentUser?.isSuperAdmin) || Boolean(essayTownStudentAccess))
+            ? [
+                {
+                  id: 'ESSAY_TOWN',
+                  label: 'EssayTown',
+                  icon: <Sprout className="w-3.5 h-3.5 shrink-0" />,
+                  onClick: () => (onOpenEssayTown ? onOpenEssayTown() : (onOpenWorldHub ? onOpenWorldHub() : setView('ESSAY_TOWN')))
+                }
+              ]
+            : []),
           {
             id: 'CASE_CLOSED',
             label: 'Case Closed 9.0',
@@ -496,7 +501,7 @@ export default function Navbar({
             <Gamepad2 className="w-3.5 h-3.5" /> Đấu Trường
           </button>
         )}
-        {!isGuest && (
+        {!isGuest && (Boolean(currentUser?.isSuperAdmin) || Boolean(essayTownStudentAccess)) && (
           <button
             type="button"
             onClick={() => (onOpenEssayTown ? onOpenEssayTown() : (onOpenWorldHub ? onOpenWorldHub() : setView('ESSAY_TOWN')))}

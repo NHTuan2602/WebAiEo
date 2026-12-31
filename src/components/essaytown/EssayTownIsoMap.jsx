@@ -41,7 +41,7 @@ import {
   getDefaultUnlockedChunksByZone,
   isPositionUnlocked
 } from '../../services/zoneExpansionService';
-import { ESSAY_TOWN_PALETTE as P, ESSAY_TOWN_SPRITES, IsoSpriteOrFallback } from './essayTownSprites';
+import { ESSAY_TOWN_ASSET_VER, ESSAY_TOWN_PALETTE as P, ESSAY_TOWN_SPRITES, IsoSpriteOrFallback } from './essayTownSprites';
 
 // ==========================================
 // ESSAYTOWN DATA-DRIVEN 5-LAYER ISOMETRIC MAP
@@ -108,7 +108,7 @@ export function ChibiAvatarSvg({ avatar = {}, size = 64, className = '' }) {
   const isFemale = avatar.gender !== 'male';
 
   return (
-    <svg viewBox="0 0 80 96" width={size} height={size * 1.2} className={className} aria-label="Nhân vật EssayTown">
+    <svg viewBox="0 0 80 96" width={size} height={size * 1.2} className={className} aria-label="EssayTown Character">
       <ellipse cx="40" cy="88" rx="18" ry="5.5" fill={P.shadow} />
       <rect x="26" y="54" width="28" height="24" rx="11" fill={outfitColor} stroke={P.outline} strokeWidth="2.5" />
       {avatar.outfit === 'farmer' && (
@@ -1417,7 +1417,7 @@ export default function EssayTownIsoMap({
     const res = ESSAY_TOWN_RESIDENTS.find(r => r.id === itemId);
     if (res) {
       const lay = getZoneManifest('zone_1').residents?.[res.id];
-      return { id: res.id, label: `Nhà ${res.name}`, sprite: lay?.sprite || `resident_${res.id.replace('res_', '')}`, w: lay?.w || 124, h: lay?.h || 122, isResident: true };
+      return { id: res.id, label: `${res.name}'s House`, sprite: lay?.sprite || `resident_${res.id.replace('res_', '')}`, w: lay?.w || 124, h: lay?.h || 122, isResident: true };
     }
     return ESSAY_TOWN_DECORATIONS.find(d => d.id === itemId) || { id: itemId, label: itemId, w: 100, h: 100 };
   };
@@ -1448,7 +1448,7 @@ export default function EssayTownIsoMap({
   const startMovingEntity = (e, kind, id, w, h, curX, curY, itemId = '', label = '') => {
     if (!moveMode || isVisitMode || isViewedZoneLocked) return false;
     e.stopPropagation();
-    const resolvedLabel = label || (kind === 'plot' ? 'Ô đất trồng' : (kind === 'starter' ? 'Nhà Chính' : getPlacedMeta(itemId || id).label));
+    const resolvedLabel = label || (kind === 'plot' ? 'Crop Plot' : (kind === 'starter' ? 'Main House' : getPlacedMeta(itemId || id).label));
     const t = { kind, id, itemId: itemId || id, label: resolvedLabel, w, h, x: curX, y: curY, valid: true, reason: '' };
     movingTargetRef.current = t;
     setMovingTarget(t);
@@ -1472,7 +1472,7 @@ export default function EssayTownIsoMap({
       excludeKey: selectedEdit.id
     });
     if (!check.ok) {
-      onInvalidPlacement?.(check.reason || 'Không thể chỉnh thêm hướng này!');
+      onInvalidPlacement?.(check.reason || 'Cannot move further in this direction!');
       return;
     }
     setSelectedEdit(prev => (prev ? { ...prev, x: nextX, y: nextY } : null));
@@ -1482,7 +1482,7 @@ export default function EssayTownIsoMap({
   const handlePointerDown = (e) => {
     if (placingItemId && placingPlacement && !isVisitMode && !isViewedZoneLocked) {
       if (!placingPlacement.ok) {
-        onInvalidPlacement?.(placingPlacement.reason || 'Vị trí đặt không hợp lệ!');
+        onInvalidPlacement?.(placingPlacement.reason || 'Invalid placement spot!');
         return;
       }
       onPlaceItem?.(placingItemId, viewedZoneId, placingPlacement.x, placingPlacement.y, placeFlipped);
@@ -1556,7 +1556,7 @@ export default function EssayTownIsoMap({
       movingTargetRef.current = null;
       setMovingTarget(null);
       if (!done.valid) {
-        onInvalidPlacement?.(done.reason || 'Không thể đặt chồng lên vật thể khác!');
+        onInvalidPlacement?.(done.reason || 'Cannot place on top of another object!');
       } else {
         setSelectedEdit({ kind: done.kind, id: done.id, itemId: done.itemId, label: done.label, w: done.w, h: done.h, x: done.x, y: done.y });
         onMoveLayout?.(done.kind, done.id, done.x, done.y);
@@ -1632,7 +1632,7 @@ export default function EssayTownIsoMap({
         className={moveMode ? 'cursor-move' : 'cursor-pointer'}
         onPointerDown={e => startMovingEntity(e, 'starter', sh.id, sh.w, sh.h, pos.x, pos.y, sh.id, sh.label)}
         onClick={handleSpriteClick(() => !isVisitMode && onSelectStarterHouse?.(zoneId))}
-        onMouseEnter={e => showTip(sh.label, isVisitMode ? 'Ngôi nhà chính của thị trấn' : sh.desc, e)}
+        onMouseEnter={e => showTip(sh.label, isVisitMode ? 'Main town house' : sh.desc, e)}
         onMouseLeave={hideTip}
       >
         {(isTut || moveMode) && !isVisitMode && (
@@ -1656,7 +1656,7 @@ export default function EssayTownIsoMap({
           <g transform={`translate(${pos.x + sh.w / 2}, ${pos.y - 26})`} style={{ pointerEvents: 'none' }}>
             <g className="et-bubble-bounce">
               <rect x="-66" y="-18" width="132" height="28" rx="14" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
-              <text x="0" y="1" textAnchor="middle" fontSize="12" fontWeight="900" fill={P.outline}>Bấm vào đây!</text>
+              <text x="0" y="1" textAnchor="middle" fontSize="12" fontWeight="900" fill={P.outline}>Click here!</text>
             </g>
           </g>
         )}
@@ -1688,12 +1688,12 @@ export default function EssayTownIsoMap({
         onMouseEnter={e => showTip(
           `${b.label} · Lv.${facLv}/3`,
           isBuildingFactory
-            ? `Đang xây (${formatTimer(buildReadyAt, effectiveNow)})`
+            ? `Building (${formatTimer(buildReadyAt, effectiveNow)})`
             : isReadyToCollect
-              ? 'Thành phẩm đã xong! Bấm để thu hoạch'
+              ? 'Ready! Click to collect'
               : isCrafting
-                ? `Đang chế biến (${formatTimer(job.readyAtMs, effectiveNow)})`
-                : 'Bấm để bỏ nguyên liệu chế biến hoặc nâng cấp',
+                ? `Crafting (${formatTimer(job.readyAtMs, effectiveNow)})`
+                : 'Click to craft or upgrade',
           e
         )}
         onMouseLeave={hideTip}
@@ -1800,7 +1800,7 @@ export default function EssayTownIsoMap({
       <g
         key={plot.id}
         className={moveMode ? 'cursor-move' : 'cursor-pointer'}
-        onPointerDown={e => startMovingEntity(e, 'plot', plot.id, pw, ph, px, py, ESSAY_TOWN_PLOT_ITEM.id, 'Thửa ruộng')}
+        onPointerDown={e => startMovingEntity(e, 'plot', plot.id, pw, ph, px, py, ESSAY_TOWN_PLOT_ITEM.id, 'Crop Plot')}
         onClick={handleSpriteClick(() => handlePlotClick(plot))}
         onMouseEnter={e => showTip(tipTitle, tipSub, e)}
         onMouseLeave={hideTip}
@@ -2279,7 +2279,7 @@ export default function EssayTownIsoMap({
                         strokeLinejoin="round"
                       />
                       <image
-                        href={`/assets/essaytown/items/item_${prodId}.webp`}
+                        href={`/assets/essaytown/items/item_${prodId}.webp?v=${ESSAY_TOWN_ASSET_VER}`}
                         x="-13"
                         y="-30"
                         width="26"
@@ -2508,7 +2508,7 @@ export default function EssayTownIsoMap({
           className="absolute top-[102px] left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-2 px-4 py-2 rounded-2xl border-2 border-[#92400e] bg-[#fef3c7] text-[#451a03] text-xs font-extrabold shadow-[0_6px_18px_rgba(0,0,0,0.28)]"
           onPointerDown={e => e.stopPropagation()}
         >
-          <span>Liềm thu hoạch: Kéo qua ruộng chín để gặt (bỏ qua ô trống) · Còn {readyPlotsCount} ô</span>
+          <span>Harvest Sickle: Drag across ready crops (skips empty plots) · {readyPlotsCount} ready</span>
           <button
             type="button"
             onClick={() => {
@@ -2536,7 +2536,7 @@ export default function EssayTownIsoMap({
           <Hammer className="w-4 h-4" />
           <span>
             {placingPlacement.ok
-              ? `Đặt ${placingMeta?.label}: Hợp lệ · Chạm bản đồ để xây`
+              ? `Place ${placingMeta?.label}: Valid · Tap map to build`
               : placingPlacement.reason}
           </span>
           <button
@@ -2545,7 +2545,7 @@ export default function EssayTownIsoMap({
             className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl border text-[11px] ${
               placeFlipped ? 'bg-[#fde047] border-[#4e342e] text-[#4e342e]' : 'bg-white border-current'
             }`}
-            title="Xoay trái / phải (phím R)"
+            title="Flip left / right (R key)"
           >
             <RotateCw className="w-3 h-3" /> Xoay
           </button>
@@ -2554,14 +2554,14 @@ export default function EssayTownIsoMap({
             onClick={() => setSnapEnabled(s => !s)}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-white border border-current text-[11px]"
           >
-            <Grid3X3 className="w-3 h-3" /> Lưới: {snapEnabled ? 'BẬT' : 'TẮT'}
+            <Grid3X3 className="w-3 h-3" /> Grid: {snapEnabled ? 'ON' : 'OFF'}
           </button>
           <button
             type="button"
             onClick={onCancelPlace}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white border border-[#4e342e] text-[#4e342e] hover:bg-rose-50"
           >
-            <X className="w-3.5 h-3.5" /> Hủy
+            <X className="w-3.5 h-3.5" /> Cancel
           </button>
         </div>
       )}
@@ -2573,14 +2573,14 @@ export default function EssayTownIsoMap({
           onPointerDown={e => e.stopPropagation()}
         >
           <Move className="w-4 h-4" />
-          <span>Kéo thả sắp xếp (tự chặn chồng nhau &amp; lấn biên)</span>
+          <span>Drag to arrange (auto-prevents overlap &amp; bounds)</span>
           <button
             type="button"
             onClick={() => setPlaceFlipped(f => !f)}
             className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl border text-[11px] ${
               placeFlipped ? 'bg-[#fde047] border-[#4e342e] text-[#4e342e]' : 'bg-white border-current'
             }`}
-            title="Xoay trái / phải (phím R)"
+            title="Flip left / right (R key)"
           >
             <RotateCw className="w-3 h-3" /> Xoay
           </button>
@@ -2589,7 +2589,7 @@ export default function EssayTownIsoMap({
             onClick={() => setSnapEnabled(s => !s)}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-white border border-[#0369a1] text-[11px]"
           >
-            <Grid3X3 className="w-3 h-3" /> Lưới: {snapEnabled ? 'BẬT' : 'TẮT'}
+            <Grid3X3 className="w-3 h-3" /> Grid: {snapEnabled ? 'ON' : 'OFF'}
           </button>
           {onStoreAllLayout && (
             <button
@@ -2609,9 +2609,9 @@ export default function EssayTownIsoMap({
                   ? 'bg-[#be123c] border-[#881337] text-white'
                   : 'bg-[#ffe4e6] hover:bg-rose-200 border-[#be123c] text-[#9f1239]'
               }`}
-              title="Cất toàn bộ đồ trang trí, ruộng trống, nhà máy rảnh & nhà dân vào Túi Xây để sắp xếp lại"
+              title="Store all decorations, empty plots, idle factories & villager houses into Build Bag"
             >
-              <Package className="w-3 h-3" /> {confirmStoreAll ? 'Xác nhận cất hết?' : 'Cất hết vào Túi'}
+              <Package className="w-3 h-3" /> {confirmStoreAll ? 'Confirm Store All?' : 'Store All'}
             </button>
           )}
           <button
@@ -2812,7 +2812,7 @@ export default function EssayTownIsoMap({
           >
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fef3c7] border border-[#d97706] text-xs font-extrabold text-[#92400e]">
               {viewedZoneMeta.comingSoon ? <Sparkles className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-              <span>{viewedZoneMeta.comingSoon ? 'Coming Soon · Mùa cập nhật tới' : 'Vùng đất chưa mở khóa'}</span>
+              <span>{viewedZoneMeta.comingSoon ? 'Coming Soon · Next Season' : 'Locked Region'}</span>
             </div>
             <h2 className="text-lg font-extrabold">{viewedZoneMeta.name}</h2>
             <p className="text-xs font-semibold text-[#6d4c41]">{viewedZoneMeta.desc}</p>
@@ -2821,16 +2821,16 @@ export default function EssayTownIsoMap({
                 <div className="p-2.5 rounded-xl bg-[#fef3c7] border border-[#d97706]/40 text-xs font-bold space-y-1 text-left">
                   {prevZoneMeta && (
                     <p className={prevZoneUnlocked ? 'text-[#166534]' : 'text-[#9a3412]'}>
-                      {prevZoneUnlocked ? '✓' : '✗'} Đã mở {prevZoneMeta.shortName}
+                      {prevZoneUnlocked ? '✓' : '✗'} Unlocked {prevZoneMeta.shortName}
                     </p>
                   )}
                   {prevZoneMeta && prevZoneEssays.length > 0 && (
                     <p className={prevZoneEssaysOk ? 'text-[#166534]' : 'text-[#9a3412]'}>
-                      {prevZoneEssaysOk ? '✓' : '✗'} Hoàn thành {prevZoneMeta.shortName}: {prevZoneDoneCount}/{prevZoneEssays.length} bài
+                      {prevZoneEssaysOk ? '✓' : '✗'} Completed {prevZoneMeta.shortName}: {prevZoneDoneCount}/{prevZoneEssays.length} essays
                     </p>
                   )}
                   <p className={enoughCoinsForZone ? 'text-[#166534]' : 'text-[#9a3412]'}>
-                    {enoughCoinsForZone ? '✓' : '✗'} Chi phí mở: {viewedZoneMeta.unlockCost} Xu (hiện có {town?.coins ?? 0} Xu)
+                    {enoughCoinsForZone ? '✓' : '✗'} Unlock cost: {viewedZoneMeta.unlockCost} Coins (have {town?.coins ?? 0})
                   </p>
                 </div>
                 {!isVisitMode && (
@@ -2841,12 +2841,12 @@ export default function EssayTownIsoMap({
                     className="w-full py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:bg-stone-400 disabled:border-stone-500 disabled:shadow-none border-2 border-[#14532d] text-white text-xs font-extrabold shadow-[0_3px_0_#14532d]"
                   >
                     {canUnlockViewedZone
-                      ? `Mở khóa ngay (${viewedZoneMeta.unlockCost} Xu)`
+                      ? `Unlock Now (${viewedZoneMeta.unlockCost} Coins)`
                       : !prevZoneUnlocked
-                        ? `Mở khóa ${prevZoneMeta?.shortName || 'vùng trước'} trước`
+                        ? `Unlock ${prevZoneMeta?.shortName || 'previous town'} first`
                         : !prevZoneEssaysOk
-                          ? `Cần xong ${prevZoneEssays.length}/${prevZoneEssays.length} bài ${prevZoneMeta?.shortName}`
-                          : `Chưa đủ ${viewedZoneMeta.unlockCost} Xu`}
+                          ? `Complete ${prevZoneEssays.length}/${prevZoneEssays.length} ${prevZoneMeta?.shortName} essays`
+                          : `Need ${viewedZoneMeta.unlockCost} Coins`}
                   </button>
                 )}
               </>
@@ -2877,23 +2877,23 @@ export default function EssayTownIsoMap({
           onPointerDown={e => e.stopPropagation()}
         >
           <span className="px-2 py-0.5 rounded-lg bg-[#fef0ca] border border-[#4e342e]/30">{selectedEdit.label}</span>
-          <button type="button" onClick={() => nudgeSelectedEdit(-8, 0)} className="p-1.5 rounded-lg bg-white hover:bg-[#e0f2fe] border border-[#4e342e]/40" title="Dịch trái 8px">
+          <button type="button" onClick={() => nudgeSelectedEdit(-8, 0)} className="p-1.5 rounded-lg bg-white hover:bg-[#e0f2fe] border border-[#4e342e]/40" title="Nudge left 8px">
             <ArrowLeft className="w-3.5 h-3.5" />
           </button>
-          <button type="button" onClick={() => nudgeSelectedEdit(0, -8)} className="p-1.5 rounded-lg bg-white hover:bg-[#e0f2fe] border border-[#4e342e]/40" title="Dịch lên 8px">
+          <button type="button" onClick={() => nudgeSelectedEdit(0, -8)} className="p-1.5 rounded-lg bg-white hover:bg-[#e0f2fe] border border-[#4e342e]/40" title="Nudge up 8px">
             <ArrowUp className="w-3.5 h-3.5" />
           </button>
-          <button type="button" onClick={() => nudgeSelectedEdit(0, 8)} className="p-1.5 rounded-lg bg-white hover:bg-[#e0f2fe] border border-[#4e342e]/40" title="Dịch xuống 8px">
+          <button type="button" onClick={() => nudgeSelectedEdit(0, 8)} className="p-1.5 rounded-lg bg-white hover:bg-[#e0f2fe] border border-[#4e342e]/40" title="Nudge down 8px">
             <ArrowDown className="w-3.5 h-3.5" />
           </button>
-          <button type="button" onClick={() => nudgeSelectedEdit(8, 0)} className="p-1.5 rounded-lg bg-white hover:bg-[#e0f2fe] border border-[#4e342e]/40" title="Dịch phải 8px">
+          <button type="button" onClick={() => nudgeSelectedEdit(8, 0)} className="p-1.5 rounded-lg bg-white hover:bg-[#e0f2fe] border border-[#4e342e]/40" title="Nudge right 8px">
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
             onClick={() => onRotateLayout?.(selectedEdit.kind, selectedEdit.id)}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#fef08a] hover:bg-yellow-300 border border-[#4e342e]"
-            title="Xoay ngang trái / phải (phím R)"
+            title="Flip horizontally (R key)"
           >
             <RotateCw className="w-3.5 h-3.5" /> Xoay
           </button>
@@ -2905,9 +2905,9 @@ export default function EssayTownIsoMap({
                 setSelectedEdit(null);
               }}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#ffe4e6] hover:bg-rose-200 border border-[#be123c] text-[#9f1239]"
-              title="Thu hồi về Túi Xây để đặt lại sau"
+              title="Store in Build Bag to place later"
             >
-              <Package className="w-3.5 h-3.5" /> Cất vào Túi
+              <Package className="w-3.5 h-3.5" /> Store
             </button>
           )}
         </div>
@@ -2915,23 +2915,23 @@ export default function EssayTownIsoMap({
 
       {/* Camera & Move Controls (bottom-left) */}
       <div className="absolute bottom-3 left-3 flex items-center gap-1.5 z-20" onPointerDown={e => e.stopPropagation()}>
-        <button type="button" onClick={() => zoomBy(0.14)} className="p-2 rounded-xl bg-[#fff9ec]/95 border-2 border-[#4e342e] text-[#4e342e] hover:bg-[#fef0ca] shadow-[0_2px_0_#4e342e]" title="Phóng to">
+        <button type="button" onClick={() => zoomBy(0.14)} className="p-2 rounded-xl bg-[#fff9ec]/95 border-2 border-[#4e342e] text-[#4e342e] hover:bg-[#fef0ca] shadow-[0_2px_0_#4e342e]" title="Zoom in">
           <ZoomIn className="w-4 h-4" />
         </button>
-        <button type="button" onClick={() => zoomBy(-0.14)} className="p-2 rounded-xl bg-[#fff9ec]/95 border-2 border-[#4e342e] text-[#4e342e] hover:bg-[#fef0ca] shadow-[0_2px_0_#4e342e]" title="Thu nhỏ">
+        <button type="button" onClick={() => zoomBy(-0.14)} className="p-2 rounded-xl bg-[#fff9ec]/95 border-2 border-[#4e342e] text-[#4e342e] hover:bg-[#fef0ca] shadow-[0_2px_0_#4e342e]" title="Zoom out">
           <ZoomOut className="w-4 h-4" />
         </button>
-        <button type="button" onClick={resetCamera} className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#fff9ec]/95 border-2 border-[#4e342e] text-[#4e342e] hover:bg-[#fef0ca] text-xs font-extrabold shadow-[0_2px_0_#4e342e]" title="Đưa về trung tâm">
-          <LocateFixed className="w-3.5 h-3.5" /> Căn giữa
+        <button type="button" onClick={resetCamera} className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#fff9ec]/95 border-2 border-[#4e342e] text-[#4e342e] hover:bg-[#fef0ca] text-xs font-extrabold shadow-[0_2px_0_#4e342e]" title="Center view">
+          <LocateFixed className="w-3.5 h-3.5" /> Center
         </button>
         {!isVisitMode && !isViewedZoneLocked && hasFishingPier && (
           <button
             type="button"
             onClick={() => onOpenFishing?.()}
             className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#fde047] hover:bg-yellow-300 border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]"
-            title="Mở mini game Câu Cá Cầu Cảng"
+            title="Open Pier Fishing mini-game"
           >
-            🎣 Câu Cá
+            🎣 Fishing
           </button>
         )}
         {!isVisitMode && !isViewedZoneLocked && !moveMode && !placingItemId && readyPlotsCount > 0 && (
@@ -2953,9 +2953,9 @@ export default function EssayTownIsoMap({
                 ? 'bg-[#fde047] border-[#92400e] text-[#451a03]'
                 : 'bg-[#fef3c7]/95 border-[#92400e] text-[#78350f] hover:bg-[#fde68a]'
             }`}
-            title="Cầm liềm kéo thu hoạch nhanh (không chạm nhầm ô trống)"
+            title="Equip Harvest Sickle to swipe ready crops"
           >
-            Gặt liềm ({readyPlotsCount})
+            Sickle ({readyPlotsCount})
           </button>
         )}
         {!isVisitMode && !isViewedZoneLocked && (
@@ -2967,9 +2967,9 @@ export default function EssayTownIsoMap({
                 ? 'bg-[#bae6fd] border-[#0369a1] text-[#0c4a6e]'
                 : 'bg-[#fff9ec]/95 border-[#4e342e] text-[#4e342e] hover:bg-[#fef0ca]'
             }`}
-            title="Bật chế độ kéo thả sắp xếp bản đồ"
+            title="Toggle map layout edit mode"
           >
-            <Move className="w-3.5 h-3.5" /> {moveMode ? 'Đang sửa' : 'Sửa bố cục'}
+            <Move className="w-3.5 h-3.5" /> {moveMode ? 'Editing' : 'Edit Layout'}
           </button>
         )}
       </div>

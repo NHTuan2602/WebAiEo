@@ -109,13 +109,13 @@ const COMMON_TYPOS = {
 };
 
 const BASIC_GRAMMAR_RE = [
-  { re: /\bpeople\s+is\b/i, msg: 'Lỗi hòa hợp chủ ngữ - động từ: dùng "people are" thay vì "people is".' },
-  { re: /\bstudents\s+is\b/i, msg: 'Lỗi số nhiều: dùng "students are" thay vì "students is".' },
-  { re: /\bstudents\s+has\b/i, msg: 'Lỗi số nhiều: dùng "students have" thay vì "students has".' },
-  { re: /\bgovernments?\s+should\s+\w+ing\b/i, msg: 'Sau động từ khuyết thiếu "should" dùng động từ nguyên mẫu.' },
-  { re: /\bi\s+am\s+agree\b/i, msg: 'Dùng "I agree" thay vì "I am agree".' },
-  { re: /\bmore\s+better\b/i, msg: 'Không ghép "more better"; chỉ dùng "better".' },
-  { re: /\bdont\b|\bcant\b|\bwont\b|\bdidnt\b/i, msg: 'Trong IELTS Writing nên viết đầy đủ: do not, cannot, will not, did not.' }
+  { re: /\bpeople\s+is\b/i, msg: 'Subject-verb agreement: use "people are" instead of "people is".' },
+  { re: /\bstudents\s+is\b/i, msg: 'Plural agreement: use "students are" instead of "students is".' },
+  { re: /\bstudents\s+has\b/i, msg: 'Plural agreement: use "students have" instead of "students has".' },
+  { re: /\bgovernments?\s+should\s+\w+ing\b/i, msg: 'After modal "should", use the base verb form.' },
+  { re: /\bi\s+am\s+agree\b/i, msg: 'Use "I agree" instead of "I am agree".' },
+  { re: /\bmore\s+better\b/i, msg: 'Avoid "more better"; use "better".' },
+  { re: /\bdont\b|\bcant\b|\bwont\b|\bdidnt\b/i, msg: 'Use full academic forms in IELTS Writing: do not, cannot, will not, did not.' }
 ];
 
 const ACADEMIC_MARKERS = [
@@ -166,8 +166,8 @@ function sanitizeTutorialSteps(rawSteps) {
     const rawZone = String(s.targetZone || 'none').trim();
     cleaned.push({
       id: String(s.id || `step_${i + 1}`).trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || `step_${i + 1}`,
-      badge: String(s.badge || `Bước ${cleaned.length + 1}`).trim().slice(0, 24) || `Bước ${cleaned.length + 1}`,
-      title: title || `Bước ${cleaned.length + 1}`,
+      badge: String(s.badge || `Step ${cleaned.length + 1}`).trim().slice(0, 24) || `Step ${cleaned.length + 1}`,
+      title: title || `Step ${cleaned.length + 1}`,
       desc,
       targetZone: ALLOWED_TUTORIAL_TARGETS.has(rawZone) ? rawZone : 'none'
     });
@@ -205,9 +205,9 @@ function sanitizeCustomEssays(rawCustom) {
       cleaned.push({
         id: rawId || `${essayId}_s${order}`,
         order,
-        section: String(s.section || (phase === 'plant' ? 'Mở bài' : phase === 'deliver' ? 'Kết bài' : 'Thân bài')).trim().slice(0, 40),
+        section: String(s.section || (phase === 'plant' ? 'Introduction' : phase === 'deliver' ? 'Conclusion' : 'Body')).trim().slice(0, 40),
         phase,
-        actionLabel: String(s.actionLabel || 'Thực hiện nhiệm vụ').trim().slice(0, 60),
+        actionLabel: String(s.actionLabel || 'Complete task').trim().slice(0, 60),
         productReward: ESSAY_TOWN_PRODUCTS[s.productReward] ? s.productReward : (baseEssay?.productReward || 'tomato'),
         vi,
         modelEn,
@@ -1015,9 +1015,9 @@ export function gradeEssayTownSentenceDeterministic(sentence, userTextRaw) {
       score: 0,
       passed: false,
       tier: 'fail',
-      errors: ['Câu còn trống hoặc quá ngắn.'],
-      suggestion: 'Hãy dịch trọn vẹn ý câu tiếng Việt sang một câu tiếng Anh hoàn chỉnh.',
-      summaryVi: 'Chưa đạt (0 Xu): Vui lòng nhập câu tiếng Anh hoàn chỉnh.',
+      errors: ['Sentence is blank or too short.'],
+      suggestion: 'Translate the full Vietnamese prompt into a complete English sentence.',
+      summaryVi: 'Not passed (0 Coins): Please enter a complete English sentence.',
       source: 'deterministic'
     };
   }
@@ -1026,9 +1026,9 @@ export function gradeEssayTownSentenceDeterministic(sentence, userTextRaw) {
       score: 0,
       passed: false,
       tier: 'fail',
-      errors: ['Phát hiện ký tự tiếng Việt có dấu trong câu trả lời.'],
-      suggestion: 'Hãy viết hoàn toàn bằng tiếng Anh IELTS.',
-      summaryVi: 'Chưa đạt (0 Xu): Câu phải viết bằng tiếng Anh.',
+      errors: ['Vietnamese diacritic characters detected in your answer.'],
+      suggestion: 'Please write entirely in IELTS English.',
+      summaryVi: 'Not passed (0 Coins): Answer must be in English.',
       source: 'deterministic'
     };
   }
@@ -1040,9 +1040,9 @@ export function gradeEssayTownSentenceDeterministic(sentence, userTextRaw) {
       score: 0,
       passed: false,
       tier: 'fail',
-      errors: ['Câu chưa đủ cấu trúc chủ ngữ và vị ngữ (dưới 3 từ).'],
-      suggestion: 'Mở rộng thành câu đầy đủ theo gợi ý.',
-      summaryVi: 'Chưa đạt (0 Xu): Câu quá ngắn.',
+      errors: ['Sentence is too short (under 3 words).'],
+      suggestion: 'Expand into a full sentence using the hints.',
+      summaryVi: 'Not passed (0 Coins): Sentence is too short.',
       source: 'deterministic'
     };
   }
@@ -1053,9 +1053,9 @@ export function gradeEssayTownSentenceDeterministic(sentence, userTextRaw) {
       score: 0,
       passed: false,
       tier: 'fail',
-      errors: ['Nội dung có ký tự lặp vô nghĩa.'],
-      suggestion: 'Nhập câu tiếng Anh có nghĩa bám sát đề bài.',
-      summaryVi: 'Chưa đạt (0 Xu): Câu vô nghĩa.',
+      errors: ['Repeated or nonsensical characters detected.'],
+      suggestion: 'Write a meaningful English sentence matching the prompt.',
+      summaryVi: 'Not passed (0 Coins): Nonsensical input.',
       source: 'deterministic'
     };
   }
@@ -1080,11 +1080,11 @@ export function gradeEssayTownSentenceDeterministic(sentence, userTextRaw) {
       score: 0,
       passed: false,
       tier: 'fail',
-      errors: ['Nội dung chưa bám sát ý chính của câu tiếng Việt gốc.'],
+      errors: ['Content does not match the key meaning of the prompt.'],
       suggestion: sentence?.vocabHint
-        ? `Thử dùng các từ khóa: ${sentence.vocabHint}`
-        : 'Đọc kỹ câu gốc và dịch đầy đủ chủ đề chính.',
-      summaryVi: 'Chưa đạt (0 Xu): Câu lạc đề hoặc thiếu ý chính.',
+        ? `Try using these keywords: ${sentence.vocabHint}`
+        : 'Read the prompt carefully and translate the main idea.',
+      summaryVi: 'Not passed (0 Coins): Off-topic or missing key meaning.',
       source: 'deterministic'
     };
   }
@@ -1093,7 +1093,7 @@ export function gradeEssayTownSentenceDeterministic(sentence, userTextRaw) {
   const errors = [];
   for (const w of words) {
     if (COMMON_TYPOS[w]) {
-      errors.push(`Chính tả: "${w}" -> "${COMMON_TYPOS[w]}"`);
+      errors.push(`Spelling: "${w}" -> "${COMMON_TYPOS[w]}"`);
     }
   }
   for (const rule of BASIC_GRAMMAR_RE) {
@@ -1102,13 +1102,13 @@ export function gradeEssayTownSentenceDeterministic(sentence, userTextRaw) {
     }
   }
   if (/^[a-z]/.test(userText)) {
-    errors.push('Thiếu viết hoa chữ cái đầu câu.');
+    errors.push('Missing capital letter at the start of the sentence.');
   }
   if (!/[.!?]$/.test(userText)) {
-    errors.push('Thiếu dấu chấm kết thúc câu.');
+    errors.push('Missing ending punctuation mark.');
   }
   if (/\bi\b/.test(userText)) {
-    errors.push('Đại từ "I" cần viết hoa.');
+    errors.push('Pronoun "I" must be capitalized.');
   }
 
   const academicHits = ACADEMIC_MARKERS.filter(m => lower.includes(m)).length;
@@ -1135,16 +1135,16 @@ export function gradeEssayTownSentenceDeterministic(sentence, userTextRaw) {
 
   const tier = score >= 7 ? 'strong' : (score >= 4 ? 'fair' : 'weak');
   const summaryVi = tier === 'strong'
-    ? `Xuất sắc (${score}/10 Xu): Diễn đạt tự nhiên, chuẩn ngữ pháp và có từ vựng học thuật tốt.`
+    ? `Excellent (${score}/10 Coins): Natural phrasing, solid grammar, and strong academic vocabulary.`
     : tier === 'fair'
-    ? `Khá tốt (${score}/10 Xu): Đúng ý chính nhưng có thể nâng cấp collocation hoặc cấu trúc để đạt 7-10 Xu.`
-    : `Cơ bản (${score}/10 Xu): Cần sửa lỗi chính tả/ngữ pháp và bám sát ý chính hơn để đủ Xu mở Vùng 2.`;
+    ? `Good (${score}/10 Coins): Accurate core meaning; upgrade collocations or structure to reach 7-10 Coins.`
+    : `Basic (${score}/10 Coins): Fix spelling/grammar and follow the core meaning more closely.`;
 
   const suggestion = errors.length > 0
-    ? `Hãy sửa các lỗi đã nêu rồi viết lại để cộng bù thêm Xu (tối đa 10 Xu/câu).`
+    ? `Fix the listed issues and rewrite to earn extra Coins (up to 10/sentence).`
     : (score < 7 && sentence?.vocabHint
-      ? `Nâng cấp câu bằng cụm học thuật: ${sentence.vocabHint}`
-      : 'Câu viết rất tốt! Hãy hoàn thiện các câu còn lại để giao đơn hàng.');
+      ? `Upgrade your sentence with academic phrases: ${sentence.vocabHint}`
+      : 'Great sentence! Finish the remaining sentences to deliver the order.');
 
   return {
     score,
@@ -1183,18 +1183,19 @@ async function gradeSentenceWithCache({ store, sentence, userText, getEffectiveG
     const apiKey = getEffectiveGeminiKey();
     if (apiKey) {
       try {
-        const prompt = `Bạn là giám khảo IELTS Writing nghiêm khắc cho game EssayTown v2.
-Chấm câu dịch tiếng Việt -> tiếng Anh theo thang chặt 0-10 Xu:
-- 0 Xu: viết tiếng Việt, vô nghĩa, lạc đề.
-- 1-3 Xu: yếu/cơ bản (sai chính tả, sai ngữ pháp, thiếu ý chính).
-- 4-6 Xu: khá (đúng ý & ngữ pháp cơ bản nhưng diễn đạt đơn giản).
-- 7-10 Xu: tốt / Band 8.0-9.0 (chuẩn xác, mạch lạc, collocation hay).
+        const prompt = `You are a strict IELTS Writing examiner for EssayTown.
+Grade the Vietnamese -> English translation on a strict 0-10 Coins scale:
+- 0 Coins: contains Vietnamese, nonsensical, or off-topic.
+- 1-3 Coins: weak/basic (spelling/grammar errors or missing key idea).
+- 4-6 Coins: fair (accurate core meaning and basic grammar, simple phrasing).
+- 7-10 Coins: strong / Band 8.0-9.0 (accurate, cohesive, strong collocations).
+Write all feedback fields (errors, suggestion, summaryVi) concisely in English.
 
-Câu gốc tiếng Việt: "${sentence.vi}"
-Câu mẫu tham khảo: "${sentence.modelEn}"
-Câu học sinh viết: "${cleanText}"
+Vietnamese prompt: "${sentence.vi}"
+Reference model: "${sentence.modelEn}"
+Student answer: "${cleanText}"
 
-Trả về JSON duy nhất:
+Return ONLY JSON:
 {"score":0,"errors":["..."],"suggestion":"...","summaryVi":"..."}`;
         const aiRes = await callGeminiServerJson(apiKey, prompt, { temperature: 0.1, maxTokens: 320 });
         const parsedScore = Math.max(0, Math.min(10, Math.round(Number(aiRes?.score))));
@@ -1408,7 +1409,7 @@ export async function handleEssayTownRequest({
 
   // 1. Auth gate
   if (!viewer) {
-    sendJsonResponse(res, 401, { ok: false, error: 'Vui lòng đăng nhập để vào EssayTown.' });
+    sendJsonResponse(res, 401, { ok: false, error: 'Please sign in to access EssayTown.' });
     return true;
   }
 
@@ -1416,12 +1417,12 @@ export async function handleEssayTownRequest({
   const isStaff = isStaffViewer(viewer);
   const studentAccess = Boolean(store.essayTownConfig.studentAccess);
 
-  // 2. Strict LIVE lock for students & guests
-  if (!isStaff && !studentAccess) {
+  // 2. Strict LIVE lock for students, guests, and plain teachers
+  if (!isSuperAdmin && !studentAccess) {
     sendJsonResponse(res, 403, {
       ok: false,
       code: 'ESSAYTOWN_LOCKED',
-      error: 'EssayTown đang trong giai đoạn thử nghiệm nội bộ (Coming Soon).'
+      error: 'EssayTown is currently closed for maintenance.'
     });
     return true;
   }
@@ -1444,7 +1445,7 @@ export async function handleEssayTownRequest({
     // 2. POST /essaytown/admin/config
     if (req.method === 'POST' && reqUrl === '/essaytown/admin/config') {
       if (!isStaff) {
-        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Admin hoặc Giáo viên mới được cấu hình EssayTown.' });
+        sendJsonResponse(res, 403, { ok: false, error: 'Only Admins or Teachers can configure EssayTown.' });
         return true;
       }
       const body = await readJsonBody(req);
@@ -1453,7 +1454,7 @@ export async function handleEssayTownRequest({
           sendJsonResponse(res, 403, {
             ok: false,
             code: 'SUPER_ADMIN_ONLY',
-            error: 'Chỉ Quản trị viên tối cao (Super Admin) mới được bật/tắt quyền truy cập học sinh.'
+            error: 'Only Super Admin can toggle EssayTown access.'
           });
           return true;
         }
@@ -1476,7 +1477,7 @@ export async function handleEssayTownRequest({
     // 3. POST /essaytown/admin/reset-test (Admin & Teacher resets own town to Lv.1 for QA)
     if (req.method === 'POST' && reqUrl === '/essaytown/admin/reset-test') {
       if (!isStaff) {
-        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Admin hoặc Giáo viên mới có nút Reset thị trấn test.' });
+        sendJsonResponse(res, 403, { ok: false, error: 'Only Admins or Teachers can reset their test town.' });
         return true;
       }
       const keepCode = profile.friendCode;
@@ -1495,7 +1496,7 @@ export async function handleEssayTownRequest({
     // 4. POST /essaytown/admin/sandbox (Super Admin QA grant)
     if (req.method === 'POST' && reqUrl === '/essaytown/admin/sandbox') {
       if (!isSuperAdmin) {
-        sendJsonResponse(res, 403, { ok: false, code: 'SUPER_ADMIN_ONLY', error: 'Chỉ Super Admin mới dùng được Sandbox.' });
+        sendJsonResponse(res, 403, { ok: false, code: 'SUPER_ADMIN_ONLY', error: 'Super Admin required for Sandbox.' });
         return true;
       }
       const body = await readJsonBody(req);
@@ -1614,14 +1615,14 @@ export async function handleEssayTownRequest({
     // 5. POST /essaytown/admin/chains (Edit or reset essay sentences)
     if (req.method === 'POST' && reqUrl === '/essaytown/admin/chains') {
       if (!isStaff) {
-        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Admin hoặc Giáo viên mới sửa được bài luận.' });
+        sendJsonResponse(res, 403, { ok: false, error: 'Only Admins or Teachers can edit essays.' });
         return true;
       }
       const body = await readJsonBody(req);
       const essayId = String(body?.essayId || body?.chainId || '').trim();
       const base = ESSAY_TOWN_ESSAYS.find(e => e.id === essayId);
       if (!base) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy bài luận cần sửa.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Essay not found.' });
         return true;
       }
       if (!store.essayTownConfig.customEssays) store.essayTownConfig.customEssays = {};
@@ -1633,7 +1634,7 @@ export async function handleEssayTownRequest({
           const [vi, modelEn, vocabHint] = line.split('|').map(x => String(x || '').trim());
           return {
             id: `${essayId}_c${idx + 1}`,
-            section: idx < 2 ? 'Mở bài' : idx >= lines.length - 2 ? 'Kết bài' : 'Thân bài',
+            section: idx < 2 ? 'Introduction' : idx >= lines.length - 2 ? 'Conclusion' : 'Body',
             phase: idx < 2 ? 'plant' : idx >= lines.length - 2 ? 'deliver' : 'process',
             vi: vi || '',
             modelEn: modelEn || '',
@@ -1647,7 +1648,7 @@ export async function handleEssayTownRequest({
       } else if (Array.isArray(body?.sentences)) {
         const cleaned = sanitizeCustomEssays({ [essayId]: body.sentences });
         if (!cleaned[essayId]) {
-          sendJsonResponse(res, 400, { ok: false, error: 'Danh sách câu không hợp lệ.' });
+          sendJsonResponse(res, 400, { ok: false, error: 'Invalid sentence list.' });
           return true;
         }
         store.essayTownConfig.customEssays[essayId] = cleaned[essayId];
@@ -1660,7 +1661,7 @@ export async function handleEssayTownRequest({
     // 6. POST /essaytown/admin/test-grade
     if (req.method === 'POST' && reqUrl === '/essaytown/admin/test-grade') {
       if (!isStaff) {
-        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Admin hoặc Giáo viên mới dùng được bộ thử chấm điểm.' });
+        sendJsonResponse(res, 403, { ok: false, error: 'Only Admins or Teachers can use the grading tester.' });
         return true;
       }
       const body = await readJsonBody(req);
@@ -1748,7 +1749,7 @@ export async function handleEssayTownRequest({
     // 7a. POST /essaytown/tutorial/start (allows staff or Lv.1 players to replay 2s guided tutorial)
     if (req.method === 'POST' && reqUrl === '/essaytown/tutorial/start') {
       if (!isStaff && (Number(profile.townLevel || 1) > 1 || (profile.completedEssays || []).length > 0)) {
-        sendJsonResponse(res, 403, { ok: false, error: 'Hướng dẫn nhanh 2 giây chỉ dành cho tài khoản mới Lv.1 hoặc Admin/Giáo viên.' });
+        sendJsonResponse(res, 403, { ok: false, error: 'Fast 2s tutorial is only for new Lv.1 accounts or Admins/Teachers.' });
         return true;
       }
       profile.tutorialDone = false;
@@ -1788,7 +1789,7 @@ export async function handleEssayTownRequest({
       checkGroup('accessory', ESSAY_TOWN_WARDROBE.accessories, next.accessory);
 
       if (profile.coins < cost) {
-        sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu (cần ${cost} Xu, hiện có ${profile.coins} Xu).` });
+        sendJsonResponse(res, 400, { ok: false, error: `Not enough Coins (need ${cost}, have ${profile.coins}).` });
         return true;
       }
       profile.coins -= cost;
@@ -1807,11 +1808,11 @@ export async function handleEssayTownRequest({
       const userText = String(body?.text || '').trim();
       const sentence = sentenceMap.get(sentenceId);
       if (!sentence) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy câu dịch.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Sentence not found.' });
         return true;
       }
       if (!profile.unlockedEssays.includes(sentence.essayId)) {
-        sendJsonResponse(res, 403, { ok: false, error: 'Hãy mở khóa bài luận này trước khi dịch.' });
+        sendJsonResponse(res, 403, { ok: false, error: 'Unlock this essay before translating.' });
         return true;
       }
       const prevBest = Math.min(10, Math.max(0, Number(profile.sentenceScores?.[sentenceId] || 0)));
@@ -1829,8 +1830,8 @@ export async function handleEssayTownRequest({
             passed: true,
             tier: 'strong',
             errors: [],
-            suggestion: 'Câu này đã đạt tối đa 10/10 Xu.',
-            summaryVi: 'Đã đạt trọn 10/10 Xu! Không cộng thêm Xu nữa.',
+            suggestion: 'This sentence already reached the max 10/10 Coins.',
+            summaryVi: 'Already mastered (10/10 Coins)! No extra Coins awarded.',
             source: 'guard'
           },
           profile,
@@ -1850,9 +1851,9 @@ export async function handleEssayTownRequest({
             score: prevBest,
             passed: true,
             tier: prevBest >= 7 ? 'strong' : prevBest >= 4 ? 'fair' : 'weak',
-            errors: ['Câu này giống hệt câu bạn đã nộp trước đó.'],
-            suggestion: 'Hãy chỉnh sửa từ vựng/ngữ pháp để nâng điểm.',
-            summaryVi: `Giữ nguyên ${prevBest}/10 Xu (không cộng lặp câu cũ).`,
+            errors: ['This answer is identical to your previous submission.'],
+            suggestion: 'Improve vocabulary or grammar to raise your score.',
+            summaryVi: `Kept best score ${prevBest}/10 Coins (duplicate answer).`,
             source: 'guard'
           },
           profile,
@@ -1961,7 +1962,7 @@ export async function handleEssayTownRequest({
       const essayId = String(body?.essayId || '').trim();
       const essay = activeEssays.find(e => e.id === essayId);
       if (!essay) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy bài luận.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Essay not found.' });
         return true;
       }
       if (profile.unlockedEssays.includes(essayId)) {
@@ -1971,7 +1972,7 @@ export async function handleEssayTownRequest({
       if (essay.zoneId && !profile.unlockedZones.includes(essay.zoneId)) {
         sendJsonResponse(res, 400, {
           ok: false,
-          error: `Hãy mở khóa vùng đất chứa "${essay.shortTitle}" trước khi mở bài luận này.`
+          error: `Unlock the region for "${essay.shortTitle}" first.`
         });
         return true;
       }
@@ -1980,7 +1981,7 @@ export async function handleEssayTownRequest({
         if (prevEssay && !profile.completedEssays.includes(prevEssay.id)) {
           sendJsonResponse(res, 400, {
             ok: false,
-            error: `Hãy hoàn thành và giao đơn hàng "${prevEssay.shortTitle}" trước khi mở bài tiếp theo.`
+            error: `Complete and deliver "${prevEssay.shortTitle}" first.`
           });
           return true;
         }
@@ -1988,7 +1989,7 @@ export async function handleEssayTownRequest({
       if (profile.coins < essay.unlockCost) {
         sendJsonResponse(res, 400, {
           ok: false,
-          error: `Chưa đủ Xu để mở khóa "${essay.shortTitle}" (cần ${essay.unlockCost} Xu, hiện có ${profile.coins} Xu). Hãy viết lại câu điểm thấp lên 7-10 Xu!`
+          error: `Not enough Coins to unlock "${essay.shortTitle}" (need ${essay.unlockCost}, have ${profile.coins}).`
         });
         return true;
       }
@@ -2011,18 +2012,18 @@ export async function handleEssayTownRequest({
       const essayId = String(body?.essayId || '').trim();
       const essay = activeEssays.find(e => e.id === essayId);
       if (!essay) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy bài luận để giao đơn hàng.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Essay not found for delivery.' });
         return true;
       }
       if (!profile.unlockedEssays.includes(essayId)) {
-        sendJsonResponse(res, 403, { ok: false, error: 'Bài luận này chưa được mở khóa.' });
+        sendJsonResponse(res, 403, { ok: false, error: 'This essay is still locked.' });
         return true;
       }
       const prog = getEssayProgress(profile, essay);
       if (!prog.allDone) {
         sendJsonResponse(res, 400, {
           ok: false,
-          error: `Cần dịch đủ ${prog.total}/${prog.total} câu mới giao được đơn hàng (hiện đạt ${prog.scoredCount}/${prog.total}).`
+          error: `Translate all ${prog.total}/${prog.total} sentences before delivering (currently ${prog.scoredCount}/${prog.total}).`
         });
         return true;
       }
@@ -2083,11 +2084,11 @@ export async function handleEssayTownRequest({
       const zoneId = String(body?.zoneId || '').trim();
       const zone = ESSAY_TOWN_ZONES.find(z => z.id === zoneId);
       if (!zone) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vùng đất.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Region not found.' });
         return true;
       }
       if (zone.comingSoon) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Vùng đất này đang hoàn thiện (Coming Soon) cho mùa cập nhật tiếp theo.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'This region is coming soon.' });
         return true;
       }
       if (profile.unlockedZones.includes(zoneId)) {
@@ -2099,7 +2100,7 @@ export async function handleEssayTownRequest({
         if (!profile.unlockedZones.includes(zone.requiredZoneId)) {
           sendJsonResponse(res, 400, {
             ok: false,
-            error: `Phải mở khóa ${prevZoneMeta?.shortName || 'vùng trước'} trước khi mở ${zone.shortName}.`
+            error: `Unlock ${prevZoneMeta?.shortName || 'the previous region'} before ${zone.shortName}.`
           });
           return true;
         }
@@ -2108,7 +2109,7 @@ export async function handleEssayTownRequest({
         if (prevZoneEssays.length > 0 && prevZoneDone < prevZoneEssays.length) {
           sendJsonResponse(res, 400, {
             ok: false,
-            error: `Cần hoàn thành đủ ${prevZoneEssays.length}/${prevZoneEssays.length} bài luận ${prevZoneMeta?.shortName || 'vùng trước'} trước (hiện đạt ${prevZoneDone}/${prevZoneEssays.length}).`
+            error: `Complete all ${prevZoneEssays.length}/${prevZoneEssays.length} essays in ${prevZoneMeta?.shortName || 'the previous region'} first (${prevZoneDone}/${prevZoneEssays.length}).`
           });
           return true;
         }
@@ -2116,7 +2117,7 @@ export async function handleEssayTownRequest({
       if (profile.coins < zone.unlockCost) {
         sendJsonResponse(res, 400, {
           ok: false,
-          error: `Chưa đủ Xu mở ${zone.name} (cần ${zone.unlockCost} Xu, hiện có ${profile.coins} Xu).`
+          error: `Not enough Coins to unlock ${zone.name} (need ${zone.unlockCost}, have ${profile.coins}).`
         });
         return true;
       }
@@ -2156,7 +2157,7 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 400, {
           ok: false,
           code: 'TUTORIAL_BUY_JUICE_FIRST',
-          error: 'Đang hướng dẫn: hãy mua Nhà máy Nước ép (25 Xu) trước nhé!'
+          error: 'Tutorial: buy the Juice Factory (25 Coins) first!'
         });
         return true;
       }
@@ -2192,12 +2193,12 @@ export async function handleEssayTownRequest({
       if (itemType === 'seed') {
         const seed = ESSAY_TOWN_SEEDS[itemId];
         if (!seed) {
-          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy loại hạt giống.' });
+          sendJsonResponse(res, 404, { ok: false, error: 'Seed not found.' });
           return true;
         }
         const totalCost = seed.cost * qty;
         if (profile.coins < totalCost) {
-          sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu (cần ${totalCost} Xu, hiện có ${profile.coins} Xu).` });
+          sendJsonResponse(res, 400, { ok: false, error: `Not enough Coins (need ${totalCost}, have ${profile.coins}).` });
           return true;
         }
         profile.coins -= totalCost;
@@ -2210,16 +2211,16 @@ export async function handleEssayTownRequest({
       if (itemType === 'livestock') {
         const animal = ESSAY_TOWN_LIVESTOCK[itemId];
         if (!animal) {
-          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vật nuôi.' });
+          sendJsonResponse(res, 404, { ok: false, error: 'Livestock not found.' });
           return true;
         }
         const curCount = Number(profile.livestock[itemId] || 0);
         if (curCount >= animal.maxCount) {
-          sendJsonResponse(res, 400, { ok: false, error: `Chuồng ${animal.label} đã đạt tối đa ${animal.maxCount} con.` });
+          sendJsonResponse(res, 400, { ok: false, error: `${animal.label} pasture is full (max ${animal.maxCount}).` });
           return true;
         }
         if (profile.coins < animal.cost) {
-          sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu mua ${animal.label} (cần ${animal.cost} Xu).` });
+          sendJsonResponse(res, 400, { ok: false, error: `Not enough Coins to buy ${animal.label} (need ${animal.cost}).` });
           return true;
         }
         profile.coins -= animal.cost;
@@ -2233,11 +2234,11 @@ export async function handleEssayTownRequest({
         const totalPlotsCount = (profile.plots || []).length + Number(profile.buildBag?.plot_extra || 0);
         const maxAllowed = ESSAY_TOWN_DEFAULT_PLOTS.length + ESSAY_TOWN_PLOT_ITEM.maxExtraPlots;
         if (totalPlotsCount >= maxAllowed) {
-          sendJsonResponse(res, 400, { ok: false, error: `Đã đạt tối đa ${maxAllowed} thửa ruộng.` });
+          sendJsonResponse(res, 400, { ok: false, error: `Reached max ${maxAllowed} crop plots.` });
           return true;
         }
         if (profile.coins < ESSAY_TOWN_PLOT_ITEM.cost) {
-          sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu mua ${ESSAY_TOWN_PLOT_ITEM.label} (cần ${ESSAY_TOWN_PLOT_ITEM.cost} Xu).` });
+          sendJsonResponse(res, 400, { ok: false, error: `Not enough Coins to buy ${ESSAY_TOWN_PLOT_ITEM.label} (need ${ESSAY_TOWN_PLOT_ITEM.cost}).` });
           return true;
         }
         profile.coins -= ESSAY_TOWN_PLOT_ITEM.cost;
@@ -2250,20 +2251,20 @@ export async function handleEssayTownRequest({
       if (itemType === 'factory') {
         const building = ESSAY_TOWN_BUILDINGS.find(b => b.id === itemId);
         if (!building) {
-          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy nhà máy.' });
+          sendJsonResponse(res, 404, { ok: false, error: 'Factory not found.' });
           return true;
         }
         if (!profile.unlockedZones.includes(building.zoneId)) {
-          sendJsonResponse(res, 400, { ok: false, error: 'Hãy mở khóa vùng đất chứa nhà máy này trước.' });
+          sendJsonResponse(res, 400, { ok: false, error: 'Unlock this factory region first.' });
           return true;
         }
         if (profile.unlockedFactories.includes(itemId) || Number(profile.buildBag?.[itemId] || 0) > 0) {
-          sendJsonResponse(res, 400, { ok: false, error: `${building.label} đã được mua hoặc đã xây.` });
+          sendJsonResponse(res, 400, { ok: false, error: `${building.label} is already owned or built.` });
           return true;
         }
         const cost = Number(building.shopCost || 50);
         if (profile.coins < cost) {
-          sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu mua ${building.label} (cần ${cost} Xu, hiện có ${profile.coins} Xu).` });
+          sendJsonResponse(res, 400, { ok: false, error: `Not enough Coins to buy ${building.label} (need ${cost}, have ${profile.coins}).` });
           return true;
         }
         profile.coins -= cost;
@@ -2276,18 +2277,18 @@ export async function handleEssayTownRequest({
       if (itemType === 'decoration') {
         const deco = ESSAY_TOWN_DECORATIONS.find(d => d.id === itemId);
         if (!deco) {
-          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vật trang trí.' });
+          sendJsonResponse(res, 404, { ok: false, error: 'Decoration not found.' });
           return true;
         }
         const maxCount = Number(deco.maxCount || 5);
         const placedCount = (profile.placedItems || []).filter(it => it.itemId === itemId).length;
         const bagCount = Number(profile.buildBag?.[itemId] || 0);
         if (placedCount + bagCount >= maxCount) {
-          sendJsonResponse(res, 400, { ok: false, error: `Mỗi loại trang trí đặt tối đa ${maxCount} cái (${deco.label}).` });
+          sendJsonResponse(res, 400, { ok: false, error: `Max ${maxCount} of each decoration (${deco.label}).` });
           return true;
         }
         if (profile.coins < deco.cost) {
-          sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu mua ${deco.label} (cần ${deco.cost} Xu).` });
+          sendJsonResponse(res, 400, { ok: false, error: `Not enough Coins to buy ${deco.label} (need ${deco.cost}).` });
           return true;
         }
         profile.coins -= deco.cost;
@@ -2297,7 +2298,7 @@ export async function handleEssayTownRequest({
         return true;
       }
 
-      sendJsonResponse(res, 400, { ok: false, error: 'Loại vật phẩm không hợp lệ.' });
+      sendJsonResponse(res, 400, { ok: false, error: 'Invalid item type.' });
       return true;
     }
 
@@ -2308,27 +2309,27 @@ export async function handleEssayTownRequest({
       const seedId = String(body?.seedId || '').trim();
       const plot = (profile.plots || []).find(p => p.id === plotId);
       if (!plot) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy thửa ruộng.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Crop plot not found.' });
         return true;
       }
       const now = Date.now();
       if (Number(plot.readyBuildAtMs || 0) > now) {
         const remain = Math.ceil((plot.readyBuildAtMs - now) / 1000);
-        sendJsonResponse(res, 400, { ok: false, error: `Thửa ruộng đang xây (${remain}s nữa mới gieo được).` });
+        sendJsonResponse(res, 400, { ok: false, error: `Plot is still under construction (${remain}s left).` });
         return true;
       }
       if (plot.seedId) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Thửa ruộng này đang có cây trồng.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'This plot already has a crop.' });
         return true;
       }
       const seed = ESSAY_TOWN_SEEDS[seedId];
       if (!seed) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy loại hạt giống.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Seed not found.' });
         return true;
       }
       const haveSeeds = Number(profile.seeds?.[seedId] || 0);
       if (haveSeeds < 1) {
-        sendJsonResponse(res, 400, { ok: false, error: `Hết ${seed.label}. Hãy mua thêm trong Cửa Hàng hoặc dịch câu Mở bài!` });
+        sendJsonResponse(res, 400, { ok: false, error: `Out of ${seed.label}. Buy more in the Shop or translate intro sentences!` });
         return true;
       }
       profile.seeds[seedId] = haveSeeds - 1;
@@ -2391,21 +2392,21 @@ export async function handleEssayTownRequest({
       const buildingId = String(body?.buildingId || '').trim();
       const building = ESSAY_TOWN_BUILDINGS.find(b => b.id === buildingId);
       if (!building) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy nhà máy.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Factory not found.' });
         return true;
       }
       if (!profile.unlockedFactories.includes(buildingId)) {
-        sendJsonResponse(res, 403, { ok: false, error: `Chưa xây ${building.label}. Hãy mua trong Cửa Hàng & đặt lên bản đồ.` });
+        sendJsonResponse(res, 403, { ok: false, error: `${building.label} is not built yet. Buy it in the Shop and place it on the map.` });
         return true;
       }
       const now = Date.now();
       if (Number(profile.factoryBuildReadyAt?.[buildingId] || 0) > now) {
         const remain = Math.ceil((profile.factoryBuildReadyAt[buildingId] - now) / 1000);
-        sendJsonResponse(res, 400, { ok: false, error: `${building.label} đang xây dựng (${remain}s nữa mới chế biến được).` });
+        sendJsonResponse(res, 400, { ok: false, error: `${building.label} is under construction (${remain}s left).` });
         return true;
       }
       if (profile.factoryJobs?.[buildingId]) {
-        sendJsonResponse(res, 400, { ok: false, error: `${building.label} đang có đơn chế biến.` });
+        sendJsonResponse(res, 400, { ok: false, error: `${building.label} is already crafting.` });
         return true;
       }
       const inputId = building.inputProductId || 'tomato';
@@ -2413,7 +2414,7 @@ export async function handleEssayTownRequest({
       const have = Number(profile.inventory?.[inputId] || 0);
       if (have < inputQty) {
         const inputLabel = ESSAY_TOWN_PRODUCTS[inputId]?.label || inputId;
-        sendJsonResponse(res, 400, { ok: false, error: `Cần ${inputQty} ${inputLabel} trong kho để chế biến (hiện có ${have}). Hãy trồng/thu hoạch trước!` });
+        sendJsonResponse(res, 400, { ok: false, error: `Need ${inputQty} ${inputLabel} in Barn (have ${have}). Harvest first!` });
         return true;
       }
       profile.inventory[inputId] = have - inputQty;
@@ -2434,13 +2435,13 @@ export async function handleEssayTownRequest({
       const buildingId = String(body?.buildingId || '').trim();
       const job = profile.factoryJobs?.[buildingId];
       if (!job) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Nhà máy này hiện không có thành phẩm đang chế biến.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'No active crafting job at this factory.' });
         return true;
       }
       const now = Date.now();
       if (Number(job.readyAtMs || 0) > now) {
         const remain = Math.ceil((job.readyAtMs - now) / 1000);
-        sendJsonResponse(res, 400, { ok: false, error: `Chưa chế biến xong! Còn ${remain} giây nữa.` });
+        sendJsonResponse(res, 400, { ok: false, error: `Not ready yet! ${remain}s remaining.` });
         return true;
       }
       const prodId = job.productId;
@@ -2466,17 +2467,17 @@ export async function handleEssayTownRequest({
       const buildingId = String(body?.buildingId || '').trim();
       const building = ESSAY_TOWN_BUILDINGS.find(b => b.id === buildingId);
       if (!building) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy nhà máy.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Factory not found.' });
         return true;
       }
       if (!profile.unlockedFactories.includes(buildingId)) {
-        sendJsonResponse(res, 400, { ok: false, error: `Hãy mua và đặt ${building.label} lên bản đồ trước khi nâng cấp.` });
+        sendJsonResponse(res, 400, { ok: false, error: `Buy and place ${building.label} before upgrading.` });
         return true;
       }
       if (!profile.factoryLevels) profile.factoryLevels = {};
       const curLv = Math.max(1, Math.min(3, Number(profile.factoryLevels[buildingId] || 1)));
       if (curLv >= 3) {
-        sendJsonResponse(res, 400, { ok: false, error: `${building.label} đã đạt cấp tối đa Lv.3!` });
+        sendJsonResponse(res, 400, { ok: false, error: `${building.label} is already max level Lv.3!` });
         return true;
       }
       const essay = activeEssays.find(e => e.id === building.essayId);
@@ -2488,7 +2489,7 @@ export async function handleEssayTownRequest({
           essayId: building.essayId,
           requiredSentences: 4,
           currentSentences: prog.scoredCount,
-          error: `Cần dịch tối thiểu 4/8 câu trong "${essay?.shortTitle || 'Bài luận'}" để nâng cấp ${building.label} lên Lv.2 (hiện đạt ${prog.scoredCount}/8).`
+          error: `Translate at least 4/8 sentences in "${essay?.shortTitle || 'Essay'}" to upgrade ${building.label} to Lv.2 (${prog.scoredCount}/8).`
         });
         return true;
       }
@@ -2499,7 +2500,7 @@ export async function handleEssayTownRequest({
           essayId: building.essayId,
           requiredSentences: prog.total || 8,
           currentSentences: prog.scoredCount,
-          error: `Cần hoàn thành & giao đủ ${prog.total || 8}/${prog.total || 8} câu (TB >= 7.0/10) để nâng cấp lên Lv.3!`
+          error: `Complete all ${prog.total || 8}/${prog.total || 8} sentences (avg >= 7.0/10) to upgrade to Lv.3!`
         });
         return true;
       }
@@ -2523,11 +2524,11 @@ export async function handleEssayTownRequest({
       const zoneId = String(body?.zoneId || 'zone_1').trim();
       const bagQty = Number(profile.buildBag?.[itemId] || 0);
       if (bagQty < 1) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Vật phẩm này không còn trong Túi Xây.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Item is no longer in your Build Bag.' });
         return true;
       }
       if (!profile.unlockedZones.includes(zoneId)) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Không thể đặt vật phẩm lên vùng đất chưa mở khóa.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Cannot place items in a locked region.' });
         return true;
       }
       const now = Date.now();
@@ -2540,7 +2541,7 @@ export async function handleEssayTownRequest({
       const factoryMeta = ESSAY_TOWN_BUILDINGS.find(fb => fb.id === itemId);
       if (factoryMeta) {
         if (factoryMeta.zoneId !== zoneId) {
-          sendJsonResponse(res, 400, { ok: false, error: `Hãy chuyển sang đúng vùng đất để đặt ${factoryMeta.label}!` });
+          sendJsonResponse(res, 400, { ok: false, error: `Switch to the matching region to place ${factoryMeta.label}!` });
           return true;
         }
         const fp = getEssayTownItemFootprint('building', itemId);
@@ -2583,7 +2584,7 @@ export async function handleEssayTownRequest({
       const residentMeta = ESSAY_TOWN_RESIDENTS.find(r => r.id === itemId);
       if (residentMeta) {
         if (zoneId !== 'zone_1') {
-          sendJsonResponse(res, 400, { ok: false, error: `Hãy chuyển sang Town 1: Sunvale để đặt nhà ${residentMeta.name}!` });
+          sendJsonResponse(res, 400, { ok: false, error: `Switch to Town 1: Sunvale to place ${residentMeta.name}'s House!` });
           return true;
         }
         const fp = getEssayTownItemFootprint('resident', itemId);
@@ -2629,7 +2630,7 @@ export async function handleEssayTownRequest({
 
       if (isPlot) {
         if ((profile.plots || []).length >= 15) {
-          sendJsonResponse(res, 400, { ok: false, error: 'Đã đạt giới hạn 15 thửa ruộng trên bản đồ.' });
+          sendJsonResponse(res, 400, { ok: false, error: 'Reached limit of 15 crop plots on the map.' });
           return true;
         }
         profile.buildBag[itemId] = bagQty - 1;
@@ -2654,11 +2655,11 @@ export async function handleEssayTownRequest({
 
       const deco = ESSAY_TOWN_DECORATIONS.find(d => d.id === itemId);
       if (!deco) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vật phẩm xây dựng.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Buildable item not found.' });
         return true;
       }
       if ((profile.placedItems || []).length >= 45) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Đã đạt giới hạn 45 công trình trang trí đặt thêm.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Reached limit of 45 placed decorations.' });
         return true;
       }
       profile.buildBag[itemId] = bagQty - 1;
@@ -2686,7 +2687,7 @@ export async function handleEssayTownRequest({
       const kind = String(body?.kind || '').trim();
       const id = String(body?.id || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
       if (!id) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Thiếu mã vật thể cần di chuyển.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Missing object ID to move.' });
         return true;
       }
       const b = ESSAY_TOWN_WORLD_BOUNDS;
@@ -2695,7 +2696,7 @@ export async function handleEssayTownRequest({
       if (kind === 'plot') {
         const pl = (profile.plots || []).find(p => p.id === id);
         if (!pl) {
-          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy thửa ruộng.' });
+          sendJsonResponse(res, 404, { ok: false, error: 'Crop plot not found.' });
           return true;
         }
         const fp = getEssayTownItemFootprint('plot', ESSAY_TOWN_PLOT_ITEM.id);
@@ -2709,7 +2710,7 @@ export async function handleEssayTownRequest({
       } else if (kind === 'placed') {
         const it = (profile.placedItems || []).find(p => p.uid === id);
         if (!it) {
-          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vật phẩm trang trí.' });
+          sendJsonResponse(res, 404, { ok: false, error: 'Decoration not found.' });
           return true;
         }
         const fp = getEssayTownItemFootprint('placed', it.itemId);
@@ -2734,13 +2735,13 @@ export async function handleEssayTownRequest({
           profile.customPositions = {};
         }
         if (!profile.customPositions[id] && Object.keys(profile.customPositions).length >= 40) {
-          sendJsonResponse(res, 400, { ok: false, error: 'Đã đạt giới hạn lưu vị trí tùy chỉnh.' });
+          sendJsonResponse(res, 400, { ok: false, error: 'Custom layout limit reached.' });
           return true;
         }
         const prevFlip = Boolean(profile.customPositions[id]?.flip);
         profile.customPositions[id] = prevFlip ? { x, y, flip: true } : { x, y };
       } else {
-        sendJsonResponse(res, 400, { ok: false, error: 'Loại vật thể không hợp lệ.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Invalid object type.' });
         return true;
       }
       save();
@@ -2754,14 +2755,14 @@ export async function handleEssayTownRequest({
       const kind = String(body?.kind || '').trim();
       const id = String(body?.id || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
       if (!id) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Thiếu mã vật thể cần xoay.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Missing object ID to flip.' });
         return true;
       }
       let flipped = false;
       if (kind === 'plot') {
         const pl = (profile.plots || []).find(p => p.id === id);
         if (!pl) {
-          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy thửa ruộng.' });
+          sendJsonResponse(res, 404, { ok: false, error: 'Crop plot not found.' });
           return true;
         }
         flipped = !pl.flip;
@@ -2770,7 +2771,7 @@ export async function handleEssayTownRequest({
       } else if (kind === 'placed') {
         const it = (profile.placedItems || []).find(p => p.uid === id);
         if (!it) {
-          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vật phẩm trang trí.' });
+          sendJsonResponse(res, 404, { ok: false, error: 'Decoration not found.' });
           return true;
         }
         flipped = !it.flip;
@@ -2782,7 +2783,7 @@ export async function handleEssayTownRequest({
         }
         const cur = profile.customPositions[id];
         if (!cur && Object.keys(profile.customPositions).length >= 40) {
-          sendJsonResponse(res, 400, { ok: false, error: 'Đã đạt giới hạn lưu vị trí tùy chỉnh.' });
+          sendJsonResponse(res, 400, { ok: false, error: 'Custom layout limit reached.' });
           return true;
         }
         const starter = Object.values(ESSAY_TOWN_STARTER_HOUSES).find(h => h.id === id);
@@ -2792,7 +2793,7 @@ export async function handleEssayTownRequest({
         flipped = !cur?.flip;
         profile.customPositions[id] = flipped ? { x, y, flip: true } : { x, y };
       } else {
-        sendJsonResponse(res, 400, { ok: false, error: 'Loại vật thể không hợp lệ.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Invalid object type.' });
         return true;
       }
       save();
@@ -2810,7 +2811,7 @@ export async function handleEssayTownRequest({
       if (kind === 'placed') {
         const idx = (profile.placedItems || []).findIndex(p => p.uid === id);
         if (idx < 0) {
-          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vật phẩm trang trí.' });
+          sendJsonResponse(res, 404, { ok: false, error: 'Decoration not found.' });
           return true;
         }
         const [removed] = profile.placedItems.splice(idx, 1);
@@ -2823,16 +2824,16 @@ export async function handleEssayTownRequest({
       if (kind === 'plot') {
         const plots = profile.plots || [];
         if (plots.length <= 1) {
-          sendJsonResponse(res, 400, { ok: false, error: 'Phải giữ lại ít nhất 1 thửa ruộng trên bản đồ.' });
+          sendJsonResponse(res, 400, { ok: false, error: 'Must keep at least 1 crop plot on the map.' });
           return true;
         }
         const idx = plots.findIndex(p => p.id === id);
         if (idx < 0) {
-          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy thửa ruộng.' });
+          sendJsonResponse(res, 404, { ok: false, error: 'Crop plot not found.' });
           return true;
         }
         if (plots[idx].seedId) {
-          sendJsonResponse(res, 400, { ok: false, error: 'Hãy thu hoạch cây trên ô đất này trước khi cất vào Túi Xây.' });
+          sendJsonResponse(res, 400, { ok: false, error: 'Harvest the crop on this plot before storing it.' });
           return true;
         }
         plots.splice(idx, 1);
@@ -2845,15 +2846,15 @@ export async function handleEssayTownRequest({
       if (kind === 'building') {
         const idx = (profile.unlockedFactories || []).indexOf(id);
         if (idx < 0) {
-          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy nhà máy này trên bản đồ.' });
+          sendJsonResponse(res, 404, { ok: false, error: 'Factory not found on map.' });
           return true;
         }
         if (Number(profile.factoryBuildReadyAt?.[id] || 0) > Date.now()) {
-          sendJsonResponse(res, 400, { ok: false, error: 'Nhà máy đang xây dựng, hãy chờ hoàn tất trước khi cất vào Túi!' });
+          sendJsonResponse(res, 400, { ok: false, error: 'Wait until construction finishes before storing this factory!' });
           return true;
         }
         if (profile.factoryJobs?.[id]) {
-          sendJsonResponse(res, 400, { ok: false, error: 'Hãy thu hoạch thành phẩm trước khi cất nhà máy vào Túi Xây!' });
+          sendJsonResponse(res, 400, { ok: false, error: 'Collect ready/crafting items before storing this factory!' });
           return true;
         }
         profile.unlockedFactories.splice(idx, 1);
@@ -2869,7 +2870,7 @@ export async function handleEssayTownRequest({
       if (kind === 'resident') {
         const idx = (profile.unlockedResidents || []).indexOf(id);
         if (idx < 0) {
-          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy nhà cư dân này trên bản đồ.' });
+          sendJsonResponse(res, 404, { ok: false, error: 'Villager house not found on map.' });
           return true;
         }
         profile.unlockedResidents.splice(idx, 1);
@@ -2880,7 +2881,7 @@ export async function handleEssayTownRequest({
         return true;
       }
 
-      sendJsonResponse(res, 400, { ok: false, error: 'Chỉ có thể cất nhà máy, nhà cư dân, thửa ruộng trống hoặc đồ trang trí.' });
+      sendJsonResponse(res, 400, { ok: false, error: 'Only factories, villager houses, empty plots, or decorations can be stored.' });
       return true;
     }
 
@@ -2964,8 +2965,8 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 400, {
           ok: false,
           error: skippedBusyCount > 0
-            ? 'Các công trình còn lại đang sản xuất hoặc trồng cây, hãy thu hoạch trước khi cất!'
-            : 'Không còn công trình nào có thể cất vào Túi ở vùng này.'
+            ? 'Remaining items are busy crafting or growing. Harvest them first!'
+            : 'No items left to store in this region.'
         });
         return true;
       }
@@ -2982,12 +2983,12 @@ export async function handleEssayTownRequest({
       const qty = Math.max(1, Math.min(50, Math.floor(Number(body?.qty) || 1)));
       const product = ESSAY_TOWN_PRODUCTS[productId];
       if (!product) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy nông sản.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Product not found.' });
         return true;
       }
       const have = Number(profile.inventory[productId] || 0);
       if (have < qty) {
-        sendJsonResponse(res, 400, { ok: false, error: `Không đủ ${product.label} trong kho (hiện có ${have}).` });
+        sendJsonResponse(res, 400, { ok: false, error: `Not enough ${product.label} in Barn (have ${have}).` });
         return true;
       }
       // Anti-soft-lock tutorial guard: keep at least 2 tomatoes for juice_factory crafting!
@@ -2995,7 +2996,7 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 400, {
           ok: false,
           code: 'TUTORIAL_KEEP_TOMATOES',
-          error: 'Đang hướng dẫn: chỉ bán 1 Cà chua thôi, giữ lại 2 quả để bỏ vào Nhà máy Nước ép ở bước tiếp theo nhé!'
+          error: 'Tutorial: sell only 1 Tomato and keep 2 for the Juice Factory!'
         });
         return true;
       }
@@ -3016,7 +3017,7 @@ export async function handleEssayTownRequest({
       const hintType = String(body?.hintType || '').trim();
       const sentence = sentenceMap.get(sentenceId);
       if (!sentence || !ESSAY_TOWN_HINT_COSTS[hintType]) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Gợi ý không hợp lệ.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Invalid hint type.' });
         return true;
       }
       const unlocked = Array.isArray(profile.hintsUnlocked[sentenceId]) ? [...profile.hintsUnlocked[sentenceId]] : [];
@@ -3029,7 +3030,7 @@ export async function handleEssayTownRequest({
       const isFreeRescue = hintType === 'model' && fails >= ESSAY_TOWN_RESCUE_FAIL_THRESHOLD && profile.coins < ESSAY_TOWN_HINT_COSTS.model;
       const cost = isFreeRescue ? 0 : ESSAY_TOWN_HINT_COSTS[hintType];
       if (profile.coins < cost) {
-        sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu mua gợi ý (cần ${cost} Xu).` });
+        sendJsonResponse(res, 400, { ok: false, error: `Not enough Coins for hint (need ${cost}).` });
         return true;
       }
       profile.coins -= cost;
@@ -3046,12 +3047,12 @@ export async function handleEssayTownRequest({
       const body = await readJsonBody(req);
       const code = String(body?.friendCode || '').trim().toUpperCase();
       if (code === profile.friendCode) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Không thể tự kết bạn với chính mình.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Cannot add yourself as a friend.' });
         return true;
       }
       const target = findTownByFriendCode(store, code);
       if (!target) {
-        sendJsonResponse(res, 404, { ok: false, error: `Không tìm thấy thị trấn có mã "${code}".` });
+        sendJsonResponse(res, 404, { ok: false, error: `No town found with code "${code}".` });
         return true;
       }
       if (!profile.friends.includes(target.friendCode)) {
@@ -3071,7 +3072,7 @@ export async function handleEssayTownRequest({
     if (req.method === 'GET' && visitMatch) {
       const target = findTownByFriendCode(store, visitMatch[1]);
       if (!target) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy thị trấn để ghé thăm.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Town not found.' });
         return true;
       }
       const today = getTodayIsoDate();
@@ -3095,11 +3096,11 @@ export async function handleEssayTownRequest({
     if (req.method === 'POST' && giftMatch) {
       const target = findTownByFriendCode(store, giftMatch[1]);
       if (!target) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy thị trấn bạn bè.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Friend town not found.' });
         return true;
       }
       if (target.friendCode === profile.friendCode) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Không thể tự tặng hạt giống cho chính mình.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Cannot gift seeds to yourself.' });
         return true;
       }
       const today = getTodayIsoDate();
@@ -3109,14 +3110,14 @@ export async function handleEssayTownRequest({
       if (profile.giftLog.targets.includes(target.friendCode)) {
         sendJsonResponse(res, 429, {
           ok: false,
-          error: 'Hôm nay bạn đã gửi tặng hạt giống cho người bạn này rồi.'
+          error: 'You already gifted seeds to this friend today.'
         });
         return true;
       }
       if (profile.giftLog.count >= ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY) {
         sendJsonResponse(res, 429, {
           ok: false,
-          error: `Đã đạt giới hạn tặng hạt giống hôm nay (${ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY}/${ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY} bạn).`
+          error: `Daily seed gift limit reached (${ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY}/${ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY}).`
         });
         return true;
       }
@@ -3150,7 +3151,7 @@ export async function handleEssayTownRequest({
     // 19. POST /essaytown/tournaments (create)
     if (req.method === 'POST' && reqUrl === '/essaytown/tournaments') {
       if (!isStaff) {
-        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Admin hoặc Giáo viên mới tạo được giải đấu.' });
+        sendJsonResponse(res, 403, { ok: false, error: 'Only Admins or Teachers can create tournaments.' });
         return true;
       }
       const body = await readJsonBody(req);
@@ -3163,7 +3164,7 @@ export async function handleEssayTownRequest({
           return {
             id: `t_s${i + 1}`,
             order: i + 1,
-            section: `Câu ${i + 1}`,
+            section: `Sentence ${i + 1}`,
             vi: vi || line,
             modelEn: modelEn || vi || line,
             keywords: (modelEn || vi || '').toLowerCase().match(/[a-z]{4,}/g)?.slice(0, 8) || []
@@ -3173,14 +3174,14 @@ export async function handleEssayTownRequest({
         sentences = (essay?.sentences || []).map(s => ({ ...s }));
       }
       if (sentences.length === 0) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Giải đấu cần ít nhất 1 câu.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Tournament needs at least 1 sentence.' });
         return true;
       }
       const durationDays = Math.max(1, Math.min(60, Math.floor(Number(body?.durationDays) || 7)));
       const now = Date.now();
       const t = {
         id: `t_${now.toString(36)}_${crypto.randomBytes(2).toString('hex')}`,
-        title: String(body?.title || 'Đấu Giải EssayTown').trim().slice(0, 100),
+        title: String(body?.title || 'EssayTown Tournament').trim().slice(0, 100),
         essayId: essay?.id || 'z1_e01_education',
         status: ['active', 'paused'].includes(body?.status) ? body.status : 'active',
         createdAtMs: now,
@@ -3206,12 +3207,12 @@ export async function handleEssayTownRequest({
     const tStatusMatch = reqUrl.match(/^\/essaytown\/tournaments\/([A-Za-z0-9_-]+)\/status$/);
     if (req.method === 'POST' && tStatusMatch) {
       if (!isStaff) {
-        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Hội trưởng mới chỉnh được trạng thái giải.' });
+        sendJsonResponse(res, 403, { ok: false, error: 'Only tournament hosts can update status.' });
         return true;
       }
       const t = store.essayTownTournaments.find(x => x.id === tStatusMatch[1]);
       if (!t) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy giải đấu.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Tournament not found.' });
         return true;
       }
       const body = await readJsonBody(req);
@@ -3226,11 +3227,11 @@ export async function handleEssayTownRequest({
     if (req.method === 'POST' && tStartMatch) {
       const t = store.essayTownTournaments.find(x => x.id === tStartMatch[1]);
       if (!t) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy giải đấu.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Tournament not found.' });
         return true;
       }
       if (t.status !== 'active') {
-        sendJsonResponse(res, 400, { ok: false, error: 'Giải đấu hiện không mở.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Tournament is not open.' });
         return true;
       }
       if (!t.entries[viewer.username]) {
@@ -3253,18 +3254,18 @@ export async function handleEssayTownRequest({
     if (req.method === 'POST' && tSubMatch) {
       const t = store.essayTownTournaments.find(x => x.id === tSubMatch[1]);
       if (!t || t.status !== 'active') {
-        sendJsonResponse(res, 400, { ok: false, error: 'Giải đấu không hoạt động.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Tournament is not active.' });
         return true;
       }
       const entry = t.entries[viewer.username];
       if (!entry) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Hãy bấm "Vào Đấu Giải" trước.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Click "Join Tournament" first.' });
         return true;
       }
       const body = await readJsonBody(req);
       const sentence = (t.sentences || []).find(s => s.id === body?.sentenceId);
       if (!sentence) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy câu thi.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Tournament sentence not found.' });
         return true;
       }
       const graded = await gradeSentenceWithCache({
@@ -3294,12 +3295,12 @@ export async function handleEssayTownRequest({
     const tFinMatch = reqUrl.match(/^\/essaytown\/tournaments\/([A-Za-z0-9_-]+)\/finalize$/);
     if (req.method === 'POST' && tFinMatch) {
       if (!isStaff) {
-        sendJsonResponse(res, 403, { ok: false, error: 'Chỉ Hội trưởng mới được tổng kết & phát thưởng giải đấu.' });
+        sendJsonResponse(res, 403, { ok: false, error: 'Only tournament hosts can finalize and pay prizes.' });
         return true;
       }
       const t = store.essayTownTournaments.find(x => x.id === tFinMatch[1]);
       if (!t) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy giải đấu.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Tournament not found.' });
         return true;
       }
       if (t.finalized) {
@@ -3344,7 +3345,7 @@ export async function handleEssayTownRequest({
     // 24. POST /essaytown/fishing/cast (Zone 3 Pier Fishing Minigame)
     if (req.method === 'POST' && reqUrl === '/essaytown/fishing/cast') {
       if (!profile.unlockedZones.includes('zone_3')) {
-        sendJsonResponse(res, 403, { ok: false, error: 'Hãy mở khóa Vùng 3: Bến Cảng Hải Âu để câu cá!' });
+        sendJsonResponse(res, 403, { ok: false, error: 'Unlock Town 3: Gull Pier to go fishing!' });
         return true;
       }
       const today = getTodayIsoDate();
@@ -3352,7 +3353,7 @@ export async function handleEssayTownRequest({
       if (fishToday.count >= ESSAY_TOWN_MAX_FISH_PER_DAY) {
         sendJsonResponse(res, 429, {
           ok: false,
-          error: `Hôm nay bạn đã câu đủ ${ESSAY_TOWN_MAX_FISH_PER_DAY}/${ESSAY_TOWN_MAX_FISH_PER_DAY} con cá. Mai quay lại nhé!`
+          error: `Daily fishing limit reached (${ESSAY_TOWN_MAX_FISH_PER_DAY}/${ESSAY_TOWN_MAX_FISH_PER_DAY}). Come back tomorrow!`
         });
         return true;
       }
@@ -3397,14 +3398,14 @@ export async function handleEssayTownRequest({
       const hitQuality = ['perfect', 'good', 'miss'].includes(body?.hitQuality) ? body.hitQuality : 'miss';
       const pending = pendingFishingCasts.get(viewer.username);
       if (!pending || pending.castId !== castId) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Lượt câu không hợp lệ hoặc đã kết thúc. Hãy thả câu lại!' });
+        sendJsonResponse(res, 400, { ok: false, error: 'Fishing cast expired or invalid. Cast again!' });
         return true;
       }
       pendingFishingCasts.delete(viewer.username);
       const now = Date.now();
       const fishMeta = ESSAY_TOWN_FISH_TYPES[pending.fishId] || ESSAY_TOWN_FISH_TYPES.fish_mackerel;
       if (now > pending.expiresAtMs) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Cá đã bơi đi mất vì hết giờ! Hãy thả câu lại.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'The fish got away! Cast again.' });
         return true;
       }
       const today = getTodayIsoDate();
@@ -3429,7 +3430,7 @@ export async function handleEssayTownRequest({
       if (profile.fishingLog.count >= ESSAY_TOWN_MAX_FISH_PER_DAY) {
         sendJsonResponse(res, 429, {
           ok: false,
-          error: `Hôm nay bạn đã câu đủ ${ESSAY_TOWN_MAX_FISH_PER_DAY}/${ESSAY_TOWN_MAX_FISH_PER_DAY} con cá!`
+          error: `Daily fishing limit reached (${ESSAY_TOWN_MAX_FISH_PER_DAY}/${ESSAY_TOWN_MAX_FISH_PER_DAY})!`
         });
         return true;
       }
@@ -3962,7 +3963,7 @@ export async function handleEssayTownRequest({
     sendJsonResponse(res, 404, { ok: false, error: 'EssayTown endpoint does not exist.' });
     return true;
   } catch (err) {
-    sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Lỗi xử lý EssayTown.' });
+    sendJsonResponse(res, 400, { ok: false, error: err?.message || 'EssayTown request failed.' });
     return true;
   }
 }

@@ -92,7 +92,7 @@ export default function EssayTownCurriculumModal({
       {
         id: `${activeChain.id.slice(0, 3)}_c${seq}_${Date.now().toString(36).slice(-4)}`,
         order: seq,
-        section: `Câu ${seq}`,
+        section: `Sentence ${seq}`,
         vi: '',
         modelEn: '',
         vocabHint: '',
@@ -161,7 +161,7 @@ export default function EssayTownCurriculumModal({
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span>Quản lý Bộ Đề (7 Vùng)</span>
+            <span>Manage Essays</span>
           </button>
           <button
             type="button"
@@ -173,13 +173,13 @@ export default function EssayTownCurriculumModal({
             }`}
           >
             <FlaskConical className="w-3.5 h-3.5" />
-            <span>Cơ chế chấm &amp; Test chấm thử</span>
+            <span>Grading &amp; Sandbox Tester</span>
           </button>
         </div>
 
         <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#fef3d6] dark:bg-[#18181B] border border-[#4e342e]/30 font-bold text-[#4e342e] dark:text-[#fde68a]">
           <ShieldCheck className="w-3.5 h-3.5 text-[#15803d]" />
-          <span>{graderMode === 'gemini_ai' ? 'Đang bật: Gemini AI + Bộ lọc ngữ pháp' : 'Đang bật: Chấm quy tắc (Từ khóa + Chính tả)'}</span>
+          <span>{graderMode === 'gemini_ai' ? 'Active: Gemini AI + Grammar Filter' : 'Active: Rule-based (Keywords + Spelling)'}</span>
         </span>
       </div>
 
@@ -203,7 +203,7 @@ export default function EssayTownCurriculumModal({
               <span className="opacity-80">({(ch.sentences || []).length})</span>
               {modified && (
                 <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${active ? 'bg-[#fde047] text-[#4e342e]' : 'bg-amber-100 text-amber-800'}`}>
-                  Đã sửa
+                  Edited
                 </span>
               )}
             </button>
@@ -218,16 +218,16 @@ export default function EssayTownCurriculumModal({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-extrabold text-[#4e342e] dark:text-[#FAFAFA] flex items-center gap-1.5">
                 <Upload className="w-3.5 h-3.5 text-[#0369A1]" />
-                <span>Nhập nhanh hàng loạt (mỗi dòng: Câu Tiếng Việt | Câu Tiếng Anh mẫu | Gợi ý từ vựng)</span>
+                <span>Bulk Import (per line: Vietnamese Prompt | English Model | Vocab Hint)</span>
               </p>
-              <span className="text-[11px] opacity-75">Tối đa 24 câu/vùng · Tự động tách từ khóa</span>
+              <span className="text-[11px] opacity-75">Max 24 sentences/essay · Auto keywords</span>
             </div>
             <textarea
               rows={3}
               data-testid="curriculum-bulk-input"
               value={bulkLines}
               onChange={e => setBulkLines(e.target.value)}
-              placeholder="Ví dụ: Chính phủ nên đầu tư vào giao thông công cộng. | Governments should invest in public transport. | invest in, public transport"
+              placeholder="Example: Chinh phu nen dau tu vao giao thong cong cong. | Governments should invest in public transport. | invest in, public transport"
               className="w-full rounded-lg border-2 border-[#4e342e]/25 px-2.5 py-2 text-xs bg-white dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA]"
             />
             <div className="flex flex-wrap gap-2">
@@ -239,7 +239,7 @@ export default function EssayTownCurriculumModal({
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#22c55e] hover:bg-[#16a34a] disabled:opacity-45 text-white font-bold"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Thêm vào cuối vùng này</span>
+                <span>Append to Essay</span>
               </button>
               <button
                 type="button"
@@ -247,7 +247,7 @@ export default function EssayTownCurriculumModal({
                 onClick={() => handleBulk('replace')}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#d97706] hover:bg-[#b45309] disabled:opacity-45 text-white font-bold"
               >
-                <span>Thay toàn bộ câu vùng này</span>
+                <span>Replace All Sentences</span>
               </button>
             </div>
           </div>
@@ -262,7 +262,7 @@ export default function EssayTownCurriculumModal({
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#bbf7d0] hover:bg-[#86efac] border-2 border-[#4e342e] text-[#14532d] font-extrabold disabled:opacity-45"
               >
                 <Plus className="w-3.5 h-3.5" />
-                <span>Thêm 1 câu mới</span>
+                <span>Add 1 Sentence</span>
               </button>
               {isCustom && (
                 <button
@@ -273,7 +273,7 @@ export default function EssayTownCurriculumModal({
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white hover:bg-[#fef3d6] border-2 border-[#4e342e]/35 text-[#6d4c41] font-bold"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Khôi phục đề gốc</span>
+                  <span>Restore Default</span>
                 </button>
               )}
             </div>
@@ -285,7 +285,7 @@ export default function EssayTownCurriculumModal({
               className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#fde047] hover:bg-[#facc15] disabled:opacity-45 border-2 border-[#4e342e] text-[#4e342e] font-extrabold shadow-[0_2px_0_#4e342e]"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{dirty ? 'Lưu bộ đề *' : 'Lưu bộ đề'}</span>
+              <span>{dirty ? 'Save Essay *' : 'Save Essay'}</span>
             </button>
           </div>
 
@@ -302,15 +302,15 @@ export default function EssayTownCurriculumModal({
                       type="text"
                       value={s.section || ''}
                       onChange={e => handleFieldChange(idx, 'section', e.target.value)}
-                      placeholder="Phần (vd: Mở bài)"
+                      placeholder="Section (e.g. Introduction)"
                       className="px-2 py-1 rounded border border-[#4e342e]/25 text-xs bg-[#fffdf7] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA] w-36"
                     />
                   </div>
                   <div className="flex items-center gap-1">
-                    <button type="button" disabled={idx === 0} onClick={() => handleMove(idx, -1)} className="p-1 rounded bg-[#fef3d6] border border-[#4e342e]/30 disabled:opacity-35" title="Lên">
+                    <button type="button" disabled={idx === 0} onClick={() => handleMove(idx, -1)} className="p-1 rounded bg-[#fef3d6] border border-[#4e342e]/30 disabled:opacity-35" title="Move Up">
                       <ArrowUp className="w-3.5 h-3.5" />
                     </button>
-                    <button type="button" disabled={idx === draftSentences.length - 1} onClick={() => handleMove(idx, 1)} className="p-1 rounded bg-[#fef3d6] border border-[#4e342e]/30 disabled:opacity-35" title="Xuống">
+                    <button type="button" disabled={idx === draftSentences.length - 1} onClick={() => handleMove(idx, 1)} className="p-1 rounded bg-[#fef3d6] border border-[#4e342e]/30 disabled:opacity-35" title="Move Down">
                       <ArrowDown className="w-3.5 h-3.5" />
                     </button>
                     <button
@@ -321,7 +321,7 @@ export default function EssayTownCurriculumModal({
                         setDraftSentences(prev => prev.filter((_, i) => i !== idx));
                       }}
                       className="p-1 rounded bg-rose-100 text-rose-700 border border-rose-300 disabled:opacity-35"
-                      title="Xóa câu"
+                      title="Delete sentence"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -331,14 +331,14 @@ export default function EssayTownCurriculumModal({
                   rows={2}
                   value={s.vi || ''}
                   onChange={e => handleFieldChange(idx, 'vi', e.target.value)}
-                  placeholder="Câu tiếng Việt nguồn..."
+                  placeholder="Source Vietnamese prompt..."
                   className="w-full rounded-lg border border-[#4e342e]/25 px-2.5 py-1.5 text-xs bg-[#fffdf7] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA]"
                 />
                 <textarea
                   rows={2}
                   value={s.modelEn || ''}
                   onChange={e => handleFieldChange(idx, 'modelEn', e.target.value)}
-                  placeholder="Câu tiếng Anh mẫu chuẩn Band 8-9..."
+                  placeholder="Band 8-9 model English sentence..."
                   className="w-full rounded-lg border border-[#4e342e]/25 px-2.5 py-1.5 text-xs font-medium bg-[#f0f9ff] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA]"
                 />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -346,14 +346,14 @@ export default function EssayTownCurriculumModal({
                     type="text"
                     value={s.vocabHint || ''}
                     onChange={e => handleFieldChange(idx, 'vocabHint', e.target.value)}
-                    placeholder="Gợi ý từ vựng (15 Xu)..."
+                    placeholder="Vocab hint (15 Coins)..."
                     className="rounded-lg border border-[#4e342e]/25 px-2.5 py-1 text-xs bg-white dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA]"
                   />
                   <input
                     type="text"
                     value={s.keywordsText || ''}
                     onChange={e => handleFieldChange(idx, 'keywordsText', e.target.value)}
-                    placeholder="Từ khóa chấm điểm (cách dấu phẩy)..."
+                    placeholder="Grading keywords (comma separated)..."
                     className="rounded-lg border border-[#4e342e]/25 px-2.5 py-1 text-xs bg-white dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA]"
                   />
                 </div>
@@ -366,21 +366,21 @@ export default function EssayTownCurriculumModal({
           {/* Anti-exploit & grading rules explainer */}
           <div className="rounded-xl bg-[#fef3d6] dark:bg-[#18181B] border-2 border-[#4e342e]/25 dark:border-[#27272A] p-3 space-y-1.5">
             <p className="font-extrabold text-[#4e342e] dark:text-[#FAFAFA]">
-              Quy tắc chấm &amp; chống gian lận hiện hành:
+              Active Grading &amp; Anti-Farm Rules:
             </p>
             <ul className="list-disc pl-4 space-y-0.5 text-[11px] leading-relaxed text-[#6d4c41] dark:text-[#A1A1AA]">
-              <li><strong>0 Xu:</strong> Bỏ trống, có dấu tiếng Việt, dưới 4 từ, gõ bừa hoặc lạc đề hoàn toàn.</li>
-              <li><strong>1-5 Xu:</strong> Có ý chính nhưng sai chính tả, ngữ pháp hoặc hòa hợp chủ vị.</li>
-              <li><strong>6-8 Xu:</strong> Đúng nghĩa, ngữ pháp ổn; đạt 8-10 Xu giúp giảm thời gian cây chín (-30s / -45s).</li>
-              <li><strong>9-10 Xu:</strong> Chuẩn xác, mạch lạc, dùng từ học thuật Band 8.0-9.0.</li>
-              <li><strong>Chống farm đáp án lặp lại:</strong> Chặn nộp lại y hệt bản cũ (<code>DUPLICATE_ANSWER</code>), khóa câu đã đạt 10/10 (<code>ALREADY_MASTERED</code>), và tăng tốc chỉ kích hoạt khi đạt mốc điểm mới &ge; 8/10.</li>
+              <li><strong>0 Coins:</strong> Blank, Vietnamese diacritics, under 4 words, gibberish, or off-topic.</li>
+              <li><strong>1-5 Coins:</strong> Main idea present, with spelling, grammar, or subject-verb errors.</li>
+              <li><strong>6-8 Coins:</strong> Accurate meaning and solid grammar; 8-10 Coins triggers crop speedup (-30s / -45s).</li>
+              <li><strong>9-10 Coins:</strong> Accurate, cohesive, academic Band 8.0-9.0 phrasing.</li>
+              <li><strong>Anti-farm:</strong> Rejects identical resubmissions (<code>DUPLICATE_ANSWER</code>), locks 10/10 mastered sentences (<code>ALREADY_MASTERED</code>), and only grants speedup on new &ge; 8/10 milestones.</li>
             </ul>
           </div>
 
           <form onSubmit={handleRunTest} className="rounded-xl bg-white dark:bg-[#18181B] border-2 border-[#4e342e]/25 dark:border-[#27272A] p-3.5 space-y-2.5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div className="space-y-1">
-                <label className="font-bold">Chọn câu có sẵn trong vùng</label>
+                <label className="font-bold">Select an existing sentence</label>
                 <select
                   value={testSentenceId}
                   onChange={e => {
@@ -395,7 +395,7 @@ export default function EssayTownCurriculumModal({
                   }}
                   className="w-full rounded-lg border border-[#4e342e]/25 px-2.5 py-1.5 bg-[#fffdf7] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA]"
                 >
-                  <option value="">-- Tự nhập câu bên dưới --</option>
+                  <option value="">-- Enter custom sentence below --</option>
                   {(activeChain?.sentences || []).map(s => (
                     <option key={s.id} value={s.id}>
                       #{s.order}: {String(s.vi || '').slice(0, 56)}...
@@ -404,7 +404,7 @@ export default function EssayTownCurriculumModal({
                 </select>
               </div>
               <div className="text-[11px] flex items-end text-[#6d4c41] dark:text-[#A1A1AA]">
-                Test chấm thử KHÔNG cộng/trừ Xu hay làm thay đổi hồ sơ người chơi.
+                Test grading does NOT award Coins or modify player profiles.
               </div>
             </div>
 
@@ -413,14 +413,14 @@ export default function EssayTownCurriculumModal({
                 rows={2}
                 value={testVi}
                 onChange={e => { setTestVi(e.target.value); setTestSentenceId(''); }}
-                placeholder="Câu tiếng Việt nguồn..."
+                placeholder="Source Vietnamese prompt..."
                 className="w-full rounded-lg border border-[#4e342e]/25 px-2.5 py-1.5 bg-[#fffdf7] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA]"
               />
               <textarea
                 rows={2}
                 value={testModelEn}
                 onChange={e => { setTestModelEn(e.target.value); setTestSentenceId(''); }}
-                placeholder="Câu tiếng Anh mẫu (Band 8-9)..."
+                placeholder="Band 8-9 model English sentence..."
                 className="w-full rounded-lg border border-[#4e342e]/25 px-2.5 py-1.5 bg-[#f0f9ff] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA]"
               />
             </div>
@@ -430,7 +430,7 @@ export default function EssayTownCurriculumModal({
               data-testid="curriculum-test-input"
               value={testUserText}
               onChange={e => setTestUserText(e.target.value)}
-              placeholder="Nhập câu học sinh viết để kiểm tra hệ thống chấm điểm..."
+              placeholder="Enter student answer to test the grader..."
               className="w-full rounded-lg border-2 border-[#0369A1]/40 px-2.5 py-2 bg-white dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA]"
             />
 
@@ -441,7 +441,7 @@ export default function EssayTownCurriculumModal({
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-45 text-white font-extrabold"
             >
               {testing ? <Loader2 className="w-4 h-4 animate-spin" /> : <FlaskConical className="w-4 h-4" />}
-              <span>{testing ? 'Đang chấm thử...' : 'Chấm thử ngay'}</span>
+              <span>{testing ? 'Grading...' : 'Test Grade Now'}</span>
             </button>
           </form>
 
@@ -457,10 +457,10 @@ export default function EssayTownCurriculumModal({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-extrabold inline-flex items-center gap-1.5">
                   {testResult.grade.passed ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
-                  Điểm: {testResult.grade.score}/10 Xu ({testResult.grade.level})
+                  Score: {testResult.grade.score}/10 Coins ({testResult.grade.level})
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-white/85 border border-current text-[10px] font-extrabold">
-                  Nguồn: {testResult.grade.gradedBy === 'ai' ? 'Gemini AI' : 'Quy tắc'}
+                  Source: {testResult.grade.gradedBy === 'ai' ? 'Gemini AI' : 'Rules'}
                   {testResult.grade.cached ? ' · Cache' : ''}
                 </span>
               </div>
@@ -472,7 +472,7 @@ export default function EssayTownCurriculumModal({
               {testResult.grade.suggestionVi && <p className="text-[11px] font-semibold">{testResult.grade.suggestionVi}</p>}
               {testResult.deterministic && testResult.grade.gradedBy === 'ai' && (
                 <p className="text-[10px] opacity-80 pt-1 border-t border-current/20">
-                  Điểm quy tắc tham khảo: {testResult.deterministic.score}/10 ({testResult.deterministic.level})
+                  Rule-based reference score: {testResult.deterministic.score}/10 ({testResult.deterministic.level})
                 </p>
               )}
             </div>

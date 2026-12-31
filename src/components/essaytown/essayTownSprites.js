@@ -35,7 +35,9 @@ export const ESSAY_TOWN_PALETTE = {
   shadow: 'rgba(78, 52, 46, 0.24)'
 };
 
-export const ESSAY_TOWN_SPRITES = {
+export const ESSAY_TOWN_ASSET_VER = '20260420v4';
+
+const RAW_ESSAY_TOWN_SPRITES = {
   // Full-bleed sunlit watercolor themed zone map backdrops
   world_map_v2_bg: '/assets/essaytown/world_map_v2_bg.webp',
   world_zone2_autumn_bg: '/assets/essaytown/world_zone2_autumn_bg.webp',
@@ -134,6 +136,10 @@ export const ESSAY_TOWN_SPRITES = {
   worker_basket: '/assets/essaytown/worker_basket.webp',
   worker_engineer: '/assets/essaytown/worker_engineer.webp'
 };
+
+export const ESSAY_TOWN_SPRITES = Object.fromEntries(
+  Object.entries(RAW_ESSAY_TOWN_SPRITES).map(([k, v]) => [k, `${v}?v=${ESSAY_TOWN_ASSET_VER}`])
+);
 
 export function IsoSpriteOrFallback({
   spriteKey,

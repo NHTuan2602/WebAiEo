@@ -52,7 +52,7 @@ export default function EssayTownTranslationPanel({
   if (!chain || !activeSentence) {
     return (
       <div className="p-4 rounded-xl bg-[#fff8e7] border-2 border-[#4e342e]/25 text-xs font-semibold text-[#6d4c41]">
-        Bấm vào một nhà máy hoặc nhà cư dân trên bản đồ để bắt đầu dịch câu.
+        Click a factory or villager house on the map to start translating.
       </div>
     );
   }

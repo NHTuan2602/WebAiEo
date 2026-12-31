@@ -504,7 +504,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 35,
     sentences: [
       {
-        id: 'e01_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Gieo hạt cà chua',
+        id: 'e01_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Plant Tomato Seeds',
         productReward: 'tomato',
         vi: 'Việc chính phủ có nên chi trả toàn bộ học phí đại học cho sinh viên hay không vẫn đang được tranh luận sôi nổi.',
         modelEn: 'Whether governments should cover full university tuition fees for students remains a widely debated issue.',
@@ -513,7 +513,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['government', 'governments', 'tuition', 'university', 'students', 'debated', 'fees']
       },
       {
-        id: 'e01_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Tưới nước & chăm luống',
+        id: 'e01_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Water & Tend Plot',
         productReward: 'tomato',
         vi: 'Tôi tin rằng lợi ích của việc miễn học phí đại học vượt xa gánh nặng tài chính trước mắt.',
         modelEn: 'I firmly believe that the long-term benefits of tuition-free higher education far outweigh its immediate financial burden.',
@@ -522,7 +522,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['believe', 'benefits', 'tuition', 'education', 'outweigh', 'financial', 'burden']
       },
       {
-        id: 'e01_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Hái cà chua vào xưởng',
+        id: 'e01_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Harvest Tomatoes to Mill',
         productReward: 'tomato_juice',
         vi: 'Thứ nhất, giáo dục miễn phí giúp thu hẹp bất bình đẳng giữa sinh viên giàu và sinh viên có hoàn cảnh khó khăn.',
         modelEn: 'Firstly, free education narrows the inequality gap between wealthy students and those from disadvantaged backgrounds.',
@@ -531,7 +531,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['firstly', 'free', 'education', 'inequality', 'gap', 'wealthy', 'disadvantaged', 'students']
       },
       {
-        id: 'e01_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Rửa sạch cà chua chín',
+        id: 'e01_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Wash Ripe Tomatoes',
         productReward: 'tomato_juice',
         vi: 'Nhiều học sinh xuất sắc không thể vào đại học chỉ vì gia đình không đủ khả năng đóng học phí.',
         modelEn: 'Many talented young people cannot attend university simply because their families cannot afford the high tuition fees.',
@@ -540,7 +540,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['talented', 'university', 'families', 'afford', 'tuition', 'fees', 'cannot']
       },
       {
-        id: 'e01_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Vận hành máy ép nước',
+        id: 'e01_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Run Juice Press',
         productReward: 'tomato_juice',
         vi: 'Thứ hai, lực lượng lao động có trình độ cao thúc đẩy tăng trưởng kinh tế và tạo ra nguồn thu thuế lớn hơn.',
         modelEn: 'Secondly, a highly educated workforce drives economic growth and generates substantially higher tax revenues.',
@@ -549,7 +549,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['secondly', 'educated', 'workforce', 'economic', 'growth', 'tax', 'revenue', 'revenues']
       },
       {
-        id: 'e01_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Đóng chai nước ép tươi',
+        id: 'e01_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Bottle Fresh Juice',
         productReward: 'tomato_juice',
         vi: 'Nhờ đó, ngân sách nhà nước đầu tư hôm nay sẽ sớm được hoàn lại thông qua năng suất xã hội tăng lên.',
         modelEn: 'Consequently, public investment today is eventually repaid through stronger social productivity and innovation.',
@@ -558,7 +558,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['consequently', 'public', 'investment', 'repaid', 'productivity', 'innovation', 'society']
       },
       {
-        id: 'e01_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Xếp chai lên xe giao hàng',
+        id: 'e01_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Load Bottles onto Truck',
         productReward: 'tomato_juice',
         vi: 'Tóm lại, miễn học phí đại học tạo ra cơ hội công bằng cho mọi tài năng trẻ phát triển hết tiềm năng.',
         modelEn: 'In conclusion, abolishing university tuition fees ensures fair opportunities for talented youths to fulfil their potential.',
@@ -567,7 +567,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'tuition', 'opportunities', 'talented', 'potential', 'fair', 'university']
       },
       {
-        id: 'e01_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Nhà máy Nước ép',
+        id: 'e01_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Juice Factory',
         productReward: 'tomato_juice',
         vi: 'Về lâu dài, chính sách này vừa nâng cao dân trí vừa xây dựng nền kinh tế tri thức vững mạnh.',
         modelEn: 'In the long run, this policy both elevates public knowledge and builds a resilient knowledge-based economy.',
@@ -595,7 +595,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 45,
     sentences: [
       {
-        id: 'e02_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Gieo thêm luống cà chua',
+        id: 'e02_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Plant More Tomatoes',
         productReward: 'tomato',
         vi: 'Béo phì và lối sống ít vận động đang trở thành vấn đề sức khỏe nghiêm trọng tại nhiều thành phố lớn.',
         modelEn: 'Obesity and sedentary lifestyles are becoming serious public health concerns in many major cities.',
@@ -604,7 +604,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['obesity', 'sedentary', 'lifestyles', 'health', 'serious', 'cities', 'public']
       },
       {
-        id: 'e02_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Bón phân hữu cơ',
+        id: 'e02_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Apply Organic Fertilizer',
         productReward: 'tomato',
         vi: 'Theo tôi, việc kết hợp đánh thuế đồ uống có đường và mở rộng công viên thể thao là giải pháp hiệu quả nhất.',
         modelEn: 'In my view, combining sugar taxes with wider access to public sports parks offers the most effective solution.',
@@ -613,7 +613,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['sugar', 'tax', 'taxes', 'parks', 'sports', 'effective', 'solution', 'combining']
       },
       {
-        id: 'e02_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Phân loại cà chua đỏ',
+        id: 'e02_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Sort Red Tomatoes',
         productReward: 'canned_tomato',
         vi: 'Một mặt, tăng giá nước ngọt công nghiệp giúp người tiêu dùng cân nhắc lại thói quen ăn uống hằng ngày.',
         modelEn: 'On the one hand, raising prices on sugary beverages encourages consumers to reconsider their daily dietary habits.',
@@ -622,7 +622,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['prices', 'sugary', 'beverages', 'drinks', 'consumers', 'habits', 'daily', 'dietary']
       },
       {
-        id: 'e02_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Nấu sốt cà chua đặc',
+        id: 'e02_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Simmer Tomato Sauce',
         productReward: 'canned_tomato',
         vi: 'Nguồn thu từ loại thuế này có thể được tái đầu tư trực tiếp vào các chiến dịch dinh dưỡng học đường.',
         modelEn: 'Revenue generated from this tax can be reinvested directly into nutrition education programmes at schools.',
@@ -631,7 +631,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['revenue', 'tax', 'reinvested', 'nutrition', 'education', 'schools', 'programmes']
       },
       {
-        id: 'e02_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Rót sốt vào lon thiếc',
+        id: 'e02_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Fill Tin Cans',
         productReward: 'canned_tomato',
         vi: 'Mặt khác, cơ sở vật chất thể thao miễn phí khuyến khích người dân tập luyện thường xuyên sau giờ làm việc.',
         modelEn: 'On the other hand, free sports facilities motivate residents to exercise regularly after working hours.',
@@ -640,7 +640,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['free', 'sports', 'facilities', 'motivate', 'residents', 'exercise', 'regularly']
       },
       {
-        id: 'e02_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Dập nắp & dán nhãn lon',
+        id: 'e02_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Seal & Label Cans',
         productReward: 'canned_tomato',
         vi: 'Khi sức khỏe cộng đồng cải thiện, chi phí điều trị tại các bệnh viện công cũng sẽ giảm rõ rệt.',
         modelEn: 'When community health improves, treatment expenses at public hospitals also decline significantly.',
@@ -649,7 +649,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['community', 'health', 'improves', 'treatment', 'hospitals', 'decline', 'expenses']
       },
       {
-        id: 'e02_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Đóng thùng hàng xuất xưởng',
+        id: 'e02_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Pack Shipping Crates',
         productReward: 'canned_tomato',
         vi: 'Tóm lại, phòng bệnh luôn tiết kiệm và bền vững hơn nhiều so với chữa bệnh về lâu dài.',
         modelEn: 'In conclusion, disease prevention is far more cost-effective and sustainable than curing illness in the long term.',
@@ -658,7 +658,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'prevention', 'disease', 'cost-effective', 'sustainable', 'long', 'term']
       },
       {
-        id: 'e02_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Xưởng Lon Cà chua',
+        id: 'e02_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Canning Factory',
         productReward: 'canned_tomato',
         vi: 'Chính quyền và từng cá nhân cần phối hợp để nuôi dưỡng một xã hội năng động và khỏe mạnh.',
         modelEn: 'Authorities and individuals must cooperate to foster a more active and resilient society.',
@@ -686,7 +686,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 60,
     sentences: [
       {
-        id: 'e03_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Gieo hạt lúa mì vàng',
+        id: 'e03_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Plant Golden Wheat',
         productReward: 'wheat',
         vi: 'Biến đổi khí hậu buộc các quốc gia phải chuyển dịch nhanh hơn sang các nguồn năng lượng tái tạo.',
         modelEn: 'Climate change compels nations to transition more rapidly toward renewable sources of energy.',
@@ -695,7 +695,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['climate', 'change', 'nations', 'transition', 'renewable', 'energy', 'rapidly']
       },
       {
-        id: 'e03_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Tưới đồng lúa mì',
+        id: 'e03_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Water Wheat Field',
         productReward: 'wheat',
         vi: 'Mặc dù chi phí đầu tư ban đầu khá cao, năng lượng sạch là lựa chọn duy nhất cho tương lai bền vững.',
         modelEn: 'Although initial installation costs are considerable, clean energy remains the only viable path to sustainability.',
@@ -704,7 +704,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['although', 'initial', 'costs', 'clean', 'energy', 'sustainable', 'sustainability', 'viable']
       },
       {
-        id: 'e03_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Gặt lúa mì vào cối xay',
+        id: 'e03_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Harvest Wheat to Mill',
         productReward: 'bread',
         vi: 'Trước hết, điện mặt trời và điện gió không thải khí nhà kính trong quá trình vận hành.',
         modelEn: 'First of all, solar and wind power emit zero greenhouse gases during daily electricity generation.',
@@ -713,7 +713,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['solar', 'wind', 'power', 'greenhouse', 'gases', 'emit', 'electricity']
       },
       {
-        id: 'e03_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Xay bột mì mịn trắng',
+        id: 'e03_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Mill Fine Flour',
         productReward: 'bread',
         vi: 'Nhờ vậy, chất lượng không khí tại các khu công nghiệp được cải thiện rõ rệt cho cư dân xung quanh.',
         modelEn: 'As a result, air quality around industrial zones improves markedly for nearby residents.',
@@ -722,7 +722,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['result', 'air', 'quality', 'industrial', 'zones', 'improves', 'residents']
       },
       {
-        id: 'e03_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Nhào bột & ủ men nở',
+        id: 'e03_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Knead & Proof Dough',
         productReward: 'bread',
         vi: 'Thêm vào đó, lĩnh vực công nghệ xanh tạo ra hàng triệu việc làm kỹ thuật ổn định cho người lao động.',
         modelEn: 'Furthermore, the green technology sector creates millions of stable technical jobs for modern workers.',
@@ -731,7 +731,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['furthermore', 'green', 'technology', 'creates', 'millions', 'jobs', 'workers']
       },
       {
-        id: 'e03_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Nướng bánh mì vàng giòn',
+        id: 'e03_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Bake Golden Bread',
         productReward: 'bread',
         vi: 'Các nước đầu tư sớm vào pin lưu trữ cũng sẽ giảm sự phụ thuộc vào nhiên liệu hóa thạch nhập khẩu.',
         modelEn: 'Countries that invest early in battery storage also reduce their reliance on imported fossil fuels.',
@@ -740,7 +740,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['countries', 'invest', 'battery', 'storage', 'reduce', 'reliance', 'fossil', 'fuels']
       },
       {
-        id: 'e03_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Xếp bánh vào giỏ giao hàng',
+        id: 'e03_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Pack Bread Baskets',
         productReward: 'bread',
         vi: 'Tóm lại, đầu tư năng lượng tái tạo mang lại cả lợi ích môi trường lẫn an ninh kinh tế lâu dài.',
         modelEn: 'In conclusion, investing in renewable energy delivers both environmental protection and lasting economic security.',
@@ -749,7 +749,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'investing', 'renewable', 'energy', 'environmental', 'economic', 'security']
       },
       {
-        id: 'e03_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Tiệm Bánh Mì',
+        id: 'e03_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Bakery',
         productReward: 'bread',
         vi: 'Mỗi quốc gia cần lộ trình trợ giá rõ ràng để đẩy nhanh quá trình chuyển đổi xanh này.',
         modelEn: 'Every nation needs clear subsidy roadmaps to accelerate this green transition successfully.',
@@ -777,7 +777,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 75,
     sentences: [
       {
-        id: 'e04_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Mua cỏ tươi cho bò sữa',
+        id: 'e04_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Get Fresh Hay for Cows',
         productReward: 'milk',
         vi: 'Trí tuệ nhân tạo đang thay đổi căn bản cách học sinh tiếp cận kiến thức trên toàn thế giới.',
         modelEn: 'Artificial intelligence is fundamentally transforming how students access knowledge across the globe.',
@@ -786,7 +786,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['artificial', 'intelligence', 'transforming', 'students', 'knowledge', 'access', 'globe']
       },
       {
-        id: 'e04_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Cho đàn bò sữa ăn cỏ',
+        id: 'e04_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Feed Dairy Cows',
         productReward: 'milk',
         vi: 'Công nghệ này nên đóng vai trò trợ giảng thông minh thay vì thay thế hoàn toàn giáo viên trên lớp.',
         modelEn: 'This technology should serve as an intelligent teaching assistant rather than completely replacing classroom teachers.',
@@ -795,7 +795,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['technology', 'assistant', 'teaching', 'rather', 'replacing', 'teachers', 'classroom']
       },
       {
-        id: 'e04_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Vắt sữa bò buổi sáng',
+        id: 'e04_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Collect Morning Milk',
         productReward: 'cheese',
         vi: 'Trước hết, phần mềm học tập thông minh có thể cá nhân hóa bài tập theo tốc độ của từng em.',
         modelEn: 'Firstly, adaptive learning software can personalize exercises to match each learner’s individual pace.',
@@ -804,7 +804,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['firstly', 'adaptive', 'learning', 'software', 'personalize', 'exercises', 'pace']
       },
       {
-        id: 'e04_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Thanh trùng sữa tươi',
+        id: 'e04_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Pasteurize Fresh Milk',
         productReward: 'cheese',
         vi: 'Học sinh cũng nhận được phản hồi tức thì về lỗi ngữ pháp để tự sửa ngay lập tức.',
         modelEn: 'Students also receive instant feedback on grammar errors, allowing them to self-correct immediately.',
@@ -813,7 +813,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['students', 'instant', 'feedback', 'grammar', 'errors', 'correct', 'immediately']
       },
       {
-        id: 'e04_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Ép sữa thành khuôn phô mai',
+        id: 'e04_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Press Cheese Wheels',
         productReward: 'cheese',
         vi: 'Tuy nhiên, chỉ giáo viên thực sự mới nuôi dưỡng được sự đồng cảm và tư duy phản biện cho học trò.',
         modelEn: 'However, only human teachers can nurture emotional empathy and critical thinking in young learners.',
@@ -822,7 +822,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['however', 'human', 'teachers', 'empathy', 'critical', 'thinking', 'learners']
       },
       {
-        id: 'e04_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Ủ phô mai vàng thơm',
+        id: 'e04_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Age Golden Cheese',
         productReward: 'cheese',
         vi: 'Nếu lạm dụng máy móc quá mức, trẻ em dễ đánh mất kỹ năng giao tiếp và làm việc nhóm.',
         modelEn: 'Over-reliance on machines can cause children to lose essential communication and teamwork skills.',
@@ -831,7 +831,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['reliance', 'machines', 'children', 'lose', 'communication', 'teamwork', 'skills']
       },
       {
-        id: 'e04_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Đóng hộp phô mai giao hàng',
+        id: 'e04_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Box Cheese for Delivery',
         productReward: 'cheese',
         vi: 'Tóm lại, mô hình kết hợp hài hòa giữa công nghệ và giáo viên mang lại hiệu quả giáo dục cao nhất.',
         modelEn: 'In conclusion, a balanced blend of technology and human guidance yields the strongest educational outcomes.',
@@ -840,7 +840,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'balanced', 'technology', 'human', 'guidance', 'educational', 'outcomes']
       },
       {
-        id: 'e04_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Xưởng Bơ Sữa',
+        id: 'e04_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Dairy Factory',
         productReward: 'cheese',
         vi: 'Nhà trường cần đào tạo giáo viên sử dụng AI an toàn để phục vụ tốt nhất cho học sinh.',
         modelEn: 'Schools should train educators to integrate AI responsibly so that every student truly benefits.',
@@ -868,7 +868,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 90,
     sentences: [
       {
-        id: 'e05_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Gieo củ giống khoai tây',
+        id: 'e05_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Plant Seed Potatoes',
         productReward: 'potato',
         vi: 'Làm việc từ xa đang trở thành xu hướng phổ biến tại nhiều doanh nghiệp hiện đại trên toàn cầu.',
         modelEn: 'Remote working has become a widespread trend among modern businesses across the world.',
@@ -877,7 +877,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['remote', 'working', 'trend', 'modern', 'businesses', 'widespread', 'world']
       },
       {
-        id: 'e05_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Vun luống khoai tươi',
+        id: 'e05_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Tend Potato Rows',
         productReward: 'potato',
         vi: 'Mặc dù mô hình này giúp tiết kiệm đáng kể thời gian đi lại, nó cũng đặt ra thách thức về gắn kết đội ngũ.',
         modelEn: 'Although this arrangement saves significant commuting time, it also poses challenges for team cohesion.',
@@ -886,7 +886,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['although', 'saves', 'commuting', 'time', 'challenges', 'team', 'cohesion']
       },
       {
-        id: 'e05_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Thu hoạch củ khoai tròn',
+        id: 'e05_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Harvest Fresh Potatoes',
         productReward: 'fries',
         vi: 'Một mặt, nhân viên có thể linh hoạt sắp xếp lịch trình để chăm sóc gia đình và sức khỏe cá nhân.',
         modelEn: 'On the one hand, employees enjoy flexible schedules to look after their families and personal wellbeing.',
@@ -895,7 +895,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['employees', 'flexible', 'schedules', 'families', 'personal', 'wellbeing']
       },
       {
-        id: 'e05_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Gọt vỏ & thái sợi khoai',
+        id: 'e05_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Peel & Slice Potatoes',
         productReward: 'fries',
         vi: 'Công ty đồng thời cắt giảm được chi phí thuê văn phòng lớn và thu hút nhân tài ở nhiều vùng khác.',
         modelEn: 'Companies simultaneously cut hefty office rental expenses and recruit skilled talent from broader regions.',
@@ -904,7 +904,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['companies', 'office', 'expenses', 'rental', 'recruit', 'talent', 'regions']
       },
       {
-        id: 'e05_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Chiên khoai tây vàng giòn',
+        id: 'e05_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Fry Crispy Potatoes',
         productReward: 'fries',
         vi: 'Mặt khác, giao tiếp qua màn hình đôi khi gây hiểu lầm và làm chậm quá trình sáng tạo ý tưởng.',
         modelEn: 'On the other hand, screen-based communication sometimes causes misunderstandings and slows down creative brainstorming.',
@@ -913,7 +913,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['communication', 'screen', 'misunderstandings', 'slows', 'creative', 'brainstorming']
       },
       {
-        id: 'e05_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Rắc muối & đóng hộp nóng',
+        id: 'e05_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Season & Box Fries',
         productReward: 'fries',
         vi: 'Nhiều nhân viên trẻ cũng cảm thấy cô lập khi thiếu sự hướng dẫn trực tiếp từ người quản lý.',
         modelEn: 'Many young employees also feel isolated without face-to-face mentoring from experienced managers.',
@@ -922,7 +922,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['young', 'employees', 'isolated', 'face-to-face', 'mentoring', 'managers']
       },
       {
-        id: 'e05_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Đóng gói túi đồ ăn nhanh',
+        id: 'e05_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Pack Fast-Food Bags',
         productReward: 'fries',
         vi: 'Tóm lại, mô hình làm việc kết hợp vài ngày tại văn phòng là giải pháp tối ưu cho cả hai phía.',
         modelEn: 'In conclusion, a hybrid model with several office days per week offers the optimal balance for both sides.',
@@ -931,7 +931,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'hybrid', 'model', 'office', 'optimal', 'balance', 'sides']
       },
       {
-        id: 'e05_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Tiệm Khoai Tây Chiên',
+        id: 'e05_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Snack Bar',
         productReward: 'fries',
         vi: 'Doanh nghiệp cần thiết lập ranh giới giờ làm rõ ràng để tránh tình trạng kiệt sức kéo dài.',
         modelEn: 'Organisations must establish clear working-hour boundaries to prevent long-term employee burnout.',
@@ -959,7 +959,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 110,
     sentences: [
       {
-        id: 'e06_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Trồng hàng mía xanh ngọt',
+        id: 'e06_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Plant Sugarcane Rows',
         productReward: 'sugarcane',
         vi: 'Tại nhiều quốc gia đang phát triển, số lượng gia đình hạt nhân ngày càng tăng nhanh thay vì sống chung nhiều thế hệ.',
         modelEn: 'In many developing countries, nuclear families are increasingly replacing traditional multi-generational households.',
@@ -968,7 +968,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['developing', 'countries', 'nuclear', 'families', 'multi-generational', 'households', 'traditional']
       },
       {
-        id: 'e06_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Chăm sóc vườn mía đường',
+        id: 'e06_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Tend Sugarcane Field',
         productReward: 'sugarcane',
         vi: 'Xu hướng này mang lại sự tự do cho người trẻ nhưng cũng làm yếu đi sự chăm sóc giữa các thế hệ.',
         modelEn: 'This trend grants greater independence to young adults yet weakens mutual care across generations.',
@@ -977,7 +977,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['trend', 'independence', 'young', 'weakens', 'care', 'generations', 'mutual']
       },
       {
-        id: 'e06_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Chặt mía đưa vào máy ép',
+        id: 'e06_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Press Fresh Sugarcane',
         productReward: 'candy',
         vi: 'Trước hết, việc ra ở riêng giúp các cặp vợ chồng chủ động trong cách nuôi dạy con cái.',
         modelEn: 'Firstly, living separately allows young couples greater autonomy when raising their children.',
@@ -986,7 +986,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['firstly', 'separately', 'couples', 'autonomy', 'raising', 'children', 'living']
       },
       {
-        id: 'e06_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Lọc mật mía tinh khiết',
+        id: 'e06_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Filter Cane Syrup',
         productReward: 'candy',
         vi: 'Nó đồng thời giảm bớt những xung đột hằng ngày do khác biệt lối sống giữa cha mẹ và con cái.',
         modelEn: 'It also minimizes daily conflicts caused by differing lifestyles between parents and adult children.',
@@ -995,7 +995,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['minimizes', 'conflicts', 'daily', 'lifestyles', 'parents', 'children', 'differing']
       },
       {
-        id: 'e06_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Cô đặc đường & đổ khuôn kẹo',
+        id: 'e06_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Mold Sweet Candy',
         productReward: 'candy',
         vi: 'Tuy vậy, người lớn tuổi thường cảm thấy cô đơn khi sống xa con cháu trong thời gian dài.',
         modelEn: 'Nevertheless, elderly people frequently experience loneliness when living far from their children for long periods.',
@@ -1004,7 +1004,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['nevertheless', 'elderly', 'loneliness', 'living', 'far', 'children', 'periods']
       },
       {
-        id: 'e06_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Đóng lọ kẹo ngọt sắc màu',
+        id: 'e06_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Jar Colorful Candy',
         productReward: 'candy',
         vi: 'Gia đình trẻ cũng mất đi nguồn hỗ trợ quý giá về kinh nghiệm và trông nom trẻ nhỏ.',
         modelEn: 'Young families likewise lose valuable support with childcare and practical life wisdom.',
@@ -1013,7 +1013,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['young', 'families', 'lose', 'support', 'childcare', 'wisdom', 'valuable']
       },
       {
-        id: 'e06_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Gói hộp kẹo lên xe giao',
+        id: 'e06_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Load Candy Boxes',
         productReward: 'candy',
         vi: 'Tóm lại, sống riêng không có nghĩa là đứt gãy tình cảm nếu các thành viên biết duy trì kết nối đều đặn.',
         modelEn: 'In conclusion, living apart does not erode family bonds provided members maintain regular contact.',
@@ -1022,7 +1022,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'apart', 'family', 'bonds', 'maintain', 'regular', 'contact']
       },
       {
-        id: 'e06_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Xưởng Kẹo Ngọt',
+        id: 'e06_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Candy Factory',
         productReward: 'candy',
         vi: 'Những bữa cơm cuối tuần và cuộc gọi hỏi thăm thường xuyên vẫn giữ cho mái ấm luôn trọn vẹn.',
         modelEn: 'Weekend dinners and frequent phone calls remain essential for keeping family ties genuinely strong.',
@@ -1050,7 +1050,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 130,
     sentences: [
       {
-        id: 'e07_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Gieo hạt bông vải mịn',
+        id: 'e07_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Plant Cotton Seeds',
         productReward: 'cotton',
         vi: 'Sự bùng nổ của mạng xã hội vừa mở rộng cơ hội quảng bá văn hóa vừa đe dọa các truyền thống địa phương.',
         modelEn: 'The rapid rise of social media both promotes cultural heritage and threatens local traditions.',
@@ -1059,7 +1059,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['social', 'media', 'promotes', 'cultural', 'heritage', 'threatens', 'traditions', 'local']
       },
       {
-        id: 'e07_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Chăm đàn cừu lấy len',
+        id: 'e07_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Tend Sheep for Wool',
         productReward: 'wool',
         vi: 'Tôi cho rằng giới trẻ có thể tận dụng công nghệ số để làm mới và gìn giữ bản sắc dân tộc.',
         modelEn: 'I believe young generations can harness digital platforms to revitalize and preserve their national identity.',
@@ -1068,7 +1068,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['young', 'digital', 'platforms', 'preserve', 'national', 'identity', 'revitalize']
       },
       {
-        id: 'e07_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Thu hoạch bông & len cừu',
+        id: 'e07_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Gather Cotton & Wool',
         productReward: 'outfit_cloth',
         vi: 'Trên thực tế, các video ngắn giúp ẩm thực và trang phục truyền thống chạm tới hàng triệu khán giả quốc tế.',
         modelEn: 'In practice, short videos help traditional cuisine and costumes reach millions of international viewers.',
@@ -1077,7 +1077,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['short', 'videos', 'traditional', 'cuisine', 'costumes', 'millions', 'international']
       },
       {
-        id: 'e07_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Kéo sợi vải tự nhiên',
+        id: 'e07_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Spin Natural Yarn',
         productReward: 'outfit_cloth',
         vi: 'Nhiều nghệ nhân làng nghề nhờ vậy bán được sản phẩm thủ công trực tiếp mà không qua trung gian.',
         modelEn: 'Many village artisans can therefore sell handcrafted goods directly without relying on middlemen.',
@@ -1086,7 +1086,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['artisans', 'village', 'sell', 'handcrafted', 'goods', 'directly', 'middlemen']
       },
       {
-        id: 'e07_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Dệt vải trên khung cửi',
+        id: 'e07_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Weave Cloth on Loom',
         productReward: 'outfit_cloth',
         vi: 'Tuy nhiên, xu hướng đồng hóa thị hiếu toàn cầu dễ khiến các phong tục nhỏ lẻ bị lãng quên.',
         modelEn: 'However, global cultural homogenization can easily push smaller regional customs toward extinction.',
@@ -1095,7 +1095,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['however', 'global', 'cultural', 'homogenization', 'customs', 'extinction', 'regional']
       },
       {
-        id: 'e07_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'May trang phục pastel mới',
+        id: 'e07_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Sew Pastel Outfits',
         productReward: 'outfit_cloth',
         vi: 'Nội dung chạy theo lượt xem cũng có nguy cơ bóp méo ý nghĩa sâu xa của các lễ hội cổ truyền.',
         modelEn: 'View-driven content also risks distorting the deeper meaning behind ancient festivals and rituals.',
@@ -1104,7 +1104,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['content', 'risks', 'distorting', 'meaning', 'ancient', 'festivals', 'rituals']
       },
       {
-        id: 'e07_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Xếp cuộn vải lên xe giao',
+        id: 'e07_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Load Fabric Rolls',
         productReward: 'outfit_cloth',
         vi: 'Tóm lại, giáo dục văn hóa kết hợp sáng tạo nội dung có trách nhiệm sẽ bảo vệ tốt di sản cộng đồng.',
         modelEn: 'In conclusion, cultural education paired with responsible content creation safeguards community heritage effectively.',
@@ -1113,7 +1113,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'cultural', 'education', 'responsible', 'content', 'heritage', 'safeguards']
       },
       {
-        id: 'e07_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Xưởng Dệt May',
+        id: 'e07_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Tailor Shop',
         productReward: 'outfit_cloth',
         vi: 'Một xã hội hiện đại chỉ thực sự giàu có khi vẫn nâng niu những câu chuyện cội nguồn của mình.',
         modelEn: 'A modern society is truly rich only when it continues to cherish the stories of its roots.',
@@ -1141,7 +1141,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 150,
     sentences: [
       {
-        id: 'e08_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Gieo vườn hoa trước nhà Milo',
+        id: 'e08_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Plant Milo Front Garden',
         productReward: 'tomato',
         vi: 'Ùn tắc giao thông giờ cao điểm gây lãng phí thời gian và gia tăng ô nhiễm nghiêm trọng ở đô thị.',
         modelEn: 'Rush-hour traffic congestion wastes valuable time and severely worsens urban air pollution.',
@@ -1150,7 +1150,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['traffic', 'congestion', 'wastes', 'time', 'urban', 'air', 'pollution']
       },
       {
-        id: 'e08_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Mở lối thư từ cho Milo',
+        id: 'e08_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Clear Mail Path',
         productReward: 'wheat',
         vi: 'Đầu tư đồng bộ vào tàu điện và xe buýt điện là giải pháp bền vững nhất hiện nay.',
         modelEn: 'Investing comprehensively in electric buses and rail networks offers the most sustainable solution today.',
@@ -1159,7 +1159,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['investing', 'electric', 'buses', 'rail', 'networks', 'sustainable', 'solution']
       },
       {
-        id: 'e08_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Xây mái nhà xanh cho Milo',
+        id: 'e08_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Build Green Roof',
         productReward: 'tomato_juice',
         vi: 'Khi phương tiện công cộng đúng giờ và giá rẻ, người dân sẵn sàng để xe máy và ô tô ở nhà.',
         modelEn: 'When public transit is punctual and affordable, commuters willingly leave private vehicles at home.',
@@ -1168,7 +1168,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['public', 'transit', 'punctual', 'affordable', 'commuters', 'private', 'vehicles']
       },
       {
-        id: 'e08_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Sơn hộp thư bưu điện',
+        id: 'e08_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Paint Postbox',
         productReward: 'canned_tomato',
         vi: 'Điều này giúp giải phóng diện tích mặt đường và giảm hẳn căng thẳng cho người đi làm mỗi sáng.',
         modelEn: 'This frees up road space and significantly lowers daily stress for morning commuters.',
@@ -1177,7 +1177,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['road', 'space', 'lowers', 'stress', 'daily', 'commuters', 'frees']
       },
       {
-        id: 'e08_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Chuẩn bị xe đạp giao thư',
+        id: 'e08_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Prep Mail Bicycle',
         productReward: 'bread',
         vi: 'Bên cạnh đó, mở rộng làn đường xe đạp an toàn khuyến khích lối di chuyển lành mạnh trong nội đô.',
         modelEn: 'In addition, expanding safe cycling lanes encourages healthier short-distance travel within city centres.',
@@ -1186,7 +1186,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['cycling', 'lanes', 'safe', 'encourages', 'travel', 'city', 'centres']
       },
       {
-        id: 'e08_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Đặt bảng chỉ đường mới',
+        id: 'e08_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Place Road Sign',
         productReward: 'cheese',
         vi: 'Thu phí ô tô vào trung tâm giờ cao điểm cũng tạo nguồn vốn quay lại nâng cấp hạ tầng giao thông.',
         modelEn: 'Charging congestion fees in peak hours also funds continuous upgrades to transport infrastructure.',
@@ -1195,7 +1195,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['congestion', 'fees', 'peak', 'hours', 'funds', 'upgrades', 'infrastructure']
       },
       {
-        id: 'e08_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Trao túi thư cho Mèo Milo',
+        id: 'e08_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Hand Mailbag to Milo',
         productReward: 'fries',
         vi: 'Tóm lại, một thành phố đáng sống luôn ưu tiên di chuyển công cộng thay vì phương tiện cá nhân.',
         modelEn: 'In conclusion, a liveable city always prioritizes public mobility over excessive private car ownership.',
@@ -1204,7 +1204,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'liveable', 'city', 'prioritizes', 'public', 'mobility', 'car']
       },
       {
-        id: 'e08_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Chào đón Mèo Milo về thị trấn',
+        id: 'e08_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Welcome Milo Home',
         productReward: 'outfit_cloth',
         vi: 'Cư dân sẽ nhanh chóng ủng hộ chính sách nếu mạng lưới kết nối thuận tiện tới từng khu phố.',
         modelEn: 'Residents will eagerly embrace these policies once networks conveniently connect every neighbourhood.',
@@ -1232,7 +1232,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 170,
     sentences: [
       {
-        id: 'e09_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Trồng thảo mộc quanh bếp Pip',
+        id: 'e09_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Plant Kitchen Herbs',
         productReward: 'potato',
         vi: 'Du lịch quốc tế đem lại nguồn thu ngoại tệ lớn nhưng cũng gây sức ép nặng nề lên môi trường địa phương.',
         modelEn: 'International tourism brings substantial foreign revenue yet places heavy pressure on local ecosystems.',
@@ -1241,7 +1241,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['international', 'tourism', 'revenue', 'pressure', 'local', 'ecosystems', 'substantial']
       },
       {
-        id: 'e09_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Chuẩn bị thực đơn đặc sản',
+        id: 'e09_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Plan Special Menu',
         productReward: 'tomato',
         vi: 'Do đó, các điểm đến nổi tiếng cần chuyển hướng mạnh mẽ sang mô hình du lịch sinh thái có kiểm soát.',
         modelEn: 'Therefore, popular destinations must shift decisively toward well-regulated ecotourism models.',
@@ -1250,7 +1250,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['destinations', 'shift', 'ecotourism', 'models', 'regulated', 'popular']
       },
       {
-        id: 'e09_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Dựng mái ngói đỏ nhà Chef Pip',
+        id: 'e09_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Build Red Roof Cottage',
         productReward: 'tomato_juice',
         vi: 'Về kinh tế, khách du lịch tạo công ăn việc làm trực tiếp cho khách sạn, nhà hàng và hướng dẫn viên.',
         modelEn: 'Economically, visitors generate direct employment across hotels, restaurants, and local guide services.',
@@ -1259,7 +1259,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['visitors', 'employment', 'hotels', 'restaurants', 'guide', 'services', 'economically']
       },
       {
-        id: 'e09_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Trang trí bảng hiệu quán ăn',
+        id: 'e09_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Decorate Diner Sign',
         productReward: 'cheese',
         vi: 'Thuế du lịch còn giúp địa phương có kinh phí tu bổ di tích lịch sử và đường giao thông.',
         modelEn: 'Tourism taxes also provide local councils with funds to restore historic monuments and roads.',
@@ -1268,7 +1268,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['tourism', 'taxes', 'councils', 'funds', 'restore', 'historic', 'monuments']
       },
       {
-        id: 'e09_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Sắm lò nướng ngoài trời',
+        id: 'e09_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Set Up Outdoor Oven',
         productReward: 'bread',
         vi: 'Tuy nhiên, du lịch ồ ạt gây ra tình trạng rác thải nhựa và đẩy giá sinh hoạt tăng vọt.',
         modelEn: 'However, mass tourism triggers widespread plastic waste and drives up everyday living costs.',
@@ -1277,7 +1277,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['mass', 'tourism', 'plastic', 'waste', 'drives', 'living', 'costs']
       },
       {
-        id: 'e09_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Kiểm tra nguồn nguyên liệu sạch',
+        id: 'e09_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Inspect Fresh Produce',
         productReward: 'candy',
         vi: 'Việc giới hạn số lượt khách mỗi ngày ở khu bảo tồn giúp thiên nhiên kịp thời phục hồi.',
         modelEn: 'Capping daily visitor numbers inside nature reserves allows fragile habitats sufficient time to recover.',
@@ -1286,7 +1286,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['capping', 'visitor', 'numbers', 'reserves', 'fragile', 'habitats', 'recover']
       },
       {
-        id: 'e09_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Dọn bàn tiệc đón khách',
+        id: 'e09_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Set Feast Tables',
         productReward: 'fries',
         vi: 'Tóm lại, phát triển du lịch phải đi đôi với bảo vệ tài nguyên và tôn trọng cộng đồng bản địa.',
         modelEn: 'In conclusion, tourism growth must go hand in hand with conservation and respect for host communities.',
@@ -1295,7 +1295,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'tourism', 'conservation', 'respect', 'communities', 'host']
       },
       {
-        id: 'e09_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Chào đón Chef Pip về thị trấn',
+        id: 'e09_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Welcome Chef Pip Home',
         productReward: 'outfit_cloth',
         vi: 'Chỉ khi cân bằng hai yếu tố này, ngành du lịch mới thịnh vượng bền vững cho thế hệ sau.',
         modelEn: 'Only by balancing both priorities can tourism prosper sustainably for future generations.',
@@ -1323,7 +1323,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 195,
     sentences: [
       {
-        id: 'e10_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Gieo cỏ xanh quảng trường',
+        id: 'e10_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Seed Plaza Lawn',
         productReward: 'sugarcane',
         vi: 'Tốc độ đô thị hóa nhanh chóng đang thu hẹp đáng kể mảng xanh tại nhiều thành phố châu Á.',
         modelEn: 'Rapid urbanisation is dramatically shrinking green spaces across many Asian cities.',
@@ -1332,7 +1332,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['rapid', 'urbanisation', 'shrinking', 'green', 'spaces', 'asian', 'cities']
       },
       {
-        id: 'e10_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Trồng cây bóng mát ven đường',
+        id: 'e10_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Plant Shade Trees',
         productReward: 'wheat',
         vi: 'Dù đất đô thị rất đắt đỏ, chính quyền vẫn nên ưu tiên giữ lại công viên và vườn cộng đồng.',
         modelEn: 'Despite soaring urban land prices, city councils should prioritize preserving parks and community gardens.',
@@ -1341,7 +1341,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['urban', 'land', 'prices', 'councils', 'parks', 'community', 'gardens', 'preserving']
       },
       {
-        id: 'e10_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Dựng tiệm bánh hồng của Bina',
+        id: 'e10_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Build Bina Bakery',
         productReward: 'bread',
         vi: 'Thứ nhất, cây xanh giúp hạ nhiệt độ mùa hè và giảm hiệu ứng đảo nhiệt trong khu dân cư đông đúc.',
         modelEn: 'Firstly, urban trees cool summer temperatures and mitigate the heat-island effect in dense neighbourhoods.',
@@ -1350,7 +1350,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['trees', 'cool', 'summer', 'temperatures', 'heat-island', 'effect', 'neighbourhoods']
       },
       {
-        id: 'e10_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Sơn cửa sổ hình bánh kem',
+        id: 'e10_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Paint Cupcake Window',
         productReward: 'candy',
         vi: 'Công viên còn đóng vai trò lọc bụi mịn và hấp thụ nước mưa nhằm hạn chế ngập úng.',
         modelEn: 'Parks also act as natural filters for fine dust and absorb rainwater to limit urban flooding.',
@@ -1359,7 +1359,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['parks', 'filters', 'dust', 'absorb', 'rainwater', 'flooding', 'urban']
       },
       {
-        id: 'e10_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Xếp bàn ghế trà chiều ngoài sân',
+        id: 'e10_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Arrange Tea Tables',
         productReward: 'cheese',
         vi: 'Thứ hai, không gian ngoài trời thoáng đãng giúp cải thiện sức khỏe tinh thần và gắn kết hàng xóm.',
         modelEn: 'Secondly, open outdoor spaces improve mental wellbeing and strengthen ties among neighbours.',
@@ -1368,7 +1368,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['outdoor', 'spaces', 'mental', 'wellbeing', 'strengthen', 'ties', 'neighbours']
       },
       {
-        id: 'e10_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Treo dây đèn lồng lễ hội',
+        id: 'e10_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Hang Lantern Strings',
         productReward: 'tomato_juice',
         vi: 'Những khu vườn trên mái nhà là giải pháp sáng tạo khi thành phố thiếu quỹ đất trống.',
         modelEn: 'Rooftop gardens provide a creative alternative whenever cities lack vacant ground-level land.',
@@ -1377,7 +1377,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['rooftop', 'gardens', 'creative', 'alternative', 'cities', 'vacant', 'land']
       },
       {
-        id: 'e10_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Mở tiệc bánh ngọt quảng trường',
+        id: 'e10_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Host Plaza Cake Party',
         productReward: 'candy',
         vi: 'Tóm lại, quy hoạch đô thị hiện đại cần đặt thiên nhiên ở vị trí trung tâm của sự phát triển.',
         modelEn: 'In conclusion, modern urban planning must place nature at the heart of sustainable city development.',
@@ -1386,7 +1386,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'urban', 'planning', 'nature', 'heart', 'sustainable', 'development']
       },
       {
-        id: 'e10_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Chào đón Bina về thị trấn',
+        id: 'e10_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Welcome Bina Home',
         productReward: 'outfit_cloth',
         vi: 'Những thành phố xanh luôn thu hút nhân tài và mang lại chất lượng sống cao hơn cho mọi người.',
         modelEn: 'Green cities consistently attract skilled talent and deliver a superior quality of life for everyone.',
@@ -1414,7 +1414,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 220,
     sentences: [
       {
-        id: 'e11_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Mở kho gỗ nhà bác Barnaby',
+        id: 'e11_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Open Barnaby Timber Shed',
         productReward: 'cotton',
         vi: 'Toàn cầu hóa đã kết nối các thị trường thương mại nhưng cũng làm lộ rõ sự chênh lệch thu nhập.',
         modelEn: 'Globalisation has integrated trade markets closely while exposing stark income disparities.',
@@ -1423,7 +1423,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['globalisation', 'trade', 'markets', 'income', 'disparities', 'integrated', 'exposing']
       },
       {
-        id: 'e11_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Sửa hàng rào gỗ nông trại',
+        id: 'e11_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Repair Farm Fence',
         productReward: 'wheat',
         vi: 'Tôi tin rằng thương mại công bằng là chìa khóa giúp lợi ích toàn cầu hóa lan tỏa rộng khắp hơn.',
         modelEn: 'I believe fair trade is the key to spreading the rewards of globalisation more equitably.',
@@ -1432,7 +1432,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['believe', 'fair', 'trade', 'rewards', 'globalisation', 'equitably', 'key']
       },
       {
-        id: 'e11_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Đóng chuồng gỗ khang trang',
+        id: 'e11_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Build Timber Barn',
         productReward: 'canned_tomato',
         vi: 'Một mặt, người tiêu dùng được mua sản phẩm đa dạng hơn với mức giá cạnh tranh quanh năm.',
         modelEn: 'On the one hand, consumers gain access to diverse products at competitive prices all year round.',
@@ -1441,7 +1441,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['consumers', 'diverse', 'products', 'competitive', 'prices', 'year', 'access']
       },
       {
-        id: 'e11_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Chạm khắc bảng gỗ cổng làng',
+        id: 'e11_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Carve Town Gate Sign',
         productReward: 'cheese',
         vi: 'Doanh nghiệp nội địa cũng học hỏi được công nghệ tiên tiến và tiêu chuẩn quản lý quốc tế.',
         modelEn: 'Domestic firms also acquire advanced technologies and adopt international management standards.',
@@ -1450,7 +1450,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['domestic', 'firms', 'technologies', 'international', 'management', 'standards', 'advanced']
       },
       {
-        id: 'e11_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Hoàn thiện cối xay gió nhỏ',
+        id: 'e11_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Finish Mini Windmill',
         productReward: 'fries',
         vi: 'Mặt khác, nông dân và xưởng nhỏ tại các nước nghèo thường bị ép giá bởi các tập đoàn lớn.',
         modelEn: 'On the other hand, small farmers and workshops in poorer nations are often squeezed by multinational giants.',
@@ -1459,7 +1459,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['small', 'farmers', 'poorer', 'nations', 'squeezed', 'multinational', 'giants']
       },
       {
-        id: 'e11_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Kiểm định nông sản xuất khẩu',
+        id: 'e11_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Inspect Export Crops',
         productReward: 'candy',
         vi: 'Chứng nhận thương mại công bằng bảo đảm người trồng nhận được mức thu nhập ổn định và an toàn.',
         modelEn: 'Fair-trade certification guarantees that growers receive stable earnings and safe working conditions.',
@@ -1468,7 +1468,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['fair-trade', 'certification', 'guarantees', 'growers', 'stable', 'earnings', 'safe']
       },
       {
-        id: 'e11_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Bàn giao bộ nông cụ gỗ mới',
+        id: 'e11_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Deliver Wooden Tools',
         productReward: 'outfit_cloth',
         vi: 'Tóm lại, hợp tác kinh tế toàn cầu chỉ bền vững khi người yếu thế cũng được hưởng thành quả xứng đáng.',
         modelEn: 'In conclusion, global economic cooperation endures only when vulnerable producers share fair rewards.',
@@ -1477,7 +1477,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'global', 'economic', 'cooperation', 'vulnerable', 'producers', 'rewards']
       },
       {
-        id: 'e11_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Chào đón Barnaby về thị trấn',
+        id: 'e11_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Welcome Barnaby Home',
         productReward: 'outfit_cloth',
         vi: 'Người tiêu dùng thông thái có thể thúc đẩy thay đổi tích cực ngay từ từng lựa chọn mua sắm hằng ngày.',
         modelEn: 'Informed consumers can drive positive change through every everyday purchasing decision they make.',
@@ -1505,7 +1505,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 260,
     sentences: [
       {
-        id: 'e12_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Gieo vườn hoa tím nhà Flora',
+        id: 'e12_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Plant Lavender Garden',
         productReward: 'cotton',
         vi: 'Nhiều người cho rằng ngân sách công nên ưu tiên khoa học thực tiễn thay vì tài trợ cho nghệ thuật.',
         modelEn: 'Many argue that public budgets should prioritize practical science rather than funding the arts.',
@@ -1514,7 +1514,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['public', 'budgets', 'practical', 'science', 'rather', 'funding', 'arts']
       },
       {
-        id: 'e12_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Ươm chậu hoa hướng dương',
+        id: 'e12_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Pot Sunflowers',
         productReward: 'tomato',
         vi: 'Tôi lại tin rằng cả nghệ thuật lẫn khoa học đều thiết yếu để nuôi dưỡng một xã hội văn minh.',
         modelEn: 'I believe, however, that both art and science are indispensable for nurturing a civilized society.',
@@ -1523,7 +1523,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['believe', 'both', 'art', 'science', 'indispensable', 'civilized', 'society']
       },
       {
-        id: 'e12_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Dựng nhà kính hoa cho Flora',
+        id: 'e12_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Build Flower Greenhouse',
         productReward: 'tomato_juice',
         vi: 'Rõ ràng nghiên cứu khoa học tạo ra thuốc chữa bệnh, năng lượng sạch và những đột phá công nghệ.',
         modelEn: 'Clearly, scientific research delivers life-saving medicines, clean energy, and technological breakthroughs.',
@@ -1532,7 +1532,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['scientific', 'research', 'medicines', 'clean', 'energy', 'technological', 'breakthroughs']
       },
       {
-        id: 'e12_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Lắp mái kính vòm pastel',
+        id: 'e12_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Install Glass Dome',
         productReward: 'cheese',
         vi: 'Những thành tựu đó trực tiếp kéo dài tuổi thọ và nâng cao năng suất lao động của toàn nhân loại.',
         modelEn: 'These achievements directly extend human lifespan and raise productivity across all of humanity.',
@@ -1541,7 +1541,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['achievements', 'extend', 'lifespan', 'raise', 'productivity', 'humanity']
       },
       {
-        id: 'e12_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Bó hoa tươi trang trí cổng Vùng 2',
+        id: 'e12_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Decorate Town 2 Arch',
         productReward: 'candy',
         vi: 'Song nghệ thuật lại truyền cảm hứng sáng tạo, giúp con người kết nối cảm xúc vượt qua mọi rào cản.',
         modelEn: 'Yet the arts inspire creative imagination and unite people emotionally beyond cultural barriers.',
@@ -1550,7 +1550,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['arts', 'inspire', 'creative', 'imagination', 'unite', 'emotionally', 'barriers']
       },
       {
-        id: 'e12_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Thắp đèn hoa lễ tốt nghiệp Vùng 1',
+        id: 'e12_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Light Festival Lanterns',
         productReward: 'outfit_cloth',
         vi: 'Nhiều kỹ sư và nhà phát minh vĩ đại cũng tìm thấy ý tưởng đột phá nhờ âm nhạc và hội họa.',
         modelEn: 'Numerous great engineers and inventors also discovered breakthrough ideas through music and painting.',
@@ -1559,7 +1559,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['engineers', 'inventors', 'breakthrough', 'ideas', 'music', 'painting']
       },
       {
-        id: 'e12_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Mở cổng lễ hội Vùng 1 hoàn tất',
+        id: 'e12_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Town 1 Finale',
         productReward: 'outfit_cloth',
         vi: 'Tóm lại, phân bổ nguồn lực hợp lý cho cả hai lĩnh vực tạo ra sự phát triển cân bằng và nhân văn.',
         modelEn: 'In conclusion, balanced funding for both fields fosters harmonious and truly humane progress.',
@@ -1568,7 +1568,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'balanced', 'funding', 'both', 'harmonious', 'humane', 'progress']
       },
       {
-        id: 'e12_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Chào đón Flora & Sẵn sàng Vùng 2',
+        id: 'e12_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Welcome Flora & Town 2',
         productReward: 'outfit_cloth',
         vi: 'Khoa học giúp chúng ta sống lâu hơn, còn nghệ thuật cho chúng ta thêm lý do để yêu cuộc sống.',
         modelEn: 'Science enables us to live longer, whereas art gives us richer reasons to cherish life itself.',
@@ -1869,7 +1869,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 300,
     sentences: [
       {
-        id: 'e13_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Gieo đồi chè xanh tươi',
+        id: 'e13_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Plant Green Tea Hill',
         productReward: 'sugarcane',
         vi: 'Áp lực công việc hiện đại khiến tình trạng căng thẳng mãn tính ngày càng phổ biến ở người trẻ.',
         modelEn: 'Modern workplace pressure has made chronic stress increasingly widespread among young adults.',
@@ -1878,7 +1878,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['modern', 'workplace', 'pressure', 'chronic', 'stress', 'young', 'adults']
       },
       {
-        id: 'e13_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Tưới sương cho búp trà non',
+        id: 'e13_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Mist Young Tea Leaves',
         productReward: 'sugarcane',
         vi: 'Tôi tin rằng nghỉ ngơi chủ động và tiếp xúc với thiên nhiên là liều thuốc hiệu quả nhất.',
         modelEn: 'I believe that mindful rest and regular contact with nature provide the most effective remedy.',
@@ -1887,7 +1887,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['believe', 'rest', 'nature', 'contact', 'effective', 'remedy', 'mindful']
       },
       {
-        id: 'e13_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Hái búp trà xanh buổi sớm',
+        id: 'e13_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Pick Morning Tea Leaves',
         productReward: 'matcha_tea',
         vi: 'Trước hết, đi bộ trong không gian xanh giúp hạ nhịp tim và cải thiện chất lượng giấc ngủ sâu.',
         modelEn: 'Firstly, walking in green spaces lowers heart rates and substantially improves deep sleep quality.',
@@ -1896,7 +1896,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['firstly', 'walking', 'green', 'spaces', 'heart', 'sleep', 'quality']
       },
       {
-        id: 'e13_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Sao khô lá trà trong nhà kính',
+        id: 'e13_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Dry Tea Leaves',
         productReward: 'matcha_tea',
         vi: 'Những khoảng nghỉ ngắn giữa giờ làm cũng khôi phục khả năng tập trung bền bỉ hơn.',
         modelEn: 'Short breaks during working hours also restore sustained focus far more reliably than overtime.',
@@ -1905,7 +1905,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['short', 'breaks', 'working', 'hours', 'restore', 'focus', 'overtime']
       },
       {
-        id: 'e13_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Ủ trà thảo mộc thơm dịu',
+        id: 'e13_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Steep Herbal Tea',
         productReward: 'matcha_tea',
         vi: 'Thêm vào đó, doanh nghiệp áp dụng giờ làm linh hoạt sẽ giảm rõ rệt tỷ lệ nhân viên nghỉ việc.',
         modelEn: 'Furthermore, companies adopting flexible hours experience markedly lower rates of employee turnover.',
@@ -1914,7 +1914,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['furthermore', 'companies', 'flexible', 'hours', 'employee', 'turnover', 'lower']
       },
       {
-        id: 'e13_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Rót ấm trà xanh nóng hổi',
+        id: 'e13_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Pour Hot Green Tea',
         productReward: 'matcha_tea',
         vi: 'Khi tinh thần thư thái, người lao động làm việc sáng tạo hơn và gắn bó với đồng nghiệp hơn.',
         modelEn: 'When employees feel mentally refreshed, they collaborate warmly and generate stronger creative ideas.',
@@ -1923,7 +1923,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['employees', 'mentally', 'refreshed', 'collaborate', 'creative', 'ideas']
       },
       {
-        id: 'e13_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Đóng hộp trà quà tặng',
+        id: 'e13_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Box Gift Tea',
         productReward: 'matcha_tea',
         vi: 'Tóm lại, sức khỏe tinh thần cần được xem trọng ngang bằng với thành tích kinh tế.',
         modelEn: 'In conclusion, mental wellbeing deserves the same priority as measurable economic achievement.',
@@ -1932,7 +1932,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'mental', 'wellbeing', 'priority', 'economic', 'achievement']
       },
       {
-        id: 'e13_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Nhà Kính Trà Xanh',
+        id: 'e13_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Tea House',
         productReward: 'matcha_tea',
         vi: 'Một xã hội biết nghỉ ngơi đúng lúc luôn tiến xa và bền vững hơn về lâu dài.',
         modelEn: 'A society that values timely rest consistently progresses further and thrives sustainably over time.',
@@ -1960,7 +1960,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 360,
     sentences: [
       {
-        id: 'e14_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Trồng giàn nho tím trên đồi',
+        id: 'e14_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Plant Vineyard Rows',
         productReward: 'cotton',
         vi: 'Ngày càng nhiều người tiêu dùng ưu tiên mua nông sản địa phương thay vì thực phẩm nhập khẩu đường dài.',
         modelEn: 'Increasing numbers of consumers choose locally grown produce over long-distance imported food.',
@@ -1969,7 +1969,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['consumers', 'locally', 'grown', 'produce', 'imported', 'food', 'choose']
       },
       {
-        id: 'e14_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Buộc giàn dây leo đón nắng',
+        id: 'e14_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Tie Sunlit Vines',
         productReward: 'cotton',
         vi: 'Thói quen này vừa bảo vệ môi trường vận chuyển vừa hỗ trợ sinh kế cho nông dân quanh vùng.',
         modelEn: 'This habit cuts transport emissions while sustaining reliable livelihoods for nearby family farms.',
@@ -1978,7 +1978,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['habit', 'transport', 'emissions', 'livelihoods', 'nearby', 'farms', 'sustaining']
       },
       {
-        id: 'e14_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Thu hoạch chùm nho chín mọng',
+        id: 'e14_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Harvest Ripe Grapes',
         productReward: 'berry_jam',
         vi: 'Trước hết, trái cây theo mùa giữ trọn hương vị tươi ngon và hàm lượng dinh dưỡng tự nhiên.',
         modelEn: 'Firstly, seasonal fruit retains richer natural flavour and higher nutritional value for households.',
@@ -1987,7 +1987,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['firstly', 'seasonal', 'fruit', 'flavour', 'nutritional', 'value', 'households']
       },
       {
-        id: 'e14_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Rửa sạch nho & quả mọng',
+        id: 'e14_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Wash Fresh Berries',
         productReward: 'berry_jam',
         vi: 'Người mua cũng dễ dàng kiểm chứng nguồn gốc sạch và quy trình canh tác an toàn tại trang trại.',
         modelEn: 'Shoppers can also easily verify clean origins and safe organic farming practices directly.',
@@ -1996,7 +1996,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['shoppers', 'verify', 'clean', 'origins', 'organic', 'farming', 'practices']
       },
       {
-        id: 'e14_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Nấu mứt nho trong nồi đồng',
+        id: 'e14_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Simmer Berry Jam',
         productReward: 'berry_jam',
         vi: 'Về kinh tế, dòng tiền chi tiêu ở lại cộng đồng giúp các chợ nông sản địa phương thêm sôi động.',
         modelEn: 'Economically, spending stays within the community and keeps local farmers markets thriving.',
@@ -2005,7 +2005,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['economically', 'spending', 'community', 'local', 'farmers', 'markets', 'thriving']
       },
       {
-        id: 'e14_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Đóng hũ mứt tím pastel',
+        id: 'e14_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Jar Pastel Jam',
         productReward: 'berry_jam',
         vi: 'Rút ngắn quãng đường vận chuyển còn giảm đáng kể rác thải bao bì nhựa và khí thải lạnh.',
         modelEn: 'Shorter supply chains also substantially cut plastic packaging waste and refrigeration emissions.',
@@ -2014,7 +2014,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['shorter', 'supply', 'chains', 'plastic', 'packaging', 'waste', 'emissions']
       },
       {
-        id: 'e14_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Xếp giỏ mứt nho lên xe',
+        id: 'e14_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Load Jam Crates',
         productReward: 'berry_jam',
         vi: 'Tóm lại, ủng hộ nông sản sạch bản địa là bước đi thực tế hướng tới tương lai xanh bền vững.',
         modelEn: 'In conclusion, supporting local organic agriculture is a practical step toward a greener future.',
@@ -2023,7 +2023,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'supporting', 'local', 'organic', 'agriculture', 'greener', 'future']
       },
       {
-        id: 'e14_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Xưởng Mứt Nho',
+        id: 'e14_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Berry Jam Mill',
         productReward: 'berry_jam',
         vi: 'Mỗi bữa ăn lành mạnh hôm nay đều gieo mầm cho sức khỏe của cả cộng đồng ngày mai.',
         modelEn: 'Every wholesome meal chosen today nurtures lasting health across the wider community tomorrow.',
@@ -2051,7 +2051,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 420,
     sentences: [
       {
-        id: 'e15_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Bốc hàng nông sản ra cầu cảng',
+        id: 'e15_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Haul Goods to Pier',
         productReward: 'wheat',
         vi: 'Vận tải biển đóng vai trò huyết mạch trong việc kết nối thương mại giữa các châu lục.',
         modelEn: 'Maritime shipping plays a vital role in connecting international trade across distant continents.',
@@ -2060,7 +2060,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['maritime', 'shipping', 'vital', 'role', 'international', 'trade', 'continents']
       },
       {
-        id: 'e15_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Chuẩn bị buồm vải trắng cho tàu',
+        id: 'e15_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Rig White Sails',
         productReward: 'wheat',
         vi: 'Tuy nhiên, ngành vận tải biển cũng cần nhanh chóng áp dụng nhiên liệu sạch để bảo vệ đại dương.',
         modelEn: 'Nevertheless, the shipping industry must swiftly adopt cleaner fuels to safeguard our oceans.',
@@ -2069,7 +2069,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['nevertheless', 'shipping', 'industry', 'cleaner', 'fuels', 'safeguard', 'oceans']
       },
       {
-        id: 'e15_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Đóng kiện gỗ xuất khẩu chuẩn IELTS',
+        id: 'e15_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Pack Export Crates',
         productReward: 'export_crate',
         vi: 'Một mặt, tàu hàng chở được khối lượng khổng lồ với chi phí trên mỗi tấn thấp nhất.',
         modelEn: 'On the one hand, cargo vessels transport enormous volumes at the lowest cost per tonne.',
@@ -2078,7 +2078,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['cargo', 'vessels', 'transport', 'enormous', 'volumes', 'cost', 'tonne']
       },
       {
-        id: 'e15_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Kiểm định thùng hàng tại bến',
+        id: 'e15_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Inspect Dock Cargo',
         productReward: 'export_crate',
         vi: 'Nhờ đó, nông sản từ những thị trấn nhỏ vẫn tiếp cận được thị trường quốc tế rộng lớn.',
         modelEn: 'Consequently, harvests from small coastal towns can easily reach expansive international markets.',
@@ -2087,7 +2087,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['consequently', 'harvests', 'coastal', 'towns', 'international', 'markets', 'reach']
       },
       {
-        id: 'e15_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Nâng cấp động cơ xanh cho tàu',
+        id: 'e15_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Fit Green Ship Engine',
         productReward: 'export_crate',
         vi: 'Mặt khác, khí thải lưu huỳnh và tiếng ồn tàu biển gây ảnh hưởng nghiêm trọng tới sinh vật biển.',
         modelEn: 'On the other hand, sulphur emissions and underwater noise severely disturb fragile marine wildlife.',
@@ -2096,7 +2096,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['sulphur', 'emissions', 'underwater', 'noise', 'marine', 'wildlife', 'disturb']
       },
       {
-        id: 'e15_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Hạ thủy chuyến hàng đầu tiên',
+        id: 'e15_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Launch First Voyage',
         productReward: 'export_crate',
         vi: 'Công nghệ cánh buồm hỗ trợ bằng gió và pin điện đang mở ra kỷ nguyên cảng biển xanh.',
         modelEn: 'Wind-assisted sails and electric port power are ushering in a cleaner maritime trade era.',
@@ -2105,7 +2105,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['wind', 'sails', 'electric', 'port', 'power', 'cleaner', 'maritime']
       },
       {
-        id: 'e15_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Ghi sổ hải trình xuất khẩu',
+        id: 'e15_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Log Export Route',
         productReward: 'export_crate',
         vi: 'Tóm lại, đổi mới xanh trong vận tải biển sẽ giúp thương mại toàn cầu phát triển lâu dài.',
         modelEn: 'In conclusion, green innovation in sea transport ensures lasting prosperity for global trade.',
@@ -2114,7 +2114,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'green', 'innovation', 'transport', 'prosperity', 'global', 'trade']
       },
       {
-        id: 'e15_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Tàu Hàng Xuất Khẩu',
+        id: 'e15_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Export Cargo Ship',
         productReward: 'export_crate',
         vi: 'Mọi quốc gia có bờ biển đều cần chung tay xây dựng các tuyến giao thương thân thiện thiên nhiên.',
         modelEn: 'Every coastal nation must cooperate closely to build eco-friendly maritime trade corridors.',
@@ -2142,7 +2142,7 @@ export const ESSAY_TOWN_ESSAYS = [
     deliverRewardCoins: 500,
     sentences: [
       {
-        id: 'e16_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Dựng mái sọc xanh Chợ Hải Sản',
+        id: 'e16_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Raise Market Awning',
         productReward: 'potato',
         vi: 'Đánh bắt quá mức và rác thải nhựa đang đe dọa nghiêm trọng hệ sinh thái đại dương trên toàn cầu.',
         modelEn: 'Overfishing and plastic pollution pose grave threats to marine ecosystems across the entire planet.',
@@ -2151,7 +2151,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['overfishing', 'plastic', 'pollution', 'marine', 'ecosystems', 'threats', 'planet']
       },
       {
-        id: 'e16_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Bày giỏ sò ốc thủ công ven biển',
+        id: 'e16_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Display Shell Crafts',
         productReward: 'potato',
         vi: 'Vì vậy, việc bảo tồn vùng biển cần kết hợp giữa quy định nghiêm ngặt và nhận thức người tiêu dùng.',
         modelEn: 'Therefore, ocean conservation requires both strict fishing regulations and informed consumer choices.',
@@ -2160,7 +2160,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['therefore', 'ocean', 'conservation', 'regulations', 'consumer', 'choices', 'strict']
       },
       {
-        id: 'e16_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Kiểm soát hạn ngạch hải sản tươi',
+        id: 'e16_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Check Seafood Quotas',
         productReward: 'seafood_platter',
         vi: 'Thứ nhất, thiết lập các khu bảo tồn biển giúp đàn cá và rạn san hô có thời gian phục hồi.',
         modelEn: 'Firstly, establishing marine protected areas grants fish stocks and coral reefs time to recover.',
@@ -2169,7 +2169,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['firstly', 'marine', 'protected', 'areas', 'fish', 'coral', 'reefs', 'recover']
       },
       {
-        id: 'e16_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Thắp đèn lồng vàng cho bến cảng',
+        id: 'e16_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Light Harbor Lanterns',
         productReward: 'seafood_platter',
         vi: 'Khi trữ lượng cá ổn định trở lại, chính ngư dân địa phương cũng hưởng lợi về lâu dài.',
         modelEn: 'Once fish populations stabilize, local fishing communities directly enjoy more secure incomes.',
@@ -2178,7 +2178,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['fish', 'populations', 'stabilize', 'local', 'fishing', 'communities', 'incomes']
       },
       {
-        id: 'e16_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Đổi túi giấy thân thiện môi trường',
+        id: 'e16_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Switch to Paper Bags',
         productReward: 'seafood_platter',
         vi: 'Thứ hai, giảm sử dụng nhựa dùng một lần giúp ngăn hàng triệu tấn rác trôi ra biển mỗi năm.',
         modelEn: 'Secondly, phasing out single-use plastics prevents millions of tonnes of waste from entering oceans.',
@@ -2187,7 +2187,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['secondly', 'single-use', 'plastics', 'millions', 'tonnes', 'waste', 'oceans']
       },
       {
-        id: 'e16_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Chế biến thực đơn biển bền vững',
+        id: 'e16_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Cook Sustainable Menu',
         productReward: 'seafood_platter',
         vi: 'Khách hàng thông thái có thể ưu tiên chọn hải sản có chứng nhận khai thác bền vững.',
         modelEn: 'Conscientious diners can prioritize seafood certified under sustainable harvesting labels.',
@@ -2196,7 +2196,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['seafood', 'certified', 'sustainable', 'harvesting', 'labels', 'prioritize']
       },
       {
-        id: 'e16_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Mở hội đèn lồng Bến Cảng Hải Âu',
+        id: 'e16_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Host Harbor Festival',
         productReward: 'seafood_platter',
         vi: 'Tóm lại, đại dương khỏe mạnh chính là nền tảng cho khí hậu ổn định và an ninh lương thực.',
         modelEn: 'In conclusion, healthy oceans form the foundation of stable climates and global food security.',
@@ -2205,7 +2205,7 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['conclusion', 'healthy', 'oceans', 'foundation', 'climates', 'food', 'security']
       },
       {
-        id: 'e16_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Hoàn tất toàn bộ EssayTown!',
+        id: 'e16_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Complete All EssayTown!',
         productReward: 'seafood_platter',
         vi: 'Hành động nhỏ của mỗi chúng ta hôm nay sẽ gìn giữ sắc xanh biển cả cho muôn đời sau.',
         modelEn: 'Small actions taken by each citizen today preserve vibrant blue seas for generations to come.',
@@ -2227,14 +2227,14 @@ export const ESSAY_TOWN_ESSAYS = [
     unlockCost: 300,
     deliverRewardCoins: 240,
     sentences: [
-      { id: 'e20_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Gieo hạt nếp Sakura', productReward: 'sakura_mochi', vi: 'Các lễ hội truyền thống đóng vai trò thiết yếu trong việc bảo tồn bản sắc văn hóa dân tộc.', modelEn: 'Traditional festivals play an essential role in preserving a nation\'s cultural identity.', vocabHint: 'play an essential role, preserve cultural identity', frameHint: 'Traditional festivals play an essential role in ...', keywords: ['traditional', 'festivals', 'essential', 'role', 'preserving', 'cultural', 'identity'] },
-      { id: 'e20_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Dọn dẹp quán Mochi', productReward: 'sakura_mochi', vi: 'Tuy nhiên, lối sống hiện đại khiến giới trẻ ít quan tâm hơn đến các phong tục lâu đời.', modelEn: 'However, modern lifestyles have caused many young people to pay less attention to ancient customs.', vocabHint: 'modern lifestyles, pay less attention to, ancient customs', frameHint: 'However, modern lifestyles have caused ...', keywords: ['however', 'modern', 'lifestyles', 'young', 'people', 'attention', 'customs'] },
-      { id: 'e20_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Hấp bánh gạo nếp', productReward: 'sakura_mochi', vi: 'Lễ hội hoa anh đào giúp kết nối các thế hệ và củng cố tình làng nghĩa xóm.', modelEn: 'Cherry blossom festivals bridge generations and strengthen bonds among local communities.', vocabHint: 'bridge generations, strengthen bonds, local communities', frameHint: 'Festivals bridge generations and strengthen ...', keywords: ['festivals', 'bridge', 'generations', 'strengthen', 'bonds', 'local', 'communities'] },
-      { id: 'e20_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Gói lá anh đào', productReward: 'sakura_mochi', vi: 'Học sinh hiểu sâu hơn lịch sử đất nước thông qua các hoạt động trải nghiệm trực tiếp.', modelEn: 'Students gain a deeper understanding of national history through hands-on cultural activities.', vocabHint: 'gain a deeper understanding, hands-on activities', frameHint: 'Students gain a deeper understanding of ... through ...', keywords: ['students', 'deeper', 'understanding', 'history', 'hands-on', 'cultural', 'activities'] },
-      { id: 'e20_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Trưng bày khay Mochi', productReward: 'sakura_mochi', vi: 'Mặt khác, du lịch lễ hội mang lại nguồn thu nhập ổn định cho người dân địa phương.', modelEn: 'On the other hand, festival tourism generates steady income for local residents and artisans.', vocabHint: 'generates steady income, local residents, artisans', frameHint: 'On the other hand, festival tourism generates ...', keywords: ['festival', 'tourism', 'generates', 'income', 'local', 'residents', 'artisans'] },
-      { id: 'e20_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Mở cửa tiệm Sakura', productReward: 'sakura_mochi', vi: 'Chính quyền nên tài trợ giáo dục di sản để tránh nguy cơ mai một các nghề thủ công.', modelEn: 'Governments should fund heritage education to prevent traditional crafts from disappearing.', vocabHint: 'fund heritage education, traditional crafts, disappear', frameHint: 'Governments should fund ... to prevent ...', keywords: ['governments', 'fund', 'heritage', 'education', 'prevent', 'traditional', 'crafts'] },
-      { id: 'e20_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Giao hộp Mochi lễ hội', productReward: 'sakura_mochi', vi: 'Tóm lại, duy trì lễ hội vừa gìn giữ ký ức chung vừa nuôi dưỡng niềm tự hào dân tộc.', modelEn: 'In conclusion, maintaining festivals safeguards shared memories and nurtures civic pride.', vocabHint: 'safeguards shared memories, nurtures civic pride', frameHint: 'In conclusion, maintaining festivals safeguards ...', keywords: ['conclusion', 'maintaining', 'festivals', 'safeguards', 'memories', 'pride'] },
-      { id: 'e20_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Mochi House', productReward: 'sakura_mochi', vi: 'Sự kết hợp hài hòa giữa truyền thống và hiện đại tạo nên một xã hội giàu sức sống.', modelEn: 'A harmonious blend of tradition and modernity fosters a vibrant and resilient society.', vocabHint: 'harmonious blend, vibrant and resilient society', frameHint: 'A harmonious blend of ... fosters ...', keywords: ['harmonious', 'blend', 'tradition', 'modernity', 'vibrant', 'society'] }
+      { id: 'e20_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Plant Sakura Rice', productReward: 'sakura_mochi', vi: 'Các lễ hội truyền thống đóng vai trò thiết yếu trong việc bảo tồn bản sắc văn hóa dân tộc.', modelEn: 'Traditional festivals play an essential role in preserving a nation\'s cultural identity.', vocabHint: 'play an essential role, preserve cultural identity', frameHint: 'Traditional festivals play an essential role in ...', keywords: ['traditional', 'festivals', 'essential', 'role', 'preserving', 'cultural', 'identity'] },
+      { id: 'e20_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Tidy Mochi Shop', productReward: 'sakura_mochi', vi: 'Tuy nhiên, lối sống hiện đại khiến giới trẻ ít quan tâm hơn đến các phong tục lâu đời.', modelEn: 'However, modern lifestyles have caused many young people to pay less attention to ancient customs.', vocabHint: 'modern lifestyles, pay less attention to, ancient customs', frameHint: 'However, modern lifestyles have caused ...', keywords: ['however', 'modern', 'lifestyles', 'young', 'people', 'attention', 'customs'] },
+      { id: 'e20_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Steam Rice Cakes', productReward: 'sakura_mochi', vi: 'Lễ hội hoa anh đào giúp kết nối các thế hệ và củng cố tình làng nghĩa xóm.', modelEn: 'Cherry blossom festivals bridge generations and strengthen bonds among local communities.', vocabHint: 'bridge generations, strengthen bonds, local communities', frameHint: 'Festivals bridge generations and strengthen ...', keywords: ['festivals', 'bridge', 'generations', 'strengthen', 'bonds', 'local', 'communities'] },
+      { id: 'e20_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Wrap Sakura Leaves', productReward: 'sakura_mochi', vi: 'Học sinh hiểu sâu hơn lịch sử đất nước thông qua các hoạt động trải nghiệm trực tiếp.', modelEn: 'Students gain a deeper understanding of national history through hands-on cultural activities.', vocabHint: 'gain a deeper understanding, hands-on activities', frameHint: 'Students gain a deeper understanding of ... through ...', keywords: ['students', 'deeper', 'understanding', 'history', 'hands-on', 'cultural', 'activities'] },
+      { id: 'e20_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Display Mochi Trays', productReward: 'sakura_mochi', vi: 'Mặt khác, du lịch lễ hội mang lại nguồn thu nhập ổn định cho người dân địa phương.', modelEn: 'On the other hand, festival tourism generates steady income for local residents and artisans.', vocabHint: 'generates steady income, local residents, artisans', frameHint: 'On the other hand, festival tourism generates ...', keywords: ['festival', 'tourism', 'generates', 'income', 'local', 'residents', 'artisans'] },
+      { id: 'e20_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Open Sakura Shop', productReward: 'sakura_mochi', vi: 'Chính quyền nên tài trợ giáo dục di sản để tránh nguy cơ mai một các nghề thủ công.', modelEn: 'Governments should fund heritage education to prevent traditional crafts from disappearing.', vocabHint: 'fund heritage education, traditional crafts, disappear', frameHint: 'Governments should fund ... to prevent ...', keywords: ['governments', 'fund', 'heritage', 'education', 'prevent', 'traditional', 'crafts'] },
+      { id: 'e20_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Deliver Mochi Boxes', productReward: 'sakura_mochi', vi: 'Tóm lại, duy trì lễ hội vừa gìn giữ ký ức chung vừa nuôi dưỡng niềm tự hào dân tộc.', modelEn: 'In conclusion, maintaining festivals safeguards shared memories and nurtures civic pride.', vocabHint: 'safeguards shared memories, nurtures civic pride', frameHint: 'In conclusion, maintaining festivals safeguards ...', keywords: ['conclusion', 'maintaining', 'festivals', 'safeguards', 'memories', 'pride'] },
+      { id: 'e20_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Mochi House', productReward: 'sakura_mochi', vi: 'Sự kết hợp hài hòa giữa truyền thống và hiện đại tạo nên một xã hội giàu sức sống.', modelEn: 'A harmonious blend of tradition and modernity fosters a vibrant and resilient society.', vocabHint: 'harmonious blend, vibrant and resilient society', frameHint: 'A harmonious blend of ... fosters ...', keywords: ['harmonious', 'blend', 'tradition', 'modernity', 'vibrant', 'society'] }
     ]
   },
   {
@@ -2249,14 +2249,14 @@ export const ESSAY_TOWN_ESSAYS = [
     unlockCost: 340,
     deliverRewardCoins: 280,
     sentences: [
-      { id: 'e21_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Thu hái cánh hoa trà', productReward: 'sakura_tea', vi: 'Áp lực công việc kéo dài đang ảnh hưởng nghiêm trọng đến sức khỏe tinh thần ở đô thị.', modelEn: 'Prolonged work pressure is severely affecting the mental wellbeing of urban residents.', vocabHint: 'prolonged work pressure, mental wellbeing, urban residents', frameHint: 'Prolonged work pressure is severely affecting ...', keywords: ['prolonged', 'work', 'pressure', 'mental', 'wellbeing', 'urban', 'residents'] },
-      { id: 'e21_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Đun nước suối khoáng', productReward: 'sakura_tea', vi: 'Nhiều nghiên cứu chỉ ra rằng dành thời gian gần thiên nhiên giúp giảm căng thẳng rõ rệt.', modelEn: 'Numerous studies indicate that spending time in nature significantly lowers stress levels.', vocabHint: 'numerous studies indicate, significantly lowers stress', frameHint: 'Numerous studies indicate that ... lowers ...', keywords: ['studies', 'indicate', 'spending', 'time', 'nature', 'lowers', 'stress'] },
-      { id: 'e21_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Pha ấm trà hoa đào', productReward: 'sakura_tea', vi: 'Không gian xanh như công viên và hồ nước khuyến khích người dân vận động ngoài trời.', modelEn: 'Green spaces such as parks and lakes encourage citizens to stay physically active outdoors.', vocabHint: 'green spaces, stay physically active outdoors', frameHint: 'Green spaces such as ... encourage ...', keywords: ['green', 'spaces', 'parks', 'encourage', 'physically', 'active', 'outdoors'] },
-      { id: 'e21_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Mở hiên ngắm hoa', productReward: 'sakura_tea', vi: 'Việc tạm rời màn hình điện tử giúp cải thiện chất lượng giấc ngủ và khả năng tập trung.', modelEn: 'Stepping away from digital screens enhances both sleep quality and daytime concentration.', vocabHint: 'step away from screens, sleep quality, concentration', frameHint: 'Stepping away from ... enhances ...', keywords: ['stepping', 'away', 'screens', 'sleep', 'quality', 'concentration'] },
-      { id: 'e21_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Chăm sóc vườn thiền', productReward: 'sakura_tea', vi: 'Các thành phố nên quy hoạch nhiều vườn cộng đồng ngay trong khu dân cư đông đúc.', modelEn: 'Municipal planners should integrate community gardens directly into dense neighborhoods.', vocabHint: 'municipal planners, community gardens, dense neighborhoods', frameHint: 'Planners should integrate ... into ...', keywords: ['planners', 'integrate', 'community', 'gardens', 'dense', 'neighborhoods'] },
-      { id: 'e21_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Rót trà mời du khách', productReward: 'sakura_tea', vi: 'Đầu tư vào phúc lợi tinh thần giúp giảm chi phí y tế dài hạn cho toàn xã hội.', modelEn: 'Investing in mental wellbeing reduces long-term healthcare expenses for the entire society.', vocabHint: 'mental wellbeing, long-term healthcare expenses', frameHint: 'Investing in ... reduces ...', keywords: ['investing', 'mental', 'wellbeing', 'reduces', 'healthcare', 'expenses'] },
-      { id: 'e21_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Giao trà suối khoáng', productReward: 'sakura_tea', vi: 'Tóm lại, lối sống cân bằng gắn với thiên nhiên là chìa khóa cho hạnh phúc bền vững.', modelEn: 'In conclusion, a balanced lifestyle connected with nature holds the key to lasting happiness.', vocabHint: 'balanced lifestyle, lasting happiness', frameHint: 'In conclusion, a balanced lifestyle ... holds the key to ...', keywords: ['conclusion', 'balanced', 'lifestyle', 'nature', 'key', 'happiness'] },
-      { id: 'e21_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Onsen Tea Spa', productReward: 'sakura_tea', vi: 'Mỗi cộng đồng đều xứng đáng có những khoảng lặng bình yên để tái tạo năng lượng.', modelEn: 'Every community deserves peaceful sanctuaries where citizens can restore their energy.', vocabHint: 'peaceful sanctuaries, restore their energy', frameHint: 'Every community deserves ... where ...', keywords: ['community', 'deserves', 'peaceful', 'sanctuaries', 'restore', 'energy'] }
+      { id: 'e21_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Pick Tea Blossoms', productReward: 'sakura_tea', vi: 'Áp lực công việc kéo dài đang ảnh hưởng nghiêm trọng đến sức khỏe tinh thần ở đô thị.', modelEn: 'Prolonged work pressure is severely affecting the mental wellbeing of urban residents.', vocabHint: 'prolonged work pressure, mental wellbeing, urban residents', frameHint: 'Prolonged work pressure is severely affecting ...', keywords: ['prolonged', 'work', 'pressure', 'mental', 'wellbeing', 'urban', 'residents'] },
+      { id: 'e21_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Boil Spring Water', productReward: 'sakura_tea', vi: 'Nhiều nghiên cứu chỉ ra rằng dành thời gian gần thiên nhiên giúp giảm căng thẳng rõ rệt.', modelEn: 'Numerous studies indicate that spending time in nature significantly lowers stress levels.', vocabHint: 'numerous studies indicate, significantly lowers stress', frameHint: 'Numerous studies indicate that ... lowers ...', keywords: ['studies', 'indicate', 'spending', 'time', 'nature', 'lowers', 'stress'] },
+      { id: 'e21_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Brew Blossom Tea', productReward: 'sakura_tea', vi: 'Không gian xanh như công viên và hồ nước khuyến khích người dân vận động ngoài trời.', modelEn: 'Green spaces such as parks and lakes encourage citizens to stay physically active outdoors.', vocabHint: 'green spaces, stay physically active outdoors', frameHint: 'Green spaces such as ... encourage ...', keywords: ['green', 'spaces', 'parks', 'encourage', 'physically', 'active', 'outdoors'] },
+      { id: 'e21_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Open Viewing Deck', productReward: 'sakura_tea', vi: 'Việc tạm rời màn hình điện tử giúp cải thiện chất lượng giấc ngủ và khả năng tập trung.', modelEn: 'Stepping away from digital screens enhances both sleep quality and daytime concentration.', vocabHint: 'step away from screens, sleep quality, concentration', frameHint: 'Stepping away from ... enhances ...', keywords: ['stepping', 'away', 'screens', 'sleep', 'quality', 'concentration'] },
+      { id: 'e21_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Tend Zen Garden', productReward: 'sakura_tea', vi: 'Các thành phố nên quy hoạch nhiều vườn cộng đồng ngay trong khu dân cư đông đúc.', modelEn: 'Municipal planners should integrate community gardens directly into dense neighborhoods.', vocabHint: 'municipal planners, community gardens, dense neighborhoods', frameHint: 'Planners should integrate ... into ...', keywords: ['planners', 'integrate', 'community', 'gardens', 'dense', 'neighborhoods'] },
+      { id: 'e21_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Serve Hot Tea', productReward: 'sakura_tea', vi: 'Đầu tư vào phúc lợi tinh thần giúp giảm chi phí y tế dài hạn cho toàn xã hội.', modelEn: 'Investing in mental wellbeing reduces long-term healthcare expenses for the entire society.', vocabHint: 'mental wellbeing, long-term healthcare expenses', frameHint: 'Investing in ... reduces ...', keywords: ['investing', 'mental', 'wellbeing', 'reduces', 'healthcare', 'expenses'] },
+      { id: 'e21_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Deliver Onsen Tea', productReward: 'sakura_tea', vi: 'Tóm lại, lối sống cân bằng gắn với thiên nhiên là chìa khóa cho hạnh phúc bền vững.', modelEn: 'In conclusion, a balanced lifestyle connected with nature holds the key to lasting happiness.', vocabHint: 'balanced lifestyle, lasting happiness', frameHint: 'In conclusion, a balanced lifestyle ... holds the key to ...', keywords: ['conclusion', 'balanced', 'lifestyle', 'nature', 'key', 'happiness'] },
+      { id: 'e21_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Onsen Tea Spa', productReward: 'sakura_tea', vi: 'Mỗi cộng đồng đều xứng đáng có những khoảng lặng bình yên để tái tạo năng lượng.', modelEn: 'Every community deserves peaceful sanctuaries where citizens can restore their energy.', vocabHint: 'peaceful sanctuaries, restore their energy', frameHint: 'Every community deserves ... where ...', keywords: ['community', 'deserves', 'peaceful', 'sanctuaries', 'restore', 'energy'] }
     ]
   }
 ];
