@@ -34,7 +34,7 @@ export default function EssayTownTutorialOverlay({
   return (
     <div
       data-testid="essaytown-tutorial-card"
-      className="fixed bottom-16 left-3 z-40 w-[calc(100vw-24px)] max-w-[405px] rounded-2xl border-[3px] border-[#4e342e] bg-[#fff9ec] p-3.5 shadow-[0_10px_28px_rgba(30,20,12,0.40)] text-[#4e342e] pointer-events-auto"
+      className="fixed bottom-3 right-3 z-40 w-[calc(100vw-24px)] max-w-[390px] rounded-2xl border-[3px] border-[#4e342e] bg-[#fff9ec] p-3.5 shadow-[0_10px_28px_rgba(30,20,12,0.40)] text-[#4e342e] pointer-events-auto"
       style={{ backgroundColor: 'rgba(255, 249, 236, 0.99)' }}
     >
       <div className="flex items-start gap-2.5">

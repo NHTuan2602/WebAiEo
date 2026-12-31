@@ -564,6 +564,10 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.equal(mapSrc.includes('StrollingNpc'), false, 'Sliding road cutouts must be replaced with station task actions');
 
   assert.ok(pageSrc.includes('EssayTownTutorialOverlay'), 'EssayTown.jsx must wire Milo guided tutorial');
+  assert.ok(pageSrc.includes('clockOffsetRef'), 'EssayTown.jsx must sync countdown clock to serverNowMs');
+  const tutSrc = fs.readFileSync(path.resolve('src/components/essaytown/EssayTownTutorialOverlay.jsx'), 'utf8');
+  assert.ok(tutSrc.includes('bottom-3 right-3'), 'Tutorial card must stay bottom-right clear of plot_1');
+  assert.equal(tutSrc.includes('bottom-16 left-3'), false, 'Tutorial card must NOT overlap plot_1 at bottom-left');
   assert.ok(pageSrc.includes('essaytown-zone-switcher'), 'EssayTown.jsx must render bottom Zone Switcher bar');
   assert.ok(pageSrc.includes('viewedZoneId'), 'EssayTown.jsx must track active themed zone');
 
@@ -845,6 +849,7 @@ test('EssayTown v2 wooden fence, 2s interactive tutorial flow & 3-level essay-ga
     const c = await loginAs(srv.baseUrl, 'student1', 'studentpass123');
     const st = await httpJson(srv.baseUrl, '/api/sync/essaytown/state', { cookie: c });
     assert.equal(st.json.profile.tutorialDone, false);
+    assert.ok(Number(st.json.serverNowMs) > 0, '/essaytown/state must return serverNowMs');
 
     // 1. Tutorial 2s planting -> harvest yields +3 tomatoes (0 coins)
     const plant = await httpJson(srv.baseUrl, '/api/sync/essaytown/plots/plant', {
@@ -852,6 +857,7 @@ test('EssayTown v2 wooden fence, 2s interactive tutorial flow & 3-level essay-ga
     });
     assert.equal(plant.status, 200);
     assert.equal(plant.json.growSeconds, 2, 'Tutorial plant must take 2 seconds');
+    assert.ok(Number(plant.json.serverNowMs) > 0, '/plots/plant must return serverNowMs');
 
     await new Promise(r => setTimeout(r, 2100));
     const harv = await httpJson(srv.baseUrl, '/api/sync/essaytown/plots/harvest', {

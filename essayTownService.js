@@ -1094,6 +1094,7 @@ function buildStatePayload({ store, viewer, profile }) {
   return {
     ok: true,
     schemaVersion: ESSAY_TOWN_SCHEMA_VERSION,
+    serverNowMs: Date.now(),
     viewer: {
       username: viewer.username,
       displayName: viewer.displayName || viewer.username,
@@ -1430,7 +1431,7 @@ export async function handleEssayTownRequest({
       if (!profile.seeds || typeof profile.seeds !== 'object') profile.seeds = {};
       profile.seeds.tomato = Math.max(1, Number(profile.seeds.tomato || 0));
       save();
-      sendJsonResponse(res, 200, { ok: true, profile, stats: computeProfileStats(profile) });
+      sendJsonResponse(res, 200, { ok: true, serverNowMs: Date.now(), profile, stats: computeProfileStats(profile) });
       return true;
     }
 
@@ -1940,7 +1941,7 @@ export async function handleEssayTownRequest({
       plot.plantedAtMs = now;
       plot.readyAtMs = now + growSeconds * 1000;
       save();
-      sendJsonResponse(res, 200, { ok: true, plot, growSeconds, profile, stats: computeProfileStats(profile) });
+      sendJsonResponse(res, 200, { ok: true, serverNowMs: now, plot, growSeconds, profile, stats: computeProfileStats(profile) });
       return true;
     }
 
@@ -2021,7 +2022,7 @@ export async function handleEssayTownRequest({
       const job = { productId: building.productId, outputQty: tier.outputQty, startedAtMs: now, readyAtMs: now + craftSeconds * 1000 };
       profile.factoryJobs[buildingId] = job;
       save();
-      sendJsonResponse(res, 200, { ok: true, buildingId, job, craftSeconds, inputQty, outputQty: tier.outputQty, profile, stats: computeProfileStats(profile) });
+      sendJsonResponse(res, 200, { ok: true, serverNowMs: now, buildingId, job, craftSeconds, inputQty, outputQty: tier.outputQty, profile, stats: computeProfileStats(profile) });
       return true;
     }
 
@@ -2160,6 +2161,7 @@ export async function handleEssayTownRequest({
         save();
         sendJsonResponse(res, 200, {
           ok: true,
+          serverNowMs: now,
           placedType: 'factory',
           buildingId: itemId,
           readyBuildAtMs,
@@ -2208,7 +2210,7 @@ export async function handleEssayTownRequest({
         };
         profile.plots.push(newPlot);
         save();
-        sendJsonResponse(res, 200, { ok: true, placedType: 'plot', placed: newPlot, buildSeconds, profile, stats: computeProfileStats(profile) });
+        sendJsonResponse(res, 200, { ok: true, serverNowMs: now, placedType: 'plot', placed: newPlot, buildSeconds, profile, stats: computeProfileStats(profile) });
         return true;
       }
 
@@ -2236,7 +2238,7 @@ export async function handleEssayTownRequest({
       profile.placedItems.push(placed);
       if (!profile.decorations.includes(itemId)) profile.decorations.push(itemId);
       save();
-      sendJsonResponse(res, 200, { ok: true, placedType: 'decoration', placed, buildSeconds, profile, stats: computeProfileStats(profile) });
+      sendJsonResponse(res, 200, { ok: true, serverNowMs: now, placedType: 'decoration', placed, buildSeconds, profile, stats: computeProfileStats(profile) });
       return true;
     }
 

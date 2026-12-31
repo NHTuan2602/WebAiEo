@@ -89,6 +89,7 @@ export default function EssayTown({
   });
 
   const actionFxTimerRef = useRef(null);
+  const clockOffsetRef = useRef(0); // serverMs - clientMs (eliminates PC/phone clock skew)
   const onStudentAccessChangedRef = useRef(onStudentAccessChanged);
   const showToastRef = useRef(showToast);
   useEffect(() => { onStudentAccessChangedRef.current = onStudentAccessChanged; }, [onStudentAccessChanged]);
@@ -112,6 +113,10 @@ export default function EssayTown({
       ...opts
     });
     const data = await res.json().catch(() => ({}));
+    const serverMs = Number(data?.serverNowMs) || Date.parse(res.headers.get('date') || '');
+    if (Number.isFinite(serverMs) && serverMs > 0) {
+      clockOffsetRef.current = serverMs - Date.now();
+    }
     return { status: res.status, ok: res.ok && Boolean(data?.ok), data };
   }, []);
 
@@ -130,6 +135,7 @@ export default function EssayTown({
       return;
     }
     setLockedForUser(false);
+    setNowMs(Date.now() + clockOffsetRef.current);
     setState(data);
     if (typeof data?.config?.studentAccess === 'boolean') {
       onStudentAccessChangedRef.current?.(data.config.studentAccess);
@@ -181,7 +187,7 @@ export default function EssayTown({
 
   useEffect(() => {
     if (!hasActiveTimer) return undefined;
-    const timer = setTimeout(() => setNowMs(Date.now()), 500);
+    const timer = setTimeout(() => setNowMs(Date.now() + clockOffsetRef.current), 500);
     return () => clearTimeout(timer);
   }, [hasActiveTimer, nowMs]);
 
@@ -316,6 +322,7 @@ export default function EssayTown({
       notify(data?.error || 'Lỗi reset thị trấn test.', 'error');
       return;
     }
+    setNowMs(Date.now() + clockOffsetRef.current);
     setState(data);
     setVisitingTown(null);
     setSelectedEssayId('z1_e01_education');
@@ -332,6 +339,7 @@ export default function EssayTown({
     const { ok, data } = await fetchJson('/api/sync/essaytown/tutorial/start', { method: 'POST' });
     setBusy(false);
     if (ok && data?.profile) {
+      setNowMs(Date.now() + clockOffsetRef.current);
       setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
     }
     setViewedZoneId('zone_1');
@@ -498,7 +506,7 @@ export default function EssayTown({
       notify(data?.error || 'Không thể gieo hạt.', 'error');
       return;
     }
-    setNowMs(Date.now());
+    setNowMs(Date.now() + clockOffsetRef.current);
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
     if (activeTutStep?.id === 'tut_plant') setTutorialStep(1);
     notify(`Đã gieo hạt! Đợi ${data.growSeconds || 30}s rồi bấm thu hoạch.`);
@@ -533,7 +541,7 @@ export default function EssayTown({
       notify(data?.error || 'Chưa thể chế biến.', 'error');
       return;
     }
-    setNowMs(Date.now());
+    setNowMs(Date.now() + clockOffsetRef.current);
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
     notify(`Đã bỏ ${data.inputQty || 1} nguyên liệu vào chế biến! Đợi ${data.craftSeconds || 40}s.`);
   };
@@ -583,7 +591,7 @@ export default function EssayTown({
       return;
     }
     setPlacingItemId(null);
-    setNowMs(Date.now());
+    setNowMs(Date.now() + clockOffsetRef.current);
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
     if (data.placedType === 'factory' && itemId === 'juice_factory' && activeTutStep?.id === 'tut_place_factory') {
       setTutorialStep(5);
