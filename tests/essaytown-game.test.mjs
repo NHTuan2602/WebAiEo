@@ -116,12 +116,15 @@ async function createTestServer({ studentAccess = false, extraStore = {} } = {})
   };
 }
 
-test('EssayTown v2 data structure: 12 Zone 1 essays (7 factories + 5 residents)', () => {
-  assert.equal(ESSAY_TOWN_ESSAYS.length, 12);
-  assert.equal(ESSAY_TOWN_BUILDINGS.length, 7);
+test('EssayTown v2 data structure: 16 essays across 3 zones (11 landmarks + 5 residents)', () => {
+  assert.equal(ESSAY_TOWN_ESSAYS.length, 16);
+  assert.equal(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_1').length, 12);
+  assert.equal(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_2').length, 2);
+  assert.equal(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_3').length, 2);
+  assert.equal(ESSAY_TOWN_BUILDINGS.length, 11);
   assert.equal(ESSAY_TOWN_RESIDENTS.length, 5);
   for (const e of ESSAY_TOWN_ESSAYS) {
-    assert.equal(e.zoneId, 'zone_1');
+    assert.ok(['zone_1', 'zone_2', 'zone_3'].includes(e.zoneId));
     assert.equal(e.sentences.length, 8, `Essay ${e.id} must have 8 sentences`);
     assert.ok(e.sentences.slice(0, 2).every(s => s.phase === 'plant'));
     assert.ok(e.sentences.slice(2, 6).every(s => s.phase === 'process'));
@@ -225,11 +228,12 @@ test('EssayTown v2 LIVE RBAC lock, super-admin toggle & reset-test', async () =>
       body: { action: 'unlock_all' }
     });
     assert.equal(aUnlockAll.status, 200);
-    assert.equal(aUnlockAll.json.profile.townLevel, 12);
-    assert.equal(aUnlockAll.json.profile.unlockedFactories.length, 7);
+    assert.equal(aUnlockAll.json.profile.townLevel, 16);
+    assert.equal(aUnlockAll.json.profile.unlockedFactories.length, 11);
     assert.equal(aUnlockAll.json.profile.unlockedResidents.length, 5);
     assert.equal(aUnlockAll.json.profile.unlockedZones.length, 3);
-    assert.equal(aUnlockAll.json.profile.completedEssays.length, 12);
+    assert.equal(aUnlockAll.json.profile.completedEssays.length, 16);
+    assert.equal(aUnlockAll.json.profile.tutorialDone, true);
     assert.ok(aUnlockAll.json.profile.coins >= 9999);
 
     const aResetBack = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/reset-test', {
@@ -238,6 +242,15 @@ test('EssayTown v2 LIVE RBAC lock, super-admin toggle & reset-test', async () =>
     });
     assert.equal(aResetBack.status, 200);
     assert.equal(aResetBack.json.profile.townLevel, 1);
+    assert.equal(aResetBack.json.profile.tutorialDone, false);
+
+    // Guided tutorial completion persists cleanly
+    const tutDone = await httpJson(srv.baseUrl, '/api/sync/essaytown/tutorial/complete', {
+      method: 'POST',
+      cookie: adminCookie
+    });
+    assert.equal(tutDone.status, 200);
+    assert.equal(tutDone.json.profile.tutorialDone, true);
 
     // Super-admin CAN toggle studentAccess on/off
     const aToggleOn = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/config', {
@@ -455,7 +468,8 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
     'src/components/essaytown/EssayTownIsoMap.jsx',
     'src/components/essaytown/EssayTownShopPanel.jsx',
     'src/components/essaytown/EssayTownSocialAndEvents.jsx',
-    'src/components/essaytown/EssayTownTranslationPanel.jsx'
+    'src/components/essaytown/EssayTownTranslationPanel.jsx',
+    'src/components/essaytown/EssayTownTutorialOverlay.jsx'
   ];
   for (const rel of files) {
     const content = fs.readFileSync(path.resolve(rel), 'utf8');
@@ -474,12 +488,18 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.ok(mapSrc.includes('world_map_v2_bg'), 'EssayTownIsoMap.jsx must render watercolor backdrop');
   assert.ok(mapSrc.includes('IsoSpriteOrFallback'), 'EssayTownIsoMap.jsx must render watercolor .webp sprites');
   assert.ok(mapSrc.includes('etArchSignPath'), 'EssayTownIsoMap.jsx must curve ESSAYTOWN text along wooden plank');
-  assert.ok(mapSrc.includes('animateMotion'), 'EssayTownIsoMap.jsx must animate strolling NPCs/duck/butterflies');
+  assert.ok(mapSrc.includes('animateMotion'), 'EssayTownIsoMap.jsx must animate pond duck/butterflies');
   assert.ok(mapSrc.includes('clampCam'), 'EssayTownIsoMap.jsx must clamp camera pan/zoom to prevent green void borders');
+  assert.ok(mapSrc.includes('CropWateringActionFx'), 'EssayTownIsoMap.jsx must animate farmer watering crops');
+  assert.ok(mapSrc.includes('EggCollectActionFx'), 'EssayTownIsoMap.jsx must animate egg collection');
+  assert.equal(mapSrc.includes('SmallDecorationSvg'), false, 'Primitive SVG decorations must be replaced with real .webp');
+  assert.equal(mapSrc.includes('StrollingNpc'), false, 'Sliding road cutouts must be replaced with station task actions');
+
+  assert.ok(pageSrc.includes('EssayTownTutorialOverlay'), 'EssayTown.jsx must wire Milo guided tutorial');
 
   const spritesSrc = fs.readFileSync(path.resolve('src/components/essaytown/essayTownSprites.js'), 'utf8');
   const spriteMatches = [...spritesSrc.matchAll(/['"]\/assets\/essaytown\/([^'"]+\.webp)['"]/g)];
-  assert.ok(spriteMatches.length >= 25, 'Expected >= 25 registered EssayTown sprites');
+  assert.ok(spriteMatches.length >= 33, `Expected >= 33 registered EssayTown sprites, got ${spriteMatches.length}`);
   for (const m of spriteMatches) {
     assert.ok(fs.existsSync(path.resolve('public/assets/essaytown', m[1])), `Missing sprite file: ${m[1]}`);
   }

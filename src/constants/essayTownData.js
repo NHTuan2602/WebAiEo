@@ -39,22 +39,22 @@ export const ESSAY_TOWN_ZONES = [
     order: 2,
     name: 'Vùng 2: Thung Lũng Đồi Xanh',
     shortName: 'Vùng 2: Đồi Xanh',
-    desc: 'Khu mở rộng phía Tây Bắc với nhà kính trà xanh, đồi nho và quảng trường lễ hội.',
+    desc: 'Khu mở rộng phía Tây Bắc với Nhà Kính Trà Xanh (Lv.13) và Xưởng Mứt Nho Đồi Xanh (Lv.14).',
     requiredEssays: 12,
     requiredZoneId: 'zone_1',
     unlockCost: 1800,
-    totalEssays: 0
+    totalEssays: 2
   },
   {
     id: 'zone_3',
     order: 3,
     name: 'Vùng 3: Bến Cảng Hải Âu',
     shortName: 'Vùng 3: Bến Cảng',
-    desc: 'Cảng biển giao thương phía Đông Bắc với hải đăng cổ tích và đoàn tàu xuất khẩu IELTS.',
+    desc: 'Cảng biển giao thương phía Đông Bắc với Tàu Hàng Xuất Khẩu (Lv.15) và Chợ Hải Sản Bến Cảng (Lv.16).',
     requiredEssays: 12,
     requiredZoneId: 'zone_2',
     unlockCost: 5000,
-    totalEssays: 0
+    totalEssays: 2
   }
 ];
 
@@ -89,17 +89,28 @@ export const ESSAY_TOWN_PRODUCTS = {
   cheese: { id: 'cheese', label: 'Bánh Phô mai Béo', sellPrice: 28, category: 'factory', factoryId: 'dairy_factory', color: '#facc15' },
   fries: { id: 'fries', label: 'Hộp Khoai tây Chiên', sellPrice: 32, category: 'factory', factoryId: 'fries_factory', color: '#f59e0b' },
   candy: { id: 'candy', label: 'Lọ Kẹo ngọt Đường mía', sellPrice: 38, category: 'factory', factoryId: 'candy_factory', color: '#ec4899' },
-  outfit_cloth: { id: 'outfit_cloth', label: 'Cuộn Vải & Áo len', sellPrice: 46, category: 'factory', factoryId: 'tailor_factory', color: '#8b5cf6' }
+  outfit_cloth: { id: 'outfit_cloth', label: 'Cuộn Vải & Áo len', sellPrice: 46, category: 'factory', factoryId: 'tailor_factory', color: '#8b5cf6' },
+  // Zone 2 & Zone 3 specialty crafted goods
+  matcha_tea: { id: 'matcha_tea', label: 'Ấm Trà Xanh Đồi Cao', sellPrice: 54, category: 'factory', factoryId: 'zone2_tea_house', color: '#16a34a' },
+  berry_jam: { id: 'berry_jam', label: 'Hũ Mứt Nho Rừng', sellPrice: 62, category: 'factory', factoryId: 'zone2_jam_house', color: '#9333ea' },
+  export_crate: { id: 'export_crate', label: 'Thùng Hàng Xuất Khẩu', sellPrice: 72, category: 'factory', factoryId: 'zone3_cargo_ship', color: '#0284c7' },
+  seafood_platter: { id: 'seafood_platter', label: 'Giỏ Hải Sản Bến Cảng', sellPrice: 84, category: 'factory', factoryId: 'zone3_harbor_market', color: '#0d9488' }
 };
 
 export const ESSAY_TOWN_BUILDINGS = [
-  { id: 'juice_factory', type: 'factory', level: 1, label: 'Nhà máy Nước ép', productId: 'tomato_juice', essayId: 'z1_e01_education', color: '#e15f41' },
-  { id: 'can_factory', type: 'factory', level: 2, label: 'Xưởng Lon Cà chua', productId: 'canned_tomato', essayId: 'z1_e02_health', color: '#d96b52' },
-  { id: 'bakery_factory', type: 'factory', level: 3, label: 'Tiệm Bánh Mì', productId: 'bread', essayId: 'z1_e03_environment', color: '#d99a4e' },
-  { id: 'dairy_factory', type: 'factory', level: 4, label: 'Xưởng Bơ Sữa & Phô mai', productId: 'cheese', essayId: 'z1_e04_technology', color: '#5c9ead' },
-  { id: 'fries_factory', type: 'factory', level: 5, label: 'Tiệm Khoai Tây Chiên', productId: 'fries', essayId: 'z1_e05_work', color: '#e6a23c' },
-  { id: 'candy_factory', type: 'factory', level: 6, label: 'Xưởng Đường & Kẹo Ngọt', productId: 'candy', essayId: 'z1_e06_society', color: '#e07a9a' },
-  { id: 'tailor_factory', type: 'factory', level: 7, label: 'Xưởng Dệt May & Trang Phục', productId: 'outfit_cloth', essayId: 'z1_e07_culture', color: '#8b72be' }
+  { id: 'juice_factory', zoneId: 'zone_1', type: 'factory', level: 1, label: 'Nhà máy Nước ép', productId: 'tomato_juice', essayId: 'z1_e01_education', color: '#e15f41' },
+  { id: 'can_factory', zoneId: 'zone_1', type: 'factory', level: 2, label: 'Xưởng Lon Cà chua', productId: 'canned_tomato', essayId: 'z1_e02_health', color: '#d96b52' },
+  { id: 'bakery_factory', zoneId: 'zone_1', type: 'factory', level: 3, label: 'Tiệm Bánh Mì', productId: 'bread', essayId: 'z1_e03_environment', color: '#d99a4e' },
+  { id: 'dairy_factory', zoneId: 'zone_1', type: 'factory', level: 4, label: 'Xưởng Bơ Sữa & Phô mai', productId: 'cheese', essayId: 'z1_e04_technology', color: '#5c9ead' },
+  { id: 'fries_factory', zoneId: 'zone_1', type: 'factory', level: 5, label: 'Tiệm Khoai Tây Chiên', productId: 'fries', essayId: 'z1_e05_work', color: '#e6a23c' },
+  { id: 'candy_factory', zoneId: 'zone_1', type: 'factory', level: 6, label: 'Xưởng Đường & Kẹo Ngọt', productId: 'candy', essayId: 'z1_e06_society', color: '#e07a9a' },
+  { id: 'tailor_factory', zoneId: 'zone_1', type: 'factory', level: 7, label: 'Xưởng Dệt May & Trang Phục', productId: 'outfit_cloth', essayId: 'z1_e07_culture', color: '#8b72be' },
+  // Zone 2 playable landmarks
+  { id: 'zone2_tea_house', zoneId: 'zone_2', type: 'factory', level: 13, label: 'Nhà Kính Trà Xanh', productId: 'matcha_tea', essayId: 'z2_e01_tea_house', color: '#22c55e' },
+  { id: 'zone2_jam_house', zoneId: 'zone_2', type: 'factory', level: 14, label: 'Xưởng Mứt Nho Đồi Xanh', productId: 'berry_jam', essayId: 'z2_e02_vineyard_winery', color: '#a855f7' },
+  // Zone 3 playable landmarks
+  { id: 'zone3_cargo_ship', zoneId: 'zone_3', type: 'factory', level: 15, label: 'Tàu Hàng Xuất Khẩu', productId: 'export_crate', essayId: 'z3_e01_cargo_ship', color: '#0284c7' },
+  { id: 'zone3_harbor_market', zoneId: 'zone_3', type: 'factory', level: 16, label: 'Chợ Hải Sản Bến Cảng', productId: 'seafood_platter', essayId: 'z3_e02_seafood_bistro', color: '#0d9488' }
 ];
 
 export const ESSAY_TOWN_RESIDENTS = [
@@ -111,12 +122,12 @@ export const ESSAY_TOWN_RESIDENTS = [
 ];
 
 export const ESSAY_TOWN_DECORATIONS = [
-  { id: 'deco_flower_bed', label: 'Luống Hoa Pastel', cost: 60, desc: 'Điểm xuyết hoa cúc & tulip ven đường đất.', x: 760, y: 495 },
-  { id: 'deco_wooden_bench', label: 'Ghế Gỗ Công Viên', cost: 85, desc: 'Góc nghỉ chân ấm áp bên hồ nước nhỏ.', x: 1020, y: 545 },
-  { id: 'deco_street_lamp', label: 'Đèn Lồng Cổ Tích', cost: 110, desc: 'Đèn vàng ấm soi sáng quảng trường thị trấn.', x: 890, y: 430 },
-  { id: 'deco_fountain', label: 'Đài Phun Nước Đá', cost: 160, desc: 'Biểu tượng trung tâm quảng trường EssayTown.', x: 910, y: 560 },
-  { id: 'deco_windmill', label: 'Cối Xoay Gió Gỗ', cost: 195, desc: 'Cối xay gió pastel quay đều trên đồi cỏ.', x: 565, y: 315 },
-  { id: 'deco_picnic_gazebo', label: 'Chòi Trà Chiều', cost: 220, desc: 'Chòi gỗ mái ngói đỏ nơi cư dân tụ họp.', x: 1230, y: 500 }
+  { id: 'deco_flower_bed', label: 'Luống Hoa Pastel', cost: 60, desc: 'Điểm xuyết hoa cúc & tulip ven đường đất.', x: 604, y: 492, w: 96, h: 72 },
+  { id: 'deco_wooden_bench', label: 'Ghế Gỗ Công Viên', cost: 85, desc: 'Góc nghỉ chân ấm áp bên hồ nước nhỏ.', x: 1002, y: 492, w: 86, h: 76 },
+  { id: 'deco_street_lamp', label: 'Đèn Lồng Cổ Tích', cost: 110, desc: 'Đèn vàng ấm soi sáng quảng trường thị trấn.', x: 836, y: 392, w: 56, h: 86 },
+  { id: 'deco_fountain', label: 'Đài Phun Nước Đá', cost: 160, desc: 'Biểu tượng trung tâm quảng trường EssayTown.', x: 1088, y: 392, w: 98, h: 72 },
+  { id: 'deco_windmill', label: 'Cối Xoay Gió Gỗ', cost: 195, desc: 'Cối xay gió pastel quay đều trên đồi cỏ.', x: 722, y: 78, w: 128, h: 165 },
+  { id: 'deco_picnic_gazebo', label: 'Chòi Trà Chiều', cost: 220, desc: 'Chòi gỗ mái ngói đỏ nơi cư dân tụ họp.', x: 1255, y: 505, w: 132, h: 132 }
 ];
 
 export const ESSAY_TOWN_WARDROBE = {
@@ -1263,6 +1274,419 @@ export const ESSAY_TOWN_ESSAYS = [
         keywords: ['science', 'live', 'longer', 'whereas', 'art', 'reasons', 'cherish', 'life']
       }
     ]
+  },
+
+  // ---------- ZONE 2, LEVEL 13: Wellbeing & Mindfulness -> zone2_tea_house ----------
+  {
+    id: 'z2_e01_tea_house',
+    zoneId: 'zone_2',
+    level: 13,
+    order: 13,
+    topic: 'Wellbeing',
+    title: 'Vùng 2 · Bài 13: Cân bằng Tinh thần & Nghỉ ngơi (Nhà Kính Trà Xanh)',
+    shortTitle: 'Lv.13 · Trà Xanh',
+    unlockCost: 0,
+    rewardType: 'factory',
+    buildingId: 'zone2_tea_house',
+    seedId: 'sugarcane',
+    productReward: 'matcha_tea',
+    deliverRewardCoins: 300,
+    sentences: [
+      {
+        id: 'e13_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Gieo đồi chè xanh tươi',
+        productReward: 'sugarcane',
+        vi: 'Áp lực công việc hiện đại khiến tình trạng căng thẳng mãn tính ngày càng phổ biến ở người trẻ.',
+        modelEn: 'Modern workplace pressure has made chronic stress increasingly widespread among young adults.',
+        vocabHint: 'workplace pressure, chronic stress, widespread',
+        frameHint: 'Modern pressure has made ... increasingly widespread among ...',
+        keywords: ['modern', 'workplace', 'pressure', 'chronic', 'stress', 'young', 'adults']
+      },
+      {
+        id: 'e13_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Tưới sương cho búp trà non',
+        productReward: 'sugarcane',
+        vi: 'Tôi tin rằng nghỉ ngơi chủ động và tiếp xúc với thiên nhiên là liều thuốc hiệu quả nhất.',
+        modelEn: 'I believe that mindful rest and regular contact with nature provide the most effective remedy.',
+        vocabHint: 'mindful rest, contact with nature, effective remedy',
+        frameHint: 'I believe that ... provide the most effective remedy.',
+        keywords: ['believe', 'rest', 'nature', 'contact', 'effective', 'remedy', 'mindful']
+      },
+      {
+        id: 'e13_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Hái búp trà xanh buổi sớm',
+        productReward: 'matcha_tea',
+        vi: 'Trước hết, đi bộ trong không gian xanh giúp hạ nhịp tim và cải thiện chất lượng giấc ngủ sâu.',
+        modelEn: 'Firstly, walking in green spaces lowers heart rates and substantially improves deep sleep quality.',
+        vocabHint: 'lower heart rates, deep sleep quality',
+        frameHint: 'Firstly, walking in ... lowers ... and improves ...',
+        keywords: ['firstly', 'walking', 'green', 'spaces', 'heart', 'sleep', 'quality']
+      },
+      {
+        id: 'e13_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Sao khô lá trà trong nhà kính',
+        productReward: 'matcha_tea',
+        vi: 'Những khoảng nghỉ ngắn giữa giờ làm cũng khôi phục khả năng tập trung bền bỉ hơn.',
+        modelEn: 'Short breaks during working hours also restore sustained focus far more reliably than overtime.',
+        vocabHint: 'short breaks, restore sustained focus, overtime',
+        frameHint: 'Short breaks restore ... more reliably than ...',
+        keywords: ['short', 'breaks', 'working', 'hours', 'restore', 'focus', 'overtime']
+      },
+      {
+        id: 'e13_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Ủ trà thảo mộc thơm dịu',
+        productReward: 'matcha_tea',
+        vi: 'Thêm vào đó, doanh nghiệp áp dụng giờ làm linh hoạt sẽ giảm rõ rệt tỷ lệ nhân viên nghỉ việc.',
+        modelEn: 'Furthermore, companies adopting flexible hours experience markedly lower rates of employee turnover.',
+        vocabHint: 'flexible hours, employee turnover',
+        frameHint: 'Furthermore, companies adopting ... experience lower ...',
+        keywords: ['furthermore', 'companies', 'flexible', 'hours', 'employee', 'turnover', 'lower']
+      },
+      {
+        id: 'e13_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Rót ấm trà xanh nóng hổi',
+        productReward: 'matcha_tea',
+        vi: 'Khi tinh thần thư thái, người lao động làm việc sáng tạo hơn và gắn bó với đồng nghiệp hơn.',
+        modelEn: 'When employees feel mentally refreshed, they collaborate warmly and generate stronger creative ideas.',
+        vocabHint: 'mentally refreshed, collaborate warmly, creative ideas',
+        frameHint: 'When employees feel ..., they ... and ...',
+        keywords: ['employees', 'mentally', 'refreshed', 'collaborate', 'creative', 'ideas']
+      },
+      {
+        id: 'e13_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Đóng hộp trà quà tặng',
+        productReward: 'matcha_tea',
+        vi: 'Tóm lại, sức khỏe tinh thần cần được xem trọng ngang bằng với thành tích kinh tế.',
+        modelEn: 'In conclusion, mental wellbeing deserves the same priority as measurable economic achievement.',
+        vocabHint: 'mental wellbeing, deserve the same priority',
+        frameHint: 'In conclusion, ... deserves the same priority as ...',
+        keywords: ['conclusion', 'mental', 'wellbeing', 'priority', 'economic', 'achievement']
+      },
+      {
+        id: 'e13_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Nhà Kính Trà Xanh',
+        productReward: 'matcha_tea',
+        vi: 'Một xã hội biết nghỉ ngơi đúng lúc luôn tiến xa và bền vững hơn về lâu dài.',
+        modelEn: 'A society that values timely rest consistently progresses further and thrives sustainably over time.',
+        vocabHint: 'timely rest, thrive sustainably',
+        frameHint: 'A society that values ... progresses further and ...',
+        keywords: ['society', 'rest', 'progresses', 'thrives', 'sustainably', 'time']
+      }
+    ]
+  },
+
+  // ---------- ZONE 2, LEVEL 14: Local Agriculture -> zone2_jam_house ----------
+  {
+    id: 'z2_e02_vineyard_winery',
+    zoneId: 'zone_2',
+    level: 14,
+    order: 14,
+    topic: 'Local Agriculture',
+    title: 'Vùng 2 · Bài 14: Nông sản Địa phương & Thực phẩm Sạch (Xưởng Mứt Nho)',
+    shortTitle: 'Lv.14 · Mứt Nho',
+    unlockCost: 340,
+    rewardType: 'factory',
+    buildingId: 'zone2_jam_house',
+    seedId: 'cotton',
+    productReward: 'berry_jam',
+    deliverRewardCoins: 360,
+    sentences: [
+      {
+        id: 'e14_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Trồng giàn nho tím trên đồi',
+        productReward: 'cotton',
+        vi: 'Ngày càng nhiều người tiêu dùng ưu tiên mua nông sản địa phương thay vì thực phẩm nhập khẩu đường dài.',
+        modelEn: 'Increasing numbers of consumers choose locally grown produce over long-distance imported food.',
+        vocabHint: 'locally grown produce, long-distance imported food',
+        frameHint: 'Increasing numbers of consumers choose ... over ...',
+        keywords: ['consumers', 'locally', 'grown', 'produce', 'imported', 'food', 'choose']
+      },
+      {
+        id: 'e14_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Buộc giàn dây leo đón nắng',
+        productReward: 'cotton',
+        vi: 'Thói quen này vừa bảo vệ môi trường vận chuyển vừa hỗ trợ sinh kế cho nông dân quanh vùng.',
+        modelEn: 'This habit cuts transport emissions while sustaining reliable livelihoods for nearby family farms.',
+        vocabHint: 'transport emissions, reliable livelihoods, family farms',
+        frameHint: 'This habit cuts ... while sustaining ...',
+        keywords: ['habit', 'transport', 'emissions', 'livelihoods', 'nearby', 'farms', 'sustaining']
+      },
+      {
+        id: 'e14_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Thu hoạch chùm nho chín mọng',
+        productReward: 'berry_jam',
+        vi: 'Trước hết, trái cây theo mùa giữ trọn hương vị tươi ngon và hàm lượng dinh dưỡng tự nhiên.',
+        modelEn: 'Firstly, seasonal fruit retains richer natural flavour and higher nutritional value for households.',
+        vocabHint: 'seasonal fruit, natural flavour, nutritional value',
+        frameHint: 'Firstly, seasonal fruit retains ... and ...',
+        keywords: ['firstly', 'seasonal', 'fruit', 'flavour', 'nutritional', 'value', 'households']
+      },
+      {
+        id: 'e14_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Rửa sạch nho & quả mọng',
+        productReward: 'berry_jam',
+        vi: 'Người mua cũng dễ dàng kiểm chứng nguồn gốc sạch và quy trình canh tác an toàn tại trang trại.',
+        modelEn: 'Shoppers can also easily verify clean origins and safe organic farming practices directly.',
+        vocabHint: 'verify clean origins, organic farming practices',
+        frameHint: 'Shoppers can easily verify ... and ...',
+        keywords: ['shoppers', 'verify', 'clean', 'origins', 'organic', 'farming', 'practices']
+      },
+      {
+        id: 'e14_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Nấu mứt nho trong nồi đồng',
+        productReward: 'berry_jam',
+        vi: 'Về kinh tế, dòng tiền chi tiêu ở lại cộng đồng giúp các chợ nông sản địa phương thêm sôi động.',
+        modelEn: 'Economically, spending stays within the community and keeps local farmers markets thriving.',
+        vocabHint: 'local farmers markets, stays within the community',
+        frameHint: 'Economically, spending stays ... and keeps ...',
+        keywords: ['economically', 'spending', 'community', 'local', 'farmers', 'markets', 'thriving']
+      },
+      {
+        id: 'e14_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Đóng hũ mứt tím pastel',
+        productReward: 'berry_jam',
+        vi: 'Rút ngắn quãng đường vận chuyển còn giảm đáng kể rác thải bao bì nhựa và khí thải lạnh.',
+        modelEn: 'Shorter supply chains also substantially cut plastic packaging waste and refrigeration emissions.',
+        vocabHint: 'shorter supply chains, plastic packaging waste',
+        frameHint: 'Shorter supply chains cut ... and ...',
+        keywords: ['shorter', 'supply', 'chains', 'plastic', 'packaging', 'waste', 'emissions']
+      },
+      {
+        id: 'e14_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Xếp giỏ mứt nho lên xe',
+        productReward: 'berry_jam',
+        vi: 'Tóm lại, ủng hộ nông sản sạch bản địa là bước đi thực tế hướng tới tương lai xanh bền vững.',
+        modelEn: 'In conclusion, supporting local organic agriculture is a practical step toward a greener future.',
+        vocabHint: 'local organic agriculture, practical step, greener future',
+        frameHint: 'In conclusion, supporting ... is a practical step toward ...',
+        keywords: ['conclusion', 'supporting', 'local', 'organic', 'agriculture', 'greener', 'future']
+      },
+      {
+        id: 'e14_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Xưởng Mứt Nho',
+        productReward: 'berry_jam',
+        vi: 'Mỗi bữa ăn lành mạnh hôm nay đều gieo mầm cho sức khỏe của cả cộng đồng ngày mai.',
+        modelEn: 'Every wholesome meal chosen today nurtures lasting health across the wider community tomorrow.',
+        vocabHint: 'wholesome meal, nurture lasting health',
+        frameHint: 'Every wholesome meal chosen today nurtures ...',
+        keywords: ['wholesome', 'meal', 'nurtures', 'health', 'community', 'tomorrow']
+      }
+    ]
+  },
+
+  // ---------- ZONE 3, LEVEL 15: International Trade -> zone3_cargo_ship ----------
+  {
+    id: 'z3_e01_cargo_ship',
+    zoneId: 'zone_3',
+    level: 15,
+    order: 15,
+    topic: 'International Trade',
+    title: 'Vùng 3 · Bài 15: Giao thương Hàng hải & Xuất khẩu (Tàu Hàng Xuất Khẩu)',
+    shortTitle: 'Lv.15 · Tàu Hàng',
+    unlockCost: 0,
+    rewardType: 'factory',
+    buildingId: 'zone3_cargo_ship',
+    seedId: 'wheat',
+    productReward: 'export_crate',
+    deliverRewardCoins: 420,
+    sentences: [
+      {
+        id: 'e15_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Bốc hàng nông sản ra cầu cảng',
+        productReward: 'wheat',
+        vi: 'Vận tải biển đóng vai trò huyết mạch trong việc kết nối thương mại giữa các châu lục.',
+        modelEn: 'Maritime shipping plays a vital role in connecting international trade across distant continents.',
+        vocabHint: 'maritime shipping, vital role, distant continents',
+        frameHint: 'Maritime shipping plays a vital role in ...',
+        keywords: ['maritime', 'shipping', 'vital', 'role', 'international', 'trade', 'continents']
+      },
+      {
+        id: 'e15_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Chuẩn bị buồm vải trắng cho tàu',
+        productReward: 'wheat',
+        vi: 'Tuy nhiên, ngành vận tải biển cũng cần nhanh chóng áp dụng nhiên liệu sạch để bảo vệ đại dương.',
+        modelEn: 'Nevertheless, the shipping industry must swiftly adopt cleaner fuels to safeguard our oceans.',
+        vocabHint: 'swiftly adopt, cleaner fuels, safeguard oceans',
+        frameHint: 'Nevertheless, ... must swiftly adopt ... to safeguard ...',
+        keywords: ['nevertheless', 'shipping', 'industry', 'cleaner', 'fuels', 'safeguard', 'oceans']
+      },
+      {
+        id: 'e15_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Đóng kiện gỗ xuất khẩu chuẩn IELTS',
+        productReward: 'export_crate',
+        vi: 'Một mặt, tàu hàng chở được khối lượng khổng lồ với chi phí trên mỗi tấn thấp nhất.',
+        modelEn: 'On the one hand, cargo vessels transport enormous volumes at the lowest cost per tonne.',
+        vocabHint: 'cargo vessels, enormous volumes, cost per tonne',
+        frameHint: 'On the one hand, cargo vessels transport ... at ...',
+        keywords: ['cargo', 'vessels', 'transport', 'enormous', 'volumes', 'cost', 'tonne']
+      },
+      {
+        id: 'e15_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Kiểm định thùng hàng tại bến',
+        productReward: 'export_crate',
+        vi: 'Nhờ đó, nông sản từ những thị trấn nhỏ vẫn tiếp cận được thị trường quốc tế rộng lớn.',
+        modelEn: 'Consequently, harvests from small coastal towns can easily reach expansive international markets.',
+        vocabHint: 'coastal towns, expansive international markets',
+        frameHint: 'Consequently, harvests from ... can reach ...',
+        keywords: ['consequently', 'harvests', 'coastal', 'towns', 'international', 'markets', 'reach']
+      },
+      {
+        id: 'e15_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Nâng cấp động cơ xanh cho tàu',
+        productReward: 'export_crate',
+        vi: 'Mặt khác, khí thải lưu huỳnh và tiếng ồn tàu biển gây ảnh hưởng nghiêm trọng tới sinh vật biển.',
+        modelEn: 'On the other hand, sulphur emissions and underwater noise severely disturb fragile marine wildlife.',
+        vocabHint: 'sulphur emissions, underwater noise, marine wildlife',
+        frameHint: 'On the other hand, ... severely disturb ...',
+        keywords: ['sulphur', 'emissions', 'underwater', 'noise', 'marine', 'wildlife', 'disturb']
+      },
+      {
+        id: 'e15_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Hạ thủy chuyến hàng đầu tiên',
+        productReward: 'export_crate',
+        vi: 'Công nghệ cánh buồm hỗ trợ bằng gió và pin điện đang mở ra kỷ nguyên cảng biển xanh.',
+        modelEn: 'Wind-assisted sails and electric port power are ushering in a cleaner maritime trade era.',
+        vocabHint: 'wind-assisted sails, electric port power, usher in',
+        frameHint: '[A] and [B] are ushering in ...',
+        keywords: ['wind', 'sails', 'electric', 'port', 'power', 'cleaner', 'maritime']
+      },
+      {
+        id: 'e15_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Ghi sổ hải trình xuất khẩu',
+        productReward: 'export_crate',
+        vi: 'Tóm lại, đổi mới xanh trong vận tải biển sẽ giúp thương mại toàn cầu phát triển lâu dài.',
+        modelEn: 'In conclusion, green innovation in sea transport ensures lasting prosperity for global trade.',
+        vocabHint: 'green innovation, sea transport, lasting prosperity',
+        frameHint: 'In conclusion, green innovation ensures ... for ...',
+        keywords: ['conclusion', 'green', 'innovation', 'transport', 'prosperity', 'global', 'trade']
+      },
+      {
+        id: 'e15_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Tàu Hàng Xuất Khẩu',
+        productReward: 'export_crate',
+        vi: 'Mọi quốc gia có bờ biển đều cần chung tay xây dựng các tuyến giao thương thân thiện thiên nhiên.',
+        modelEn: 'Every coastal nation must cooperate closely to build eco-friendly maritime trade corridors.',
+        vocabHint: 'coastal nation, eco-friendly, trade corridors',
+        frameHint: 'Every coastal nation must cooperate to build ...',
+        keywords: ['coastal', 'nation', 'cooperate', 'eco-friendly', 'maritime', 'trade', 'corridors']
+      }
+    ]
+  },
+
+  // ---------- ZONE 3, LEVEL 16: Ocean Conservation -> zone3_harbor_market ----------
+  {
+    id: 'z3_e02_seafood_bistro',
+    zoneId: 'zone_3',
+    level: 16,
+    order: 16,
+    topic: 'Ocean Conservation',
+    title: 'Vùng 3 · Bài 16: Bảo tồn Đại dương & Đánh bắt Bền vững (Chợ Hải Sản)',
+    shortTitle: 'Lv.16 · Chợ Cảng',
+    unlockCost: 480,
+    rewardType: 'factory',
+    buildingId: 'zone3_harbor_market',
+    seedId: 'potato',
+    productReward: 'seafood_platter',
+    deliverRewardCoins: 500,
+    sentences: [
+      {
+        id: 'e16_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Dựng mái sọc xanh Chợ Hải Sản',
+        productReward: 'potato',
+        vi: 'Đánh bắt quá mức và rác thải nhựa đang đe dọa nghiêm trọng hệ sinh thái đại dương trên toàn cầu.',
+        modelEn: 'Overfishing and plastic pollution pose grave threats to marine ecosystems across the entire planet.',
+        vocabHint: 'overfishing, plastic pollution, marine ecosystems',
+        frameHint: '[A] and [B] pose grave threats to ...',
+        keywords: ['overfishing', 'plastic', 'pollution', 'marine', 'ecosystems', 'threats', 'planet']
+      },
+      {
+        id: 'e16_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Bày giỏ sò ốc thủ công ven biển',
+        productReward: 'potato',
+        vi: 'Vì vậy, việc bảo tồn vùng biển cần kết hợp giữa quy định nghiêm ngặt và nhận thức người tiêu dùng.',
+        modelEn: 'Therefore, ocean conservation requires both strict fishing regulations and informed consumer choices.',
+        vocabHint: 'ocean conservation, fishing regulations, informed choices',
+        frameHint: 'Therefore, conservation requires both ... and ...',
+        keywords: ['therefore', 'ocean', 'conservation', 'regulations', 'consumer', 'choices', 'strict']
+      },
+      {
+        id: 'e16_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Kiểm soát hạn ngạch hải sản tươi',
+        productReward: 'seafood_platter',
+        vi: 'Thứ nhất, thiết lập các khu bảo tồn biển giúp đàn cá và rạn san hô có thời gian phục hồi.',
+        modelEn: 'Firstly, establishing marine protected areas grants fish stocks and coral reefs time to recover.',
+        vocabHint: 'marine protected areas, fish stocks, coral reefs',
+        frameHint: 'Firstly, establishing ... grants ... time to recover.',
+        keywords: ['firstly', 'marine', 'protected', 'areas', 'fish', 'coral', 'reefs', 'recover']
+      },
+      {
+        id: 'e16_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Thắp đèn lồng vàng cho bến cảng',
+        productReward: 'seafood_platter',
+        vi: 'Khi trữ lượng cá ổn định trở lại, chính ngư dân địa phương cũng hưởng lợi về lâu dài.',
+        modelEn: 'Once fish populations stabilize, local fishing communities directly enjoy more secure incomes.',
+        vocabHint: 'fish populations stabilize, secure incomes',
+        frameHint: 'Once ... stabilize, local communities enjoy ...',
+        keywords: ['fish', 'populations', 'stabilize', 'local', 'fishing', 'communities', 'incomes']
+      },
+      {
+        id: 'e16_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Đổi túi giấy thân thiện môi trường',
+        productReward: 'seafood_platter',
+        vi: 'Thứ hai, giảm sử dụng nhựa dùng một lần giúp ngăn hàng triệu tấn rác trôi ra biển mỗi năm.',
+        modelEn: 'Secondly, phasing out single-use plastics prevents millions of tonnes of waste from entering oceans.',
+        vocabHint: 'phase out, single-use plastics, millions of tonnes',
+        frameHint: 'Secondly, phasing out ... prevents ... from ...',
+        keywords: ['secondly', 'single-use', 'plastics', 'millions', 'tonnes', 'waste', 'oceans']
+      },
+      {
+        id: 'e16_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Chế biến thực đơn biển bền vững',
+        productReward: 'seafood_platter',
+        vi: 'Khách hàng thông thái có thể ưu tiên chọn hải sản có chứng nhận khai thác bền vững.',
+        modelEn: 'Conscientious diners can prioritize seafood certified under sustainable harvesting labels.',
+        vocabHint: 'conscientious diners, sustainable harvesting labels',
+        frameHint: 'Conscientious diners can prioritize ... certified under ...',
+        keywords: ['seafood', 'certified', 'sustainable', 'harvesting', 'labels', 'prioritize']
+      },
+      {
+        id: 'e16_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Mở hội đèn lồng Bến Cảng Hải Âu',
+        productReward: 'seafood_platter',
+        vi: 'Tóm lại, đại dương khỏe mạnh chính là nền tảng cho khí hậu ổn định và an ninh lương thực.',
+        modelEn: 'In conclusion, healthy oceans form the foundation of stable climates and global food security.',
+        vocabHint: 'healthy oceans, stable climates, food security',
+        frameHint: 'In conclusion, healthy oceans form the foundation of ...',
+        keywords: ['conclusion', 'healthy', 'oceans', 'foundation', 'climates', 'food', 'security']
+      },
+      {
+        id: 'e16_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Hoàn tất toàn bộ EssayTown!',
+        productReward: 'seafood_platter',
+        vi: 'Hành động nhỏ của mỗi chúng ta hôm nay sẽ gìn giữ sắc xanh biển cả cho muôn đời sau.',
+        modelEn: 'Small actions taken by each citizen today preserve vibrant blue seas for generations to come.',
+        vocabHint: 'vibrant blue seas, generations to come',
+        frameHint: 'Small actions taken today preserve ... for ...',
+        keywords: ['actions', 'citizen', 'preserve', 'blue', 'seas', 'generations', 'today']
+      }
+    ]
+  }
+];
+
+export const ESSAY_TOWN_GUIDED_TUTORIAL = [
+  {
+    id: 'click_factory',
+    step: 1,
+    total: 5,
+    title: 'Bước 1: Mở Nhà máy Nước ép',
+    speaker: 'Mèo Milo (Hướng dẫn)',
+    message: 'Chào bạn mới! Mình là Milo. Nhấn vào Nhà máy Nước ép đang phát sáng vàng trên bản đồ để mở Bài luận đầu tiên nhé!',
+    ctaLabel: 'Mở Nhà máy Nước ép'
+  },
+  {
+    id: 'translate_first',
+    step: 2,
+    total: 5,
+    title: 'Bước 2: Dịch câu đầu tiên',
+    speaker: 'Mèo Milo (Hướng dẫn)',
+    message: 'Ở khung bên phải, hãy dịch Câu 1 sang tiếng Anh rồi bấm "Chấm câu" (tự gõ để nhận Xu & +1 Hạt giống!).',
+    starterHint: 'Gợi ý: "Whether governments should cover full university tuition fees for students remains a widely debated issue."',
+    ctaLabel: null
+  },
+  {
+    id: 'explain_phases',
+    step: 3,
+    total: 5,
+    title: 'Bước 3: Hiểu 3 giai đoạn bài luận',
+    speaker: 'Mèo Milo (Hướng dẫn)',
+    message: 'Mỗi bài luận gồm 8 câu: Câu 1-2 (Mở bài) giúp gieo hạt & tưới cây; Câu 3-6 (Thân bài) chế biến nông sản vào kho; Câu 7-8 (Kết bài) đóng gói giao hàng để lên Level & khánh thành công trình!',
+    ctaLabel: 'Đã hiểu, tiếp tục!'
+  },
+  {
+    id: 'open_shop',
+    step: 4,
+    total: 5,
+    title: 'Bước 4: Ghé Cửa Hàng Nông Trại',
+    speaker: 'Mèo Milo (Hướng dẫn)',
+    message: 'Bấm vào nút "Cửa Hàng" đang nhấp nháy ở góc trên để biết nơi bán nông sản kiếm thêm Xu, mua hạt giống, thú nuôi và đồ trang trí.',
+    ctaLabel: 'Mở Cửa Hàng ngay'
+  },
+  {
+    id: 'finish_guide',
+    step: 5,
+    total: 5,
+    title: 'Bước 5: Chinh phục 3 Vùng đất!',
+    speaker: 'Mèo Milo (Hướng dẫn)',
+    message: 'Không có tiền tự động! Hoàn thành 12/12 bài Vùng 1 & tích lũy 1.800 Xu (viết lại câu điểm thấp lên 7-10 Xu) để mở Vùng 2 (Đồi Xanh) và Vùng 3 (Bến Cảng). Chúc bạn xây thị trấn thật đẹp!',
+    ctaLabel: 'Bắt đầu chơi ngay!'
   }
 ];
 

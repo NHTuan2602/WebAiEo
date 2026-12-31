@@ -72,6 +72,16 @@ export const ESSAY_TOWN_SPRITES = {
   delivery_truck: '/assets/essaytown/delivery_truck.webp',
   deco_windmill: '/assets/essaytown/deco_windmill.webp',
   deco_fountain: '/assets/essaytown/deco_fountain.webp',
+  deco_flower_bed: '/assets/essaytown/deco_flower_bed.webp',
+  deco_wooden_bench: '/assets/essaytown/deco_wooden_bench.webp',
+  deco_street_lamp: '/assets/essaytown/deco_street_lamp.webp',
+  deco_picnic_gazebo: '/assets/essaytown/deco_picnic_gazebo.webp',
+
+  // Zone 2 & Zone 3 playable landmarks
+  zone2_tea_house: '/assets/essaytown/zone2_tea_house.webp',
+  zone2_jam_house: '/assets/essaytown/zone2_jam_house.webp',
+  zone3_cargo_ship: '/assets/essaytown/zone3_cargo_ship.webp',
+  zone3_harbor_market: '/assets/essaytown/zone3_harbor_market.webp',
 
   // Chibi workers (reusing crisp existing watercolor sprites)
   worker_farmer: '/assets/essaytown/worker_farmer.webp',

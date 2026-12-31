@@ -248,6 +248,7 @@ function createFreshV2Profile(friendCode) {
     schemaVersion: ESSAY_TOWN_SCHEMA_VERSION,
     friendCode,
     onboardingDone: false,
+    tutorialDone: false,
     avatar: getDefaultEssayTownAvatar(),
     ownedItems: [],
     coins: 20,
@@ -298,6 +299,7 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
   const fresh = createFreshV2Profile(friendCode);
 
   fresh.onboardingDone = Boolean(raw.onboardingDone);
+  fresh.tutorialDone = Boolean(raw.tutorialDone);
   fresh.avatar = sanitizeAvatar(raw.avatar);
   fresh.ownedItems = Array.isArray(raw.ownedItems)
     ? Array.from(new Set(raw.ownedItems.filter(x => typeof x === 'string' && x.length < 48))).slice(0, 80)
@@ -421,7 +423,7 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
       }
       fresh.failCounts = fc;
     }
-    fresh.townLevel = Math.max(1, Math.min(12, Math.floor(Number(raw.townLevel) || (fresh.completedEssays.length + 1))));
+    fresh.townLevel = Math.max(1, Math.min(16, Math.floor(Number(raw.townLevel) || (fresh.completedEssays.length + 1))));
   } else {
     // v1 -> v2 clean migration: keep coins/seeds safely, start essay track at Lv.1 cleanly
     const legacySeeds = Math.max(2, Math.min(20, Math.floor(Number(raw.seeds) || 2)));
@@ -451,13 +453,19 @@ function computeProfileStats(profile) {
     ? Number((scores.reduce((a, b) => a + Number(b), 0) / scores.length).toFixed(1))
     : 0;
   const completedEssaysCount = Array.isArray(profile?.completedEssays) ? profile.completedEssays.length : 0;
+  const zone1Ids = new Set(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_1').map(e => e.id));
+  const completedZone1EssaysCount = Array.isArray(profile?.completedEssays)
+    ? profile.completedEssays.filter(id => zone1Ids.has(id)).length
+    : 0;
   const totalSeeds = Object.values(profile?.seeds || {}).reduce((a, b) => a + (Number(b) || 0), 0);
   return {
     townLevel: Math.max(1, Number(profile?.townLevel) || 1),
     totalCoins: Math.max(0, Number(profile?.coins) || 0),
     avgScore,
     completedEssaysCount,
+    completedZone1EssaysCount,
     totalEssaysInZone1: 12,
+    totalEssaysAll: ESSAY_TOWN_ESSAYS.length,
     factoriesCount: Array.isArray(profile?.unlockedFactories) ? profile.unlockedFactories.length : 0,
     residentsCount: Array.isArray(profile?.unlockedResidents) ? profile.unlockedResidents.length : 0,
     totalSeeds
@@ -1072,9 +1080,10 @@ export async function handleEssayTownRequest({
         }
       } else if (body?.action === 'unlock_all') {
         profile.onboardingDone = true;
+        profile.tutorialDone = true;
         profile.coins = Math.max(profile.coins, 9999);
         profile.totalCoinsEarned = Math.max(profile.totalCoinsEarned, 9999);
-        profile.townLevel = 12;
+        profile.townLevel = 16;
         profile.unlockedZones = ESSAY_TOWN_ZONES.map(z => z.id);
         profile.unlockedEssays = activeEssays.map(e => e.id);
         profile.completedEssays = activeEssays.map(e => e.id);
@@ -1187,6 +1196,14 @@ export async function handleEssayTownRequest({
       const body = await readJsonBody(req);
       if (body?.avatar) profile.avatar = sanitizeAvatar(body.avatar);
       profile.onboardingDone = true;
+      save();
+      sendJsonResponse(res, 200, { ok: true, profile });
+      return true;
+    }
+
+    // 7b. POST /essaytown/tutorial/complete (persists NPC guided tutorial completion)
+    if (req.method === 'POST' && reqUrl === '/essaytown/tutorial/complete') {
+      profile.tutorialDone = true;
       save();
       sendJsonResponse(res, 200, { ok: true, profile });
       return true;
@@ -1362,6 +1379,13 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 200, { ok: true, alreadyUnlocked: true, profile, essays: buildPublicEssayList(activeEssays, profile) });
         return true;
       }
+      if (essay.zoneId && !profile.unlockedZones.includes(essay.zoneId)) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          error: `Hãy mở khóa vùng đất chứa "${essay.shortTitle}" trước khi mở bài luận này.`
+        });
+        return true;
+      }
       if (essay.order > 1) {
         const prevEssay = activeEssays.find(e => e.order === essay.order - 1);
         if (prevEssay && !profile.completedEssays.includes(prevEssay.id)) {
@@ -1441,8 +1465,8 @@ export async function handleEssayTownRequest({
         profile.unlockedResidents.push(essay.buildingId);
       }
 
-      // 1 Level = 1 Completed Essay (12 completed essays -> Lv.12)
-      profile.townLevel = Math.max(profile.townLevel, Math.min(12, profile.completedEssays.length));
+      // 1 Level = 1 Completed Essay (12 Zone 1 + 2 Zone 2 + 2 Zone 3 -> Lv.16)
+      profile.townLevel = Math.max(profile.townLevel, Math.min(16, profile.completedEssays.length));
 
       save();
       sendJsonResponse(res, 200, {
@@ -1476,10 +1500,12 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 400, { ok: false, error: 'Cần mở khóa vùng đất trước đó.' });
         return true;
       }
-      if (zone.requiredEssays > 0 && profile.completedEssays.length < zone.requiredEssays) {
+      const zone1Ids = new Set(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_1').map(e => e.id));
+      const zone1Done = profile.completedEssays.filter(id => zone1Ids.has(id)).length;
+      if (zone.requiredEssays > 0 && zone1Done < zone.requiredEssays) {
         sendJsonResponse(res, 400, {
           ok: false,
-          error: `Cần hoàn thành đủ ${zone.requiredEssays}/12 bài luận Vùng 1 (hiện đạt ${profile.completedEssays.length}/12).`
+          error: `Cần hoàn thành đủ ${zone.requiredEssays}/12 bài luận Vùng 1 (hiện đạt ${zone1Done}/12).`
         });
         return true;
       }
@@ -1492,8 +1518,21 @@ export async function handleEssayTownRequest({
       }
       profile.coins -= zone.unlockCost;
       profile.unlockedZones.push(zoneId);
+      // Auto-unlock first playable essay of the newly opened expansion zone
+      const firstZoneEssay = activeEssays.find(e => e.zoneId === zoneId);
+      if (firstZoneEssay && !profile.unlockedEssays.includes(firstZoneEssay.id)) {
+        profile.unlockedEssays.push(firstZoneEssay.id);
+      }
       save();
-      sendJsonResponse(res, 200, { ok: true, spent: zone.unlockCost, zoneId, profile, stats: computeProfileStats(profile) });
+      sendJsonResponse(res, 200, {
+        ok: true,
+        spent: zone.unlockCost,
+        zoneId,
+        autoUnlockedEssayId: firstZoneEssay?.id || null,
+        profile,
+        stats: computeProfileStats(profile),
+        essays: buildPublicEssayList(activeEssays, profile)
+      });
       return true;
     }
 

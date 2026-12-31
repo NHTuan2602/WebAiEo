@@ -11,11 +11,12 @@ import { ESSAY_TOWN_PALETTE as P, ESSAY_TOWN_SPRITES, IsoSpriteOrFallback } from
 
 // ==========================================
 // ESSAYTOWN v2 WATERCOLOR WORLD MAP
-// - Full-bleed hand-drawn Animal Crossing + Township .webp terrain (1800x1050)
-// - Dynamic viewport-clamped cover camera (ZERO green void borders on any zoom/pan/screen)
-// - Curved ESSAYTOWN sign aligned inside town_archway.webp wooden plank
-// - Rich GPU-accelerated living world animations (strolling NPCs, factory steam/gears/orbs,
-//   gliding pond duck & ripples, fluttering butterflies, drifting clouds, truck idle)
+// - Exact pixel-matched cover camera (ZERO green void borders on any viewport/zoom/pan)
+// - Zone 1 (7 factories, 5 residents, 5 crop plots, 3 pastures) + Zone 2 (Tea & Jam) + Zone 3 (Cargo Ship & Harbor Market)
+// - Real watercolor .webp sprites for ALL 6 decorations (zero primitive SVG props)
+// - Authentic IN-PLACE station task-action animations: watering crops, collecting eggs,
+//   milking cows, shearing wool, factory crafting workers, live player action bursts
+// - Tutorial spotlight halo support for Milo guided onboarding
 // - Zero em-dash policy in all strings.
 // ==========================================
 
@@ -26,11 +27,19 @@ const MIN_ZOOM = 1.0;
 const MAX_ZOOM = 2.0;
 const DEFAULT_ZOOM = 1.12;
 
+function getCoverDims(vw, vh) {
+  const safeW = Math.max(1, vw || 1280);
+  const safeH = Math.max(1, vh || 720);
+  if ((safeW / safeH) > WORLD_ASPECT) {
+    return { renderW: safeW, renderH: safeW / WORLD_ASPECT };
+  }
+  return { renderW: safeH * WORLD_ASPECT, renderH: safeH };
+}
+
 function clampCam(next, vw, vh) {
   const safeW = Math.max(1, vw || 1280);
   const safeH = Math.max(1, vh || 720);
-  const renderW = (safeW / safeH) > WORLD_ASPECT ? safeW : safeH * WORLD_ASPECT;
-  const renderH = (safeW / safeH) > WORLD_ASPECT ? safeW / WORLD_ASPECT : safeH;
+  const { renderW, renderH } = getCoverDims(safeW, safeH);
   const zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Number((next.zoom ?? DEFAULT_ZOOM).toFixed(2))));
   const maxPanX = Math.max(0, (renderW * zoom - safeW) / 2);
   const maxPanY = Math.max(0, (renderH * zoom - safeH) / 2);
@@ -129,13 +138,20 @@ export function ChibiAvatarSvg({ avatar = {}, size = 64, className = '' }) {
 
 // Calibrated placements matching world_map_v2_bg.webp (1800x1050)
 const FACTORY_LAYOUT = {
+  // Zone 1 (7 factories)
   juice_factory: { x: 452, y: 248, w: 192, h: 191, sprite: 'factory_juice', worker: 'worker_farmer', wx: 150, wy: 120 },
   can_factory: { x: 660, y: 288, w: 190, h: 186, sprite: 'factory_can', worker: 'worker_engineer', wx: 146, wy: 118 },
   bakery_factory: { x: 422, y: 432, w: 185, h: 186, sprite: 'factory_bakery', worker: 'worker_chef', wx: 142, wy: 118 },
   dairy_factory: { x: 1190, y: 268, w: 185, h: 184, sprite: 'factory_dairy', worker: 'worker_basket', wx: 144, wy: 116 },
   fries_factory: { x: 652, y: 638, w: 184, h: 174, sprite: 'factory_fries', worker: 'worker_chef', wx: 142, wy: 112 },
   candy_factory: { x: 1228, y: 695, w: 178, h: 168, sprite: 'factory_candy', worker: 'worker_basket', wx: 138, wy: 108 },
-  tailor_factory: { x: 1408, y: 472, w: 176, h: 171, sprite: 'factory_tailor', worker: 'worker_engineer', wx: 136, wy: 110 }
+  tailor_factory: { x: 1408, y: 472, w: 176, h: 171, sprite: 'factory_tailor', worker: 'worker_engineer', wx: 136, wy: 110 },
+  // Zone 2 (2 playable expansion landmarks in top-left hillside clearing)
+  zone2_tea_house: { x: 108, y: 84, w: 172, h: 161, sprite: 'zone2_tea_house', worker: 'worker_basket', wx: 130, wy: 104 },
+  zone2_jam_house: { x: 278, y: 126, w: 168, h: 157, sprite: 'zone2_jam_house', worker: 'worker_chef', wx: 126, wy: 102 },
+  // Zone 3 (2 playable expansion landmarks in top-right harbor cove)
+  zone3_cargo_ship: { x: 1326, y: 74, w: 182, h: 190, sprite: 'zone3_cargo_ship', worker: 'worker_engineer', wx: 134, wy: 112, isBoat: true },
+  zone3_harbor_market: { x: 1510, y: 194, w: 172, h: 168, sprite: 'zone3_harbor_market', worker: 'worker_basket', wx: 128, wy: 106 }
 };
 
 const RESIDENT_LAYOUT = {
@@ -160,17 +176,16 @@ const PASTURE_LAYOUT = [
   { id: 'sheep', label: 'Trại Cừu bông', x: 1032, y: 248, w: 150, h: 102, sprite: 'pasture_sheep' }
 ];
 
-const DECO_LAYOUT = {
-  deco_windmill: { x: 722, y: 78, w: 128, h: 165, sprite: 'deco_windmill' },
-  deco_fountain: { x: 1088, y: 392, w: 98, h: 72, sprite: 'deco_fountain' }
+const DECO_SPRITE_MAP = {
+  deco_flower_bed: 'deco_flower_bed',
+  deco_wooden_bench: 'deco_wooden_bench',
+  deco_street_lamp: 'deco_street_lamp',
+  deco_fountain: 'deco_fountain',
+  deco_windmill: 'deco_windmill',
+  deco_picnic_gazebo: 'deco_picnic_gazebo'
 };
 
-// Exact dirt-road patrol paths for living strolling NPCs
-const ROAD_PATHS = {
-  westToPlaza: 'M 255 545 Q 430 625 655 595 T 895 495 Q 985 385 925 255 Q 985 385 895 495 T 655 595 Q 430 625 255 545',
-  southToEast: 'M 920 905 Q 1035 805 975 705 T 885 525 Q 1045 435 1235 455 T 1565 485 Q 1390 465 1235 455 Q 1045 435 885 525 T 975 705 Q 1035 805 920 905',
-  northLoop: 'M 950 220 Q 1045 355 1175 415 T 1415 475 Q 1245 455 1125 405 T 950 220',
-  southWest: 'M 640 765 Q 765 685 895 575 T 970 735 Q 845 785 640 765',
+const AMBIENT_PATHS = {
   pondDuck: 'M 1075 605 Q 1165 575 1240 620 Q 1155 655 1075 605',
   butterflyA: 'M 330 480 Q 390 440 430 500 Q 380 545 330 480',
   butterflyB: 'M 1110 535 Q 1175 490 1235 535 Q 1175 585 1110 535',
@@ -211,51 +226,11 @@ function StatusBubble({ cx, cy, variant }) {
   );
 }
 
-function SmallDecorationSvg({ decoId, x, y }) {
-  if (decoId === 'deco_flower_bed') {
-    return (
-      <g transform={`translate(${x}, ${y})`}>
-        <ellipse cx="0" cy="2" rx="28" ry="12" fill="#8bbf5a" stroke={P.outline} strokeWidth="2" />
-        {[[-12, 0, '#f472b6'], [-3, -4, '#fde047'], [7, 2, '#ffffff'], [15, -3, '#c084fc']].map(([fx, fy, c], i) => (
-          <circle key={i} cx={fx} cy={fy} r="4.5" fill={c} stroke={P.outline} strokeWidth="1.3" />
-        ))}
-      </g>
-    );
-  }
-  if (decoId === 'deco_wooden_bench') {
-    return (
-      <g transform={`translate(${x}, ${y})`}>
-        <ellipse cx="0" cy="8" rx="20" ry="6" fill={P.shadow} />
-        <rect x="-18" y="-8" width="36" height="8" rx="3" fill="#b47b4a" stroke={P.outline} strokeWidth="2" />
-        <rect x="-18" y="0" width="36" height="6" rx="2" fill="#9c6b43" stroke={P.outline} strokeWidth="1.8" />
-        <rect x="-14" y="5" width="4" height="6" fill={P.outline} />
-        <rect x="10" y="5" width="4" height="6" fill={P.outline} />
-      </g>
-    );
-  }
-  if (decoId === 'deco_street_lamp') {
-    return (
-      <g transform={`translate(${x}, ${y})`}>
-        <ellipse cx="0" cy="6" rx="8" ry="3.5" fill={P.shadow} />
-        <rect x="-2.5" y="-28" width="5" height="34" fill="#5c4c46" stroke={P.outline} strokeWidth="1.6" />
-        <circle cx="0" cy="-32" r="8" fill="#fef08a" stroke={P.outline} strokeWidth="2" />
-      </g>
-    );
-  }
-  return (
-    <g transform={`translate(${x}, ${y})`}>
-      <ellipse cx="0" cy="14" rx="32" ry="11" fill={P.shadow} />
-      <rect x="-24" y="-12" width="48" height="24" rx="6" fill={P.wallCream} stroke={P.outline} strokeWidth="2.2" />
-      <path d="M-30 -10 Q0 -36 30 -10 Z" fill="#e07a5f" stroke={P.outline} strokeWidth="2.4" />
-    </g>
-  );
-}
-
 // Cute mini spinning golden cogwheel for active factories
 function FactoryCogwheel({ cx, cy }) {
   return (
     <g transform={`translate(${cx}, ${cy})`} style={{ pointerEvents: 'none' }}>
-      <circle cx="0" cy="0" r="12" fill="#fef0ca" stroke={P.outline} strokeWidth="2" />
+      <circle cx="0" cy="0" r="11.5" fill="#fef0ca" stroke={P.outline} strokeWidth="2" />
       <g className="et-spin-slow">
         <path
           d="M-2 -8 H2 L2.8 -5.4 L5.5 -6.2 L7.2 -3.4 L5 -1.4 V1.4 L7.2 3.4 L5.5 6.2 L2.8 5.4 L2 8 H-2 L-2.8 5.4 L-5.5 6.2 L-7.2 3.4 L-5 1.4 V-1.4 L-7.2 -3.4 L-5.5 -6.2 L-2.8 -5.4 Z"
@@ -270,7 +245,76 @@ function FactoryCogwheel({ cx, cy }) {
   );
 }
 
-// Fluttering pastel butterfly sprite
+// In-place Task Action #1: Farmer actively watering tomato/wheat plots
+function CropWateringActionFx({ x, y }) {
+  return (
+    <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
+      <ellipse cx="22" cy="54" rx="17" ry="5.5" fill={P.shadow} />
+      <g className="et-gather-lean">
+        <IsoSpriteOrFallback spriteKey="worker_farmer" x={0} y={0} width={50} height={58} />
+        {/* Tilting watering can */}
+        <g transform="translate(38, 28)" className="et-water-tilt">
+          <rect x="-6" y="-4" width="12" height="10" rx="2.5" fill="#38bdf8" stroke={P.outline} strokeWidth="1.6" />
+          <path d="M-3 -4 Q0 -11 5 -4" fill="none" stroke={P.outline} strokeWidth="1.5" />
+          <line x1="6" y1="0" x2="14" y2="4" stroke={P.outline} strokeWidth="2.4" strokeLinecap="round" />
+        </g>
+      </g>
+      {/* Animated blue water droplets pouring onto crops */}
+      <circle cx="52" cy="40" r="2.8" fill="#38bdf8" className="et-drop-1" />
+      <circle cx="57" cy="42" r="2.5" fill="#7dd3fc" className="et-drop-2" />
+      <circle cx="54" cy="39" r="2.4" fill="#0ea5e9" className="et-drop-3" />
+      {/* Bouncing sprout pop */}
+      <g transform="translate(56, 54)" className="et-sprout-pop">
+        <path d="M0 0 Q-5 -6 -8 -2 Q-4 2 0 0 M0 0 Q5 -6 8 -2 Q4 2 0 0" fill="#4ade80" stroke={P.outline} strokeWidth="1.2" />
+      </g>
+    </g>
+  );
+}
+
+// In-place Task Action #2: Worker collecting fresh eggs at Chicken pasture
+function EggCollectActionFx({ x, y }) {
+  return (
+    <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
+      <ellipse cx="22" cy="54" rx="16" ry="5" fill={P.shadow} />
+      <g className="et-gather-lean">
+        <IsoSpriteOrFallback spriteKey="worker_basket" x={0} y={0} width={48} height={56} />
+      </g>
+      {/* Sparkling egg arcing up into basket */}
+      <g transform="translate(-8, 36)" className="et-egg-arc">
+        <ellipse cx="0" cy="0" rx="5.5" ry="7" fill="#fffdf7" stroke={P.outline} strokeWidth="1.6" />
+        <ellipse cx="-1.8" cy="-2" rx="1.6" ry="2.4" fill="#fde68a" opacity="0.6" />
+      </g>
+    </g>
+  );
+}
+
+// In-place Task Action #3: Milking churn rising at Cow pasture
+function MilkCollectActionFx({ x, y }) {
+  return (
+    <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
+      <g transform="translate(0, 0)" className="et-milk-rise">
+        <rect x="-7" y="-8" width="14" height="17" rx="4" fill="#f8fafc" stroke={P.outline} strokeWidth="1.8" />
+        <rect x="-5" y="-12" width="10" height="4" rx="1.5" fill="#93c5fd" stroke={P.outline} strokeWidth="1.4" />
+        <rect x="-5" y="-2" width="10" height="7" fill="#bae6fd" opacity="0.7" />
+      </g>
+    </g>
+  );
+}
+
+// In-place Task Action #4: Fluffy wool tuft popping at Sheep pasture
+function WoolCollectActionFx({ x, y }) {
+  return (
+    <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
+      <g className="et-milk-rise" style={{ animationDelay: '0.8s' }}>
+        <circle cx="-4" cy="0" r="5" fill="#f8fafc" stroke={P.outline} strokeWidth="1.4" />
+        <circle cx="4" cy="0" r="5" fill="#ffffff" stroke={P.outline} strokeWidth="1.4" />
+        <circle cx="0" cy="-4" r="5.5" fill="#f1f5f9" stroke={P.outline} strokeWidth="1.4" />
+      </g>
+    </g>
+  );
+}
+
+// Fluttering pastel butterfly
 function Butterfly({ path, dur, color }) {
   return (
     <g style={{ pointerEvents: 'none' }}>
@@ -284,25 +328,30 @@ function Butterfly({ path, dur, color }) {
   );
 }
 
-// Strolling watercolor NPC walking smoothly along a dirt road path
-function StrollingNpc({ path, dur, spriteKey, badge = null, width = 44, height = 50 }) {
+// Celebratory burst floating above the relevant station after submitting a sentence / delivering
+function ActionBurst({ actionFx }) {
+  if (!actionFx) return null;
+  let cx = 548;
+  let cy = 240;
+  if (actionFx.type === 'plant') { cx = 262; cy = 548; }
+  else if (actionFx.type === 'deliver') { cx = 1020; cy = 838; }
+  else if (actionFx.buildingId && FACTORY_LAYOUT[actionFx.buildingId]) {
+    const l = FACTORY_LAYOUT[actionFx.buildingId];
+    cx = l.x + l.w / 2;
+    cy = l.y - 12;
+  }
   return (
-    <g style={{ pointerEvents: 'none' }}>
-      <animateMotion dur={dur} repeatCount="indefinite" path={path} />
-      <g className="et-walk-hop">
-        <ellipse cx="0" cy="4" rx="14" ry="5" fill={P.shadow} />
-        <IsoSpriteOrFallback spriteKey={spriteKey} x={-width / 2} y={-height + 8} width={width} height={height} />
-        {badge && (
-          <text x={width * 0.34} y={-height + 14} fontSize="13" fontWeight="900" fill="#e11d48" stroke="#ffffff" strokeWidth="2.4" paintOrder="stroke">
-            {badge}
-          </text>
-        )}
-      </g>
+    <g transform={`translate(${cx}, ${cy})`} className="et-burst-rise" style={{ pointerEvents: 'none' }}>
+      <rect x="-78" y="-20" width="156" height="32" rx="16" fill="#fef08a" stroke={P.outline} strokeWidth="2.6" />
+      <text x="0" y="1" textAnchor="middle" fontSize="13" fontWeight="900" fill={P.outline}>
+        {actionFx.label}
+      </text>
     </g>
   );
 }
 
 export default function EssayTownIsoMap({
+  actionFx = null,
   activeEssayId = '',
   canDeliverActive = false,
   dockOpen = false,
@@ -313,36 +362,38 @@ export default function EssayTownIsoMap({
   onSelectShop = null,
   onSelectTruck = null,
   onSelectZoneLock = null,
-  town = null
+  town = null,
+  tutorialTarget = null
 }) {
   const containerRef = useRef(null);
-  const vpRef = useRef({ vw: typeof window !== 'undefined' ? window.innerWidth : 1280, vh: typeof window !== 'undefined' ? window.innerHeight : 720 });
+  const [vpSize, setVpSize] = useState(() => ({
+    vw: typeof window !== 'undefined' ? window.innerWidth : 1280,
+    vh: typeof window !== 'undefined' ? window.innerHeight : 720
+  }));
 
-  const getInitialCam = (isDockOpen) => {
-    const { vw, vh } = vpRef.current;
-    const targetX = isDockOpen && vw >= 1024 ? -110 : 0;
+  const [cam, setCam] = useState(() => {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
+    const targetX = dockOpen && vw >= 1024 ? -110 : 0;
     return clampCam({ x: targetX, y: 0, zoom: DEFAULT_ZOOM }, vw, vh);
-  };
-
-  const [cam, setCam] = useState(() => getInitialCam(dockOpen));
+  });
   const [dragging, setDragging] = useState(false);
   const dragStartRef = useRef({ px: 0, py: 0, cx: 0, cy: 0, moved: false });
   const [tooltip, setTooltip] = useState(null);
 
   const resetCamera = useCallback(() => {
-    const { vw, vh } = vpRef.current;
-    const targetX = dockOpen && vw >= 1024 ? -110 : 0;
-    setCam(clampCam({ x: targetX, y: 0, zoom: DEFAULT_ZOOM }, vw, vh));
-  }, [dockOpen]);
+    const targetX = dockOpen && vpSize.vw >= 1024 ? -110 : 0;
+    setCam(clampCam({ x: targetX, y: 0, zoom: DEFAULT_ZOOM }, vpSize.vw, vpSize.vh));
+  }, [dockOpen, vpSize.vw, vpSize.vh]);
 
-  // Keep camera strictly clamped when container resizes (ZERO green borders ever)
+  // Observe real container dimensions so cover-fit SVG & clampCam match to the exact pixel
   useEffect(() => {
     const el = containerRef.current;
     const measure = () => {
       const rect = el?.getBoundingClientRect();
-      const vw = rect?.width || window.innerWidth || 1280;
-      const vh = rect?.height || window.innerHeight || 720;
-      vpRef.current = { vw, vh };
+      const vw = Math.max(1, rect?.width || window.innerWidth || 1280);
+      const vh = Math.max(1, rect?.height || window.innerHeight || 720);
+      setVpSize({ vw, vh });
       setCam(prev => clampCam(prev, vw, vh));
     };
     measure();
@@ -355,23 +406,21 @@ export default function EssayTownIsoMap({
     return () => window.removeEventListener('resize', measure);
   }, []);
 
-  // Re-center gently when dock toggles
+  // Re-center gently when dock opens/closes
   const prevDockRef = useRef(dockOpen);
   useEffect(() => {
     if (prevDockRef.current === dockOpen) return;
     prevDockRef.current = dockOpen;
-    const { vw, vh } = vpRef.current;
-    const targetX = dockOpen && vw >= 1024 ? -110 : 0;
+    const targetX = dockOpen && vpSize.vw >= 1024 ? -110 : 0;
     const timer = setTimeout(() => {
-      setCam(prev => clampCam({ ...prev, x: targetX }, vw, vh));
+      setCam(prev => clampCam({ ...prev, x: targetX }, vpSize.vw, vpSize.vh));
     }, 0);
     return () => clearTimeout(timer);
-  }, [dockOpen]);
+  }, [dockOpen, vpSize.vw, vpSize.vh]);
 
   const zoomBy = useCallback((delta) => {
-    const { vw, vh } = vpRef.current;
-    setCam(prev => clampCam({ ...prev, zoom: prev.zoom + delta }, vw, vh));
-  }, []);
+    setCam(prev => clampCam({ ...prev, zoom: prev.zoom + delta }, vpSize.vw, vpSize.vh));
+  }, [vpSize.vw, vpSize.vh]);
 
   const handleWheel = useCallback((e) => {
     e.preventDefault();
@@ -399,12 +448,11 @@ export default function EssayTownIsoMap({
     const dx = e.clientX - dragStartRef.current.px;
     const dy = e.clientY - dragStartRef.current.py;
     if (Math.abs(dx) > 4 || Math.abs(dy) > 4) dragStartRef.current.moved = true;
-    const { vw, vh } = vpRef.current;
     setCam(prev => clampCam({
       ...prev,
       x: dragStartRef.current.cx + dx,
       y: dragStartRef.current.cy + dy
-    }, vw, vh));
+    }, vpSize.vw, vpSize.vh));
   };
 
   const handlePointerUp = () => setDragging(false);
@@ -429,6 +477,9 @@ export default function EssayTownIsoMap({
     fn?.();
   };
 
+  // Explicit pixel cover box ensures ZERO green strip ever shows at any edge
+  const { renderW, renderH } = getCoverDims(vpSize.vw, vpSize.vh);
+
   return (
     <div
       ref={containerRef}
@@ -442,7 +493,7 @@ export default function EssayTownIsoMap({
     >
       <style>{`
         @keyframes etBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
-        @keyframes etWalkHop { 0%, 100% { transform: translateY(0) rotate(-1.5deg); } 50% { transform: translateY(-5px) rotate(1.5deg); } }
+        @keyframes etBoatBob { 0%, 100% { transform: translateY(0) rotate(-0.8deg); } 50% { transform: translateY(-5px) rotate(1.1deg); } }
         @keyframes etBubble { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
         @keyframes etSmoke1 { 0% { opacity: 0.78; transform: translate(0, 0) scale(0.7); } 100% { opacity: 0; transform: translate(6px, -28px) scale(1.7); } }
         @keyframes etSmoke2 { 0% { opacity: 0.68; transform: translate(0, 0) scale(0.6); } 100% { opacity: 0; transform: translate(-5px, -32px) scale(1.9); } }
@@ -453,8 +504,17 @@ export default function EssayTownIsoMap({
         @keyframes etCloudDrift { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(36px); } }
         @keyframes etTruckIdle { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.2px); } }
         @keyframes etFactoryWork { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.018); } }
+        @keyframes etGatherLean { 0%, 100% { transform: rotate(0deg) translateY(0); } 50% { transform: rotate(5deg) translateY(2px); } }
+        @keyframes etWaterTilt { 0%, 100% { transform: rotate(0deg); } 50% { transform: rotate(22deg); } }
+        @keyframes etDropFall { 0% { opacity: 0; transform: translate(0, 0); } 35% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, 16px); } }
+        @keyframes etSproutPop { 0%, 100% { transform: scale(0.88); } 50% { transform: scale(1.18); } }
+        @keyframes etEggArc { 0% { opacity: 0; transform: translate(0, 6px) scale(0.6); } 40% { opacity: 1; transform: translate(12px, -12px) scale(1); } 100% { opacity: 0; transform: translate(24px, 0) scale(0.7); } }
+        @keyframes etMilkRise { 0% { opacity: 0; transform: translateY(8px) scale(0.75); } 35% { opacity: 1; } 100% { opacity: 0; transform: translateY(-22px) scale(1); } }
+        @keyframes etWorkArm { 0%, 100% { transform: translateY(0) rotate(-2deg); } 50% { transform: translateY(-3px) rotate(3deg); } }
+        @keyframes etBurstRise { 0% { opacity: 0; transform: translateY(10px) scale(0.7); } 20% { opacity: 1; transform: translateY(-4px) scale(1.05); } 85% { opacity: 1; transform: translateY(-18px) scale(1); } 100% { opacity: 0; transform: translateY(-30px) scale(0.95); } }
+        @keyframes etPulseRing { 0%, 100% { opacity: 0.7; stroke-width: 5; } 50% { opacity: 1; stroke-width: 8; } }
         .et-bob-slow { animation: etBob 2.6s ease-in-out infinite; }
-        .et-walk-hop { animation: etWalkHop 0.75s ease-in-out infinite; transform-origin: center bottom; }
+        .et-boat-bob { animation: etBoatBob 3.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
         .et-bubble-bounce { animation: etBubble 1.7s ease-in-out infinite; }
         .et-smoke-1 { animation: etSmoke1 2.6s ease-out infinite; }
         .et-smoke-2 { animation: etSmoke2 2.6s ease-out 0.9s infinite; }
@@ -467,14 +527,29 @@ export default function EssayTownIsoMap({
         .et-cloud-drift { animation: etCloudDrift 16s ease-in-out infinite; }
         .et-truck-idle { animation: etTruckIdle 0.85s ease-in-out infinite; }
         .et-factory-work { animation: etFactoryWork 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
+        .et-gather-lean { animation: etGatherLean 2.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
+        .et-water-tilt { animation: etWaterTilt 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: left center; }
+        .et-drop-1 { animation: etDropFall 1.1s ease-in infinite; }
+        .et-drop-2 { animation: etDropFall 1.1s ease-in 0.35s infinite; }
+        .et-drop-3 { animation: etDropFall 1.1s ease-in 0.7s infinite; }
+        .et-sprout-pop { animation: etSproutPop 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
+        .et-egg-arc { animation: etEggArc 2.4s ease-in-out infinite; }
+        .et-milk-rise { animation: etMilkRise 2.8s ease-out infinite; }
+        .et-work-arm { animation: etWorkArm 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
+        .et-burst-rise { animation: etBurstRise 2.6s ease-out forwards; }
+        .et-pulse-ring { animation: etPulseRing 1.3s ease-in-out infinite; }
       `}</style>
 
-      {/* Full-bleed Watercolor World Map SVG */}
+      {/* Pixel-exact cover-sized SVG: impossible to expose green void borders */}
       <svg
         viewBox={`0 0 ${WORLD_W} ${WORLD_H}`}
-        preserveAspectRatio="xMidYMid slice"
-        className="w-full h-full block"
+        className="block"
         style={{
+          position: 'absolute',
+          width: `${renderW}px`,
+          height: `${renderH}px`,
+          left: `${(vpSize.vw - renderW) / 2}px`,
+          top: `${(vpSize.vh - renderH) / 2}px`,
           transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.zoom})`,
           transformOrigin: 'center center',
           transition: dragging ? 'none' : 'transform 160ms ease-out'
@@ -485,7 +560,6 @@ export default function EssayTownIsoMap({
           <path id="etArchSignPath" d="M 887 870 Q 922 851 957 852" />
         </defs>
 
-        {/* Solid grass fallback while background .webp loads */}
         <rect x="0" y="0" width={WORLD_W} height={WORLD_H} fill={P.grassBase} />
 
         {/* Real Hand-Drawn Watercolor Map Backdrop */}
@@ -503,7 +577,7 @@ export default function EssayTownIsoMap({
           <ellipse cx="1158" cy="612" rx="18" ry="8" fill="none" stroke="#ffffff" strokeWidth="2" className="et-ripple" />
           <ellipse cx="1205" cy="628" rx="14" ry="6" fill="none" stroke="#e8f7fc" strokeWidth="1.8" className="et-ripple-delay" />
           <g>
-            <animateMotion dur="14s" repeatCount="indefinite" path={ROAD_PATHS.pondDuck} />
+            <animateMotion dur="14s" repeatCount="indefinite" path={AMBIENT_PATHS.pondDuck} />
             <ellipse cx="0" cy="4" rx="11" ry="4.5" fill="rgba(255,255,255,0.45)" />
             <ellipse cx="0" cy="0" rx="8.5" ry="5.5" fill="#fffdf7" stroke={P.outline} strokeWidth="1.5" />
             <circle cx="6.5" cy="-5" r="4.5" fill="#fffdf7" stroke={P.outline} strokeWidth="1.5" />
@@ -516,7 +590,7 @@ export default function EssayTownIsoMap({
         <g
           className="cursor-pointer"
           onClick={handleSpriteClick(() => !isVisitMode && onSelectZoneLock?.('zone_2'))}
-          onMouseEnter={e => showTip(zone2Meta.name, unlockedZones.has('zone_2') ? 'Đã mở khóa' : 'Cần 12/12 bài + 1.800 Xu', e)}
+          onMouseEnter={e => showTip(zone2Meta.name, unlockedZones.has('zone_2') ? 'Đã mở khóa (Lv.13-14)' : 'Cần 12/12 bài + 1.800 Xu', e)}
           onMouseLeave={hideTip}
         >
           <rect x="45" y="65" width="470" height="270" rx="40" fill="transparent" />
@@ -533,7 +607,7 @@ export default function EssayTownIsoMap({
         <g
           className="cursor-pointer"
           onClick={handleSpriteClick(() => !isVisitMode && onSelectZoneLock?.('zone_3'))}
-          onMouseEnter={e => showTip(zone3Meta.name, unlockedZones.has('zone_3') ? 'Đã mở khóa' : 'Cần xong Vùng 2 + 5.000 Xu', e)}
+          onMouseEnter={e => showTip(zone3Meta.name, unlockedZones.has('zone_3') ? 'Đã mở khóa (Lv.15-16)' : 'Cần xong Vùng 2 + 5.000 Xu', e)}
           onMouseLeave={hideTip}
         >
           <rect x="1280" y="25" width="480" height="320" rx="40" fill="transparent" />
@@ -547,52 +621,35 @@ export default function EssayTownIsoMap({
         </g>
 
         {/* Drifting Soft Watercolor Clouds near top edges */}
-        <g className="et-cloud-drift" opacity="0.48" style={{ pointerEvents: 'none' }}>
+        <g className="et-cloud-drift" opacity="0.45" style={{ pointerEvents: 'none' }}>
           <ellipse cx="385" cy="95" rx="68" ry="22" fill="#ffffff" />
           <ellipse cx="420" cy="82" rx="44" ry="18" fill="#ffffff" />
         </g>
-        <g className="et-cloud-drift" opacity="0.42" style={{ pointerEvents: 'none', animationDelay: '7s' }}>
+        <g className="et-cloud-drift" opacity="0.4" style={{ pointerEvents: 'none', animationDelay: '7s' }}>
           <ellipse cx="1430" cy="72" rx="62" ry="20" fill="#ffffff" />
           <ellipse cx="1470" cy="60" rx="38" ry="16" fill="#ffffff" />
         </g>
 
-        {/* Windmill & Fountain landmarks */}
-        <g
-          className="cursor-pointer"
-          opacity={decorationsOwned.has('deco_windmill') || completedCount >= 3 ? 1 : 0.78}
-          onClick={handleSpriteClick(() => !isVisitMode && onSelectShop?.('deco'))}
-          onMouseEnter={e => showTip('Cối Xoay Gió Gỗ', decorationsOwned.has('deco_windmill') ? 'Đã đặt trong thị trấn' : 'Mở Cửa Hàng Trang Trí để đặt', e)}
-          onMouseLeave={hideTip}
-        >
-          <IsoSpriteOrFallback
-            spriteKey="deco_windmill"
-            x={DECO_LAYOUT.deco_windmill.x}
-            y={DECO_LAYOUT.deco_windmill.y}
-            width={DECO_LAYOUT.deco_windmill.w}
-            height={DECO_LAYOUT.deco_windmill.h}
-          />
-        </g>
-
-        <g
-          className="cursor-pointer"
-          opacity={decorationsOwned.has('deco_fountain') || completedCount >= 1 ? 1 : 0.8}
-          onClick={handleSpriteClick(() => !isVisitMode && onSelectShop?.('deco'))}
-          onMouseEnter={e => showTip('Đài Phun Nước Đá', decorationsOwned.has('deco_fountain') ? 'Đã đặt bên hồ nước' : 'Mở Cửa Hàng Trang Trí để đặt', e)}
-          onMouseLeave={hideTip}
-        >
-          <IsoSpriteOrFallback
-            spriteKey="deco_fountain"
-            x={DECO_LAYOUT.deco_fountain.x}
-            y={DECO_LAYOUT.deco_fountain.y}
-            width={DECO_LAYOUT.deco_fountain.w}
-            height={DECO_LAYOUT.deco_fountain.h}
-          />
-        </g>
-
-        {/* Small owned decorations */}
-        {ESSAY_TOWN_DECORATIONS.filter(d => !['deco_windmill', 'deco_fountain'].includes(d.id) && decorationsOwned.has(d.id)).map(d => (
-          <SmallDecorationSvg key={d.id} decoId={d.id} x={d.x} y={d.y} />
-        ))}
+        {/* ALL 6 Real Watercolor .webp Decorations (Zero Primitive SVG Shapes) */}
+        {ESSAY_TOWN_DECORATIONS.map(d => {
+          const isAlwaysVisible = d.id === 'deco_windmill' || d.id === 'deco_fountain';
+          const isOwned = decorationsOwned.has(d.id);
+          if (!isAlwaysVisible && !isOwned) return null;
+          const spriteKey = DECO_SPRITE_MAP[d.id];
+          if (!spriteKey) return null;
+          return (
+            <g
+              key={d.id}
+              className="cursor-pointer"
+              opacity={isOwned || completedCount >= 2 ? 1 : 0.8}
+              onClick={handleSpriteClick(() => !isVisitMode && onSelectShop?.('deco'))}
+              onMouseEnter={e => showTip(d.label, isOwned ? 'Đã đặt trong thị trấn' : 'Mở Cửa Hàng Trang Trí để đặt', e)}
+              onMouseLeave={hideTip}
+            >
+              <IsoSpriteOrFallback spriteKey={spriteKey} x={d.x} y={d.y} width={d.w || 100} height={d.h || 100} />
+            </g>
+          );
+        })}
 
         {/* 5 Watercolor Crop Plots */}
         {CROP_PLOT_LAYOUT.map((f, idx) => {
@@ -613,7 +670,10 @@ export default function EssayTownIsoMap({
           );
         })}
 
-        {/* 3 Watercolor Livestock Pastures */}
+        {/* In-Place Station Action: Farmer Watering & Tending Crops */}
+        <CropWateringActionFx x={288} y={608} />
+
+        {/* 3 Watercolor Livestock Pastures + In-Place Task Actions */}
         {PASTURE_LAYOUT.map(pt => {
           const count = Number(livestock[pt.id] || 0);
           return (
@@ -631,14 +691,24 @@ export default function EssayTownIsoMap({
           );
         })}
 
-        {/* 7 Open-Roof Cutaway Watercolor Factories with Active Production FX */}
+        {/* Authentic Pasture Task Actions: Collecting Eggs, Milking Cows, Shearing Wool */}
+        {Number(livestock.chicken || 0) > 0 && <EggCollectActionFx x={1068} y={120} />}
+        {Number(livestock.cow || 0) > 0 && <MilkCollectActionFx x={1224} y={158} />}
+        {Number(livestock.sheep || 0) > 0 && <WoolCollectActionFx x={1118} y={266} />}
+
+        {/* 7 Zone 1 Factories + 2 Zone 2 Landmarks + 2 Zone 3 Landmarks */}
         {ESSAY_TOWN_BUILDINGS.map(b => {
+          const zoneUnlocked = unlockedZones.has(b.zoneId || 'zone_1');
+          if (!zoneUnlocked && (b.zoneId === 'zone_2' || b.zoneId === 'zone_3')) {
+            return null;
+          }
           const lay = FACTORY_LAYOUT[b.id];
           if (!lay) return null;
           const isBuilt = unlockedFactories.has(b.id);
           const matchingEssay = essays.find(e => e.id === b.essayId);
           const isActiveTarget = b.essayId === activeEssayId;
-          const badge = isBuilt ? 'done' : (isActiveTarget || matchingEssay?.unlocked ? 'ready' : 'locked');
+          const isTutorialSpotlight = tutorialTarget === b.id;
+          const badge = isBuilt ? 'done' : (isActiveTarget || matchingEssay?.unlocked || isTutorialSpotlight ? 'ready' : 'locked');
           return (
             <g
               key={b.id}
@@ -651,47 +721,54 @@ export default function EssayTownIsoMap({
               )}
               onMouseLeave={hideTip}
             >
-              {isActiveTarget && !isVisitMode && (
+              {(isActiveTarget || isTutorialSpotlight) && !isVisitMode && (
                 <ellipse
                   cx={lay.x + lay.w / 2}
                   cy={lay.y + lay.h * 0.72}
-                  rx={lay.w * 0.5}
-                  ry={lay.h * 0.25}
+                  rx={lay.w * (isTutorialSpotlight ? 0.56 : 0.5)}
+                  ry={lay.h * (isTutorialSpotlight ? 0.3 : 0.25)}
                   fill="#fde047"
-                  opacity="0.32"
-                  stroke="#d97706"
-                  strokeWidth="3.5"
+                  opacity={isTutorialSpotlight ? 0.48 : 0.32}
+                  stroke={isTutorialSpotlight ? '#f59e0b' : '#d97706'}
+                  strokeWidth="4"
+                  className={isTutorialSpotlight ? 'et-pulse-ring' : ''}
                 />
               )}
-              <g className={isBuilt ? 'et-factory-work' : ''}>
+              <g className={lay.isBoat ? 'et-boat-bob' : (isBuilt ? 'et-factory-work' : '')}>
                 <IsoSpriteOrFallback
                   spriteKey={lay.sprite}
                   x={lay.x}
                   y={lay.y}
                   width={lay.w}
                   height={lay.h}
-                  opacity={isBuilt ? 1 : (isActiveTarget ? 0.9 : 0.65)}
-                  style={{ filter: isBuilt ? 'none' : (isActiveTarget ? 'saturate(0.88)' : 'grayscale(0.45)') }}
+                  opacity={isBuilt ? 1 : (isActiveTarget || isTutorialSpotlight ? 0.94 : 0.72)}
+                  style={{ filter: isBuilt ? 'none' : (isActiveTarget || isTutorialSpotlight ? 'none' : 'grayscale(0.42)') }}
                 />
               </g>
               {isBuilt && (
                 <g style={{ pointerEvents: 'none' }}>
-                  {/* 3 staggered watercolor steam puffs */}
-                  <circle cx={lay.x + lay.w * 0.52} cy={lay.y + 18} r="7.5" fill="#ffffff" className="et-smoke-1" />
-                  <circle cx={lay.x + lay.w * 0.48} cy={lay.y + 14} r="6.5" fill="#fffdf7" className="et-smoke-2" />
-                  <circle cx={lay.x + lay.w * 0.55} cy={lay.y + 16} r="7" fill="#ffffff" className="et-smoke-3" />
-                  {/* Spinning cogwheel badge */}
-                  <FactoryCogwheel cx={lay.x + 26} cy={lay.y + lay.h - 24} />
-                  {/* Floating product sparkle orb */}
+                  {!lay.isBoat && (
+                    <>
+                      <circle cx={lay.x + lay.w * 0.52} cy={lay.y + 18} r="7.5" fill="#ffffff" className="et-smoke-1" />
+                      <circle cx={lay.x + lay.w * 0.48} cy={lay.y + 14} r="6.5" fill="#fffdf7" className="et-smoke-2" />
+                      <circle cx={lay.x + lay.w * 0.55} cy={lay.y + 16} r="7" fill="#ffffff" className="et-smoke-3" />
+                      <FactoryCogwheel cx={lay.x + 26} cy={lay.y + lay.h - 24} />
+                    </>
+                  )}
                   <g transform={`translate(${lay.x + lay.w * 0.28}, ${lay.y + 34})`} className="et-prod-pop">
                     <circle cx="0" cy="0" r="6" fill="#fde047" stroke={P.outline} strokeWidth="1.4" />
                     <circle cx="-1.5" cy="-1.5" r="2" fill="#ffffff" />
                   </g>
+                  {/* Active crafting worker right beside the factory */}
+                  <g transform={`translate(${lay.x + lay.wx}, ${lay.y + lay.wy})`} className="et-work-arm">
+                    <IsoSpriteOrFallback spriteKey={lay.worker} x={0} y={0} width={50} height={56} />
+                  </g>
                 </g>
               )}
-              {isBuilt && (
-                <g transform={`translate(${lay.x + lay.wx}, ${lay.y + lay.wy})`} className="et-bob-slow" style={{ pointerEvents: 'none' }}>
-                  <IsoSpriteOrFallback spriteKey={lay.worker} x={0} y={0} width={52} height={58} />
+              {isTutorialSpotlight && (
+                <g transform={`translate(${lay.x + lay.w / 2}, ${lay.y - 42})`} className="et-bubble-bounce" style={{ pointerEvents: 'none' }}>
+                  <rect x="-66" y="-18" width="132" height="28" rx="14" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
+                  <text x="0" y="1" textAnchor="middle" fontSize="12" fontWeight="900" fill={P.outline}>Bấm vào đây!</text>
                 </g>
               )}
               <StatusBubble cx={lay.x + lay.w / 2} cy={lay.y - 6} variant={badge} />
@@ -784,23 +861,13 @@ export default function EssayTownIsoMap({
           )}
         </g>
 
-        {/* Living Strolling NPCs Walking Along Dirt Roads */}
-        <StrollingNpc path={ROAD_PATHS.westToPlaza} dur="26s" spriteKey="worker_farmer" />
-        <StrollingNpc path={ROAD_PATHS.southToEast} dur="30s" spriteKey="worker_basket" />
-        {unlockedFactories.size >= 1 && (
-          <StrollingNpc path={ROAD_PATHS.northLoop} dur="24s" spriteKey="worker_chef" />
-        )}
-        {unlockedFactories.size >= 3 && (
-          <StrollingNpc path={ROAD_PATHS.southWest} dur="22s" spriteKey="worker_engineer" />
-        )}
-        {unlockedResidents.size >= 1 && (
-          <StrollingNpc path={ROAD_PATHS.westToPlaza} dur="34s" spriteKey="worker_basket" badge="♪" width={40} height={46} />
-        )}
+        {/* Live Reaction Burst when player submits a sentence or delivers an order */}
+        <ActionBurst actionFx={actionFx} />
 
         {/* Fluttering Meadow Butterflies */}
-        <Butterfly path={ROAD_PATHS.butterflyA} dur="9s" color="#fde047" />
-        <Butterfly path={ROAD_PATHS.butterflyB} dur="11s" color="#bae6fd" />
-        <Butterfly path={ROAD_PATHS.butterflyC} dur="10s" color="#fbcfe8" />
+        <Butterfly path={AMBIENT_PATHS.butterflyA} dur="9s" color="#fde047" />
+        <Butterfly path={AMBIENT_PATHS.butterflyB} dur="11s" color="#bae6fd" />
+        <Butterfly path={AMBIENT_PATHS.butterflyC} dur="10s" color="#fbcfe8" />
       </svg>
 
       {/* Crisp Floating HTML Hover Tooltip */}
