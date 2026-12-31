@@ -59,13 +59,24 @@ const RESIDENT_THUMB = {
   res_flora: ESSAY_TOWN_SPRITES.resident_flora
 };
 
-function SpriteThumb({ src, alt, size = 54 }) {
+const PROD_ICON_BADGE = {
+  fish_mackerel: { emoji: '🐟', bg: '#e0f2fe' },
+  fish_salmon: { emoji: '🐠', bg: '#ffe4e6' },
+  fish_tuna: { emoji: '🐟', bg: '#dbeafe' },
+  fish_lobster: { emoji: '🦞', bg: '#ffedd5' },
+  sushi_platter: { emoji: '🍣', bg: '#ffe4e6' },
+  export_crate: { emoji: '📦', bg: '#e0f2fe' }
+};
+
+function SpriteThumb({ src, alt, badge = null, size = 54 }) {
   return (
     <div
-      className="shrink-0 rounded-xl bg-[#fef6e4] border border-[#4e342e]/20 flex items-center justify-center overflow-hidden p-1"
-      style={{ width: size, height: size }}
+      className="shrink-0 rounded-xl border border-[#4e342e]/20 flex items-center justify-center overflow-hidden p-1"
+      style={{ width: size, height: size, backgroundColor: badge?.bg || '#fef6e4' }}
     >
-      {src ? (
+      {badge ? (
+        <span style={{ fontSize: Math.round(size * 0.54), lineHeight: 1 }} aria-label={alt}>{badge.emoji}</span>
+      ) : src ? (
         <img src={src} alt={alt} className="w-full h-full object-contain" loading="lazy" />
       ) : (
         <Sparkles className="w-5 h-5 text-[#a47148]" />
@@ -151,11 +162,12 @@ export default function EssayTownShopPanel({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {Object.values(ESSAY_TOWN_PRODUCTS).map(prod => {
               const qty = Number(inventory[prod.id] || 0);
+              const badge = PROD_ICON_BADGE[prod.id] || null;
               const thumb = prod.factoryId ? BUILDING_THUMB[prod.factoryId] : (SEED_THUMB[prod.id] || (prod.id === 'egg' ? PASTURE_THUMB.chicken : prod.id === 'milk' ? PASTURE_THUMB.cow : prod.id === 'wool' ? PASTURE_THUMB.sheep : null));
               return (
                 <div key={prod.id} className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-[#fffdf7] border-2 border-[#4e342e]/20">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <SpriteThumb src={thumb} alt={prod.label} size={46} />
+                    <SpriteThumb src={thumb} badge={badge} alt={prod.label} size={46} />
                     <div className="min-w-0">
                       <p className="font-extrabold truncate">{prod.label}</p>
                       <p className="text-[#6d4c41]">Kho: <strong>{qty}</strong> · {prod.sellPrice} Xu/món</p>

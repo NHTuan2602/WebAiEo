@@ -18,7 +18,15 @@ export const ESSAY_TOWN_HINT_COSTS = {
 export const ESSAY_TOWN_RESCUE_FAIL_THRESHOLD = 3;
 export const ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY = 5;
 export const ESSAY_TOWN_MAX_VISIT_REWARDS_PER_DAY = ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY;
+export const ESSAY_TOWN_MAX_FISH_PER_DAY = 30;
 export const ESSAY_TOWN_TOURNAMENT_MIN_AVG = 7.0;
+
+export const ESSAY_TOWN_FISH_TYPES = {
+  fish_mackerel: { id: 'fish_mackerel', label: 'Cá Thu Tươi', rarity: 'common', rarityLabel: 'Phổ thông', sellPrice: 14, color: '#38bdf8', weight: 50, zoneWidth: 0.34, speed: 0.85 },
+  fish_salmon: { id: 'fish_salmon', label: 'Cá Hồi Đại Dương', rarity: 'uncommon', rarityLabel: 'Tươi ngon', sellPrice: 24, color: '#fb7185', weight: 32, zoneWidth: 0.27, speed: 1.08 },
+  fish_tuna: { id: 'fish_tuna', label: 'Cá Ngừ Vây Xanh', rarity: 'rare', rarityLabel: 'Quý hiếm', sellPrice: 40, color: '#2563eb', weight: 14, zoneWidth: 0.21, speed: 1.32 },
+  fish_lobster: { id: 'fish_lobster', label: 'Tôm Hùm Hoàng Kim', rarity: 'epic', rarityLabel: 'Cực phẩm', sellPrice: 65, color: '#ea580c', weight: 4, zoneWidth: 0.16, speed: 1.55 }
+};
 export const ESSAY_TOWN_QUALITY_BONUS_COINS = 40;
 export const ESSAY_TOWN_QUALITY_BONUS_MIN_AVG = 8.0;
 
@@ -58,7 +66,7 @@ export const ESSAY_TOWN_ZONES = [
     order: 3,
     name: 'Vùng 3: Bến Cảng Hải Âu',
     shortName: 'V3: Bến Cảng',
-    desc: 'Phố biển rực nắng với Tàu Hàng Xuất Khẩu (Lv.15) và Chợ Hải Sản Bến Cảng (Lv.16).',
+    desc: 'Khu câu cá cầu cảng rực nắng với Tàu Hàng Xuất Khẩu (Lv.15) và Quán Sushi & Hải Sản (Lv.16).',
     requiredEssays: 2,
     requiredZoneId: 'zone_2',
     unlockCost: 5000,
@@ -110,10 +118,16 @@ export const ESSAY_TOWN_PRODUCTS = {
   fries: { id: 'fries', label: 'Hộp Khoai tây Chiên', sellPrice: 32, category: 'factory', factoryId: 'fries_factory', color: '#f59e0b' },
   candy: { id: 'candy', label: 'Lọ Kẹo ngọt Đường mía', sellPrice: 38, category: 'factory', factoryId: 'candy_factory', color: '#ec4899' },
   outfit_cloth: { id: 'outfit_cloth', label: 'Cuộn Vải & Áo len', sellPrice: 46, category: 'factory', factoryId: 'tailor_factory', color: '#8b5cf6' },
+  // Zone 3 fresh seafood catches (Pier Fishing Minigame)
+  fish_mackerel: { id: 'fish_mackerel', label: 'Cá Thu Tươi', sellPrice: 14, category: 'fish', color: '#38bdf8' },
+  fish_salmon: { id: 'fish_salmon', label: 'Cá Hồi Đại Dương', sellPrice: 24, category: 'fish', color: '#fb7185' },
+  fish_tuna: { id: 'fish_tuna', label: 'Cá Ngừ Vây Xanh', sellPrice: 40, category: 'fish', color: '#2563eb' },
+  fish_lobster: { id: 'fish_lobster', label: 'Tôm Hùm Hoàng Kim', sellPrice: 65, category: 'fish', color: '#ea580c' },
   // Zone 2 & Zone 3 specialty crafted goods
   matcha_tea: { id: 'matcha_tea', label: 'Ấm Trà Xanh Đồi Cao', sellPrice: 54, category: 'factory', factoryId: 'zone2_tea_house', color: '#16a34a' },
   berry_jam: { id: 'berry_jam', label: 'Hũ Mứt Nho Rừng', sellPrice: 62, category: 'factory', factoryId: 'zone2_jam_house', color: '#9333ea' },
-  export_crate: { id: 'export_crate', label: 'Thùng Hàng Xuất Khẩu', sellPrice: 72, category: 'factory', factoryId: 'zone3_cargo_ship', color: '#0284c7' },
+  export_crate: { id: 'export_crate', label: 'Thùng Cá Xuất Khẩu', sellPrice: 72, category: 'factory', factoryId: 'zone3_cargo_ship', color: '#0284c7' },
+  sushi_platter: { id: 'sushi_platter', label: 'Khay Sushi Cá Hồi', sellPrice: 88, category: 'factory', factoryId: 'zone3_harbor_market', color: '#f43f5e' },
   seafood_platter: { id: 'seafood_platter', label: 'Giỏ Hải Sản Bến Cảng', sellPrice: 84, category: 'factory', factoryId: 'zone3_harbor_market', color: '#0d9488' }
 };
 
@@ -134,9 +148,9 @@ export const ESSAY_TOWN_BUILDINGS = [
   // Zone 2 playable landmarks
   { id: 'zone2_tea_house', zoneId: 'zone_2', type: 'factory', level: 13, shopCost: 550, buildSeconds: 240, label: 'Nhà Kính Trà Xanh', inputProductId: 'sugarcane', inputQty: 2, craftSeconds: 60, productId: 'matcha_tea', essayId: 'z2_e01_tea_house', color: '#22c55e' },
   { id: 'zone2_jam_house', zoneId: 'zone_2', type: 'factory', level: 14, shopCost: 650, buildSeconds: 270, label: 'Xưởng Mứt Nho Đồi Xanh', inputProductId: 'cotton', inputQty: 2, craftSeconds: 65, productId: 'berry_jam', essayId: 'z2_e02_vineyard_winery', color: '#a855f7' },
-  // Zone 3 playable landmarks
-  { id: 'zone3_cargo_ship', zoneId: 'zone_3', type: 'factory', level: 15, shopCost: 800, buildSeconds: 300, label: 'Tàu Hàng Xuất Khẩu', inputProductId: 'wheat', inputQty: 3, craftSeconds: 70, productId: 'export_crate', essayId: 'z3_e01_cargo_ship', color: '#0284c7' },
-  { id: 'zone3_harbor_market', zoneId: 'zone_3', type: 'factory', level: 16, shopCost: 950, buildSeconds: 330, label: 'Chợ Hải Sản Bến Cảng', inputProductId: 'potato', inputQty: 3, craftSeconds: 75, productId: 'seafood_platter', essayId: 'z3_e02_seafood_bistro', color: '#0d9488' }
+  // Zone 3 playable landmarks (fed by Pier Fishing Minigame)
+  { id: 'zone3_cargo_ship', zoneId: 'zone_3', type: 'factory', level: 15, shopCost: 800, buildSeconds: 300, label: 'Tàu Hàng Xuất Khẩu', inputProductId: 'fish_mackerel', inputQty: 2, craftSeconds: 65, productId: 'export_crate', essayId: 'z3_e01_cargo_ship', color: '#0284c7' },
+  { id: 'zone3_harbor_market', zoneId: 'zone_3', type: 'factory', level: 16, shopCost: 950, buildSeconds: 330, label: 'Quán Sushi & Hải Sản', inputProductId: 'fish_salmon', inputQty: 2, craftSeconds: 60, productId: 'sushi_platter', essayId: 'z3_e02_seafood_bistro', color: '#f43f5e' }
 ];
 
 export const ESSAY_TOWN_RESIDENTS = [
@@ -177,9 +191,6 @@ export const ESSAY_TOWN_DEFAULT_PLOTS = [
 export const ESSAY_TOWN_ZONE_STARTER_PLOTS = {
   zone_2: [
     { id: 'z2_plot_1', zoneId: 'zone_2', x: 256, y: 608, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
-  ],
-  zone_3: [
-    { id: 'z3_plot_1', zoneId: 'zone_3', x: 256, y: 672, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
   ]
 };
 
@@ -284,6 +295,9 @@ export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed',
   const numH = Number(h) || 90;
   if (!Number.isFinite(numX) || !Number.isFinite(numY)) {
     return { ok: false, reason: 'Tọa độ không hợp lệ.' };
+  }
+  if (zoneId === 'zone_3' && kind === 'plot') {
+    return { ok: false, reason: 'Bến Cảng là khu câu cá! Hãy bấm Cầu Cảng Câu Cá thay vì đặt ruộng đất.' };
   }
   const b = ESSAY_TOWN_WORLD_BOUNDS;
   if (numX < b.minX || numY < b.minY || numX + numW > b.maxX || numY + numH > b.maxY) {
@@ -1816,7 +1830,7 @@ export const ESSAY_TOWN_ESSAYS = [
     rewardType: 'factory',
     buildingId: 'zone3_harbor_market',
     seedId: 'potato',
-    productReward: 'seafood_platter',
+    productReward: 'sushi_platter',
     deliverRewardCoins: 500,
     sentences: [
       {

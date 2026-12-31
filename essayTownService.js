@@ -19,8 +19,10 @@ import {
   ESSAY_TOWN_DEFAULT_PLOTS,
   ESSAY_TOWN_ESSAYS,
   ESSAY_TOWN_FACTORY_LEVELS,
+  ESSAY_TOWN_FISH_TYPES,
   ESSAY_TOWN_HINT_COSTS,
   ESSAY_TOWN_LIVESTOCK,
+  ESSAY_TOWN_MAX_FISH_PER_DAY,
   ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY,
   ESSAY_TOWN_NPC_TOWNS,
   ESSAY_TOWN_PLOT_ITEM,
@@ -45,6 +47,7 @@ import {
 } from './src/constants/essayTownData.js';
 
 const MAX_GRADE_CACHE_SIZE = 800;
+const pendingFishingCasts = new Map(); // ephemeral RAM-only cast tokens (0 bytes persisted)
 const VIETNAMESE_DIACRITIC_RE = /[ăâđêôơưĂÂĐÊÔƠƯàáạảãầấậẩẫằắặẳẵèéẹẻẽềếệểễìíịỉĩòóọỏõồốộổỗờớợởỡùúụủũừứựửữỳýỵỷỹ]/;
 
 const COMMON_TYPOS = {
@@ -309,6 +312,7 @@ function createFreshV2Profile(friendCode) {
     failCounts: {},
     friends: ['ET-DEMO1', 'ET-DEMO2'],
     giftLog: { date: '', count: 0, targets: [] },
+    fishingLog: { date: '', count: 0 },
     receivedGiftSeeds: 0
   };
 }
@@ -363,6 +367,15 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
     };
   }
   fresh.receivedGiftSeeds = Math.max(0, Math.floor(Number(raw.receivedGiftSeeds) || 0));
+
+  // Fishing daily log (compact)
+  const rawFish = raw.fishingLog && typeof raw.fishingLog === 'object' ? raw.fishingLog : null;
+  if (rawFish) {
+    fresh.fishingLog = {
+      date: typeof rawFish.date === 'string' ? rawFish.date.slice(0, 10) : '',
+      count: Math.max(0, Math.min(ESSAY_TOWN_MAX_FISH_PER_DAY, Math.floor(Number(rawFish.count) || 0)))
+    };
+  }
 
   // Inventory & seeds
   if (raw.inventory && typeof raw.inventory === 'object') {
@@ -1250,12 +1263,11 @@ export async function handleEssayTownRequest({
           profile.inventory[prodId] = Math.max(Number(profile.inventory[prodId] || 0), 5);
         }
         ensureZoneStarterPlots(profile, 'zone_2');
-        ensureZoneStarterPlots(profile, 'zone_3');
+        profile.plots = (profile.plots || []).filter(p => (p.zoneId || 'zone_1') !== 'zone_3');
         const extraTestPlots = [
           { id: 'plot_2', zoneId: 'zone_1', x: 320, y: 660, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
           { id: 'plot_3', zoneId: 'zone_1', x: 192, y: 660, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-          { id: 'z2_plot_2', zoneId: 'zone_2', x: 1280, y: 672, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-          { id: 'z3_plot_2', zoneId: 'zone_3', x: 1408, y: 672, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+          { id: 'z2_plot_2', zoneId: 'zone_2', x: 1280, y: 672, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
         ];
         const existingPlotIds = new Set(profile.plots.map(p => p.id));
         for (const tp of extraTestPlots) {
@@ -2747,6 +2759,117 @@ export async function handleEssayTownRequest({
         alreadyFinalized: false,
         paidCount,
         tournament: buildTournamentPublicView(t, viewer.username, store.users)
+      });
+      return true;
+    }
+
+    // 24. POST /essaytown/fishing/cast (Zone 3 Pier Fishing Minigame)
+    if (req.method === 'POST' && reqUrl === '/essaytown/fishing/cast') {
+      if (!profile.unlockedZones.includes('zone_3')) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Hãy mở khóa Vùng 3: Bến Cảng Hải Âu để câu cá!' });
+        return true;
+      }
+      const today = getTodayIsoDate();
+      const fishToday = profile.fishingLog?.date === today ? profile.fishingLog : { date: today, count: 0 };
+      if (fishToday.count >= ESSAY_TOWN_MAX_FISH_PER_DAY) {
+        sendJsonResponse(res, 429, {
+          ok: false,
+          error: `Hôm nay bạn đã câu đủ ${ESSAY_TOWN_MAX_FISH_PER_DAY}/${ESSAY_TOWN_MAX_FISH_PER_DAY} con cá. Mai quay lại nhé!`
+        });
+        return true;
+      }
+      const fishList = Object.values(ESSAY_TOWN_FISH_TYPES);
+      const totalWeight = fishList.reduce((acc, f) => acc + Number(f.weight || 1), 0);
+      let roll = crypto.randomInt(totalWeight);
+      let picked = fishList[0];
+      for (const f of fishList) {
+        roll -= Number(f.weight || 1);
+        if (roll < 0) {
+          picked = f;
+          break;
+        }
+      }
+      const now = Date.now();
+      if (pendingFishingCasts.size > 500) {
+        for (const [k, v] of pendingFishingCasts.entries()) {
+          if (now > Number(v?.expiresAtMs || 0)) pendingFishingCasts.delete(k);
+        }
+      }
+      const castId = `cast_${crypto.randomBytes(6).toString('hex')}`;
+      pendingFishingCasts.set(viewer.username, {
+        castId,
+        fishId: picked.id,
+        createdAtMs: now,
+        expiresAtMs: now + 30000
+      });
+      sendJsonResponse(res, 200, {
+        ok: true,
+        castId,
+        fish: picked,
+        catchesToday: fishToday.count,
+        maxCatchesPerDay: ESSAY_TOWN_MAX_FISH_PER_DAY
+      });
+      return true;
+    }
+
+    // 25. POST /essaytown/fishing/reel (single-use cast token, 0 passive coins)
+    if (req.method === 'POST' && reqUrl === '/essaytown/fishing/reel') {
+      const body = await readJsonBody(req);
+      const castId = String(body?.castId || '').trim();
+      const hitQuality = ['perfect', 'good', 'miss'].includes(body?.hitQuality) ? body.hitQuality : 'miss';
+      const pending = pendingFishingCasts.get(viewer.username);
+      if (!pending || pending.castId !== castId) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Lượt câu không hợp lệ hoặc đã kết thúc. Hãy thả câu lại!' });
+        return true;
+      }
+      pendingFishingCasts.delete(viewer.username);
+      const now = Date.now();
+      const fishMeta = ESSAY_TOWN_FISH_TYPES[pending.fishId] || ESSAY_TOWN_FISH_TYPES.fish_mackerel;
+      if (now > pending.expiresAtMs) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Cá đã bơi đi mất vì hết giờ! Hãy thả câu lại.' });
+        return true;
+      }
+      const today = getTodayIsoDate();
+      if (!profile.fishingLog || profile.fishingLog.date !== today) {
+        profile.fishingLog = { date: today, count: 0 };
+      }
+      if (hitQuality === 'miss') {
+        sendJsonResponse(res, 200, {
+          ok: true,
+          caught: false,
+          hitQuality: 'miss',
+          caughtQty: 0,
+          fish: fishMeta,
+          coinsAdded: 0,
+          catchesToday: profile.fishingLog.count,
+          maxCatchesPerDay: ESSAY_TOWN_MAX_FISH_PER_DAY,
+          profile,
+          stats: computeProfileStats(profile)
+        });
+        return true;
+      }
+      if (profile.fishingLog.count >= ESSAY_TOWN_MAX_FISH_PER_DAY) {
+        sendJsonResponse(res, 429, {
+          ok: false,
+          error: `Hôm nay bạn đã câu đủ ${ESSAY_TOWN_MAX_FISH_PER_DAY}/${ESSAY_TOWN_MAX_FISH_PER_DAY} con cá!`
+        });
+        return true;
+      }
+      const caughtQty = (hitQuality === 'perfect' && fishMeta.rarity !== 'epic') ? 2 : 1;
+      profile.inventory[fishMeta.id] = Math.min(999, Number(profile.inventory[fishMeta.id] || 0) + caughtQty);
+      profile.fishingLog.count += 1;
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        caught: true,
+        hitQuality,
+        caughtQty,
+        fish: fishMeta,
+        coinsAdded: 0,
+        catchesToday: profile.fishingLog.count,
+        maxCatchesPerDay: ESSAY_TOWN_MAX_FISH_PER_DAY,
+        profile,
+        stats: computeProfileStats(profile)
       });
       return true;
     }

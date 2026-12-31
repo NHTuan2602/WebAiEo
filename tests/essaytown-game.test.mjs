@@ -501,6 +501,7 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
     'src/pages/IeltsWorldHub.jsx',
     'src/components/essaytown/essayTownSprites.js',
     'src/components/essaytown/EssayTownIsoMap.jsx',
+    'src/components/essaytown/EssayTownFishingModal.jsx',
     'src/components/essaytown/EssayTownShopPanel.jsx',
     'src/components/essaytown/EssayTownSocialAndEvents.jsx',
     'src/components/essaytown/EssayTownTranslationPanel.jsx',
@@ -539,11 +540,15 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.ok(shopSrc.includes('formatBuildDuration'), 'Shop must display explicit build durations via formatBuildDuration');
   assert.equal(shopSrc.includes('Không hàng rào, đặt sát cạnh nhau'), false, 'Cluttered plot copy must be removed from Shop');
   assert.ok(mapSrc.includes('FactoryConveyorFx'), 'Map must render animated conveyor belt while crafting');
-  assert.ok(mapSrc.includes('FACTORY_CONVEYOR_PATHS'), 'Map must define calibrated isometric conveyor paths per factory');
+  assert.ok(mapSrc.includes('FACTORY_CONVEYOR_PATHS'), 'Map must define calibrated isometric conveyor paths');
+  assert.ok(mapSrc.includes('juice_factory: { pts:'), 'juice_factory must have conveyor path');
+  assert.ok(mapSrc.includes('can_factory: { pts:'), 'can_factory must have conveyor path');
+  assert.equal(mapSrc.includes('fries_factory: { pts:'), false, 'Non-conveyor workshops must NOT use floating conveyor belts');
+  assert.ok(mapSrc.includes('WorkshopWorkingFx'), 'Map must render authentic workshop crafting FX for non-conveyor shops');
+  assert.ok(mapSrc.includes('WORKSHOP_ACTIVITY_BADGE'), 'Map must display NPC activity badge while crafting');
+  assert.ok(mapSrc.includes('essaytown-fishing-pier'), 'Zone 3 must render interactive fishing pier hotspot');
+  assert.ok(pageSrc.includes('EssayTownFishingModal'), 'EssayTown.jsx must wire EssayTownFishingModal');
   assert.ok(mapSrc.includes('BeltItemSprite'), 'Map must render bespoke watercolor product sprites on conveyors');
-  for (const b of ESSAY_TOWN_BUILDINGS) {
-    assert.ok(mapSrc.includes(`${b.id}: { pts:`), `Missing calibrated conveyor path for factory ${b.id}`);
-  }
   assert.ok(mapSrc.includes('ConstructionSiteFx'), 'Map must render animated construction crew while building');
   assert.ok(mapSrc.includes('et-belt-scroll'), 'Map CSS must define et-belt-scroll animation');
   assert.ok(mapSrc.includes('et-hammer-swing'), 'Map CSS must define et-hammer-swing animation');
@@ -642,13 +647,13 @@ test('EssayTown v2 sequential Zone 3 unlock, plot harvest, factory craft, build 
       assert.equal(deliv.status, 200);
     }
 
-    // Now Zone 3 unlocks cleanly & spawns Zone 3 starter plots!
+    // Now Zone 3 unlocks cleanly with NO dirt plots (Zone 3 uses the Pier Fishing Minigame!)
     const z3Ok = await httpJson(srv.baseUrl, '/api/sync/essaytown/zones/unlock', {
       method: 'POST', cookie: c, body: { zoneId: 'zone_3' }
     });
     assert.equal(z3Ok.status, 200);
     assert.ok(z3Ok.json.profile.unlockedZones.includes('zone_3'));
-    assert.ok(z3Ok.json.profile.plots.some(p => p.zoneId === 'zone_3'));
+    assert.equal(z3Ok.json.profile.plots.some(p => p.zoneId === 'zone_3'), false, 'Zone 3 must NOT spawn dirt plots');
 
     // 2. Interactive plot plant -> early harvest blocked
     const coinsBeforeFarm = z3Ok.json.profile.coins;
@@ -698,6 +703,12 @@ test('EssayTown v2 sequential Zone 3 unlock, plot harvest, factory craft, build 
     });
     assert.equal(placeOutOfBounds.status, 400, 'Out-of-bounds placement must fail');
     assert.equal(placeOutOfBounds.json.code, 'INVALID_PLACEMENT');
+
+    const placePlotInZone3 = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/place', {
+      method: 'POST', cookie: c, body: { itemId: 'plot_extra', zoneId: 'zone_3', x: 300, y: 650 }
+    });
+    assert.equal(placePlotInZone3.status, 400, 'Placing dirt plot in Zone 3 harbor must be blocked');
+    assert.equal(placePlotInZone3.json.code, 'INVALID_PLACEMENT');
 
     // Fence-free plot placed flush diagonally next to plot_1 (256+64, 620+40) succeeds!
     const placePlot = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/place', {
@@ -935,6 +946,75 @@ test('EssayTown v2 wooden fence, 2s interactive tutorial flow & 3-level essay-ga
     });
     assert.equal(upgLv3.status, 200);
     assert.equal(upgLv3.json.newLevel, 3);
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test('EssayTown v2 Zone 3 pier fishing minigame -> sushi crafting chain (0 passive coins, single-use token)', async () => {
+  const srv = await createTestServer({
+    studentAccess: true,
+    extraStore: {
+      essayTownProfiles: {
+        student1: normalizeEssayTownProfile({
+          schemaVersion: 2,
+          friendCode: 'ET-FISH',
+          onboardingDone: true,
+          tutorialDone: true,
+          coins: 500,
+          totalCoinsEarned: 500,
+          townLevel: 16,
+          unlockedZones: ['zone_1', 'zone_2', 'zone_3'],
+          unlockedFactories: ['zone3_harbor_market'],
+          inventory: { fish_salmon: 2 },
+          plots: [{ id: 'plot_1', zoneId: 'zone_1', x: 256, y: 620, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }]
+        }, 'ET-FISH')
+      }
+    }
+  });
+  try {
+    const c = await loginAs(srv.baseUrl, 'student1', 'studentpass123');
+    // Cast & catch -> adds fish to inventory with 0 passive coins
+    const cast = await httpJson(srv.baseUrl, '/api/sync/essaytown/fishing/cast', {
+      method: 'POST', cookie: c
+    });
+    assert.equal(cast.status, 200);
+    assert.ok(cast.json.castId);
+    assert.ok(cast.json.fish?.id);
+
+    const reel = await httpJson(srv.baseUrl, '/api/sync/essaytown/fishing/reel', {
+      method: 'POST', cookie: c, body: { castId: cast.json.castId, hitQuality: 'good' }
+    });
+    assert.equal(reel.status, 200);
+    assert.equal(reel.json.caught, true);
+    assert.equal(reel.json.coinsAdded, 0);
+    assert.equal(reel.json.profile.coins, 500);
+    assert.ok(reel.json.profile.inventory[cast.json.fish.id] >= 1);
+
+    // Replay same castId -> 400 blocked
+    const replay = await httpJson(srv.baseUrl, '/api/sync/essaytown/fishing/reel', {
+      method: 'POST', cookie: c, body: { castId: cast.json.castId, hitQuality: 'perfect' }
+    });
+    assert.equal(replay.status, 400);
+
+    // Craft sushi_platter at zone3_harbor_market consuming 2x fish_salmon
+    const startSushi = await httpJson(srv.baseUrl, '/api/sync/essaytown/factories/start-craft', {
+      method: 'POST', cookie: c, body: { buildingId: 'zone3_harbor_market' }
+    });
+    assert.equal(startSushi.status, 200);
+    assert.equal(startSushi.json.inputQty, 2);
+    assert.equal(startSushi.json.job.productId, 'sushi_platter');
+
+    // Also verify normalized profile size stays well under 2.5 KB
+    const compactCheck = normalizeEssayTownProfile(reel.json.profile, 'ET-FISH');
+    assert.ok(Buffer.byteLength(JSON.stringify(compactCheck), 'utf8') < 2500);
+
+    // Locked player (zone_3 not unlocked) -> 403 on fishing/cast
+    const c2 = await loginAs(srv.baseUrl, 'student2', 'studentpass123');
+    const lockedCast = await httpJson(srv.baseUrl, '/api/sync/essaytown/fishing/cast', {
+      method: 'POST', cookie: c2
+    });
+    assert.equal(lockedCast.status, 403);
   } finally {
     await srv.cleanup();
   }

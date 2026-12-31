@@ -31,6 +31,7 @@ import {
   formatBuildDuration
 } from '../constants/essayTownData';
 import EssayTownIsoMap, { ChibiAvatarSvg } from '../components/essaytown/EssayTownIsoMap';
+import EssayTownFishingModal from '../components/essaytown/EssayTownFishingModal';
 import EssayTownShopPanel from '../components/essaytown/EssayTownShopPanel';
 import { ESSAY_TOWN_SPRITES } from '../components/essaytown/essayTownSprites';
 import EssayTownTranslationPanel from '../components/essaytown/EssayTownTranslationPanel';
@@ -648,6 +649,37 @@ export default function EssayTown({
     notify(`Đã bán hàng: +${data.earned} Xu!`);
   };
 
+  const handleFishingCast = async () => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/fishing/cast', { method: 'POST' });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Không thể thả câu lúc này.', 'error');
+      return { ok: false, error: data?.error };
+    }
+    return data;
+  };
+
+  const handleFishingReel = async (castId, hitQuality) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/fishing/reel', {
+      method: 'POST',
+      body: JSON.stringify({ castId, hitQuality })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Lượt câu bị gián đoạn.', 'error');
+      return { ok: false, error: data?.error };
+    }
+    if (data.profile) {
+      setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    }
+    if (data.caught) {
+      notify(`Câu trúng +${data.caughtQty} ${data.fish?.label || 'cá tươi'} (vào kho)!`);
+    }
+    return data;
+  };
+
   const handleSaveAvatar = async (avatar) => {
     setBusy(true);
     const { ok, data } = await fetchJson('/api/sync/essaytown/profile/avatar', {
@@ -852,6 +884,7 @@ export default function EssayTown({
           onHarvestPlot={handleHarvestPlot}
           onInvalidPlacement={(msg) => notify(msg, 'error')}
           onMoveLayout={handleMoveLayout}
+          onOpenFishing={() => setActiveModal('fishing')}
           onPlaceItem={handlePlaceItem}
           onPlantPlot={handlePlantPlot}
           onSelectBuilding={(b) => focusEssayInDock(b.essayId)}
@@ -1256,6 +1289,7 @@ export default function EssayTown({
                 {activeModal === 'wardrobe' && 'Tủ Đồ Nhân Vật'}
                 {activeModal === 'friends' && 'Bạn Bè & Đi Thăm (Tặng Hạt Giống)'}
                 {activeModal === 'event' && 'Đấu Giải Thị Trấn EssayTown'}
+                {activeModal === 'fishing' && 'Câu Cá Cầu Cảng (Vùng 3)'}
                 {activeModal === 'zone' && zoneModalMeta.name}
               </h2>
               <button type="button" onClick={() => setActiveModal(null)} className="p-1.5 rounded-lg hover:bg-[#fef0ca]">
@@ -1372,6 +1406,15 @@ export default function EssayTown({
                 onStartTournament={id => handleTournamentAction(`/api/sync/essaytown/tournaments/${id}/start`)}
                 onSubmitTournamentSentence={(id, sid, text) => handleTournamentAction(`/api/sync/essaytown/tournaments/${id}/submit-sentence`, { sentenceId: sid, text })}
                 onFinalizeTournament={id => handleTournamentAction(`/api/sync/essaytown/tournaments/${id}/finalize`)}
+              />
+            )}
+            {activeModal === 'fishing' && (
+              <EssayTownFishingModal
+                busy={busy}
+                profile={profile}
+                onCast={handleFishingCast}
+                onReel={handleFishingReel}
+                onOpenShop={() => { setShopTab('market'); setActiveModal('shop'); }}
               />
             )}
             {activeModal === 'zone' && (
