@@ -96,10 +96,14 @@ export default function EssayTownShopPanel({
   onOpenEssay = null,
   onPlaceFromShop = null,
   onSellProduct = null,
-  profile = null
+  profile = null,
+  tutorialStepId = null
 }) {
   const safeInit = initialTab === 'decor' ? 'deco' : (initialTab || 'market');
-  const [tab, setTab] = useState(safeInit);
+  const [userTab, setUserTab] = useState(safeInit);
+  const tutLockMarket = tutorialStepId === 'tut_sell';
+  const tutLockBuild = tutorialStepId === 'tut_buy_factory';
+  const tab = tutLockMarket ? 'market' : tutLockBuild ? 'build' : userTab;
   const coins = Number(profile?.coins || 0);
   const inventory = profile?.inventory || {};
   const seeds = profile?.seeds || {};
@@ -127,15 +131,19 @@ export default function EssayTownShopPanel({
         <div className="flex flex-wrap gap-1.5">
           {tabs.map(t => {
             const Icon = t.icon;
+            const tabLocked = (tutLockMarket && t.id !== 'market') || (tutLockBuild && t.id !== 'build');
             return (
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id)}
+                disabled={tabLocked}
+                onClick={() => !tabLocked && setUserTab(t.id)}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-extrabold border-2 transition-colors ${
                   tab === t.id
                     ? 'bg-[#fde047] border-[#4e342e] text-[#4e342e]'
-                    : 'bg-white border-[#4e342e]/25 text-[#6d4c41] hover:bg-[#fef6e4]'
+                    : tabLocked
+                      ? 'bg-stone-100 border-stone-300 text-stone-400 opacity-45 cursor-not-allowed'
+                      : 'bg-white border-[#4e342e]/25 text-[#6d4c41] hover:bg-[#fef6e4]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" /> {t.label}
@@ -162,27 +170,50 @@ export default function EssayTownShopPanel({
       {/* TAB 1: SELL */}
       {tab === 'market' && (
         <div className="space-y-2.5">
+          {tutLockMarket && (
+            <div className="p-2.5 rounded-xl bg-[#fef08a] border-2 border-[#ca8a04] text-[#4e342e] font-extrabold">
+              Hướng dẫn: Bấm bán đúng 1 Cà chua tươi (+6 Xu) đang phát sáng bên dưới (giữ lại 2 quả để làm Nước ép)!
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {Object.values(ESSAY_TOWN_PRODUCTS).map(prod => {
               const qty = Number(inventory[prod.id] || 0);
               const badge = PROD_ICON_BADGE[prod.id] || null;
               const thumb = FISH_THUMB[prod.id] || (prod.factoryId ? BUILDING_THUMB[prod.factoryId] : (SEED_THUMB[prod.id] || (prod.id === 'egg' ? PASTURE_THUMB.chicken : prod.id === 'milk' ? PASTURE_THUMB.cow : prod.id === 'wool' ? PASTURE_THUMB.sheep : null)));
+              const isTutSellTarget = tutLockMarket && prod.id === 'tomato';
+              const isTutBlocked = tutLockMarket && prod.id !== 'tomato';
+              const keepReserve = tutLockMarket && prod.id === 'tomato' && qty <= 2;
               return (
-                <div key={prod.id} className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-[#fffdf7] border-2 border-[#4e342e]/20">
+                <div
+                  key={prod.id}
+                  className={`flex items-center justify-between gap-2.5 p-2.5 rounded-xl border-2 transition-all ${
+                    isTutSellTarget
+                      ? 'bg-[#fef9c3] border-[#ca8a04] ring-4 ring-[#fde047] shadow-md'
+                      : isTutBlocked
+                        ? 'bg-[#fffdf7] border-[#4e342e]/15 opacity-40'
+                        : 'bg-[#fffdf7] border-[#4e342e]/20'
+                  }`}
+                >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <SpriteThumb src={thumb} badge={badge} alt={prod.label} size={46} />
                     <div className="min-w-0">
-                      <p className="font-extrabold truncate">{prod.label}</p>
+                      <p className="font-extrabold truncate">
+                        {prod.label} {isTutSellTarget && <span className="text-[10px] text-[#92400e]">· Chọn!</span>}
+                      </p>
                       <p className="text-[#6d4c41]">Kho: <strong>{qty}</strong> · {prod.sellPrice} Xu/món</p>
                     </div>
                   </div>
                   <button
                     type="button"
-                    disabled={busy || qty < 1}
+                    disabled={busy || qty < 1 || isTutBlocked || keepReserve}
                     onClick={() => onSellProduct?.(prod.id, 1)}
-                    className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white font-extrabold border border-amber-700 shrink-0"
+                    className={`px-3 py-1.5 rounded-xl text-white font-extrabold border shrink-0 ${
+                      isTutSellTarget
+                        ? 'bg-[#f59e0b] hover:bg-amber-600 border-[#92400e] animate-pulse'
+                        : 'bg-amber-500 hover:bg-amber-600 disabled:opacity-40 border-amber-700'
+                    }`}
                   >
-                    Bán (+{prod.sellPrice})
+                    {keepReserve ? 'Giữ 2 quả' : `Bán (+${prod.sellPrice})`}
                   </button>
                 </div>
               );
@@ -227,7 +258,7 @@ export default function EssayTownShopPanel({
             <h4 className="font-extrabold text-sm">Đất Trồng &amp; Chuồng Vật Nuôi</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {/* Extra Plot */}
-              <div className="p-2.5 rounded-xl bg-[#fef9c3] border-2 border-[#ca8a04] flex items-center justify-between gap-2.5">
+              <div className={`p-2.5 rounded-xl border-2 flex items-center justify-between gap-2.5 ${tutLockBuild ? 'bg-stone-100 border-stone-300 opacity-40' : 'bg-[#fef9c3] border-[#ca8a04]'}`}>
                 <div className="flex items-center gap-2.5 min-w-0">
                   <SpriteThumb src={ESSAY_TOWN_SPRITES.plot_soil_empty} alt={ESSAY_TOWN_PLOT_ITEM.label} size={54} />
                   <div className="min-w-0">
@@ -241,7 +272,7 @@ export default function EssayTownShopPanel({
                 <div className="flex flex-col gap-1 shrink-0">
                   <button
                     type="button"
-                    disabled={busy || totalPlotsCount >= maxPlotsAllowed || coins < ESSAY_TOWN_PLOT_ITEM.cost}
+                    disabled={busy || tutLockBuild || totalPlotsCount >= maxPlotsAllowed || coins < ESSAY_TOWN_PLOT_ITEM.cost}
                     onClick={() => onBuyItem?.('plot', ESSAY_TOWN_PLOT_ITEM.id, 1)}
                     className="px-3 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-40 text-white font-extrabold border border-[#14532d]"
                   >
@@ -250,8 +281,9 @@ export default function EssayTownShopPanel({
                   {Number(buildBag.plot_extra || 0) > 0 && onPlaceFromShop && (
                     <button
                       type="button"
+                      disabled={tutLockBuild}
                       onClick={() => onPlaceFromShop(ESSAY_TOWN_PLOT_ITEM.id)}
-                      className="px-3 py-1 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] text-white font-extrabold text-[11px]"
+                      className="px-3 py-1 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-40 text-white font-extrabold text-[11px]"
                     >
                       Đặt ngay
                     </button>
@@ -264,7 +296,7 @@ export default function EssayTownShopPanel({
                 const count = Number(livestock[a.id] || 0);
                 const maxed = count >= a.maxCount;
                 return (
-                  <div key={a.id} className="p-2.5 rounded-xl bg-[#fffdf7] border-2 border-[#4e342e]/20 flex items-center justify-between gap-2.5">
+                  <div key={a.id} className={`p-2.5 rounded-xl bg-[#fffdf7] border-2 border-[#4e342e]/20 flex items-center justify-between gap-2.5 ${tutLockBuild ? 'opacity-40' : ''}`}>
                     <div className="flex items-center gap-2.5 min-w-0">
                       <SpriteThumb src={PASTURE_THUMB[a.id]} alt={a.label} size={54} />
                       <div className="min-w-0">
@@ -274,7 +306,7 @@ export default function EssayTownShopPanel({
                     </div>
                     <button
                       type="button"
-                      disabled={busy || maxed || coins < a.cost}
+                      disabled={busy || tutLockBuild || maxed || coins < a.cost}
                       onClick={() => onBuyItem?.('livestock', a.id, 1)}
                       className="px-3 py-1.5 rounded-xl bg-[#0369A1] hover:bg-[#075985] disabled:opacity-40 text-white font-extrabold shrink-0"
                     >
@@ -297,12 +329,25 @@ export default function EssayTownShopPanel({
                 const cost = Number(b.shopCost || 50);
                 const inLabel = ESSAY_TOWN_PRODUCTS[b.inputProductId]?.label || b.inputProductId;
                 const buildSec = isTutorialFast ? 2 : (b.buildSeconds || 45);
+                const isTutFacTarget = tutLockBuild && b.id === 'juice_factory';
+                const isTutFacBlocked = tutLockBuild && b.id !== 'juice_factory';
                 return (
-                  <div key={b.id} className="p-2.5 rounded-xl bg-[#fffdf7] border-2 border-[#4e342e]/20 flex items-center justify-between gap-2.5">
+                  <div
+                    key={b.id}
+                    className={`p-2.5 rounded-xl border-2 flex items-center justify-between gap-2.5 transition-all ${
+                      isTutFacTarget
+                        ? 'bg-[#fef9c3] border-[#ca8a04] ring-4 ring-[#fde047] shadow-md'
+                        : isTutFacBlocked
+                          ? 'bg-[#fffdf7] border-[#4e342e]/15 opacity-40'
+                          : 'bg-[#fffdf7] border-[#4e342e]/20'
+                    }`}
+                  >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <SpriteThumb src={BUILDING_THUMB[b.id]} alt={b.label} size={52} />
                       <div className="min-w-0">
-                        <p className="font-extrabold truncate">{b.label}</p>
+                        <p className="font-extrabold truncate">
+                          {b.label} {isTutFacTarget && <span className="text-[10px] text-[#92400e]">· Mua ngay!</span>}
+                        </p>
                         <p className="text-[#6d4c41]">
                           {built
                             ? `Đã xây · Lv.${curLv}/3`
@@ -313,25 +358,29 @@ export default function EssayTownShopPanel({
                     {built ? (
                       <button
                         type="button"
+                        disabled={isTutFacBlocked}
                         onClick={() => onOpenEssay?.(b.essayId)}
-                        className="px-2.5 py-1.5 rounded-xl bg-emerald-100 hover:bg-emerald-200 border border-emerald-500 text-emerald-900 font-extrabold shrink-0"
+                        className="px-2.5 py-1.5 rounded-xl bg-emerald-100 hover:bg-emerald-200 disabled:opacity-40 border border-emerald-500 text-emerald-900 font-extrabold shrink-0"
                       >
                         Lv.{curLv}/3
                       </button>
                     ) : inBag ? (
                       <button
                         type="button"
+                        disabled={isTutFacBlocked}
                         onClick={() => onPlaceFromShop?.(b.id)}
-                        className="px-3 py-1.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] text-white font-extrabold shrink-0"
+                        className="px-3 py-1.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-40 text-white font-extrabold shrink-0"
                       >
                         Đặt ngay
                       </button>
                     ) : (
                       <button
                         type="button"
-                        disabled={busy || !zoneOpen || coins < cost}
+                        disabled={busy || isTutFacBlocked || !zoneOpen || coins < cost}
                         onClick={() => onBuyItem?.('factory', b.id, 1)}
-                        className="px-3 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-40 text-white font-extrabold border border-[#14532d] shrink-0"
+                        className={`px-3 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-40 text-white font-extrabold border border-[#14532d] shrink-0 ${
+                          isTutFacTarget ? 'ring-2 ring-[#fde047] animate-pulse' : ''
+                        }`}
                       >
                         {!zoneOpen ? 'Khóa vùng' : `Mua (${cost} Xu)`}
                       </button>
@@ -342,7 +391,7 @@ export default function EssayTownShopPanel({
               {ESSAY_TOWN_RESIDENTS.map(r => {
                 const joined = unlockedResidents.has(r.id);
                 return (
-                  <div key={r.id} className="p-2.5 rounded-xl bg-[#fffdf7] border-2 border-[#4e342e]/20 flex items-center justify-between gap-2.5">
+                  <div key={r.id} className={`p-2.5 rounded-xl bg-[#fffdf7] border-2 border-[#4e342e]/20 flex items-center justify-between gap-2.5 ${tutLockBuild ? 'opacity-40' : ''}`}>
                     <div className="flex items-center gap-2.5 min-w-0">
                       <SpriteThumb src={RESIDENT_THUMB[r.id]} alt={r.name} size={52} />
                       <div className="min-w-0">

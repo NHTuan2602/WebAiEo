@@ -21,6 +21,7 @@ import {
   ESSAY_TOWN_NPC_TOWNS,
   ESSAY_TOWN_PLOT_ITEM,
   ESSAY_TOWN_RESIDENTS,
+  ESSAY_TOWN_STARTER_HOUSES,
   ESSAY_TOWN_ZONES,
   formatBuildDuration
 } from '../src/constants/essayTownData.js';
@@ -539,6 +540,7 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.equal(shopSrc.includes('dark:bg-[#09090B]'), false, 'Shop cards must stay warm cream without dark mode overrides');
   assert.ok(shopSrc.includes('ESSAY_TOWN_SPRITES'), 'Shop must show illustrated .webp thumbnails');
   assert.ok(shopSrc.includes('formatBuildDuration'), 'Shop must display explicit build durations via formatBuildDuration');
+  assert.ok(shopSrc.includes('tutorialStepId'), 'Shop must enforce spotlight & locks via tutorialStepId');
   assert.equal(shopSrc.includes('Không hàng rào, đặt sát cạnh nhau'), false, 'Cluttered plot copy must be removed from Shop');
   assert.ok(mapSrc.includes('FactoryConveyorFx'), 'Map must render animated conveyor belt while crafting');
   assert.ok(mapSrc.includes('FACTORY_CONVEYOR_PATHS'), 'Map must define calibrated isometric conveyor paths');
@@ -575,8 +577,11 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.ok(pageSrc.includes('EssayTownTutorialOverlay'), 'EssayTown.jsx must wire Milo guided tutorial');
   assert.ok(pageSrc.includes('clockOffsetRef'), 'EssayTown.jsx must sync countdown clock to serverNowMs');
   const tutSrc = fs.readFileSync(path.resolve('src/components/essaytown/EssayTownTutorialOverlay.jsx'), 'utf8');
+  assert.ok(tutSrc.includes('z-[60]'), 'Tutorial dialogue must stay above Shop/Bag modals (z-[60])');
   assert.ok(tutSrc.includes('bottom-3 right-3'), 'Tutorial card must stay bottom-right clear of plot_1');
   assert.equal(tutSrc.includes('bottom-16 left-3'), false, 'Tutorial card must NOT overlap plot_1 at bottom-left');
+  assert.ok(ESSAY_TOWN_STARTER_HOUSES.zone_2.x < 700, 'Zone 2 starter house must sit on dry hill off the river');
+  assert.ok(ESSAY_TOWN_STARTER_HOUSES.zone_1.y < 200, 'Zone 1 starter house must sit above can_factory');
   assert.ok(pageSrc.includes('essaytown-zone-switcher'), 'EssayTown.jsx must render bottom Zone Switcher bar');
   assert.ok(pageSrc.includes('viewedZoneId'), 'EssayTown.jsx must track active themed zone');
 
@@ -759,7 +764,7 @@ test('EssayTown v2 sequential Zone 3 unlock, plot harvest, factory craft, build 
     assert.equal(rotFactory.json.flipped, true);
 
     const moveOverlap = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/move', {
-      method: 'POST', cookie: c, body: { kind: 'building', id: 'juice_factory', x: 745, y: 315 }
+      method: 'POST', cookie: c, body: { kind: 'building', id: 'juice_factory', x: 745, y: 125 }
     });
     assert.equal(moveOverlap.status, 400, 'Moving factory onto Starter House must fail');
 
@@ -876,7 +881,26 @@ test('EssayTown v2 wooden fence, 2s interactive tutorial flow & 3-level essay-ga
     assert.equal(harv.json.harvestedQty, 3, 'Tutorial harvest must grant 3 tomatoes');
     assert.equal(harv.json.coinsAdded, 0);
 
-    // 2. Sell 1 tomato (+6 Xu -> 26 Xu) so player has 25 Xu for juice_factory & 2 tomatoes left!
+    // 2. Anti-soft-lock: selling all 3 tomatoes OR buying non-factory items before juice_factory MUST be blocked!
+    const sellAllBlocked = await httpJson(srv.baseUrl, '/api/sync/essaytown/market/sell', {
+      method: 'POST', cookie: c, body: { productId: 'tomato', qty: 3 }
+    });
+    assert.equal(sellAllBlocked.status, 400);
+    assert.equal(sellAllBlocked.json.code, 'TUTORIAL_KEEP_TOMATOES');
+
+    const buyOtherBlocked = await httpJson(srv.baseUrl, '/api/sync/essaytown/shop/buy', {
+      method: 'POST', cookie: c, body: { itemType: 'seed', itemId: 'tomato', qty: 1 }
+    });
+    assert.equal(buyOtherBlocked.status, 400);
+    assert.equal(buyOtherBlocked.json.code, 'TUTORIAL_BUY_JUICE_FIRST');
+
+    const buyFenceEarlyBlocked = await httpJson(srv.baseUrl, '/api/sync/essaytown/shop/buy', {
+      method: 'POST', cookie: c, body: { itemType: 'decoration', itemId: 'deco_fence', qty: 1 }
+    });
+    assert.equal(buyFenceEarlyBlocked.status, 400);
+    assert.equal(buyFenceEarlyBlocked.json.code, 'TUTORIAL_BUY_JUICE_FIRST');
+
+    // Sell 1 tomato (+6 Xu -> 26 Xu) so player has 25 Xu for juice_factory & 2 tomatoes left!
     const sell = await httpJson(srv.baseUrl, '/api/sync/essaytown/market/sell', {
       method: 'POST', cookie: c, body: { productId: 'tomato', qty: 1 }
     });

@@ -1268,7 +1268,7 @@ export async function handleEssayTownRequest({
         const extraTestPlots = [
           { id: 'plot_2', zoneId: 'zone_1', x: 320, y: 660, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
           { id: 'plot_3', zoneId: 'zone_1', x: 192, y: 660, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-          { id: 'z2_plot_2', zoneId: 'zone_2', x: 1280, y: 672, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+          { id: 'z2_plot_2', zoneId: 'zone_2', x: 1408, y: 680, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
         ];
         const existingPlotIds = new Set(profile.plots.map(p => p.id));
         for (const tp of extraTestPlots) {
@@ -1276,24 +1276,27 @@ export async function handleEssayTownRequest({
             profile.plots.push({ ...tp });
           }
         }
-        if (!Array.isArray(profile.placedItems) || profile.placedItems.length === 0) {
-          profile.placedItems = [
-            { uid: 'qa_z1_wind', itemId: 'deco_windmill', zoneId: 'zone_1', x: 722, y: 78, readyBuildAtMs: 0 },
-            { uid: 'qa_z1_fount', itemId: 'deco_fountain', zoneId: 'zone_1', x: 1088, y: 392, readyBuildAtMs: 0 },
-            { uid: 'qa_z1_flow', itemId: 'deco_flower_bed', zoneId: 'zone_1', x: 604, y: 492, readyBuildAtMs: 0 },
-            { uid: 'qa_z1_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_1', x: 1002, y: 492, readyBuildAtMs: 0 },
-            { uid: 'qa_z2_wind', itemId: 'deco_windmill', zoneId: 'zone_2', x: 815, y: 135, readyBuildAtMs: 0 },
-            { uid: 'qa_z2_gaz', itemId: 'deco_picnic_gazebo', zoneId: 'zone_2', x: 665, y: 595, readyBuildAtMs: 0 },
-            { uid: 'qa_z2_flow', itemId: 'deco_flower_bed', zoneId: 'zone_2', x: 540, y: 672, readyBuildAtMs: 0 },
-            { uid: 'qa_z2_lamp', itemId: 'deco_street_lamp', zoneId: 'zone_2', x: 838, y: 548, readyBuildAtMs: 0 },
-            { uid: 'qa_z2_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_2', x: 918, y: 668, readyBuildAtMs: 0 },
-            { uid: 'qa_z3_gaz', itemId: 'deco_picnic_gazebo', zoneId: 'zone_3', x: 240, y: 740, readyBuildAtMs: 0 },
-            { uid: 'qa_z3_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_3', x: 520, y: 825, readyBuildAtMs: 0 },
-            { uid: 'qa_z3_lamp', itemId: 'deco_street_lamp', zoneId: 'zone_3', x: 965, y: 765, readyBuildAtMs: 0 },
-            { uid: 'qa_z3_fount', itemId: 'deco_fountain', zoneId: 'zone_3', x: 1320, y: 815, readyBuildAtMs: 0 }
-          ];
-        }
-        if (profile.customPositions && profile.customPositions.starter_house_z3) {
+        const qaShowcaseItems = [
+          { uid: 'qa_z1_wind', itemId: 'deco_windmill', zoneId: 'zone_1', x: 722, y: 78, readyBuildAtMs: 0 },
+          { uid: 'qa_z1_fount', itemId: 'deco_fountain', zoneId: 'zone_1', x: 1088, y: 392, readyBuildAtMs: 0 },
+          { uid: 'qa_z1_flow', itemId: 'deco_flower_bed', zoneId: 'zone_1', x: 604, y: 492, readyBuildAtMs: 0 },
+          { uid: 'qa_z1_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_1', x: 1002, y: 492, readyBuildAtMs: 0 },
+          { uid: 'qa_z2_wind', itemId: 'deco_windmill', zoneId: 'zone_2', x: 520, y: 115, readyBuildAtMs: 0 },
+          { uid: 'qa_z2_gaz', itemId: 'deco_picnic_gazebo', zoneId: 'zone_2', x: 465, y: 625, readyBuildAtMs: 0 },
+          { uid: 'qa_z2_flow', itemId: 'deco_flower_bed', zoneId: 'zone_2', x: 210, y: 445, readyBuildAtMs: 0 },
+          { uid: 'qa_z2_lamp', itemId: 'deco_street_lamp', zoneId: 'zone_2', x: 660, y: 505, readyBuildAtMs: 0 },
+          { uid: 'qa_z2_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_2', x: 1080, y: 620, readyBuildAtMs: 0 },
+          { uid: 'qa_z3_gaz', itemId: 'deco_picnic_gazebo', zoneId: 'zone_3', x: 240, y: 740, readyBuildAtMs: 0 },
+          { uid: 'qa_z3_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_3', x: 520, y: 825, readyBuildAtMs: 0 },
+          { uid: 'qa_z3_lamp', itemId: 'deco_street_lamp', zoneId: 'zone_3', x: 965, y: 765, readyBuildAtMs: 0 },
+          { uid: 'qa_z3_fount', itemId: 'deco_fountain', zoneId: 'zone_3', x: 1320, y: 815, readyBuildAtMs: 0 }
+        ];
+        const userPlaced = (Array.isArray(profile.placedItems) ? profile.placedItems : [])
+          .filter(it => !String(it.uid || '').startsWith('qa_'));
+        profile.placedItems = [...userPlaced, ...qaShowcaseItems].slice(0, 45);
+        if (profile.customPositions) {
+          delete profile.customPositions.starter_house_z1;
+          delete profile.customPositions.starter_house_z2;
           delete profile.customPositions.starter_house_z3;
         }
         const now = Date.now();
@@ -1794,6 +1797,19 @@ export async function handleEssayTownRequest({
       const itemType = String(body?.itemType || '').trim();
       const itemId = String(body?.itemId || '').trim();
       const qty = Math.max(1, Math.min(20, Math.floor(Number(body?.qty) || 1)));
+
+      // Anti-soft-lock tutorial guard: require buying juice_factory first before other items
+      const needsJuiceFirst = !profile.tutorialDone
+        && !profile.unlockedFactories.includes('juice_factory')
+        && !Number(profile.buildBag?.juice_factory || 0);
+      if (needsJuiceFirst && !(itemType === 'factory' && itemId === 'juice_factory')) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'TUTORIAL_BUY_JUICE_FIRST',
+          error: 'Đang hướng dẫn: hãy mua Nhà máy Nước ép (25 Xu) trước nhé!'
+        });
+        return true;
+      }
 
       if (itemType === 'seed') {
         const seed = ESSAY_TOWN_SEEDS[itemId];
@@ -2424,6 +2440,15 @@ export async function handleEssayTownRequest({
       const have = Number(profile.inventory[productId] || 0);
       if (have < qty) {
         sendJsonResponse(res, 400, { ok: false, error: `Không đủ ${product.label} trong kho (hiện có ${have}).` });
+        return true;
+      }
+      // Anti-soft-lock tutorial guard: keep at least 2 tomatoes for juice_factory crafting!
+      if (!profile.tutorialDone && productId === 'tomato' && !profile.unlockedFactories.includes('juice_factory') && (have - qty) < 2) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'TUTORIAL_KEEP_TOMATOES',
+          error: 'Đang hướng dẫn: chỉ bán 1 Cà chua thôi, giữ lại 2 quả để bỏ vào Nhà máy Nước ép ở bước tiếp theo nhé!'
+        });
         return true;
       }
       const earned = product.sellPrice * qty;

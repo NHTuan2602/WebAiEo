@@ -191,7 +191,7 @@ const ZONE1_FACTORIES = {
 
 const ZONE2_LANDMARKS = {
   zone2_tea_house: { x: 350, y: 315, w: 295, h: 276, sprite: 'zone2_tea_house', worker: 'worker_basket', wx: 238, wy: 172 },
-  zone2_jam_house: { x: 1055, y: 365, w: 295, h: 275, sprite: 'zone2_jam_house', worker: 'worker_chef', wx: 236, wy: 172 }
+  zone2_jam_house: { x: 1165, y: 335, w: 295, h: 275, sprite: 'zone2_jam_house', worker: 'worker_chef', wx: 236, wy: 172 }
 };
 
 const ZONE3_LANDMARKS = {
@@ -719,6 +719,7 @@ export default function EssayTownIsoMap({
   onUpgradeFactory = null,
   placingItemId = null,
   town = null,
+  tutorialStepId = null,
   tutorialTarget = null,
   viewedZoneId = 'zone_1'
 }) {
@@ -1584,8 +1585,8 @@ export default function EssayTownIsoMap({
             {renderStarterHouse('zone_2')}
             {Number(livestock.sheep || 0) > 0 && (
               <>
-                <IsoSpriteOrFallback spriteKey="pasture_sheep" x={1125} y={195} width={158} height={108} />
-                <WoolCollectActionFx x={1212} y={214} />
+                <IsoSpriteOrFallback spriteKey="pasture_sheep" x={1170} y={680} width={158} height={108} />
+                <WoolCollectActionFx x={1255} y={700} />
               </>
             )}
             <g
@@ -1594,7 +1595,7 @@ export default function EssayTownIsoMap({
               onMouseEnter={e => showTip('Xe Giao Hàng Đồi Thu', 'Bấm để bán nông sản & trà xanh', e)}
               onMouseLeave={hideTip}
             >
-              <IsoSpriteOrFallback spriteKey="delivery_truck" x={805} y={792} width={140} height={134} />
+              <IsoSpriteOrFallback spriteKey="delivery_truck" x={495} y={780} width={140} height={134} />
             </g>
             {zonePlots.map(renderInteractivePlot)}
             {zonePlots.some(p => Boolean(p.seedId)) && <CropWateringActionFx x={392} y={625} />}
@@ -1792,18 +1793,25 @@ export default function EssayTownIsoMap({
           <div className="space-y-1.5">
             {Object.values(ESSAY_TOWN_SEEDS).map(s => {
               const qty = Number(town?.seeds?.[s.id] || 0);
+              const tutPlantMode = tutorialStepId === 'tut_plant';
+              const isTutSeed = tutPlantMode && s.id === 'tomato';
+              const isTutSeedBlocked = tutPlantMode && s.id !== 'tomato';
               return (
                 <button
                   key={s.id}
                   type="button"
-                  disabled={qty < 1}
+                  disabled={qty < 1 || isTutSeedBlocked}
                   onClick={() => {
                     onPlantPlot?.(seedPickerPlot.id, s.id);
                     setSeedPickerPlot(null);
                   }}
-                  className="w-full flex items-center justify-between px-3 py-2 rounded-xl border-2 border-[#4e342e]/25 bg-white hover:bg-[#dcfce7] disabled:opacity-45 text-xs font-bold"
+                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border-2 text-xs font-bold ${
+                    isTutSeed
+                      ? 'border-[#ca8a04] bg-[#fef9c3] ring-4 ring-[#fde047] animate-pulse'
+                      : 'border-[#4e342e]/25 bg-white hover:bg-[#dcfce7] disabled:opacity-40'
+                  }`}
                 >
-                  <span>{s.label} ({!town?.tutorialDone ? 2 : s.growSeconds}s)</span>
+                  <span>{s.label} ({!town?.tutorialDone ? 2 : s.growSeconds}s) {isTutSeed ? '· Gieo ngay!' : ''}</span>
                   <span className="px-2 py-0.5 rounded-full bg-[#fef0ca] border border-[#4e342e]/30 tabular-nums">Có: {qty}</span>
                 </button>
               );
@@ -1811,8 +1819,9 @@ export default function EssayTownIsoMap({
           </div>
           <button
             type="button"
+            disabled={tutorialStepId === 'tut_plant'}
             onClick={() => { setSeedPickerPlot(null); onSelectShop?.('seeds'); }}
-            className="w-full py-1.5 rounded-xl bg-[#fde047] border-2 border-[#4e342e] text-xs font-extrabold"
+            className="w-full py-1.5 rounded-xl bg-[#fde047] disabled:opacity-40 border-2 border-[#4e342e] text-xs font-extrabold"
           >
             Mua thêm hạt giống
           </button>
@@ -1868,7 +1877,11 @@ export default function EssayTownIsoMap({
                   onStartFactoryCraft?.(b.id);
                   setFactoryMenu(null);
                 }}
-                className="w-full py-2 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-45 border-2 border-[#14532d] text-white text-xs font-extrabold"
+                className={`w-full py-2 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-45 border-2 border-[#14532d] text-white text-xs font-extrabold ${
+                  tutorialStepId === 'tut_craft_collect' && b.id === 'juice_factory' && haveIn >= inputQty
+                    ? 'ring-4 ring-[#fde047] animate-pulse'
+                    : ''
+                }`}
               >
                 {haveIn < inputQty
                   ? `Cần ${inputQty} ${inProd?.label || 'nguyên liệu'} (thiếu ${inputQty - haveIn})`
@@ -1901,11 +1914,12 @@ export default function EssayTownIsoMap({
                   ) : (
                     <button
                       type="button"
+                      disabled={tutorialStepId === 'tut_craft_collect' && b.id === 'juice_factory'}
                       onClick={() => {
                         setFactoryMenu(null);
                         onSelectBuilding?.(b);
                       }}
-                      className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-[#fde047] hover:bg-yellow-300 border-2 border-[#4e342e] font-extrabold"
+                      className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-[#fde047] hover:bg-yellow-300 disabled:opacity-40 border-2 border-[#4e342e] font-extrabold"
                     >
                       <BookOpen className="w-3.5 h-3.5" /> Làm Bài Luận để Nâng Cấp
                     </button>

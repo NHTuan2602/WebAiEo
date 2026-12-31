@@ -885,6 +885,7 @@ export default function EssayTown({
           moveMode={moveMode}
           nowMs={nowMs}
           placingItemId={placingItemId}
+          tutorialStepId={activeTutStep?.id || null}
           tutorialTarget={tutorialTarget}
           viewedZoneId={viewedZoneId}
           onCancelPlace={() => setPlacingItemId(null)}
@@ -988,14 +989,15 @@ export default function EssayTown({
           </button>
           <button
             type="button"
+            disabled={Boolean(activeTutStep)}
             onClick={() => setActiveModal('book')}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fde047] hover:bg-yellow-300 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fde047] hover:bg-yellow-300 disabled:opacity-45 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]"
           >
             <BookOpen className="w-3.5 h-3.5" /> Sổ Bài Luận
           </button>
           <button
             type="button"
-            onClick={() => openShopHandler('market')}
+            onClick={() => openShopHandler(activeTutStep?.id === 'tut_buy_factory' ? 'build' : 'market')}
             className={`${pillCls} ${shopElevated ? 'ring-4 ring-[#fde047] scale-105 animate-pulse bg-[#fef08a]' : ''}`}
           >
             <ShoppingBag className="w-3.5 h-3.5" /> Cửa Hàng
@@ -1003,7 +1005,7 @@ export default function EssayTown({
           <button
             type="button"
             onClick={() => setActiveModal('bag')}
-            className={pillCls}
+            className={`${pillCls} ${activeTutStep?.id === 'tut_place_factory' ? 'ring-4 ring-[#fde047] scale-105 animate-pulse bg-[#fef08a]' : ''}`}
             title="Túi Xây: đặt thửa ruộng, hồ nước và trang trí lên bản đồ"
           >
             <Hammer className="w-3.5 h-3.5 text-[#b45309]" /> Túi Xây
@@ -1014,11 +1016,12 @@ export default function EssayTown({
           {!visitingTown && (
             <button
               type="button"
+              disabled={Boolean(activeTutStep)}
               onClick={() => {
                 setPlacingItemId(null);
                 setMoveMode(m => !m);
               }}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border-2 text-[11px] sm:text-xs font-extrabold shadow-[0_2px_0_#4e342e] transition-colors ${
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border-2 text-[11px] sm:text-xs font-extrabold shadow-[0_2px_0_#4e342e] transition-colors disabled:opacity-45 ${
                 moveMode
                   ? 'bg-[#38bdf8] border-[#0c4a6e] text-white'
                   : 'bg-[#e0f2fe] hover:bg-[#bae6fd] border-[#4e342e] text-[#0c4a6e]'
@@ -1028,13 +1031,13 @@ export default function EssayTown({
               <Move className="w-3.5 h-3.5" /> {moveMode ? 'Đang sửa' : 'Sửa bố cục'}
             </button>
           )}
-          <button type="button" onClick={() => setActiveModal('wardrobe')} className={pillCls}>
+          <button type="button" disabled={Boolean(activeTutStep)} onClick={() => setActiveModal('wardrobe')} className={`${pillCls} disabled:opacity-45`}>
             <Shirt className="w-3.5 h-3.5" /> Tủ Đồ
           </button>
-          <button type="button" onClick={() => setActiveModal('friends')} className={pillCls}>
+          <button type="button" disabled={Boolean(activeTutStep)} onClick={() => setActiveModal('friends')} className={`${pillCls} disabled:opacity-45`}>
             <Users className="w-3.5 h-3.5" /> Bạn Bè
           </button>
-          <button type="button" onClick={() => setActiveModal('event')} className={pillCls}>
+          <button type="button" disabled={Boolean(activeTutStep)} onClick={() => setActiveModal('event')} className={`${pillCls} disabled:opacity-45`}>
             <Trophy className="w-3.5 h-3.5 text-amber-500" /> Đấu Giải
           </button>
           {isSuperAdmin && (
@@ -1222,9 +1225,10 @@ export default function EssayTown({
         )
       )}
 
-      {/* GUIDED NPC TUTORIAL (MÈO MILO - NON-BLOCKING 7 STEPS) */}
-      {tutorialStep !== null && !visitingTown && profile.onboardingDone && !activeModal && (
+      {/* GUIDED NPC TUTORIAL (MÈO MILO - ALWAYS VISIBLE EVEN INSIDE MODALS) */}
+      {tutorialStep !== null && !visitingTown && profile.onboardingDone && (
         <EssayTownTutorialOverlay
+          modalOpen={Boolean(activeModal)}
           stepIndex={tutorialStep}
           onOpenShop={(t) => { setShopTab(t || 'market'); setActiveModal('shop'); }}
           onOpenBag={() => setActiveModal('bag')}
@@ -1323,6 +1327,7 @@ export default function EssayTown({
                 busy={busy}
                 initialTab={shopTab}
                 profile={profile}
+                tutorialStepId={activeTutStep?.id || null}
                 onBuyItem={handleBuyShopItem}
                 onOpenBag={() => setActiveModal('bag')}
                 onOpenEssay={(essayId) => {
@@ -1357,20 +1362,35 @@ export default function EssayTown({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {buildBagEntries.map(entry => {
                       const thumb = entry.thumb;
+                      const isTutBagTarget = activeTutStep?.id === 'tut_place_factory' && entry.itemId === 'juice_factory';
+                      const isTutBagBlocked = activeTutStep?.id === 'tut_place_factory' && entry.itemId !== 'juice_factory';
                       return (
-                        <div key={entry.itemId} className="p-3 rounded-xl bg-white border-2 border-[#4e342e]/25 flex items-center justify-between gap-2.5">
+                        <div
+                          key={entry.itemId}
+                          className={`p-3 rounded-xl border-2 flex items-center justify-between gap-2.5 transition-all ${
+                            isTutBagTarget
+                              ? 'bg-[#fef9c3] border-[#ca8a04] ring-4 ring-[#fde047] shadow-lg'
+                              : isTutBagBlocked
+                                ? 'bg-white border-[#4e342e]/15 opacity-40'
+                                : 'bg-white border-[#4e342e]/25'
+                          }`}
+                        >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <div className="w-[52px] h-[52px] shrink-0 rounded-xl bg-[#fef6e4] border border-[#4e342e]/20 flex items-center justify-center p-1 overflow-hidden">
                               {thumb && <img src={thumb} alt={entry.label} className="w-full h-full object-contain" />}
                             </div>
                             <div className="min-w-0">
-                              <p className="font-extrabold text-sm">{entry.label} <span className="text-[#0369a1]">x{entry.qty}</span></p>
+                              <p className="font-extrabold text-sm">
+                                {entry.label} <span className="text-[#0369a1]">x{entry.qty}</span>
+                                {isTutBagTarget && <span className="ml-1 text-[10px] text-[#92400e]">· Đặt ngay!</span>}
+                              </p>
                               <p className="text-[#6d4c41]">{entry.desc}</p>
                               <p className="text-[11px] font-bold text-[#92400e]">Thời gian xây: {formatBuildDuration(entry.buildSeconds)}</p>
                             </div>
                           </div>
                           <button
                             type="button"
+                            disabled={isTutBagBlocked}
                             onClick={() => {
                               setActiveModal(null);
                               setMoveMode(false);
@@ -1378,7 +1398,9 @@ export default function EssayTown({
                               setDockOpen(false);
                               notify(`Chạm vị trí hợp lệ (khung xanh) trên bản đồ để đặt ${entry.label}.`);
                             }}
-                            className="shrink-0 px-3 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] border-2 border-[#14532d] text-white font-extrabold"
+                            className={`shrink-0 px-3 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-40 border-2 border-[#14532d] text-white font-extrabold ${
+                              isTutBagTarget ? 'ring-2 ring-[#fde047] animate-pulse' : ''
+                            }`}
                           >
                             Đặt lên bản đồ
                           </button>

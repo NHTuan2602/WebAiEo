@@ -195,8 +195,8 @@ export const ESSAY_TOWN_ZONE_STARTER_PLOTS = {
 };
 
 export const ESSAY_TOWN_STARTER_HOUSES = {
-  zone_1: { id: 'starter_house_z1', zoneId: 'zone_1', label: 'Nhà Chính Nông Trại', desc: 'Ngôi nhà khởi đầu của Vùng 1. Bấm để mở bài luận hiện tại.', sprite: 'starter_house_z1', x: 745, y: 315, w: 175, h: 170 },
-  zone_2: { id: 'starter_house_z2', zoneId: 'zone_2', label: 'Nhà Gỗ Đồi Thu', desc: 'Ngôi nhà khởi đầu của Vùng 2. Bấm để mở bài luận Đồi Thu.', sprite: 'starter_house_z2', x: 790, y: 330, w: 178, h: 172 },
+  zone_1: { id: 'starter_house_z1', zoneId: 'zone_1', label: 'Nhà Chính Nông Trại', desc: 'Ngôi nhà khởi đầu của Vùng 1. Bấm để mở bài luận hiện tại.', sprite: 'starter_house_z1', x: 745, y: 125, w: 175, h: 170 },
+  zone_2: { id: 'starter_house_z2', zoneId: 'zone_2', label: 'Nhà Gỗ Đồi Thu', desc: 'Ngôi nhà khởi đầu của Vùng 2. Bấm để mở bài luận Đồi Thu.', sprite: 'starter_house_z2', x: 200, y: 210, w: 178, h: 172 },
   zone_3: { id: 'starter_house_z3', zoneId: 'zone_3', label: 'Nhà Cảng Biển', desc: 'Ngôi nhà khởi đầu của Vùng 3. Bấm để mở bài luận Bến Cảng.', sprite: 'starter_house_z3', x: 1410, y: 655, w: 178, h: 172 }
 };
 
@@ -214,7 +214,9 @@ export const ESSAY_TOWN_RESERVED_OBSTACLES = {
     { id: 'z1_gate_truck', x: 815, y: 815, w: 280, h: 195 }
   ],
   zone_2: [
-    { id: 'z2_truck', x: 805, y: 792, w: 145, h: 130 }
+    { id: 'z2_river_top', x: 740, y: 80, w: 280, h: 410 },
+    { id: 'z2_bridge_river', x: 790, y: 480, w: 230, h: 520 },
+    { id: 'z2_truck', x: 495, y: 780, w: 145, h: 130 }
   ],
   zone_3: [
     { id: 'z3_ocean_top', x: 100, y: 80, w: 1600, h: 120 },
@@ -233,7 +235,7 @@ export const ESSAY_TOWN_DEFAULT_LAYOUT_RECTS = {
   tailor_factory: { zoneId: 'zone_1', x: 1408, y: 472, w: 176, h: 171 },
   // Zone 2 & 3 landmarks
   zone2_tea_house: { zoneId: 'zone_2', x: 350, y: 315, w: 295, h: 276 },
-  zone2_jam_house: { zoneId: 'zone_2', x: 1055, y: 365, w: 295, h: 275 },
+  zone2_jam_house: { zoneId: 'zone_2', x: 1165, y: 335, w: 295, h: 275 },
   zone3_cargo_ship: { zoneId: 'zone_3', x: 430, y: 185, w: 320, h: 335 },
   zone3_harbor_market: { zoneId: 'zone_3', x: 1095, y: 515, w: 296, h: 290 },
   // Residents (zone_1)
@@ -306,11 +308,12 @@ export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed',
   const fp = getEssayTownItemFootprint(kind, id);
   const box = toInnerBox(numX, numY, numW, numH, fp.padX, fp.padY);
 
-  // Check reserved obstacles (pond, archway/truck, ocean)
+  // Check reserved obstacles (pond, archway/truck, river/bridge, ocean)
   const obstacles = ESSAY_TOWN_RESERVED_OBSTACLES[zoneId] || [];
   for (const obs of obstacles) {
+    if (obs.id === 'z3_ocean_top' && id === 'zone3_cargo_ship') continue;
     if (rectsOverlap(box, toInnerBox(obs.x, obs.y, obs.w, obs.h, 8, 8))) {
-      return { ok: false, reason: 'Vị trí bị vướng hồ nước, cổng thị trấn hoặc biển!' };
+      return { ok: false, reason: 'Vị trí bị vướng sông, cầu đá, hồ nước hoặc cổng thị trấn!' };
     }
   }
 
