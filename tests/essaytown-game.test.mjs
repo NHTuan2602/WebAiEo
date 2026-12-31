@@ -511,6 +511,8 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.equal(mapSrc.includes('<Butterfly'), false, 'Distracting butterflies must be removed');
   assert.ok(mapSrc.includes('ESSAY_TOWN_STARTER_HOUSES'), 'Map must render 1 pre-built Starter House per zone');
   assert.ok(mapSrc.includes('validateEssayTownPlacement'), 'Map must run live collision & bounds validation');
+  assert.ok(mapSrc.includes('scale(-1, 1)'), 'Map must support clean horizontal sprite mirroring via FlipWrap');
+  assert.ok(mapSrc.includes('onRotateLayout'), 'Map must wire rotate button to server handler');
   assert.ok(mapSrc.includes('clampCam'), 'EssayTownIsoMap.jsx must clamp camera pan/zoom to prevent green void borders');
 
   const shopSrc = fs.readFileSync(path.resolve('src/components/essaytown/EssayTownShopPanel.jsx'), 'utf8');
@@ -675,11 +677,31 @@ test('EssayTown v2 sequential Zone 3 unlock, plot harvest, factory craft, build 
     assert.ok(placePlot.json.placed.readyBuildAtMs > Date.now());
 
     const placePond = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/place', {
-      method: 'POST', cookie: c, body: { itemId: 'deco_pond', zoneId: 'zone_2', x: 550, y: 660 }
+      method: 'POST', cookie: c, body: { itemId: 'deco_pond', zoneId: 'zone_2', x: 550, y: 660, flip: true }
     });
     assert.equal(placePond.status, 200);
+    assert.equal(placePond.json.placed.flip, true, 'Placed item must persist flip: true');
     assert.equal(placePond.json.profile.buildBag.deco_pond, undefined);
     assert.ok(placePond.json.placed.readyBuildAtMs > Date.now());
+
+    // Toggle rotate on plot, placed pond, and factory; verify flip survives layout/move
+    const rotPlot1 = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/rotate', {
+      method: 'POST', cookie: c, body: { kind: 'plot', id: placePlot.json.placed.id }
+    });
+    assert.equal(rotPlot1.status, 200);
+    assert.equal(rotPlot1.json.flipped, true);
+
+    const rotPlot2 = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/rotate', {
+      method: 'POST', cookie: c, body: { kind: 'plot', id: placePlot.json.placed.id }
+    });
+    assert.equal(rotPlot2.status, 200);
+    assert.equal(rotPlot2.json.flipped, false);
+
+    const rotFactory = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/rotate', {
+      method: 'POST', cookie: c, body: { kind: 'building', id: 'juice_factory' }
+    });
+    assert.equal(rotFactory.status, 200);
+    assert.equal(rotFactory.json.flipped, true);
 
     const moveOverlap = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/move', {
       method: 'POST', cookie: c, body: { kind: 'building', id: 'juice_factory', x: 745, y: 315 }
@@ -690,7 +712,7 @@ test('EssayTown v2 sequential Zone 3 unlock, plot harvest, factory craft, build 
       method: 'POST', cookie: c, body: { kind: 'building', id: 'juice_factory', x: 480, y: 200 }
     });
     assert.equal(moveRes.status, 200);
-    assert.deepEqual(moveRes.json.profile.customPositions.juice_factory, { x: 480, y: 200 });
+    assert.deepEqual(moveRes.json.profile.customPositions.juice_factory, { x: 480, y: 200, flip: true });
 
     const movePlaced = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/move', {
       method: 'POST', cookie: c, body: { kind: 'placed', id: placePond.json.placed.uid, x: 1050, y: 680 }

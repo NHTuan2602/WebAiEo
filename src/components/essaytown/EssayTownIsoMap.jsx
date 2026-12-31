@@ -11,6 +11,7 @@ import {
   Lock,
   Move,
   Package,
+  RotateCw,
   Sparkles,
   Sprout,
   X,
@@ -262,6 +263,12 @@ function TimerPill({ cx, cy, label, color = '#1e293b' }) {
   );
 }
 
+// Mirrors ONLY sprite artwork horizontally around its center X (keeps UI pills/text readable)
+function FlipWrap({ flipped, cx, children }) {
+  if (!flipped) return children;
+  return <g transform={`translate(${cx * 2}, 0) scale(-1, 1)`}>{children}</g>;
+}
+
 function FactoryCogwheel({ cx, cy }) {
   return (
     <g transform={`translate(${cx}, ${cy})`} style={{ pointerEvents: 'none' }}>
@@ -420,6 +427,7 @@ export default function EssayTownIsoMap({
   onMoveLayout = null,
   onPlaceItem = null,
   onPlantPlot = null,
+  onRotateLayout = null,
   onSelectBuilding = null,
   onSelectResident = null,
   onSelectShop = null,
@@ -453,6 +461,7 @@ export default function EssayTownIsoMap({
   const [movingTarget, setMovingTarget] = useState(null); // { kind, id, itemId, label, w, h, x, y, valid, reason }
   const movingTargetRef = useRef(null);
   const [selectedEdit, setSelectedEdit] = useState(null); // { kind, id, itemId, label, w, h, x, y }
+  const [placeFlipped, setPlaceFlipped] = useState(false);
   const [ghostWorldPos, setGhostWorldPos] = useState({ x: 900, y: 520 });
   const [tooltip, setTooltip] = useState(null);
   const [seedPickerPlot, setSeedPickerPlot] = useState(null);
@@ -515,6 +524,23 @@ export default function EssayTownIsoMap({
     }
     return undefined;
   }, [moveMode]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setPlaceFlipped(false), 0);
+    return () => clearTimeout(timer);
+  }, [placingItemId]);
+
+  useEffect(() => {
+    if (!placingItemId && !(moveMode && selectedEdit)) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'r' || e.key === 'R') {
+        if (placingItemId) setPlaceFlipped(f => !f);
+        else if (moveMode && selectedEdit) onRotateLayout?.(selectedEdit.kind, selectedEdit.id);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [placingItemId, moveMode, selectedEdit, onRotateLayout]);
 
   const zoomBy = useCallback((delta) => {
     setCam(prev => clampCam({ ...prev, zoom: prev.zoom + delta }, vpSize.vw, vpSize.vh));
@@ -637,7 +663,7 @@ export default function EssayTownIsoMap({
         onInvalidPlacement?.(placingPlacement.reason || 'Vị trí đặt không hợp lệ!');
         return;
       }
-      onPlaceItem?.(placingItemId, viewedZoneId, placingPlacement.x, placingPlacement.y);
+      onPlaceItem?.(placingItemId, viewedZoneId, placingPlacement.x, placingPlacement.y, placeFlipped);
       return;
     }
     if (e.button !== 0 && e.pointerType === 'mouse') return;
@@ -767,7 +793,9 @@ export default function EssayTownIsoMap({
             className={isTut ? 'et-pulse-ring' : ''}
           />
         )}
-        <IsoSpriteOrFallback spriteKey={sh.sprite} x={pos.x} y={pos.y} width={sh.w} height={sh.h} />
+        <FlipWrap flipped={Boolean(customPositions[sh.id]?.flip)} cx={pos.x + sh.w / 2}>
+          <IsoSpriteOrFallback spriteKey={sh.sprite} x={pos.x} y={pos.y} width={sh.w} height={sh.h} />
+        </FlipWrap>
         {isTut && (
           <g transform={`translate(${pos.x + sh.w / 2}, ${pos.y - 26})`} className="et-bubble-bounce" style={{ pointerEvents: 'none' }}>
             <rect x="-66" y="-18" width="132" height="28" rx="14" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
@@ -820,7 +848,9 @@ export default function EssayTownIsoMap({
           />
         )}
         <g className={lay.isBoat ? 'et-boat-bob' : 'et-factory-work'}>
-          <IsoSpriteOrFallback spriteKey={lay.sprite} x={lay.x} y={lay.y} width={lay.w} height={lay.h} />
+          <FlipWrap flipped={Boolean(customPositions[b.id]?.flip)} cx={lay.x + lay.w / 2}>
+            <IsoSpriteOrFallback spriteKey={lay.sprite} x={lay.x} y={lay.y} width={lay.w} height={lay.h} />
+          </FlipWrap>
         </g>
         <g style={{ pointerEvents: 'none' }}>
           {!lay.isBoat && (
@@ -895,7 +925,9 @@ export default function EssayTownIsoMap({
             strokeDasharray="6 4"
           />
         )}
-        <IsoSpriteOrFallback spriteKey={sprite} x={px} y={py} width={pw} height={ph} opacity={isBuilding ? 0.65 : 1} />
+        <FlipWrap flipped={Boolean(plot.flip)} cx={px + pw / 2}>
+          <IsoSpriteOrFallback spriteKey={sprite} x={px} y={py} width={pw} height={ph} opacity={isBuilding ? 0.65 : 1} />
+        </FlipWrap>
         {isBuilding && <TimerPill cx={px + pw / 2} cy={py + 6} label={`🔨 ${formatTimer(plot.readyBuildAtMs, effectiveNow)}`} color="#7c2d12" />}
         {isGrowing && <TimerPill cx={px + pw / 2} cy={py + 6} label={`⏱ ${formatTimer(plot.readyAtMs, effectiveNow)}`} color="#166534" />}
         {isReady && <StatusBubble cx={px + pw / 2} cy={py - 2} variant="collect" />}
@@ -939,7 +971,9 @@ export default function EssayTownIsoMap({
             strokeDasharray="6 4"
           />
         )}
-        <IsoSpriteOrFallback spriteKey={it.itemId} x={px} y={py} width={w} height={h} opacity={isBuilding ? 0.6 : 1} />
+        <FlipWrap flipped={Boolean(it.flip)} cx={px + w / 2}>
+          <IsoSpriteOrFallback spriteKey={it.itemId} x={px} y={py} width={w} height={h} opacity={isBuilding ? 0.6 : 1} />
+        </FlipWrap>
         {isBuilding && <TimerPill cx={px + w / 2} cy={py + 8} label={`🔨 ${formatTimer(it.readyBuildAtMs, effectiveNow)}`} color="#7c2d12" />}
       </g>
     );
@@ -1109,7 +1143,9 @@ export default function EssayTownIsoMap({
                   onMouseEnter={e => showTip(pt.label, `Hiện nuôi: ${count} con (bấm mở Cửa Hàng)`, e)}
                   onMouseLeave={hideTip}
                 >
-                  <IsoSpriteOrFallback spriteKey={pt.sprite} x={pos.x} y={pos.y} width={pt.w} height={pt.h} />
+                  <FlipWrap flipped={Boolean(customPositions[`pasture_${pt.id}`]?.flip)} cx={pos.x + pt.w / 2}>
+                    <IsoSpriteOrFallback spriteKey={pt.sprite} x={pos.x} y={pos.y} width={pt.w} height={pt.h} />
+                  </FlipWrap>
                 </g>
               );
             })}
@@ -1153,7 +1189,9 @@ export default function EssayTownIsoMap({
                     />
                   )}
                   <g className="et-bob-slow">
-                    <IsoSpriteOrFallback spriteKey={lay.sprite} x={lay.x} y={lay.y} width={lay.w} height={lay.h} />
+                    <FlipWrap flipped={Boolean(customPositions[r.id]?.flip)} cx={lay.x + lay.w / 2}>
+                      <IsoSpriteOrFallback spriteKey={lay.sprite} x={lay.x} y={lay.y} width={lay.w} height={lay.h} />
+                    </FlipWrap>
                   </g>
                   <StatusBubble cx={lay.x + lay.w / 2} cy={lay.y - 6} variant="done" />
                 </g>
@@ -1255,14 +1293,16 @@ export default function EssayTownIsoMap({
               strokeWidth="3.5"
               strokeDasharray="10 6"
             />
-            <IsoSpriteOrFallback
-              spriteKey={placingMeta?.sprite || placingItemId}
-              x={placingPlacement.x}
-              y={placingPlacement.y}
-              width={placingPlacement.w}
-              height={placingPlacement.h}
-              opacity={placingPlacement.ok ? 0.85 : 0.45}
-            />
+            <FlipWrap flipped={placeFlipped} cx={placingPlacement.x + placingPlacement.w / 2}>
+              <IsoSpriteOrFallback
+                spriteKey={placingMeta?.sprite || placingItemId}
+                x={placingPlacement.x}
+                y={placingPlacement.y}
+                width={placingPlacement.w}
+                height={placingPlacement.h}
+                opacity={placingPlacement.ok ? 0.85 : 0.45}
+              />
+            </FlipWrap>
           </g>
         )}
 
@@ -1285,6 +1325,16 @@ export default function EssayTownIsoMap({
               ? `Đặt ${placingMeta?.label}: Hợp lệ · Chạm bản đồ để xây`
               : placingPlacement.reason}
           </span>
+          <button
+            type="button"
+            onClick={() => setPlaceFlipped(f => !f)}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl border text-[11px] ${
+              placeFlipped ? 'bg-[#fde047] border-[#4e342e] text-[#4e342e]' : 'bg-white border-current'
+            }`}
+            title="Xoay trái / phải (phím R)"
+          >
+            <RotateCw className="w-3 h-3" /> Xoay
+          </button>
           <button
             type="button"
             onClick={() => setSnapEnabled(s => !s)}
@@ -1310,6 +1360,16 @@ export default function EssayTownIsoMap({
         >
           <Move className="w-4 h-4" />
           <span>Kéo thả sắp xếp (tự chặn chồng nhau &amp; lấn biên)</span>
+          <button
+            type="button"
+            onClick={() => setPlaceFlipped(f => !f)}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl border text-[11px] ${
+              placeFlipped ? 'bg-[#fde047] border-[#4e342e] text-[#4e342e]' : 'bg-white border-current'
+            }`}
+            title="Xoay trái / phải (phím R)"
+          >
+            <RotateCw className="w-3 h-3" /> Xoay
+          </button>
           <button
             type="button"
             onClick={() => setSnapEnabled(s => !s)}
@@ -1511,6 +1571,14 @@ export default function EssayTownIsoMap({
           </button>
           <button type="button" onClick={() => nudgeSelectedEdit(8, 0)} className="p-1.5 rounded-lg bg-white hover:bg-[#e0f2fe] border border-[#4e342e]/40" title="Dịch phải 8px">
             <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => onRotateLayout?.(selectedEdit.kind, selectedEdit.id)}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#fef08a] hover:bg-yellow-300 border border-[#4e342e]"
+            title="Xoay ngang trái / phải (phím R)"
+          >
+            <RotateCw className="w-3.5 h-3.5" /> Xoay
           </button>
           {(selectedEdit.kind === 'plot' || selectedEdit.kind === 'placed') && (
             <button

@@ -476,7 +476,8 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
           seedId,
           plantedAtMs: seedId ? Math.max(0, Math.floor(Number(p.plantedAtMs) || 0)) : 0,
           readyAtMs: seedId ? Math.max(0, Math.floor(Number(p.readyAtMs) || 0)) : 0,
-          readyBuildAtMs: Math.max(0, Math.floor(Number(p.readyBuildAtMs) || 0))
+          readyBuildAtMs: Math.max(0, Math.floor(Number(p.readyBuildAtMs) || 0)),
+          ...(p.flip ? { flip: true } : {})
         });
       }
       if (cleanPlots.length > 0) fresh.plots = cleanPlots;
@@ -517,7 +518,8 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
           zoneId: validZoneIds.has(it.zoneId) ? it.zoneId : 'zone_1',
           x: clampCoord(it.x, 80, 1720, 900),
           y: clampCoord(it.y, 80, 970, 520),
-          readyBuildAtMs: Math.max(0, Math.floor(Number(it.readyBuildAtMs) || 0))
+          readyBuildAtMs: Math.max(0, Math.floor(Number(it.readyBuildAtMs) || 0)),
+          ...(it.flip ? { flip: true } : {})
         });
       }
       fresh.placedItems = cleanPlaced;
@@ -531,7 +533,8 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
         if (!key) continue;
         cleanPos[key] = {
           x: clampCoord(pos.x, 80, 1720, 900),
-          y: clampCoord(pos.y, 80, 970, 520)
+          y: clampCoord(pos.y, 80, 970, 520),
+          ...(pos.flip ? { flip: true } : {})
         };
         count += 1;
       }
@@ -700,7 +703,8 @@ function buildPrivacySafeVisitTown(target) {
       y: pl.y,
       seedId: pl.seedId || null,
       readyAtMs: Number(pl.readyAtMs || 0),
-      readyBuildAtMs: Number(pl.readyBuildAtMs || 0)
+      readyBuildAtMs: Number(pl.readyBuildAtMs || 0),
+      ...(pl.flip ? { flip: true } : {})
     })),
     placedItems: (p.placedItems || []).map(it => ({ ...it })),
     customPositions: { ...(p.customPositions || {}) },
@@ -1972,6 +1976,7 @@ export async function handleEssayTownRequest({
         return true;
       }
       const isPlot = itemId === ESSAY_TOWN_PLOT_ITEM.id;
+      const flip = Boolean(body?.flip);
       const fp = getEssayTownItemFootprint(isPlot ? 'plot' : 'placed', itemId);
       const b = ESSAY_TOWN_WORLD_BOUNDS;
       const x = clampCoord(body?.x, b.minX - 20, b.maxX, 900);
@@ -2007,7 +2012,8 @@ export async function handleEssayTownRequest({
           seedId: null,
           plantedAtMs: 0,
           readyAtMs: 0,
-          readyBuildAtMs: now + (ESSAY_TOWN_PLOT_ITEM.buildSeconds || 15) * 1000
+          readyBuildAtMs: now + (ESSAY_TOWN_PLOT_ITEM.buildSeconds || 15) * 1000,
+          ...(flip ? { flip: true } : {})
         };
         profile.plots.push(newPlot);
         save();
@@ -2032,7 +2038,8 @@ export async function handleEssayTownRequest({
         zoneId,
         x,
         y,
-        readyBuildAtMs: now + (deco.buildSeconds || 15) * 1000
+        readyBuildAtMs: now + (deco.buildSeconds || 15) * 1000,
+        ...(flip ? { flip: true } : {})
       };
       profile.placedItems.push(placed);
       if (!profile.decorations.includes(itemId)) profile.decorations.push(itemId);
@@ -2098,13 +2105,66 @@ export async function handleEssayTownRequest({
           sendJsonResponse(res, 400, { ok: false, error: 'Đã đạt giới hạn lưu vị trí tùy chỉnh.' });
           return true;
         }
-        profile.customPositions[id] = { x, y };
+        const prevFlip = Boolean(profile.customPositions[id]?.flip);
+        profile.customPositions[id] = prevFlip ? { x, y, flip: true } : { x, y };
       } else {
         sendJsonResponse(res, 400, { ok: false, error: 'Loại vật thể không hợp lệ.' });
         return true;
       }
       save();
       sendJsonResponse(res, 200, { ok: true, profile });
+      return true;
+    }
+
+    // 13g2. POST /essaytown/layout/rotate (horizontal flip toggle for any placed/built item)
+    if (req.method === 'POST' && reqUrl === '/essaytown/layout/rotate') {
+      const body = await readJsonBody(req);
+      const kind = String(body?.kind || '').trim();
+      const id = String(body?.id || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+      if (!id) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Thiếu mã vật thể cần xoay.' });
+        return true;
+      }
+      let flipped = false;
+      if (kind === 'plot') {
+        const pl = (profile.plots || []).find(p => p.id === id);
+        if (!pl) {
+          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy thửa ruộng.' });
+          return true;
+        }
+        flipped = !pl.flip;
+        if (flipped) pl.flip = true;
+        else delete pl.flip;
+      } else if (kind === 'placed') {
+        const it = (profile.placedItems || []).find(p => p.uid === id);
+        if (!it) {
+          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vật phẩm trang trí.' });
+          return true;
+        }
+        flipped = !it.flip;
+        if (flipped) it.flip = true;
+        else delete it.flip;
+      } else if (['starter', 'building', 'resident', 'pasture', 'deco'].includes(kind)) {
+        if (!profile.customPositions || typeof profile.customPositions !== 'object') {
+          profile.customPositions = {};
+        }
+        const cur = profile.customPositions[id];
+        if (!cur && Object.keys(profile.customPositions).length >= 40) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Đã đạt giới hạn lưu vị trí tùy chỉnh.' });
+          return true;
+        }
+        const starter = Object.values(ESSAY_TOWN_STARTER_HOUSES).find(h => h.id === id);
+        const defRect = starter || ESSAY_TOWN_DEFAULT_LAYOUT_RECTS[id];
+        const x = Number.isFinite(Number(cur?.x)) ? Number(cur.x) : (defRect?.x ?? 900);
+        const y = Number.isFinite(Number(cur?.y)) ? Number(cur.y) : (defRect?.y ?? 520);
+        flipped = !cur?.flip;
+        profile.customPositions[id] = flipped ? { x, y, flip: true } : { x, y };
+      } else {
+        sendJsonResponse(res, 400, { ok: false, error: 'Loại vật thể không hợp lệ.' });
+        return true;
+      }
+      save();
+      sendJsonResponse(res, 200, { ok: true, flipped, profile });
       return true;
     }
 

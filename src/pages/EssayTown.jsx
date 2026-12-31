@@ -520,11 +520,11 @@ export default function EssayTown({
     notify(`Thu hoạch thành phẩm: +${data.collectedQty} ${label} vào kho! Ra Xe tải để bán.`);
   };
 
-  const handlePlaceItem = async (itemId, zoneId, x, y) => {
+  const handlePlaceItem = async (itemId, zoneId, x, y, flip = false) => {
     setBusy(true);
     const { ok, data } = await fetchJson('/api/sync/essaytown/layout/place', {
       method: 'POST',
-      body: JSON.stringify({ itemId, zoneId, x, y })
+      body: JSON.stringify({ itemId, zoneId, x, y, flip: Boolean(flip) })
     });
     setBusy(false);
     if (!ok) {
@@ -562,6 +562,18 @@ export default function EssayTown({
     }
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
     notify('Đã cất vào Túi Xây!');
+  };
+
+  const handleRotateLayout = async (kind, id) => {
+    const { ok, data } = await fetchJson('/api/sync/essaytown/layout/rotate', {
+      method: 'POST',
+      body: JSON.stringify({ kind, id })
+    });
+    if (!ok) {
+      notify(data?.error || 'Không thể xoay vật thể.', 'error');
+      return;
+    }
+    setState(prev => ({ ...prev, profile: data.profile }));
   };
 
   const handleSellProduct = async (productId, qty = 1) => {
@@ -799,6 +811,7 @@ export default function EssayTown({
             else openShopHandler('market');
           }}
           onStartFactoryCraft={handleStartFactoryCraft}
+          onRotateLayout={handleRotateLayout}
           onStoreLayout={handleStoreLayout}
           onToggleMoveMode={() => { setPlacingItemId(null); setMoveMode(m => !m); }}
           onUnlockZone={handleUnlockZone}
