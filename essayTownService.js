@@ -1225,8 +1225,8 @@ export async function handleEssayTownRequest({
         ensureZoneStarterPlots(profile, 'zone_2');
         ensureZoneStarterPlots(profile, 'zone_3');
         const extraTestPlots = [
-          { id: 'plot_2', zoneId: 'zone_1', x: 192, y: 672, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-          { id: 'plot_3', zoneId: 'zone_1', x: 320, y: 672, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+          { id: 'plot_2', zoneId: 'zone_1', x: 320, y: 660, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+          { id: 'plot_3', zoneId: 'zone_1', x: 192, y: 660, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
           { id: 'z2_plot_2', zoneId: 'zone_2', x: 1280, y: 672, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
           { id: 'z3_plot_2', zoneId: 'zone_3', x: 1408, y: 672, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
         ];
@@ -2105,6 +2105,52 @@ export async function handleEssayTownRequest({
       }
       save();
       sendJsonResponse(res, 200, { ok: true, profile });
+      return true;
+    }
+
+    // 13h. POST /essaytown/layout/store (put placed decoration or empty extra plot back into buildBag)
+    if (req.method === 'POST' && reqUrl === '/essaytown/layout/store') {
+      const body = await readJsonBody(req);
+      const kind = String(body?.kind || '').trim();
+      const id = String(body?.id || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+      if (!profile.buildBag || typeof profile.buildBag !== 'object') profile.buildBag = {};
+
+      if (kind === 'placed') {
+        const idx = (profile.placedItems || []).findIndex(p => p.uid === id);
+        if (idx < 0) {
+          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vật phẩm trang trí.' });
+          return true;
+        }
+        const [removed] = profile.placedItems.splice(idx, 1);
+        profile.buildBag[removed.itemId] = Math.min(20, Number(profile.buildBag[removed.itemId] || 0) + 1);
+        save();
+        sendJsonResponse(res, 200, { ok: true, storedItemId: removed.itemId, profile, stats: computeProfileStats(profile) });
+        return true;
+      }
+
+      if (kind === 'plot') {
+        const plots = profile.plots || [];
+        if (plots.length <= 1) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Phải giữ lại ít nhất 1 thửa ruộng trên bản đồ.' });
+          return true;
+        }
+        const idx = plots.findIndex(p => p.id === id);
+        if (idx < 0) {
+          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy thửa ruộng.' });
+          return true;
+        }
+        if (plots[idx].seedId) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Hãy thu hoạch cây trên ô đất này trước khi cất vào Túi Xây.' });
+          return true;
+        }
+        plots.splice(idx, 1);
+        profile.buildBag.plot_extra = Math.min(20, Number(profile.buildBag.plot_extra || 0) + 1);
+        save();
+        sendJsonResponse(res, 200, { ok: true, storedItemId: 'plot_extra', profile, stats: computeProfileStats(profile) });
+        return true;
+      }
+
+      sendJsonResponse(res, 400, { ok: false, error: 'Chỉ có thể cất thửa ruộng trống hoặc đồ trang trí.' });
       return true;
     }
 

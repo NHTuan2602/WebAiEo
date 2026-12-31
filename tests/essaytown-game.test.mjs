@@ -561,7 +561,7 @@ test('EssayTown v2 sequential Zone 3 unlock, plot harvest, factory craft, build 
           unlockedFactories: ['juice_factory'],
           seeds: { tomato: 3 },
           inventory: { tomato: 1 },
-          plots: [{ id: 'plot_1', zoneId: 'zone_1', x: 188, y: 558, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }]
+          plots: [{ id: 'plot_1', zoneId: 'zone_1', x: 256, y: 620, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }]
         }, 'ET-SEQ1')
       }
     }
@@ -655,7 +655,7 @@ test('EssayTown v2 sequential Zone 3 unlock, plot harvest, factory craft, build 
     assert.equal(buyPond.json.profile.buildBag.deco_pond, 1);
 
     const placeOverlap = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/place', {
-      method: 'POST', cookie: c, body: { itemId: 'plot_extra', zoneId: 'zone_1', x: 188, y: 558 }
+      method: 'POST', cookie: c, body: { itemId: 'plot_extra', zoneId: 'zone_1', x: 256, y: 620 }
     });
     assert.equal(placeOverlap.status, 400, 'Overlapping placement directly on plot_1 must fail');
     assert.equal(placeOverlap.json.code, 'INVALID_PLACEMENT');
@@ -666,9 +666,9 @@ test('EssayTown v2 sequential Zone 3 unlock, plot harvest, factory craft, build 
     assert.equal(placeOutOfBounds.status, 400, 'Out-of-bounds placement must fail');
     assert.equal(placeOutOfBounds.json.code, 'INVALID_PLACEMENT');
 
-    // Fence-free plot placed tightly adjacent to plot_1 (188+128=316) succeeds!
+    // Fence-free plot placed flush diagonally next to plot_1 (256+64, 620+40) succeeds!
     const placePlot = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/place', {
-      method: 'POST', cookie: c, body: { itemId: 'plot_extra', zoneId: 'zone_1', x: 316, y: 558 }
+      method: 'POST', cookie: c, body: { itemId: 'plot_extra', zoneId: 'zone_1', x: 320, y: 660 }
     });
     assert.equal(placePlot.status, 200);
     assert.equal(placePlot.json.profile.buildBag.plot_extra, undefined);
@@ -699,6 +699,25 @@ test('EssayTown v2 sequential Zone 3 unlock, plot harvest, factory craft, build 
     const movedPond = movePlaced.json.profile.placedItems.find(it => it.uid === placePond.json.placed.uid);
     assert.equal(movedPond.x, 1050);
     assert.equal(movedPond.y, 680);
+
+    // 5. Store-to-bag: storing empty extra plot & placed pond returns to buildBag
+    const storePlot = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/store', {
+      method: 'POST', cookie: c, body: { kind: 'plot', id: placePlot.json.placed.id }
+    });
+    assert.equal(storePlot.status, 200);
+    assert.equal(storePlot.json.profile.buildBag.plot_extra, 1);
+
+    const storePond = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/store', {
+      method: 'POST', cookie: c, body: { kind: 'placed', id: placePond.json.placed.uid }
+    });
+    assert.equal(storePond.status, 200);
+    assert.equal(storePond.json.profile.buildBag.deco_pond, 1);
+
+    // Storing a planted plot must fail
+    const storePlanted = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/store', {
+      method: 'POST', cookie: c, body: { kind: 'plot', id: 'plot_1' }
+    });
+    assert.equal(storePlanted.status, 400);
   } finally {
     await srv.cleanup();
   }

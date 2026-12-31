@@ -156,7 +156,7 @@ export const ESSAY_TOWN_PLOT_ITEM = {
 };
 
 export const ESSAY_TOWN_DEFAULT_PLOTS = [
-  { id: 'plot_1', zoneId: 'zone_1', x: 256, y: 576, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+  { id: 'plot_1', zoneId: 'zone_1', x: 256, y: 620, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
 ];
 
 export const ESSAY_TOWN_ZONE_STARTER_PLOTS = {
@@ -244,13 +244,13 @@ export function getEssayTownItemFootprint(kind, id) {
 export function snapEssayTownCoord(x, y, isPlot = false) {
   if (isPlot) {
     return {
-      x: Math.round(Number(x) / 64) * 64,
-      y: Math.round(Number(y) / 32) * 32
+      x: Math.round(Number(x) / 32) * 32,
+      y: Math.round(Number(y) / 20) * 20
     };
   }
   return {
-    x: Math.round(Number(x) / 20) * 20,
-    y: Math.round(Number(y) / 20) * 20
+    x: Math.round(Number(x) / 16) * 16,
+    y: Math.round(Number(y) / 16) * 16
   };
 }
 
@@ -299,11 +299,19 @@ export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed',
     }
   }
 
-  // Interactive plots in this zone
+  // Interactive plots in this zone (use true isometric diamond L1 check for plot-to-plot)
   for (const pl of (profile.plots || [])) {
     if ((pl.zoneId || 'zone_1') !== zoneId || pl.id === ex) continue;
     const pfp = getEssayTownItemFootprint('plot', ESSAY_TOWN_PLOT_ITEM.id);
-    if (rectsOverlap(box, toInnerBox(pl.x, pl.y, pfp.w, pfp.h, pfp.padX, pfp.padY))) {
+    if (kind === 'plot') {
+      const cx1 = numX + numW / 2;
+      const cy1 = numY + numH / 2;
+      const cx2 = pl.x + pfp.w / 2;
+      const cy2 = pl.y + pfp.h / 2;
+      if (Math.abs(cx1 - cx2) / 60 + Math.abs(cy1 - cy2) / 37 < 1.85) {
+        return { ok: false, reason: 'Bị chồng lên một thửa ruộng khác!' };
+      }
+    } else if (rectsOverlap(box, toInnerBox(pl.x, pl.y, pfp.w, pfp.h, pfp.padX, pfp.padY))) {
       return { ok: false, reason: 'Bị chồng lên một thửa ruộng khác!' };
     }
   }

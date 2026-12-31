@@ -8,6 +8,7 @@ import {
   Lock,
   Maximize2,
   Minimize2,
+  Move,
   RotateCcw,
   ShieldCheck,
   Shirt,
@@ -548,6 +549,21 @@ export default function EssayTown({
     setState(prev => ({ ...prev, profile: data.profile }));
   };
 
+  const handleStoreLayout = async (kind, id) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/layout/store', {
+      method: 'POST',
+      body: JSON.stringify({ kind, id })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Không thể cất vào Túi Xây.', 'error');
+      return;
+    }
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    notify('Đã cất vào Túi Xây!');
+  };
+
   const handleSellProduct = async (productId, qty = 1) => {
     setBusy(true);
     const { ok, data } = await fetchJson('/api/sync/essaytown/market/sell', {
@@ -783,6 +799,7 @@ export default function EssayTown({
             else openShopHandler('market');
           }}
           onStartFactoryCraft={handleStartFactoryCraft}
+          onStoreLayout={handleStoreLayout}
           onToggleMoveMode={() => { setPlacingItemId(null); setMoveMode(m => !m); }}
           onUnlockZone={handleUnlockZone}
         />
@@ -881,6 +898,23 @@ export default function EssayTown({
               <span className="px-1.5 rounded-full bg-[#f59e0b] text-white text-[10px] tabular-nums">{totalBagCount}</span>
             )}
           </button>
+          {!visitingTown && (
+            <button
+              type="button"
+              onClick={() => {
+                setPlacingItemId(null);
+                setMoveMode(m => !m);
+              }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border-2 text-[11px] sm:text-xs font-extrabold shadow-[0_2px_0_#4e342e] transition-colors ${
+                moveMode
+                  ? 'bg-[#38bdf8] border-[#0c4a6e] text-white'
+                  : 'bg-[#e0f2fe] hover:bg-[#bae6fd] border-[#4e342e] text-[#0c4a6e]'
+              }`}
+              title="Kéo thả, chỉnh mũi tên 4 hướng hoặc cất ruộng/đồ trang trí vào Túi Xây"
+            >
+              <Move className="w-3.5 h-3.5" /> {moveMode ? 'Đang sửa' : 'Sửa bố cục'}
+            </button>
+          )}
           <button type="button" onClick={() => setActiveModal('wardrobe')} className={pillCls}>
             <Shirt className="w-3.5 h-3.5" /> Tủ Đồ
           </button>

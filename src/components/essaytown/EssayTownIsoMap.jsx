@@ -1,5 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Grid3X3, Hammer, LocateFixed, Lock, Move, Sparkles, Sprout, X, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  BookOpen,
+  Grid3X3,
+  Hammer,
+  LocateFixed,
+  Lock,
+  Move,
+  Package,
+  Sparkles,
+  Sprout,
+  X,
+  ZoomIn,
+  ZoomOut
+} from 'lucide-react';
 import {
   ESSAY_TOWN_BUILDINGS,
   ESSAY_TOWN_DECORATIONS,
@@ -409,6 +426,7 @@ export default function EssayTownIsoMap({
   onSelectStarterHouse = null,
   onSelectTruck = null,
   onStartFactoryCraft = null,
+  onStoreLayout = null,
   onToggleMoveMode = null,
   onUnlockZone = null,
   placingItemId = null,
@@ -432,8 +450,9 @@ export default function EssayTownIsoMap({
   const [dragging, setDragging] = useState(false);
   const dragStartRef = useRef({ px: 0, py: 0, cx: 0, cy: 0, moved: false });
   const [snapEnabled, setSnapEnabled] = useState(true);
-  const [movingTarget, setMovingTarget] = useState(null); // { kind, id, itemId, w, h, x, y, valid, reason }
+  const [movingTarget, setMovingTarget] = useState(null); // { kind, id, itemId, label, w, h, x, y, valid, reason }
   const movingTargetRef = useRef(null);
+  const [selectedEdit, setSelectedEdit] = useState(null); // { kind, id, itemId, label, w, h, x, y }
   const [ghostWorldPos, setGhostWorldPos] = useState({ x: 900, y: 520 });
   const [tooltip, setTooltip] = useState(null);
   const [seedPickerPlot, setSeedPickerPlot] = useState(null);
@@ -484,9 +503,18 @@ export default function EssayTownIsoMap({
       setCam(clampCam({ x: targetX, y: 0, zoom: DEFAULT_ZOOM }, vpSize.vw, vpSize.vh));
       setSeedPickerPlot(null);
       setFactoryMenu(null);
+      setSelectedEdit(null);
     }, 0);
     return () => clearTimeout(timer);
   }, [dockOpen, viewedZoneId, vpSize.vw, vpSize.vh]);
+
+  useEffect(() => {
+    if (!moveMode) {
+      const timer = setTimeout(() => setSelectedEdit(null), 0);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [moveMode]);
 
   const zoomBy = useCallback((delta) => {
     setCam(prev => clampCam({ ...prev, zoom: prev.zoom + delta }, vpSize.vw, vpSize.vh));
@@ -569,13 +597,38 @@ export default function EssayTownIsoMap({
     return { ...coords, w: placingMeta.w || 120, h: placingMeta.h || 90, ...check };
   }, [placingItemId, placingMeta, ghostWorldPos, snapEnabled, isPlacingPlot, viewedZoneId, town]);
 
-  const startMovingEntity = (e, kind, id, w, h, curX, curY, itemId = '') => {
+  const startMovingEntity = (e, kind, id, w, h, curX, curY, itemId = '', label = '') => {
     if (!moveMode || isVisitMode || isViewedZoneLocked) return false;
     e.stopPropagation();
-    const t = { kind, id, itemId: itemId || id, w, h, x: curX, y: curY, valid: true, reason: '' };
+    const resolvedLabel = label || (kind === 'plot' ? 'Ô đất trồng' : (kind === 'starter' ? 'Nhà Chính' : getPlacedMeta(itemId || id).label));
+    const t = { kind, id, itemId: itemId || id, label: resolvedLabel, w, h, x: curX, y: curY, valid: true, reason: '' };
     movingTargetRef.current = t;
     setMovingTarget(t);
+    setSelectedEdit({ kind, id, itemId: itemId || id, label: resolvedLabel, w, h, x: curX, y: curY });
     return true;
+  };
+
+  const nudgeSelectedEdit = (dx, dy) => {
+    if (!selectedEdit) return;
+    const nextX = selectedEdit.x + dx;
+    const nextY = selectedEdit.y + dy;
+    const check = validateEssayTownPlacement({
+      zoneId: viewedZoneId,
+      kind: selectedEdit.kind,
+      id: selectedEdit.kind === 'plot' ? ESSAY_TOWN_PLOT_ITEM.id : selectedEdit.itemId,
+      x: nextX,
+      y: nextY,
+      w: selectedEdit.w,
+      h: selectedEdit.h,
+      profile: town,
+      excludeKey: selectedEdit.id
+    });
+    if (!check.ok) {
+      onInvalidPlacement?.(check.reason || 'Không thể chỉnh thêm hướng này!');
+      return;
+    }
+    setSelectedEdit(prev => (prev ? { ...prev, x: nextX, y: nextY } : null));
+    onMoveLayout?.(selectedEdit.kind, selectedEdit.id, nextX, nextY);
   };
 
   const handlePointerDown = (e) => {
@@ -641,6 +694,7 @@ export default function EssayTownIsoMap({
       if (!done.valid) {
         onInvalidPlacement?.(done.reason || 'Không thể đặt chồng lên vật thể khác!');
       } else {
+        setSelectedEdit({ kind: done.kind, id: done.id, itemId: done.itemId, label: done.label, w: done.w, h: done.h, x: done.x, y: done.y });
         onMoveLayout?.(done.kind, done.id, done.x, done.y);
       }
     }
@@ -694,7 +748,7 @@ export default function EssayTownIsoMap({
       <g
         key={sh.id}
         className={moveMode ? 'cursor-move' : 'cursor-pointer'}
-        onPointerDown={e => startMovingEntity(e, 'starter', sh.id, sh.w, sh.h, pos.x, pos.y, sh.id)}
+        onPointerDown={e => startMovingEntity(e, 'starter', sh.id, sh.w, sh.h, pos.x, pos.y, sh.id, sh.label)}
         onClick={handleSpriteClick(() => !isVisitMode && onSelectStarterHouse?.(zoneId))}
         onMouseEnter={e => showTip(sh.label, isVisitMode ? 'Ngôi nhà chính của thị trấn' : sh.desc, e)}
         onMouseLeave={hideTip}
@@ -739,7 +793,7 @@ export default function EssayTownIsoMap({
       <g
         key={b.id}
         className={moveMode ? 'cursor-move' : 'cursor-pointer'}
-        onPointerDown={e => startMovingEntity(e, 'building', b.id, lay.w, lay.h, lay.x, lay.y, b.id)}
+        onPointerDown={e => startMovingEntity(e, 'building', b.id, lay.w, lay.h, lay.x, lay.y, b.id, b.label)}
         onClick={handleSpriteClick(() => handleFactoryClick(b))}
         onMouseEnter={e => showTip(
           b.label,
@@ -822,7 +876,7 @@ export default function EssayTownIsoMap({
       <g
         key={plot.id}
         className={moveMode ? 'cursor-move' : 'cursor-pointer'}
-        onPointerDown={e => startMovingEntity(e, 'plot', plot.id, pw, ph, px, py, ESSAY_TOWN_PLOT_ITEM.id)}
+        onPointerDown={e => startMovingEntity(e, 'plot', plot.id, pw, ph, px, py, ESSAY_TOWN_PLOT_ITEM.id, 'Thửa ruộng')}
         onClick={handleSpriteClick(() => handlePlotClick(plot))}
         onMouseEnter={e => showTip(tipTitle, tipSub, e)}
         onMouseLeave={hideTip}
@@ -834,10 +888,10 @@ export default function EssayTownIsoMap({
             width={pw + 4}
             height={ph + 4}
             rx="12"
-            fill={isMovingThis && !movingTarget.valid ? '#ef4444' : '#38bdf8'}
-            opacity="0.24"
-            stroke={isMovingThis && !movingTarget.valid ? '#dc2626' : '#0284c7'}
-            strokeWidth="3"
+            fill={isMovingThis && !movingTarget.valid ? '#ef4444' : (selectedEdit?.id === plot.id ? '#fde047' : '#38bdf8')}
+            opacity={selectedEdit?.id === plot.id ? 0.34 : 0.22}
+            stroke={isMovingThis && !movingTarget.valid ? '#dc2626' : (selectedEdit?.id === plot.id ? '#d97706' : '#0284c7')}
+            strokeWidth={selectedEdit?.id === plot.id ? 4 : 3}
             strokeDasharray="6 4"
           />
         )}
@@ -867,7 +921,7 @@ export default function EssayTownIsoMap({
       <g
         key={it.uid}
         className={moveMode ? 'cursor-move' : 'cursor-pointer'}
-        onPointerDown={e => startMovingEntity(e, 'placed', it.uid, w, h, px, py, it.itemId)}
+        onPointerDown={e => startMovingEntity(e, 'placed', it.uid, w, h, px, py, it.itemId, meta.label)}
         onMouseEnter={e => showTip(meta.label, isBuilding ? `Đang xây (${formatTimer(it.readyBuildAtMs, effectiveNow)})` : 'Vật phẩm trang trí tự đặt', e)}
         onMouseLeave={hideTip}
       >
@@ -988,7 +1042,7 @@ export default function EssayTownIsoMap({
         {(isPlacingPlot || movingTarget?.kind === 'plot') && snapEnabled && !isViewedZoneLocked && (
           <g style={{ pointerEvents: 'none' }} opacity="0.5">
             {zonePlots.map(pl => {
-              const offsets = [[-128, 0], [128, 0], [0, -64], [0, 64], [64, 32], [-64, 32]];
+              const offsets = [[-64, -40], [64, -40], [-64, 40], [64, 40], [-128, 0], [128, 0]];
               return offsets.map(([dx, dy], idx) => (
                 <circle key={`${pl.id}_${idx}`} cx={pl.x + dx + 64} cy={pl.y + dy + 40} r="4.5" fill="#fef08a" stroke="#16a34a" strokeWidth="1.5" />
               ));
@@ -1050,7 +1104,7 @@ export default function EssayTownIsoMap({
                 <g
                   key={pt.id}
                   className={moveMode ? 'cursor-move' : 'cursor-pointer'}
-                  onPointerDown={e => startMovingEntity(e, 'pasture', `pasture_${pt.id}`, pt.w, pt.h, pos.x, pos.y, `pasture_${pt.id}`)}
+                  onPointerDown={e => startMovingEntity(e, 'pasture', `pasture_${pt.id}`, pt.w, pt.h, pos.x, pos.y, `pasture_${pt.id}`, pt.label)}
                   onClick={handleSpriteClick(() => !isVisitMode && onSelectShop?.('build'))}
                   onMouseEnter={e => showTip(pt.label, `Hiện nuôi: ${count} con (bấm mở Cửa Hàng)`, e)}
                   onMouseLeave={hideTip}
@@ -1080,7 +1134,7 @@ export default function EssayTownIsoMap({
                 <g
                   key={r.id}
                   className={moveMode ? 'cursor-move' : 'cursor-pointer'}
-                  onPointerDown={e => startMovingEntity(e, 'resident', r.id, lay.w, lay.h, lay.x, lay.y, r.id)}
+                  onPointerDown={e => startMovingEntity(e, 'resident', r.id, lay.w, lay.h, lay.x, lay.y, r.id, r.name)}
                   onClick={handleSpriteClick(() => !isVisitMode && onSelectResident?.(r))}
                   onMouseEnter={e => showTip(`${r.name} · ${r.role}`, `Lv.${r.level} · Đã gia nhập thị trấn`, e)}
                   onMouseLeave={hideTip}
@@ -1438,6 +1492,42 @@ export default function EssayTownIsoMap({
         </div>
       )}
 
+      {/* Fine-Tune Nudge & Store Toolbar when an item is selected in Edit Layout mode */}
+      {moveMode && selectedEdit && !placingItemId && !isViewedZoneLocked && (
+        <div
+          className="absolute bottom-14 left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-1.5 px-3 py-2 rounded-2xl bg-[#fff9ec] border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_8px_24px_rgba(0,0,0,0.3)]"
+          style={{ backgroundColor: 'rgba(255, 249, 236, 0.98)' }}
+          onPointerDown={e => e.stopPropagation()}
+        >
+          <span className="px-2 py-0.5 rounded-lg bg-[#fef0ca] border border-[#4e342e]/30">{selectedEdit.label}</span>
+          <button type="button" onClick={() => nudgeSelectedEdit(-8, 0)} className="p-1.5 rounded-lg bg-white hover:bg-[#e0f2fe] border border-[#4e342e]/40" title="Dịch trái 8px">
+            <ArrowLeft className="w-3.5 h-3.5" />
+          </button>
+          <button type="button" onClick={() => nudgeSelectedEdit(0, -8)} className="p-1.5 rounded-lg bg-white hover:bg-[#e0f2fe] border border-[#4e342e]/40" title="Dịch lên 8px">
+            <ArrowUp className="w-3.5 h-3.5" />
+          </button>
+          <button type="button" onClick={() => nudgeSelectedEdit(0, 8)} className="p-1.5 rounded-lg bg-white hover:bg-[#e0f2fe] border border-[#4e342e]/40" title="Dịch xuống 8px">
+            <ArrowDown className="w-3.5 h-3.5" />
+          </button>
+          <button type="button" onClick={() => nudgeSelectedEdit(8, 0)} className="p-1.5 rounded-lg bg-white hover:bg-[#e0f2fe] border border-[#4e342e]/40" title="Dịch phải 8px">
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+          {(selectedEdit.kind === 'plot' || selectedEdit.kind === 'placed') && (
+            <button
+              type="button"
+              onClick={() => {
+                onStoreLayout?.(selectedEdit.kind, selectedEdit.id);
+                setSelectedEdit(null);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#ffe4e6] hover:bg-rose-200 border border-[#be123c] text-[#9f1239]"
+              title="Thu hồi về Túi Xây để đặt lại sau"
+            >
+              <Package className="w-3.5 h-3.5" /> Cất vào Túi
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Camera & Move Controls (bottom-left) */}
       <div className="absolute bottom-3 left-3 flex items-center gap-1.5 z-20" onPointerDown={e => e.stopPropagation()}>
         <button type="button" onClick={() => zoomBy(0.14)} className="p-2 rounded-xl bg-[#fff9ec]/95 border-2 border-[#4e342e] text-[#4e342e] hover:bg-[#fef0ca] shadow-[0_2px_0_#4e342e]" title="Phóng to">
@@ -1460,7 +1550,7 @@ export default function EssayTownIsoMap({
             }`}
             title="Bật chế độ kéo thả sắp xếp bản đồ"
           >
-            <Move className="w-3.5 h-3.5" /> {moveMode ? 'Đang xếp' : 'Di chuyển'}
+            <Move className="w-3.5 h-3.5" /> {moveMode ? 'Đang sửa' : 'Sửa bố cục'}
           </button>
         )}
       </div>
