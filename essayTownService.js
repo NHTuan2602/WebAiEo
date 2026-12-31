@@ -15,11 +15,13 @@ import crypto from 'node:crypto';
 import {
   ESSAY_TOWN_BUILDINGS,
   ESSAY_TOWN_DECORATIONS,
+  ESSAY_TOWN_DEFAULT_PLOTS,
   ESSAY_TOWN_ESSAYS,
   ESSAY_TOWN_HINT_COSTS,
   ESSAY_TOWN_LIVESTOCK,
   ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY,
   ESSAY_TOWN_NPC_TOWNS,
+  ESSAY_TOWN_PLOT_ITEM,
   ESSAY_TOWN_PRODUCTS,
   ESSAY_TOWN_QUALITY_BONUS_COINS,
   ESSAY_TOWN_QUALITY_BONUS_MIN_AVG,
@@ -31,6 +33,7 @@ import {
   ESSAY_TOWN_TUTORIAL_STEPS,
   ESSAY_TOWN_WARDROBE,
   ESSAY_TOWN_ZONES,
+  ESSAY_TOWN_ZONE_STARTER_PLOTS,
   findEssayById,
   getDefaultEssayTownAvatar
 } from './src/constants/essayTownData.js';
@@ -243,6 +246,28 @@ function sanitizeAvatar(raw) {
   };
 }
 
+function clampCoord(val, min, max, fallback) {
+  const n = Math.round(Number(val));
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, n));
+}
+
+function cloneDefaultPlots() {
+  return ESSAY_TOWN_DEFAULT_PLOTS.map(p => ({ ...p }));
+}
+
+function ensureZoneStarterPlots(profile, zoneId) {
+  const starters = ESSAY_TOWN_ZONE_STARTER_PLOTS[zoneId];
+  if (!Array.isArray(starters)) return;
+  if (!Array.isArray(profile.plots)) profile.plots = cloneDefaultPlots();
+  const existingIds = new Set(profile.plots.map(p => p.id));
+  for (const st of starters) {
+    if (!existingIds.has(st.id) && profile.plots.length < 15) {
+      profile.plots.push({ ...st });
+    }
+  }
+}
+
 function createFreshV2Profile(friendCode) {
   return {
     schemaVersion: ESSAY_TOWN_SCHEMA_VERSION,
@@ -263,6 +288,11 @@ function createFreshV2Profile(friendCode) {
     livestock: { chicken: 0, cow: 0, sheep: 0 },
     decorations: [],
     inventory: {},
+    plots: cloneDefaultPlots(),
+    factoryJobs: {},
+    buildBag: {},
+    placedItems: [],
+    customPositions: {},
     sentenceScores: {},
     sentenceTexts: {},
     phaseRewarded: {},
@@ -423,6 +453,85 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
       }
       fresh.failCounts = fc;
     }
+    if (Array.isArray(raw.plots) && raw.plots.length > 0) {
+      const cleanPlots = [];
+      const seenPlotIds = new Set();
+      for (const p of raw.plots) {
+        if (!p || typeof p !== 'object' || cleanPlots.length >= 15) continue;
+        const pid = String(p.id || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+        if (!pid || seenPlotIds.has(pid)) continue;
+        seenPlotIds.add(pid);
+        const zoneId = validZoneIds.has(p.zoneId) ? p.zoneId : 'zone_1';
+        const seedId = p.seedId && ESSAY_TOWN_SEEDS[p.seedId] ? p.seedId : null;
+        cleanPlots.push({
+          id: pid,
+          zoneId,
+          x: clampCoord(p.x, 80, 1720, 200),
+          y: clampCoord(p.y, 80, 970, 600),
+          seedId,
+          plantedAtMs: seedId ? Math.max(0, Math.floor(Number(p.plantedAtMs) || 0)) : 0,
+          readyAtMs: seedId ? Math.max(0, Math.floor(Number(p.readyAtMs) || 0)) : 0,
+          readyBuildAtMs: Math.max(0, Math.floor(Number(p.readyBuildAtMs) || 0))
+        });
+      }
+      if (cleanPlots.length > 0) fresh.plots = cleanPlots;
+    }
+    if (raw.factoryJobs && typeof raw.factoryJobs === 'object') {
+      const cleanJobs = {};
+      for (const [bid, job] of Object.entries(raw.factoryJobs)) {
+        if (!validFactoryIds.has(bid) || !job || typeof job !== 'object') continue;
+        const prodId = ESSAY_TOWN_PRODUCTS[job.productId] ? job.productId : null;
+        if (!prodId) continue;
+        cleanJobs[bid] = {
+          productId: prodId,
+          startedAtMs: Math.max(0, Math.floor(Number(job.startedAtMs) || 0)),
+          readyAtMs: Math.max(0, Math.floor(Number(job.readyAtMs) || 0))
+        };
+      }
+      fresh.factoryJobs = cleanJobs;
+    }
+    if (raw.buildBag && typeof raw.buildBag === 'object') {
+      const cleanBag = {};
+      for (const [itemId, qtyRaw] of Object.entries(raw.buildBag)) {
+        if (itemId !== ESSAY_TOWN_PLOT_ITEM.id && !validDecoIds.has(itemId)) continue;
+        const qty = Math.max(0, Math.min(20, Math.floor(Number(qtyRaw) || 0)));
+        if (qty > 0) cleanBag[itemId] = qty;
+      }
+      fresh.buildBag = cleanBag;
+    }
+    if (Array.isArray(raw.placedItems)) {
+      const cleanPlaced = [];
+      for (const it of raw.placedItems) {
+        if (!it || typeof it !== 'object' || cleanPlaced.length >= 30) continue;
+        if (!validDecoIds.has(it.itemId)) continue;
+        const uid = String(it.uid || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
+        if (!uid) continue;
+        cleanPlaced.push({
+          uid,
+          itemId: it.itemId,
+          zoneId: validZoneIds.has(it.zoneId) ? it.zoneId : 'zone_1',
+          x: clampCoord(it.x, 80, 1720, 900),
+          y: clampCoord(it.y, 80, 970, 520),
+          readyBuildAtMs: Math.max(0, Math.floor(Number(it.readyBuildAtMs) || 0))
+        });
+      }
+      fresh.placedItems = cleanPlaced;
+    }
+    if (raw.customPositions && typeof raw.customPositions === 'object') {
+      const cleanPos = {};
+      let count = 0;
+      for (const [k, pos] of Object.entries(raw.customPositions)) {
+        if (count >= 40 || !pos || typeof pos !== 'object') continue;
+        const key = String(k).trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+        if (!key) continue;
+        cleanPos[key] = {
+          x: clampCoord(pos.x, 80, 1720, 900),
+          y: clampCoord(pos.y, 80, 970, 520)
+        };
+        count += 1;
+      }
+      fresh.customPositions = cleanPos;
+    }
     fresh.townLevel = Math.max(1, Math.min(16, Math.floor(Number(raw.townLevel) || (fresh.completedEssays.length + 1))));
   } else {
     // v1 -> v2 clean migration: keep coins/seeds safely, start essay track at Lv.1 cleanly
@@ -579,6 +688,17 @@ function buildPrivacySafeVisitTown(target) {
       sheep: Number(p.livestock?.sheep || 0)
     },
     decorationsOwned: [...(p.decorations || [])],
+    plots: (p.plots || []).map(pl => ({
+      id: pl.id,
+      zoneId: pl.zoneId,
+      x: pl.x,
+      y: pl.y,
+      seedId: pl.seedId || null,
+      readyAtMs: Number(pl.readyAtMs || 0),
+      readyBuildAtMs: Number(pl.readyBuildAtMs || 0)
+    })),
+    placedItems: (p.placedItems || []).map(it => ({ ...it })),
+    customPositions: { ...(p.customPositions || {}) },
     avgScore: st.avgScore,
     avatar: { ...p.avatar }
   };
@@ -1097,6 +1217,27 @@ export async function handleEssayTownRequest({
         for (const prodId of Object.keys(ESSAY_TOWN_PRODUCTS)) {
           profile.inventory[prodId] = Math.max(Number(profile.inventory[prodId] || 0), 5);
         }
+        ensureZoneStarterPlots(profile, 'zone_2');
+        ensureZoneStarterPlots(profile, 'zone_3');
+        const now = Date.now();
+        for (const pl of profile.plots) pl.readyBuildAtMs = 0;
+        for (const it of profile.placedItems) it.readyBuildAtMs = 0;
+        if (profile.plots[0] && !profile.plots[0].seedId) {
+          profile.plots[0].seedId = 'tomato';
+          profile.plots[0].plantedAtMs = now - 30000;
+          profile.plots[0].readyAtMs = now - 1000;
+        }
+        profile.factoryJobs.juice_factory = {
+          productId: 'tomato_juice',
+          startedAtMs: now - 35000,
+          readyAtMs: now - 1000
+        };
+        profile.buildBag = {
+          ...profile.buildBag,
+          plot_extra: Math.max(Number(profile.buildBag?.plot_extra || 0), 2),
+          deco_pond: Math.max(Number(profile.buildBag?.deco_pond || 0), 1),
+          deco_flower_bed: Math.max(Number(profile.buildBag?.deco_flower_bed || 0), 1)
+        };
         for (const essay of activeEssays) {
           for (const s of (essay.sentences || [])) {
             if (Number(profile.sentenceScores[s.id] || 0) < 9) {
@@ -1483,7 +1624,7 @@ export async function handleEssayTownRequest({
       return true;
     }
 
-    // 12. POST /essaytown/zones/unlock (zone_2: 12/12 + 1800 Xu, zone_3: zone_2 + 5000 Xu)
+    // 12. POST /essaytown/zones/unlock (Strict sequential unlock: zone_2 needs 12/12 of zone_1; zone_3 needs zone_2 2/2)
     if (req.method === 'POST' && reqUrl === '/essaytown/zones/unlock') {
       const body = await readJsonBody(req);
       const zoneId = String(body?.zoneId || '').trim();
@@ -1500,18 +1641,24 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 200, { ok: true, alreadyUnlocked: true, profile });
         return true;
       }
-      if (zone.requiredZoneId && !profile.unlockedZones.includes(zone.requiredZoneId)) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Cần mở khóa vùng đất trước đó.' });
-        return true;
-      }
-      const zone1Ids = new Set(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_1').map(e => e.id));
-      const zone1Done = profile.completedEssays.filter(id => zone1Ids.has(id)).length;
-      if (zone.requiredEssays > 0 && zone1Done < zone.requiredEssays) {
-        sendJsonResponse(res, 400, {
-          ok: false,
-          error: `Cần hoàn thành đủ ${zone.requiredEssays}/12 bài luận Vùng 1 (hiện đạt ${zone1Done}/12).`
-        });
-        return true;
+      if (zone.requiredZoneId) {
+        const prevZoneMeta = ESSAY_TOWN_ZONES.find(z => z.id === zone.requiredZoneId);
+        if (!profile.unlockedZones.includes(zone.requiredZoneId)) {
+          sendJsonResponse(res, 400, {
+            ok: false,
+            error: `Phải mở khóa ${prevZoneMeta?.shortName || 'vùng trước'} trước khi mở ${zone.shortName}.`
+          });
+          return true;
+        }
+        const prevZoneEssays = activeEssays.filter(e => e.zoneId === zone.requiredZoneId);
+        const prevZoneDone = prevZoneEssays.filter(e => profile.completedEssays.includes(e.id)).length;
+        if (prevZoneEssays.length > 0 && prevZoneDone < prevZoneEssays.length) {
+          sendJsonResponse(res, 400, {
+            ok: false,
+            error: `Cần hoàn thành đủ ${prevZoneEssays.length}/${prevZoneEssays.length} bài luận ${prevZoneMeta?.shortName || 'vùng trước'} trước (hiện đạt ${prevZoneDone}/${prevZoneEssays.length}).`
+          });
+          return true;
+        }
       }
       if (profile.coins < zone.unlockCost) {
         sendJsonResponse(res, 400, {
@@ -1522,6 +1669,7 @@ export async function handleEssayTownRequest({
       }
       profile.coins -= zone.unlockCost;
       profile.unlockedZones.push(zoneId);
+      ensureZoneStarterPlots(profile, zoneId);
       // Auto-unlock first playable essay of the newly opened expansion zone
       const firstZoneEssay = activeEssays.find(e => e.zoneId === zoneId);
       if (firstZoneEssay && !profile.unlockedEssays.includes(firstZoneEssay.id)) {
@@ -1540,7 +1688,7 @@ export async function handleEssayTownRequest({
       return true;
     }
 
-    // 13. POST /essaytown/shop/buy (seeds, livestock, decorations - ZERO AFK helpers!)
+    // 13. POST /essaytown/shop/buy (seeds, livestock, plots -> buildBag, decorations -> buildBag)
     if (req.method === 'POST' && reqUrl === '/essaytown/shop/buy') {
       const body = await readJsonBody(req);
       const itemType = String(body?.itemType || '').trim();
@@ -1587,14 +1735,34 @@ export async function handleEssayTownRequest({
         return true;
       }
 
+      if (itemType === 'plot' && itemId === ESSAY_TOWN_PLOT_ITEM.id) {
+        const totalPlotsCount = (profile.plots || []).length + Number(profile.buildBag?.plot_extra || 0);
+        const maxAllowed = ESSAY_TOWN_DEFAULT_PLOTS.length + ESSAY_TOWN_PLOT_ITEM.maxExtraPlots;
+        if (totalPlotsCount >= maxAllowed) {
+          sendJsonResponse(res, 400, { ok: false, error: `Đã đạt tối đa ${maxAllowed} thửa ruộng.` });
+          return true;
+        }
+        if (profile.coins < ESSAY_TOWN_PLOT_ITEM.cost) {
+          sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu mua ${ESSAY_TOWN_PLOT_ITEM.label} (cần ${ESSAY_TOWN_PLOT_ITEM.cost} Xu).` });
+          return true;
+        }
+        profile.coins -= ESSAY_TOWN_PLOT_ITEM.cost;
+        profile.buildBag.plot_extra = Number(profile.buildBag.plot_extra || 0) + 1;
+        save();
+        sendJsonResponse(res, 200, { ok: true, spent: ESSAY_TOWN_PLOT_ITEM.cost, addedToBag: 'plot_extra', profile, stats: computeProfileStats(profile) });
+        return true;
+      }
+
       if (itemType === 'decoration') {
         const deco = ESSAY_TOWN_DECORATIONS.find(d => d.id === itemId);
         if (!deco) {
           sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vật trang trí.' });
           return true;
         }
-        if (profile.decorations.includes(itemId)) {
-          sendJsonResponse(res, 200, { ok: true, alreadyOwned: true, profile });
+        const placedCount = (profile.placedItems || []).filter(it => it.itemId === itemId).length;
+        const bagCount = Number(profile.buildBag?.[itemId] || 0);
+        if (placedCount + bagCount >= 5) {
+          sendJsonResponse(res, 400, { ok: false, error: `Mỗi loại trang trí đặt tối đa 5 cái (${deco.label}).` });
           return true;
         }
         if (profile.coins < deco.cost) {
@@ -1602,13 +1770,268 @@ export async function handleEssayTownRequest({
           return true;
         }
         profile.coins -= deco.cost;
-        profile.decorations.push(itemId);
+        profile.buildBag[itemId] = bagCount + 1;
         save();
-        sendJsonResponse(res, 200, { ok: true, spent: deco.cost, profile, stats: computeProfileStats(profile) });
+        sendJsonResponse(res, 200, { ok: true, spent: deco.cost, addedToBag: itemId, profile, stats: computeProfileStats(profile) });
         return true;
       }
 
       sendJsonResponse(res, 400, { ok: false, error: 'Loại vật phẩm không hợp lệ.' });
+      return true;
+    }
+
+    // 13b. POST /essaytown/plots/plant (manual planting with grow timer, ZERO passive income)
+    if (req.method === 'POST' && reqUrl === '/essaytown/plots/plant') {
+      const body = await readJsonBody(req);
+      const plotId = String(body?.plotId || '').trim();
+      const seedId = String(body?.seedId || '').trim();
+      const plot = (profile.plots || []).find(p => p.id === plotId);
+      if (!plot) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy thửa ruộng.' });
+        return true;
+      }
+      const now = Date.now();
+      if (Number(plot.readyBuildAtMs || 0) > now) {
+        const remain = Math.ceil((plot.readyBuildAtMs - now) / 1000);
+        sendJsonResponse(res, 400, { ok: false, error: `Thửa ruộng đang xây (${remain}s nữa mới gieo được).` });
+        return true;
+      }
+      if (plot.seedId) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Thửa ruộng này đang có cây trồng.' });
+        return true;
+      }
+      const seed = ESSAY_TOWN_SEEDS[seedId];
+      if (!seed) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy loại hạt giống.' });
+        return true;
+      }
+      const haveSeeds = Number(profile.seeds?.[seedId] || 0);
+      if (haveSeeds < 1) {
+        sendJsonResponse(res, 400, { ok: false, error: `Hết ${seed.label}. Hãy mua thêm trong Cửa Hàng hoặc dịch câu Mở bài!` });
+        return true;
+      }
+      profile.seeds[seedId] = haveSeeds - 1;
+      if (profile.seeds[seedId] <= 0) delete profile.seeds[seedId];
+      plot.seedId = seedId;
+      plot.plantedAtMs = now;
+      plot.readyAtMs = now + (seed.growSeconds || 30) * 1000;
+      save();
+      sendJsonResponse(res, 200, { ok: true, plot, growSeconds: seed.growSeconds || 30, profile, stats: computeProfileStats(profile) });
+      return true;
+    }
+
+    // 13c. POST /essaytown/plots/harvest (manual harvest -> +2 raw crops into inventory, 0 coins!)
+    if (req.method === 'POST' && reqUrl === '/essaytown/plots/harvest') {
+      const body = await readJsonBody(req);
+      const plotId = String(body?.plotId || '').trim();
+      const plot = (profile.plots || []).find(p => p.id === plotId);
+      if (!plot) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy thửa ruộng.' });
+        return true;
+      }
+      if (!plot.seedId) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Thửa ruộng này chưa gieo hạt.' });
+        return true;
+      }
+      const now = Date.now();
+      if (Number(plot.readyAtMs || 0) > now) {
+        const remain = Math.ceil((plot.readyAtMs - now) / 1000);
+        sendJsonResponse(res, 400, { ok: false, error: `Cây chưa chín! Đợi thêm ${remain} giây nữa để thu hoạch.` });
+        return true;
+      }
+      const seed = ESSAY_TOWN_SEEDS[plot.seedId] || ESSAY_TOWN_SEEDS.tomato;
+      const prodId = seed.cropProductId || 'tomato';
+      profile.inventory[prodId] = Math.min(999, Number(profile.inventory[prodId] || 0) + 2);
+      plot.seedId = null;
+      plot.plantedAtMs = 0;
+      plot.readyAtMs = 0;
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        harvestedProductId: prodId,
+        harvestedQty: 2,
+        coinsAdded: 0,
+        profile,
+        stats: computeProfileStats(profile)
+      });
+      return true;
+    }
+
+    // 13d. POST /essaytown/factories/start-craft (manual craft 1 raw input -> 1 product after timer)
+    if (req.method === 'POST' && reqUrl === '/essaytown/factories/start-craft') {
+      const body = await readJsonBody(req);
+      const buildingId = String(body?.buildingId || '').trim();
+      const building = ESSAY_TOWN_BUILDINGS.find(b => b.id === buildingId);
+      if (!building) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy nhà máy.' });
+        return true;
+      }
+      if (!profile.unlockedFactories.includes(buildingId)) {
+        sendJsonResponse(res, 403, { ok: false, error: `Chưa xây ${building.label}. Hãy hoàn thành bài luận tương ứng trước.` });
+        return true;
+      }
+      if (profile.factoryJobs?.[buildingId]) {
+        sendJsonResponse(res, 400, { ok: false, error: `${building.label} đang có đơn chế biến.` });
+        return true;
+      }
+      const inputId = building.inputProductId || 'tomato';
+      const have = Number(profile.inventory?.[inputId] || 0);
+      if (have < 1) {
+        const inputLabel = ESSAY_TOWN_PRODUCTS[inputId]?.label || inputId;
+        sendJsonResponse(res, 400, { ok: false, error: `Cần 1 ${inputLabel} trong kho để chế biến! Hãy trồng/thu hoạch trước.` });
+        return true;
+      }
+      profile.inventory[inputId] = have - 1;
+      if (profile.inventory[inputId] <= 0) delete profile.inventory[inputId];
+      const now = Date.now();
+      const craftSeconds = building.craftSeconds || 40;
+      const job = { productId: building.productId, startedAtMs: now, readyAtMs: now + craftSeconds * 1000 };
+      profile.factoryJobs[buildingId] = job;
+      save();
+      sendJsonResponse(res, 200, { ok: true, buildingId, job, craftSeconds, profile, stats: computeProfileStats(profile) });
+      return true;
+    }
+
+    // 13e. POST /essaytown/factories/collect (manual collect -> +1 crafted product into inventory, 0 coins!)
+    if (req.method === 'POST' && reqUrl === '/essaytown/factories/collect') {
+      const body = await readJsonBody(req);
+      const buildingId = String(body?.buildingId || '').trim();
+      const job = profile.factoryJobs?.[buildingId];
+      if (!job) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Nhà máy này hiện không có thành phẩm đang chế biến.' });
+        return true;
+      }
+      const now = Date.now();
+      if (Number(job.readyAtMs || 0) > now) {
+        const remain = Math.ceil((job.readyAtMs - now) / 1000);
+        sendJsonResponse(res, 400, { ok: false, error: `Chưa chế biến xong! Còn ${remain} giây nữa.` });
+        return true;
+      }
+      const prodId = job.productId;
+      profile.inventory[prodId] = Math.min(999, Number(profile.inventory[prodId] || 0) + 1);
+      delete profile.factoryJobs[buildingId];
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        buildingId,
+        collectedProductId: prodId,
+        collectedQty: 1,
+        coinsAdded: 0,
+        profile,
+        stats: computeProfileStats(profile)
+      });
+      return true;
+    }
+
+    // 13f. POST /essaytown/layout/place (place item from buildBag onto map with build timer)
+    if (req.method === 'POST' && reqUrl === '/essaytown/layout/place') {
+      const body = await readJsonBody(req);
+      const itemId = String(body?.itemId || '').trim();
+      const zoneId = String(body?.zoneId || 'zone_1').trim();
+      const bagQty = Number(profile.buildBag?.[itemId] || 0);
+      if (bagQty < 1) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Vật phẩm này không còn trong Túi Xây.' });
+        return true;
+      }
+      if (!profile.unlockedZones.includes(zoneId)) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Không thể đặt vật phẩm lên vùng đất chưa mở khóa.' });
+        return true;
+      }
+      const x = clampCoord(body?.x, 100, 1700, 900);
+      const y = clampCoord(body?.y, 110, 940, 520);
+      const now = Date.now();
+
+      if (itemId === ESSAY_TOWN_PLOT_ITEM.id) {
+        if ((profile.plots || []).length >= 15) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Đã đạt giới hạn 15 thửa ruộng trên bản đồ.' });
+          return true;
+        }
+        profile.buildBag[itemId] = bagQty - 1;
+        if (profile.buildBag[itemId] <= 0) delete profile.buildBag[itemId];
+        const newPlot = {
+          id: `plot_${crypto.randomBytes(3).toString('hex')}`,
+          zoneId,
+          x,
+          y,
+          seedId: null,
+          plantedAtMs: 0,
+          readyAtMs: 0,
+          readyBuildAtMs: now + (ESSAY_TOWN_PLOT_ITEM.buildSeconds || 15) * 1000
+        };
+        profile.plots.push(newPlot);
+        save();
+        sendJsonResponse(res, 200, { ok: true, placedType: 'plot', placed: newPlot, profile, stats: computeProfileStats(profile) });
+        return true;
+      }
+
+      const deco = ESSAY_TOWN_DECORATIONS.find(d => d.id === itemId);
+      if (!deco) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vật phẩm xây dựng.' });
+        return true;
+      }
+      if ((profile.placedItems || []).length >= 30) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Đã đạt giới hạn 30 công trình trang trí đặt thêm.' });
+        return true;
+      }
+      profile.buildBag[itemId] = bagQty - 1;
+      if (profile.buildBag[itemId] <= 0) delete profile.buildBag[itemId];
+      const placed = {
+        uid: `it_${crypto.randomBytes(3).toString('hex')}`,
+        itemId,
+        zoneId,
+        x,
+        y,
+        readyBuildAtMs: now + (deco.buildSeconds || 15) * 1000
+      };
+      profile.placedItems.push(placed);
+      if (!profile.decorations.includes(itemId)) profile.decorations.push(itemId);
+      save();
+      sendJsonResponse(res, 200, { ok: true, placedType: 'decoration', placed, profile, stats: computeProfileStats(profile) });
+      return true;
+    }
+
+    // 13g. POST /essaytown/layout/move (drag-and-drop rearrange plot, placed item, building, resident, pasture)
+    if (req.method === 'POST' && reqUrl === '/essaytown/layout/move') {
+      const body = await readJsonBody(req);
+      const kind = String(body?.kind || '').trim();
+      const id = String(body?.id || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+      if (!id) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Thiếu mã vật thể cần di chuyển.' });
+        return true;
+      }
+      const x = clampCoord(body?.x, 100, 1700, 900);
+      const y = clampCoord(body?.y, 110, 940, 520);
+      if (kind === 'plot') {
+        const pl = (profile.plots || []).find(p => p.id === id);
+        if (!pl) {
+          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy thửa ruộng.' });
+          return true;
+        }
+        pl.x = x;
+        pl.y = y;
+      } else if (kind === 'placed') {
+        const it = (profile.placedItems || []).find(p => p.uid === id);
+        if (!it) {
+          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vật phẩm trang trí.' });
+          return true;
+        }
+        it.x = x;
+        it.y = y;
+      } else if (['building', 'resident', 'pasture', 'deco'].includes(kind)) {
+        if (!profile.customPositions || typeof profile.customPositions !== 'object') {
+          profile.customPositions = {};
+        }
+        if (!profile.customPositions[id] && Object.keys(profile.customPositions).length >= 40) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Đã đạt giới hạn lưu vị trí tùy chỉnh.' });
+          return true;
+        }
+        profile.customPositions[id] = { x, y };
+      } else {
+        sendJsonResponse(res, 400, { ok: false, error: 'Loại vật thể không hợp lệ.' });
+        return true;
+      }
+      save();
+      sendJsonResponse(res, 200, { ok: true, profile });
       return true;
     }
 

@@ -3,6 +3,7 @@ import {
   BookOpen,
   ChevronLeft,
   Coins,
+  Hammer,
   HelpCircle,
   Lock,
   Maximize2,
@@ -19,7 +20,13 @@ import {
   X,
   Zap
 } from 'lucide-react';
-import { ESSAY_TOWN_GUIDED_TUTORIAL, ESSAY_TOWN_ZONES } from '../constants/essayTownData';
+import {
+  ESSAY_TOWN_DECORATIONS,
+  ESSAY_TOWN_GUIDED_TUTORIAL,
+  ESSAY_TOWN_PLOT_ITEM,
+  ESSAY_TOWN_PRODUCTS,
+  ESSAY_TOWN_ZONES
+} from '../constants/essayTownData';
 import EssayTownIsoMap, { ChibiAvatarSvg } from '../components/essaytown/EssayTownIsoMap';
 import EssayTownShopPanel from '../components/essaytown/EssayTownShopPanel';
 import EssayTownTranslationPanel from '../components/essaytown/EssayTownTranslationPanel';
@@ -56,7 +63,7 @@ export default function EssayTown({
   const [viewedZoneId, setViewedZoneId] = useState('zone_1');
   const [tutorialStep, setTutorialStep] = useState(null); // null | 0..4
   const [actionFx, setActionFx] = useState(null); // { type, buildingId, label, id }
-  const [activeModal, setActiveModal] = useState(null); // null | 'book' | 'shop' | 'wardrobe' | 'friends' | 'event' | 'zone'
+  const [activeModal, setActiveModal] = useState(null); // null | 'book' | 'shop' | 'bag' | 'wardrobe' | 'friends' | 'event' | 'zone'
   const [shopTab, setShopTab] = useState('market');
   const [zoneModalId] = useState('zone_2');
   const [selectedEssayId, setSelectedEssayId] = useState('z1_e01_education');
@@ -64,6 +71,9 @@ export default function EssayTown({
   const [lastGrade, setLastGrade] = useState(null);
   const [visitingTown, setVisitingTown] = useState(null);
   const [visitMeta, setVisitMeta] = useState(null);
+  const [placingItemId, setPlacingItemId] = useState(null);
+  const [moveMode, setMoveMode] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [onboardingAvatar, setOnboardingAvatar] = useState({
     gender: 'female',
     skin: 'light',
@@ -150,6 +160,37 @@ export default function EssayTown({
   const isStaff = Boolean(state?.viewer?.isStaff || currentUser?.role === 'teacher' || currentUser?.isSuperAdmin);
   const isSuperAdmin = Boolean(state?.viewer?.isSuperAdmin || currentUser?.isSuperAdmin);
   const studentAccess = Boolean(state?.config?.studentAccess);
+
+  // Conditional 1s UI countdown ticker ONLY when a plot/craft/build timer is active (zero polling)
+  const hasActiveTimer = useMemo(() => {
+    if (!profile) return false;
+    const t = nowMs;
+    const plotActive = (profile.plots || []).some(p => Number(p.readyAtMs || 0) > t || Number(p.readyBuildAtMs || 0) > t);
+    if (plotActive) return true;
+    const jobActive = Object.values(profile.factoryJobs || {}).some(j => Number(j?.readyAtMs || 0) > t);
+    if (jobActive) return true;
+    return (profile.placedItems || []).some(it => Number(it.readyBuildAtMs || 0) > t);
+  }, [profile, nowMs]);
+
+  useEffect(() => {
+    if (!hasActiveTimer) return undefined;
+    const timer = setTimeout(() => setNowMs(Date.now()), 1000);
+    return () => clearTimeout(timer);
+  }, [hasActiveTimer, nowMs]);
+
+  const buildBagEntries = useMemo(() => {
+    const bag = profile?.buildBag || {};
+    return Object.entries(bag)
+      .filter(([, qty]) => Number(qty) > 0)
+      .map(([itemId, qty]) => {
+        if (itemId === ESSAY_TOWN_PLOT_ITEM.id) {
+          return { itemId, qty: Number(qty), label: ESSAY_TOWN_PLOT_ITEM.label, desc: ESSAY_TOWN_PLOT_ITEM.desc, buildSeconds: ESSAY_TOWN_PLOT_ITEM.buildSeconds };
+        }
+        const deco = ESSAY_TOWN_DECORATIONS.find(d => d.id === itemId);
+        return { itemId, qty: Number(qty), label: deco?.label || itemId, desc: deco?.desc || '', buildSeconds: deco?.buildSeconds || 15 };
+      });
+  }, [profile]);
+  const totalBagCount = useMemo(() => buildBagEntries.reduce((s, x) => s + x.qty, 0), [buildBagEntries]);
 
   const activeEssay = useMemo(
     () => essays.find(e => e.id === selectedEssayId) || essays[0] || null,
@@ -404,7 +445,106 @@ export default function EssayTown({
       return;
     }
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
-    notify('Mua thành công!');
+    if (data.addedToBag) {
+      notify('Đã mua vào Túi Xây! Bấm "Túi Xây" để chọn vị trí đặt lên bản đồ.');
+    } else {
+      notify('Mua thành công!');
+    }
+  };
+
+  const handlePlantPlot = async (plotId, seedId) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/plots/plant', {
+      method: 'POST',
+      body: JSON.stringify({ plotId, seedId })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Không thể gieo hạt.', 'error');
+      return;
+    }
+    setNowMs(Date.now());
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    notify(`Đã gieo hạt! Đợi ${data.growSeconds || 30}s rồi bấm thu hoạch.`);
+  };
+
+  const handleHarvestPlot = async (plotId, fxX, fxY) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/plots/harvest', {
+      method: 'POST',
+      body: JSON.stringify({ plotId })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Chưa thể thu hoạch.', 'error');
+      return;
+    }
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    const label = ESSAY_TOWN_PRODUCTS[data.harvestedProductId]?.label || data.harvestedProductId;
+    triggerActionFx({ type: 'plant', x: fxX, y: fxY, label: `+${data.harvestedQty} ${label}` });
+    notify(`Thu hoạch xong: +${data.harvestedQty} ${label} vào kho (0 Xu tự động).`);
+  };
+
+  const handleStartFactoryCraft = async (buildingId) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/factories/start-craft', {
+      method: 'POST',
+      body: JSON.stringify({ buildingId })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Chưa thể chế biến.', 'error');
+      return;
+    }
+    setNowMs(Date.now());
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    notify(`Đã bắt đầu chế biến! Đợi ${data.craftSeconds || 40}s rồi bấm thu hoạch thành phẩm.`);
+  };
+
+  const handleCollectFactory = async (buildingId, fxX, fxY) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/factories/collect', {
+      method: 'POST',
+      body: JSON.stringify({ buildingId })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Chưa thể thu hoạch thành phẩm.', 'error');
+      return;
+    }
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    const label = ESSAY_TOWN_PRODUCTS[data.collectedProductId]?.label || data.collectedProductId;
+    triggerActionFx({ type: 'process', x: fxX, y: fxY, label: `+${data.collectedQty} ${label}` });
+    notify(`Thu hoạch thành phẩm: +${data.collectedQty} ${label} vào kho! Ra Xe tải để bán.`);
+  };
+
+  const handlePlaceItem = async (itemId, zoneId, x, y) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/layout/place', {
+      method: 'POST',
+      body: JSON.stringify({ itemId, zoneId, x, y })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Không thể đặt vật phẩm ở đây.', 'error');
+      return;
+    }
+    setPlacingItemId(null);
+    setNowMs(Date.now());
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    notify('Đã bắt đầu xây dựng! Chờ đếm ngược hoàn tất nhé.');
+  };
+
+  const handleMoveLayout = async (kind, id, x, y) => {
+    const { ok, data } = await fetchJson('/api/sync/essaytown/layout/move', {
+      method: 'POST',
+      body: JSON.stringify({ kind, id, x, y })
+    });
+    if (!ok) {
+      notify(data?.error || 'Không thể lưu vị trí mới.', 'error');
+      return;
+    }
+    setState(prev => ({ ...prev, profile: data.profile }));
   };
 
   const handleSellProduct = async (productId, qty = 1) => {
@@ -614,11 +754,19 @@ export default function EssayTown({
           essays={essays}
           activeEssayId={activeEssay?.id || ''}
           canDeliverActive={canDeliverActive}
-          completedZone1Count={stats.completedZone1EssaysCount ?? stats.completedEssaysCount}
           dockOpen={dockOpen && !visitingTown}
           isVisitMode={Boolean(visitingTown)}
+          moveMode={moveMode}
+          nowMs={nowMs}
+          placingItemId={placingItemId}
           tutorialTarget={tutorialTarget}
           viewedZoneId={viewedZoneId}
+          onCancelPlace={() => setPlacingItemId(null)}
+          onCollectFactory={handleCollectFactory}
+          onHarvestPlot={handleHarvestPlot}
+          onMoveLayout={handleMoveLayout}
+          onPlaceItem={handlePlaceItem}
+          onPlantPlot={handlePlantPlot}
           onSelectBuilding={(b) => focusEssayInDock(b.essayId)}
           onSelectResident={(r) => focusEssayInDock(r.essayId)}
           onSelectShop={(t) => openShopHandler(t || 'seeds')}
@@ -626,6 +774,8 @@ export default function EssayTown({
             if (canDeliverActive) handleDeliverOrder(activeEssay.id);
             else openShopHandler('market');
           }}
+          onStartFactoryCraft={handleStartFactoryCraft}
+          onToggleMoveMode={() => { setPlacingItemId(null); setMoveMode(m => !m); }}
           onUnlockZone={handleUnlockZone}
         />
       </div>
@@ -711,6 +861,17 @@ export default function EssayTown({
             className={`${pillCls} ${shopElevated ? 'ring-4 ring-[#fde047] scale-105 animate-pulse bg-[#fef08a]' : ''}`}
           >
             <ShoppingBag className="w-3.5 h-3.5" /> Cửa Hàng
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveModal('bag')}
+            className={pillCls}
+            title="Túi Xây: đặt thửa ruộng, hồ nước và trang trí lên bản đồ"
+          >
+            <Hammer className="w-3.5 h-3.5 text-[#b45309]" /> Túi Xây
+            {totalBagCount > 0 && (
+              <span className="px-1.5 rounded-full bg-[#f59e0b] text-white text-[10px] tabular-nums">{totalBagCount}</span>
+            )}
           </button>
           <button type="button" onClick={() => setActiveModal('wardrobe')} className={pillCls}>
             <Shirt className="w-3.5 h-3.5" /> Tủ Đồ
@@ -973,6 +1134,7 @@ export default function EssayTown({
               <h2 className="text-base sm:text-lg font-extrabold text-[#4e342e]">
                 {activeModal === 'book' && 'Sổ Bài Luận (16 Bài · 3 Vùng đất)'}
                 {activeModal === 'shop' && 'Cửa Hàng Nông Trại'}
+                {activeModal === 'bag' && `Túi Xây (${totalBagCount} món chưa đặt)`}
                 {activeModal === 'wardrobe' && 'Tủ Đồ Nhân Vật'}
                 {activeModal === 'friends' && 'Bạn Bè & Đi Thăm (Tặng Hạt Giống)'}
                 {activeModal === 'event' && 'Đấu Giải Thị Trấn EssayTown'}
@@ -1002,8 +1164,50 @@ export default function EssayTown({
                 initialTab={shopTab}
                 profile={profile}
                 onBuyItem={handleBuyShopItem}
+                onOpenBag={() => setActiveModal('bag')}
                 onSellProduct={handleSellProduct}
               />
+            )}
+            {activeModal === 'bag' && (
+              <div className="space-y-3 text-xs text-[#4e342e]">
+                {buildBagEntries.length === 0 ? (
+                  <div className="p-6 rounded-xl bg-white border-2 border-dashed border-[#4e342e]/30 text-center space-y-2.5">
+                    <p className="font-bold text-[#6d4c41]">Túi Xây đang trống!</p>
+                    <p className="text-[#795548]">Mua thêm Thửa Ruộng Mới, Hồ Nước Nhỏ hoặc Trang Trí trong Cửa Hàng để tự đặt lên bản đồ.</p>
+                    <button
+                      type="button"
+                      onClick={() => { setShopTab('deco'); setActiveModal('shop'); }}
+                      className="px-4 py-2 rounded-xl bg-[#fde047] border-2 border-[#4e342e] font-extrabold"
+                    >
+                      Mở Cửa Hàng Xây Dựng
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {buildBagEntries.map(entry => (
+                      <div key={entry.itemId} className="p-3 rounded-xl bg-white border-2 border-[#4e342e]/25 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-extrabold text-sm">{entry.label} <span className="text-[#0369a1]">x{entry.qty}</span></p>
+                          <p className="text-[#6d4c41]">{entry.desc} · Xây {entry.buildSeconds}s</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveModal(null);
+                            setMoveMode(false);
+                            setPlacingItemId(entry.itemId);
+                            setDockOpen(false);
+                            notify(`Chạm vào vị trí bất kỳ trên bản đồ để đặt ${entry.label}.`);
+                          }}
+                          className="shrink-0 px-3 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] border-2 border-[#14532d] text-white font-extrabold"
+                        >
+                          Đặt lên bản đồ
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
             {activeModal === 'wardrobe' && (
               <EssayTownWardrobePanel busy={busy} profile={profile} onSaveAvatar={handleSaveAvatar} />

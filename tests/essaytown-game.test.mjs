@@ -500,6 +500,7 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.ok(mapSrc.includes('IsoSpriteOrFallback'), 'EssayTownIsoMap.jsx must render watercolor .webp sprites');
   assert.ok(mapSrc.includes('etArchSignPath'), 'EssayTownIsoMap.jsx must curve ESSAYTOWN text along wooden plank');
   assert.ok(mapSrc.includes('animateMotion'), 'EssayTownIsoMap.jsx must animate pond duck/butterflies');
+  assert.ok(mapSrc.includes('type="scale"'), 'EssayTownIsoMap.jsx must horizontally flip duck on return leg');
   assert.ok(mapSrc.includes('clampCam'), 'EssayTownIsoMap.jsx must clamp camera pan/zoom to prevent green void borders');
   assert.ok(mapSrc.includes('CropWateringActionFx'), 'EssayTownIsoMap.jsx must animate farmer watering crops');
   assert.ok(mapSrc.includes('EggCollectActionFx'), 'EssayTownIsoMap.jsx must animate egg collection');
@@ -523,4 +524,202 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
 
   const bttSrc = fs.readFileSync(path.resolve('src/components/common/BackToTopButton.jsx'), 'utf8');
   assert.ok(bttSrc.includes("view === 'ESSAY_TOWN'"), 'BackToTopButton must hide inside EssayTown');
+});
+
+test('EssayTown v2 sequential Zone 3 unlock, plot harvest, factory craft, build bag & drag move', async () => {
+  const z1Ids = ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_1').map(e => e.id);
+  const z2Essays = ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_2');
+  const srv = await createTestServer({
+    studentAccess: true,
+    extraStore: {
+      essayTownProfiles: {
+        student1: normalizeEssayTownProfile({
+          schemaVersion: 2,
+          friendCode: 'ET-SEQ1',
+          onboardingDone: true,
+          tutorialDone: true,
+          coins: 10000,
+          totalCoinsEarned: 10000,
+          townLevel: 12,
+          unlockedZones: ['zone_1'],
+          unlockedEssays: [...z1Ids],
+          completedEssays: [...z1Ids],
+          unlockedFactories: ['juice_factory'],
+          seeds: { tomato: 3 },
+          inventory: { tomato: 1 },
+          plots: [{ id: 'plot_1', zoneId: 'zone_1', x: 188, y: 558, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }]
+        }, 'ET-SEQ1')
+      }
+    }
+  });
+  try {
+    const c = await loginAs(srv.baseUrl, 'student1', 'studentpass123');
+
+    // 1. Strict sequential gate: Zone 3 MUST be blocked while Zone 2 is locked
+    const z3Early = await httpJson(srv.baseUrl, '/api/sync/essaytown/zones/unlock', {
+      method: 'POST', cookie: c, body: { zoneId: 'zone_3' }
+    });
+    assert.equal(z3Early.status, 400);
+
+    // Unlock Zone 2 (12/12 Zone 1 + 1800 Xu) -> OK, spawns Zone 2 starter plots
+    const z2Ok = await httpJson(srv.baseUrl, '/api/sync/essaytown/zones/unlock', {
+      method: 'POST', cookie: c, body: { zoneId: 'zone_2' }
+    });
+    assert.equal(z2Ok.status, 200);
+    assert.ok(z2Ok.json.profile.unlockedZones.includes('zone_2'));
+    assert.ok(z2Ok.json.profile.plots.some(p => p.zoneId === 'zone_2'));
+
+    // Zone 3 STILL blocked until 2/2 Zone 2 essays are completed!
+    const z3StillBlocked = await httpJson(srv.baseUrl, '/api/sync/essaytown/zones/unlock', {
+      method: 'POST', cookie: c, body: { zoneId: 'zone_3' }
+    });
+    assert.equal(z3StillBlocked.status, 400);
+
+    // Complete both Zone 2 essays
+    for (const e of z2Essays) {
+      await httpJson(srv.baseUrl, '/api/sync/essaytown/essays/unlock', {
+        method: 'POST', cookie: c, body: { essayId: e.id }
+      });
+      for (const s of e.sentences) {
+        await httpJson(srv.baseUrl, '/api/sync/essaytown/grade-sentence', {
+          method: 'POST', cookie: c, body: { sentenceId: s.id, text: s.modelEn }
+        });
+      }
+      const deliv = await httpJson(srv.baseUrl, '/api/sync/essaytown/orders/deliver', {
+        method: 'POST', cookie: c, body: { essayId: e.id }
+      });
+      assert.equal(deliv.status, 200);
+    }
+
+    // Now Zone 3 unlocks cleanly & spawns Zone 3 starter plots!
+    const z3Ok = await httpJson(srv.baseUrl, '/api/sync/essaytown/zones/unlock', {
+      method: 'POST', cookie: c, body: { zoneId: 'zone_3' }
+    });
+    assert.equal(z3Ok.status, 200);
+    assert.ok(z3Ok.json.profile.unlockedZones.includes('zone_3'));
+    assert.ok(z3Ok.json.profile.plots.some(p => p.zoneId === 'zone_3'));
+
+    // 2. Interactive plot plant -> early harvest blocked
+    const coinsBeforeFarm = z3Ok.json.profile.coins;
+    const plantRes = await httpJson(srv.baseUrl, '/api/sync/essaytown/plots/plant', {
+      method: 'POST', cookie: c, body: { plotId: 'plot_1', seedId: 'tomato' }
+    });
+    assert.equal(plantRes.status, 200);
+    assert.equal(plantRes.json.profile.seeds.tomato, 2);
+
+    const earlyHarvest = await httpJson(srv.baseUrl, '/api/sync/essaytown/plots/harvest', {
+      method: 'POST', cookie: c, body: { plotId: 'plot_1' }
+    });
+    assert.equal(earlyHarvest.status, 400);
+
+    // 3. Factory start-craft consumes 1 tomato; early collect blocked
+    const craftRes = await httpJson(srv.baseUrl, '/api/sync/essaytown/factories/start-craft', {
+      method: 'POST', cookie: c, body: { buildingId: 'juice_factory' }
+    });
+    assert.equal(craftRes.status, 200);
+    assert.equal(craftRes.json.profile.inventory.tomato, undefined);
+
+    const earlyCollect = await httpJson(srv.baseUrl, '/api/sync/essaytown/factories/collect', {
+      method: 'POST', cookie: c, body: { buildingId: 'juice_factory' }
+    });
+    assert.equal(earlyCollect.status, 400);
+    assert.equal(craftRes.json.profile.coins, coinsBeforeFarm);
+
+    // 4. Buy plot_extra & deco_pond into buildBag -> place (with build timer) -> move
+    const buyPlot = await httpJson(srv.baseUrl, '/api/sync/essaytown/shop/buy', {
+      method: 'POST', cookie: c, body: { itemType: 'plot', itemId: 'plot_extra' }
+    });
+    assert.equal(buyPlot.status, 200);
+    assert.equal(buyPlot.json.addedToBag, 'plot_extra');
+    assert.equal(buyPlot.json.profile.buildBag.plot_extra, 1);
+
+    const buyPond = await httpJson(srv.baseUrl, '/api/sync/essaytown/shop/buy', {
+      method: 'POST', cookie: c, body: { itemType: 'decoration', itemId: 'deco_pond' }
+    });
+    assert.equal(buyPond.status, 200);
+    assert.equal(buyPond.json.addedToBag, 'deco_pond');
+    assert.equal(buyPond.json.profile.buildBag.deco_pond, 1);
+
+    const placePlot = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/place', {
+      method: 'POST', cookie: c, body: { itemId: 'plot_extra', zoneId: 'zone_1', x: 750, y: 500 }
+    });
+    assert.equal(placePlot.status, 200);
+    assert.equal(placePlot.json.profile.buildBag.plot_extra, undefined);
+    assert.ok(placePlot.json.placed.readyBuildAtMs > Date.now());
+
+    const placePond = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/place', {
+      method: 'POST', cookie: c, body: { itemId: 'deco_pond', zoneId: 'zone_2', x: 800, y: 520 }
+    });
+    assert.equal(placePond.status, 200);
+    assert.equal(placePond.json.profile.buildBag.deco_pond, undefined);
+    assert.ok(placePond.json.placed.readyBuildAtMs > Date.now());
+
+    const moveRes = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/move', {
+      method: 'POST', cookie: c, body: { kind: 'building', id: 'juice_factory', x: 520, y: 310 }
+    });
+    assert.equal(moveRes.status, 200);
+    assert.deepEqual(moveRes.json.profile.customPositions.juice_factory, { x: 520, y: 310 });
+
+    const movePlaced = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/move', {
+      method: 'POST', cookie: c, body: { kind: 'placed', id: placePond.json.placed.uid, x: 950, y: 600 }
+    });
+    assert.equal(movePlaced.status, 200);
+    const movedPond = movePlaced.json.profile.placedItems.find(it => it.uid === placePond.json.placed.uid);
+    assert.equal(movedPond.x, 950);
+    assert.equal(movedPond.y, 600);
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test('EssayTown v2 elapsed harvest & factory collect yield goods with 0 passive coins', async () => {
+  const past = Date.now() - 5000;
+  const srv = await createTestServer({
+    studentAccess: true,
+    extraStore: {
+      essayTownProfiles: {
+        student1: normalizeEssayTownProfile({
+          schemaVersion: 2,
+          friendCode: 'ET-HRV1',
+          onboardingDone: true,
+          tutorialDone: true,
+          coins: 500,
+          totalCoinsEarned: 500,
+          townLevel: 2,
+          unlockedZones: ['zone_1'],
+          unlockedEssays: ['z1_e01_education'],
+          completedEssays: ['z1_e01_education'],
+          unlockedFactories: ['juice_factory'],
+          seeds: {},
+          inventory: {},
+          plots: [{ id: 'plot_1', zoneId: 'zone_1', x: 188, y: 558, seedId: 'tomato', plantedAtMs: past - 25000, readyAtMs: past, readyBuildAtMs: 0 }],
+          factoryJobs: { juice_factory: { productId: 'tomato_juice', startedAtMs: past - 30000, readyAtMs: past } }
+        }, 'ET-HRV1')
+      }
+    }
+  });
+  try {
+    const c = await loginAs(srv.baseUrl, 'student1', 'studentpass123');
+    const h = await httpJson(srv.baseUrl, '/api/sync/essaytown/plots/harvest', {
+      method: 'POST', cookie: c, body: { plotId: 'plot_1' }
+    });
+    assert.equal(h.status, 200);
+    assert.equal(h.json.harvestedProductId, 'tomato');
+    assert.equal(h.json.harvestedQty, 2);
+    assert.equal(h.json.coinsAdded, 0);
+    assert.equal(h.json.profile.coins, 500);
+    assert.equal(h.json.profile.inventory.tomato, 2);
+
+    const col = await httpJson(srv.baseUrl, '/api/sync/essaytown/factories/collect', {
+      method: 'POST', cookie: c, body: { buildingId: 'juice_factory' }
+    });
+    assert.equal(col.status, 200);
+    assert.equal(col.json.collectedProductId, 'tomato_juice');
+    assert.equal(col.json.collectedQty, 1);
+    assert.equal(col.json.coinsAdded, 0);
+    assert.equal(col.json.profile.coins, 500);
+    assert.equal(col.json.profile.inventory.tomato_juice, 1);
+  } finally {
+    await srv.cleanup();
+  }
 });

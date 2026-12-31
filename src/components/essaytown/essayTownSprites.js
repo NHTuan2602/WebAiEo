@@ -75,6 +75,7 @@ export const ESSAY_TOWN_SPRITES = {
   delivery_truck: '/assets/essaytown/delivery_truck.webp',
   deco_windmill: '/assets/essaytown/deco_windmill.webp',
   deco_fountain: '/assets/essaytown/deco_fountain.webp',
+  deco_pond: '/assets/essaytown/deco_pond.webp',
   deco_flower_bed: '/assets/essaytown/deco_flower_bed.webp',
   deco_wooden_bench: '/assets/essaytown/deco_wooden_bench.webp',
   deco_street_lamp: '/assets/essaytown/deco_street_lamp.webp',

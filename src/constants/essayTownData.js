@@ -51,7 +51,7 @@ export const ESSAY_TOWN_ZONES = [
     name: 'Vùng 3: Bến Cảng Hải Âu',
     shortName: 'V3: Bến Cảng',
     desc: 'Phố biển rực nắng với Tàu Hàng Xuất Khẩu (Lv.15) và Chợ Hải Sản Bến Cảng (Lv.16).',
-    requiredEssays: 12,
+    requiredEssays: 2,
     requiredZoneId: 'zone_2',
     unlockCost: 5000,
     totalEssays: 2
@@ -71,11 +71,11 @@ export const ESSAY_TOWN_ZONES = [
 ];
 
 export const ESSAY_TOWN_SEEDS = {
-  tomato: { id: 'tomato', label: 'Hạt Cà chua', cropProductId: 'tomato', cost: 10, unlockedAtLevel: 1, color: '#ef4444' },
-  wheat: { id: 'wheat', label: 'Hạt Lúa mì', cropProductId: 'wheat', cost: 16, unlockedAtLevel: 3, color: '#eab308' },
-  potato: { id: 'potato', label: 'Củ giống Khoai tây', cropProductId: 'potato', cost: 24, unlockedAtLevel: 5, color: '#c2884a' },
-  sugarcane: { id: 'sugarcane', label: 'Hom Mía ngọt', cropProductId: 'sugarcane', cost: 32, unlockedAtLevel: 6, color: '#65a30d' },
-  cotton: { id: 'cotton', label: 'Hạt Bông vải', cropProductId: 'cotton', cost: 42, unlockedAtLevel: 7, color: '#f1f5f9' }
+  tomato: { id: 'tomato', label: 'Hạt Cà chua', cropProductId: 'tomato', cost: 10, growSeconds: 25, unlockedAtLevel: 1, color: '#ef4444' },
+  wheat: { id: 'wheat', label: 'Hạt Lúa mì', cropProductId: 'wheat', cost: 16, growSeconds: 40, unlockedAtLevel: 3, color: '#eab308' },
+  potato: { id: 'potato', label: 'Củ giống Khoai tây', cropProductId: 'potato', cost: 24, growSeconds: 60, unlockedAtLevel: 5, color: '#c2884a' },
+  sugarcane: { id: 'sugarcane', label: 'Hom Mía ngọt', cropProductId: 'sugarcane', cost: 32, growSeconds: 80, unlockedAtLevel: 6, color: '#65a30d' },
+  cotton: { id: 'cotton', label: 'Hạt Bông vải', cropProductId: 'cotton', cost: 42, growSeconds: 100, unlockedAtLevel: 7, color: '#f1f5f9' }
 };
 
 export const ESSAY_TOWN_LIVESTOCK = {
@@ -110,19 +110,19 @@ export const ESSAY_TOWN_PRODUCTS = {
 };
 
 export const ESSAY_TOWN_BUILDINGS = [
-  { id: 'juice_factory', zoneId: 'zone_1', type: 'factory', level: 1, label: 'Nhà máy Nước ép', productId: 'tomato_juice', essayId: 'z1_e01_education', color: '#e15f41' },
-  { id: 'can_factory', zoneId: 'zone_1', type: 'factory', level: 2, label: 'Xưởng Lon Cà chua', productId: 'canned_tomato', essayId: 'z1_e02_health', color: '#d96b52' },
-  { id: 'bakery_factory', zoneId: 'zone_1', type: 'factory', level: 3, label: 'Tiệm Bánh Mì', productId: 'bread', essayId: 'z1_e03_environment', color: '#d99a4e' },
-  { id: 'dairy_factory', zoneId: 'zone_1', type: 'factory', level: 4, label: 'Xưởng Bơ Sữa & Phô mai', productId: 'cheese', essayId: 'z1_e04_technology', color: '#5c9ead' },
-  { id: 'fries_factory', zoneId: 'zone_1', type: 'factory', level: 5, label: 'Tiệm Khoai Tây Chiên', productId: 'fries', essayId: 'z1_e05_work', color: '#e6a23c' },
-  { id: 'candy_factory', zoneId: 'zone_1', type: 'factory', level: 6, label: 'Xưởng Đường & Kẹo Ngọt', productId: 'candy', essayId: 'z1_e06_society', color: '#e07a9a' },
-  { id: 'tailor_factory', zoneId: 'zone_1', type: 'factory', level: 7, label: 'Xưởng Dệt May & Trang Phục', productId: 'outfit_cloth', essayId: 'z1_e07_culture', color: '#8b72be' },
+  { id: 'juice_factory', zoneId: 'zone_1', type: 'factory', level: 1, label: 'Nhà máy Nước ép', inputProductId: 'tomato', craftSeconds: 30, productId: 'tomato_juice', essayId: 'z1_e01_education', color: '#e15f41' },
+  { id: 'can_factory', zoneId: 'zone_1', type: 'factory', level: 2, label: 'Xưởng Lon Cà chua', inputProductId: 'tomato', craftSeconds: 40, productId: 'canned_tomato', essayId: 'z1_e02_health', color: '#d96b52' },
+  { id: 'bakery_factory', zoneId: 'zone_1', type: 'factory', level: 3, label: 'Tiệm Bánh Mì', inputProductId: 'wheat', craftSeconds: 45, productId: 'bread', essayId: 'z1_e03_environment', color: '#d99a4e' },
+  { id: 'dairy_factory', zoneId: 'zone_1', type: 'factory', level: 4, label: 'Xưởng Bơ Sữa & Phô mai', inputProductId: 'milk', craftSeconds: 55, productId: 'cheese', essayId: 'z1_e04_technology', color: '#5c9ead' },
+  { id: 'fries_factory', zoneId: 'zone_1', type: 'factory', level: 5, label: 'Tiệm Khoai Tây Chiên', inputProductId: 'potato', craftSeconds: 50, productId: 'fries', essayId: 'z1_e05_work', color: '#e6a23c' },
+  { id: 'candy_factory', zoneId: 'zone_1', type: 'factory', level: 6, label: 'Xưởng Đường & Kẹo Ngọt', inputProductId: 'sugarcane', craftSeconds: 60, productId: 'candy', essayId: 'z1_e06_society', color: '#e07a9a' },
+  { id: 'tailor_factory', zoneId: 'zone_1', type: 'factory', level: 7, label: 'Xưởng Dệt May & Trang Phục', inputProductId: 'wool', craftSeconds: 70, productId: 'outfit_cloth', essayId: 'z1_e07_culture', color: '#8b72be' },
   // Zone 2 playable landmarks
-  { id: 'zone2_tea_house', zoneId: 'zone_2', type: 'factory', level: 13, label: 'Nhà Kính Trà Xanh', productId: 'matcha_tea', essayId: 'z2_e01_tea_house', color: '#22c55e' },
-  { id: 'zone2_jam_house', zoneId: 'zone_2', type: 'factory', level: 14, label: 'Xưởng Mứt Nho Đồi Xanh', productId: 'berry_jam', essayId: 'z2_e02_vineyard_winery', color: '#a855f7' },
+  { id: 'zone2_tea_house', zoneId: 'zone_2', type: 'factory', level: 13, label: 'Nhà Kính Trà Xanh', inputProductId: 'sugarcane', craftSeconds: 60, productId: 'matcha_tea', essayId: 'z2_e01_tea_house', color: '#22c55e' },
+  { id: 'zone2_jam_house', zoneId: 'zone_2', type: 'factory', level: 14, label: 'Xưởng Mứt Nho Đồi Xanh', inputProductId: 'cotton', craftSeconds: 65, productId: 'berry_jam', essayId: 'z2_e02_vineyard_winery', color: '#a855f7' },
   // Zone 3 playable landmarks
-  { id: 'zone3_cargo_ship', zoneId: 'zone_3', type: 'factory', level: 15, label: 'Tàu Hàng Xuất Khẩu', productId: 'export_crate', essayId: 'z3_e01_cargo_ship', color: '#0284c7' },
-  { id: 'zone3_harbor_market', zoneId: 'zone_3', type: 'factory', level: 16, label: 'Chợ Hải Sản Bến Cảng', productId: 'seafood_platter', essayId: 'z3_e02_seafood_bistro', color: '#0d9488' }
+  { id: 'zone3_cargo_ship', zoneId: 'zone_3', type: 'factory', level: 15, label: 'Tàu Hàng Xuất Khẩu', inputProductId: 'wheat', craftSeconds: 70, productId: 'export_crate', essayId: 'z3_e01_cargo_ship', color: '#0284c7' },
+  { id: 'zone3_harbor_market', zoneId: 'zone_3', type: 'factory', level: 16, label: 'Chợ Hải Sản Bến Cảng', inputProductId: 'potato', craftSeconds: 75, productId: 'seafood_platter', essayId: 'z3_e02_seafood_bistro', color: '#0d9488' }
 ];
 
 export const ESSAY_TOWN_RESIDENTS = [
@@ -134,13 +134,43 @@ export const ESSAY_TOWN_RESIDENTS = [
 ];
 
 export const ESSAY_TOWN_DECORATIONS = [
-  { id: 'deco_flower_bed', label: 'Luống Hoa Pastel', cost: 60, desc: 'Điểm xuyết hoa cúc & tulip ven đường đất.', x: 604, y: 492, w: 96, h: 72 },
-  { id: 'deco_wooden_bench', label: 'Ghế Gỗ Công Viên', cost: 85, desc: 'Góc nghỉ chân ấm áp bên hồ nước nhỏ.', x: 1002, y: 492, w: 86, h: 76 },
-  { id: 'deco_street_lamp', label: 'Đèn Lồng Cổ Tích', cost: 110, desc: 'Đèn vàng ấm soi sáng quảng trường thị trấn.', x: 836, y: 392, w: 56, h: 86 },
-  { id: 'deco_fountain', label: 'Đài Phun Nước Đá', cost: 160, desc: 'Biểu tượng trung tâm quảng trường EssayTown.', x: 1088, y: 392, w: 98, h: 72 },
-  { id: 'deco_windmill', label: 'Cối Xoay Gió Gỗ', cost: 195, desc: 'Cối xay gió pastel quay đều trên đồi cỏ.', x: 722, y: 78, w: 128, h: 165 },
-  { id: 'deco_picnic_gazebo', label: 'Chòi Trà Chiều', cost: 220, desc: 'Chòi gỗ mái ngói đỏ nơi cư dân tụ họp.', x: 1255, y: 505, w: 132, h: 132 }
+  { id: 'deco_flower_bed', label: 'Luống Hoa Pastel', cost: 60, buildSeconds: 15, desc: 'Điểm xuyết hoa cúc & tulip ven đường đất.', x: 604, y: 492, w: 96, h: 72 },
+  { id: 'deco_wooden_bench', label: 'Ghế Gỗ Công Viên', cost: 85, buildSeconds: 15, desc: 'Góc nghỉ chân ấm áp bên hồ nước nhỏ.', x: 1002, y: 492, w: 86, h: 76 },
+  { id: 'deco_street_lamp', label: 'Đèn Lồng Cổ Tích', cost: 110, buildSeconds: 15, desc: 'Đèn vàng ấm soi sáng quảng trường thị trấn.', x: 836, y: 392, w: 56, h: 86 },
+  { id: 'deco_pond', label: 'Hồ Nước Nhỏ', cost: 120, buildSeconds: 20, desc: 'Hồ nước hoa súng đặt tự do trong thị trấn.', x: 920, y: 520, w: 154, h: 112 },
+  { id: 'deco_fountain', label: 'Đài Phun Nước Đá', cost: 160, buildSeconds: 20, desc: 'Biểu tượng trung tâm quảng trường EssayTown.', x: 1088, y: 392, w: 98, h: 72 },
+  { id: 'deco_windmill', label: 'Cối Xoay Gió Gỗ', cost: 195, buildSeconds: 25, desc: 'Cối xay gió pastel quay đều trên đồi cỏ.', x: 722, y: 78, w: 128, h: 165 },
+  { id: 'deco_picnic_gazebo', label: 'Chòi Trà Chiều', cost: 220, buildSeconds: 25, desc: 'Chòi gỗ mái ngói đỏ nơi cư dân tụ họp.', x: 1255, y: 505, w: 132, h: 132 }
 ];
+
+export const ESSAY_TOWN_PLOT_ITEM = {
+  id: 'plot_extra',
+  label: 'Thửa Ruộng Mới',
+  cost: 40,
+  buildSeconds: 15,
+  maxExtraPlots: 8,
+  desc: 'Mua vào Túi Xây rồi đặt xuống bất kỳ vùng đất nào đã mở.',
+  sprite: 'plot_weeds',
+  w: 148,
+  h: 104
+};
+
+export const ESSAY_TOWN_DEFAULT_PLOTS = [
+  { id: 'plot_1', zoneId: 'zone_1', x: 188, y: 558, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+  { id: 'plot_2', zoneId: 'zone_1', x: 186, y: 678, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+  { id: 'plot_3', zoneId: 'zone_1', x: 342, y: 648, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+];
+
+export const ESSAY_TOWN_ZONE_STARTER_PLOTS = {
+  zone_2: [
+    { id: 'z2_plot_1', zoneId: 'zone_2', x: 215, y: 615, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+    { id: 'z2_plot_2', zoneId: 'zone_2', x: 1285, y: 645, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+  ],
+  zone_3: [
+    { id: 'z3_plot_1', zoneId: 'zone_3', x: 210, y: 695, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+    { id: 'z3_plot_2', zoneId: 'zone_3', x: 1435, y: 695, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+  ]
+};
 
 export const ESSAY_TOWN_WARDROBE = {
   skins: [
