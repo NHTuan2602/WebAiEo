@@ -53,11 +53,12 @@ export default function EssayTown({
   const [state, setState] = useState(null);
   const [busy, setBusy] = useState(false);
   const [dockOpen, setDockOpen] = useState(true);
+  const [viewedZoneId, setViewedZoneId] = useState('zone_1');
   const [tutorialStep, setTutorialStep] = useState(null); // null | 0..4
   const [actionFx, setActionFx] = useState(null); // { type, buildingId, label, id }
   const [activeModal, setActiveModal] = useState(null); // null | 'book' | 'shop' | 'wardrobe' | 'friends' | 'event' | 'zone'
   const [shopTab, setShopTab] = useState('market');
-  const [zoneModalId, setZoneModalId] = useState('zone_2');
+  const [zoneModalId] = useState('zone_2');
   const [selectedEssayId, setSelectedEssayId] = useState('z1_e01_education');
   const [selectedSentenceId, setSelectedSentenceId] = useState('');
   const [lastGrade, setLastGrade] = useState(null);
@@ -174,10 +175,11 @@ export default function EssayTown({
   const focusEssayInDock = useCallback((essayId, sentenceId = '') => {
     setSelectedEssayId(essayId);
     setLastGrade(null);
+    const eObj = essays.find(e => e.id === essayId);
+    if (eObj?.zoneId) setViewedZoneId(eObj.zoneId);
     if (sentenceId) {
       setSelectedSentenceId(sentenceId);
     } else {
-      const eObj = essays.find(e => e.id === essayId);
       const nextS = (eObj?.sentences || []).find(s => Number(profile?.sentenceScores?.[s.id] || 0) === 0) || eObj?.sentences?.[0];
       if (nextS) setSelectedSentenceId(nextS.id);
     }
@@ -260,6 +262,7 @@ export default function EssayTown({
     setVisitingTown(null);
     setSelectedEssayId('z1_e01_education');
     setSelectedSentenceId(data.essays?.[0]?.sentences?.[0]?.id || '');
+    setViewedZoneId('zone_1');
     setLastGrade(null);
     setDockOpen(true);
     setTutorialStep(0);
@@ -603,7 +606,7 @@ export default function EssayTown({
 
   return (
     <div className="fixed inset-0 z-40 w-screen h-[100dvh] overflow-hidden bg-[#99c864] select-none">
-      {/* FULL-SCREEN WATERCOLOR WORLD MAP */}
+      {/* FULL-SCREEN WATERCOLOR WORLD MAP (1 screen per themed zone) */}
       <div className="absolute inset-0">
         <EssayTownIsoMap
           actionFx={actionFx}
@@ -611,9 +614,11 @@ export default function EssayTown({
           essays={essays}
           activeEssayId={activeEssay?.id || ''}
           canDeliverActive={canDeliverActive}
+          completedZone1Count={stats.completedZone1EssaysCount ?? stats.completedEssaysCount}
           dockOpen={dockOpen && !visitingTown}
           isVisitMode={Boolean(visitingTown)}
           tutorialTarget={tutorialTarget}
+          viewedZoneId={viewedZoneId}
           onSelectBuilding={(b) => focusEssayInDock(b.essayId)}
           onSelectResident={(r) => focusEssayInDock(r.essayId)}
           onSelectShop={(t) => openShopHandler(t || 'seeds')}
@@ -621,8 +626,47 @@ export default function EssayTown({
             if (canDeliverActive) handleDeliverOrder(activeEssay.id);
             else openShopHandler('market');
           }}
-          onSelectZoneLock={(zId) => { setZoneModalId(zId); setActiveModal('zone'); }}
+          onUnlockZone={handleUnlockZone}
         />
+      </div>
+
+      {/* BOTTOM FLOATING ZONE SWITCHER (V1 Nông Trại / V2 Đồi Thu / V3 Bến Cảng / V4 Anh Đào) */}
+      <div
+        data-testid="essaytown-zone-switcher"
+        className={`absolute ${!dockOpen && !visitingTown ? 'bottom-[62px]' : 'bottom-3'} ${dockOpen && !visitingTown ? 'md:left-[calc(50%-210px)] max-md:left-1/2' : 'left-1/2'} -translate-x-1/2 z-20 flex items-center gap-1 p-1 rounded-2xl bg-[#fff9ec] border-2 border-[#4e342e] shadow-[0_4px_0_rgba(78,52,46,0.28)] max-w-[96vw] overflow-x-auto`}
+        style={{ backgroundColor: 'rgba(255, 249, 236, 0.96)' }}
+      >
+        {ESSAY_TOWN_ZONES.map(z => {
+          const zUnlocked = (mapTownData?.unlockedZones || ['zone_1']).includes(z.id) && !z.comingSoon;
+          const active = viewedZoneId === z.id;
+          const zDone = essays.filter(e => e.zoneId === z.id && (mapTownData?.completedEssays || []).includes(e.id)).length;
+          return (
+            <button
+              key={z.id}
+              type="button"
+              onClick={() => setViewedZoneId(z.id)}
+              className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border-2 transition-colors ${
+                active
+                  ? z.id === 'zone_2'
+                    ? 'bg-[#fed7aa] border-[#9a3412] text-[#7c2d12]'
+                    : z.id === 'zone_3'
+                    ? 'bg-[#bae6fd] border-[#0369a1] text-[#0c4a6e]'
+                    : z.id === 'zone_4'
+                    ? 'bg-[#fbcfe8] border-[#be185d] text-[#831843]'
+                    : 'bg-[#dcfce7] border-[#166534] text-[#14532d]'
+                  : 'bg-white/90 hover:bg-[#fef0ca] border-transparent text-[#5d4037]'
+              }`}
+            >
+              {!zUnlocked && !z.comingSoon && <Lock className="w-3 h-3 text-[#92400e]" />}
+              <span>{z.shortName}</span>
+              {z.comingSoon ? (
+                <span className="px-1 rounded bg-[#fce7f3] text-[#9d174d] text-[9px]">Soon</span>
+              ) : z.totalEssays > 0 && zUnlocked && !visitingTown ? (
+                <span className="opacity-75 tabular-nums text-[10px]">{zDone}/{z.totalEssays}</span>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
 
       {/* FLOATING TOP COZY HUD */}
@@ -648,7 +692,7 @@ export default function EssayTown({
         <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
           <button
             type="button"
-            onClick={() => { setDockOpen(true); setTutorialStep(0); }}
+            onClick={() => { setDockOpen(true); setViewedZoneId('zone_1'); setTutorialStep(0); }}
             className={pillCls}
             title="Xem lại hướng dẫn chơi"
           >

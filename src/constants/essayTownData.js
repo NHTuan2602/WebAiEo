@@ -27,7 +27,7 @@ export const ESSAY_TOWN_ZONES = [
     id: 'zone_1',
     order: 1,
     name: 'Vùng 1: Thị Trấn EssayTown',
-    shortName: 'Vùng 1: Trung tâm',
+    shortName: 'V1: Nông Trại',
     desc: 'Trung tâm nông trại với 5 thửa ruộng, 3 chuồng thú, 7 nhà máy cắt mái và 5 cư dân Animal Crossing.',
     requiredEssays: 0,
     requiredZoneId: null,
@@ -37,9 +37,9 @@ export const ESSAY_TOWN_ZONES = [
   {
     id: 'zone_2',
     order: 2,
-    name: 'Vùng 2: Thung Lũng Đồi Xanh',
-    shortName: 'Vùng 2: Đồi Xanh',
-    desc: 'Khu mở rộng phía Tây Bắc với Nhà Kính Trà Xanh (Lv.13) và Xưởng Mứt Nho Đồi Xanh (Lv.14).',
+    name: 'Vùng 2: Thung Lũng Đồi Chè & Nho',
+    shortName: 'V2: Đồi Thu',
+    desc: 'Thung lũng mùa thu lá vàng với Nhà Kính Trà Xanh (Lv.13) và Xưởng Mứt Nho Đồi Xanh (Lv.14).',
     requiredEssays: 12,
     requiredZoneId: 'zone_1',
     unlockCost: 1800,
@@ -49,12 +49,24 @@ export const ESSAY_TOWN_ZONES = [
     id: 'zone_3',
     order: 3,
     name: 'Vùng 3: Bến Cảng Hải Âu',
-    shortName: 'Vùng 3: Bến Cảng',
-    desc: 'Cảng biển giao thương phía Đông Bắc với Tàu Hàng Xuất Khẩu (Lv.15) và Chợ Hải Sản Bến Cảng (Lv.16).',
+    shortName: 'V3: Bến Cảng',
+    desc: 'Phố biển rực nắng với Tàu Hàng Xuất Khẩu (Lv.15) và Chợ Hải Sản Bến Cảng (Lv.16).',
     requiredEssays: 12,
     requiredZoneId: 'zone_2',
     unlockCost: 5000,
     totalEssays: 2
+  },
+  {
+    id: 'zone_4',
+    order: 4,
+    name: 'Vùng 4: Làng Hoa Anh Đào',
+    shortName: 'V4: Anh Đào',
+    desc: 'Ngôi làng hoa anh đào mộng mơ bên cầu gỗ đỏ và suối trong (Coming Soon - Mùa cập nhật tới).',
+    requiredEssays: 16,
+    requiredZoneId: 'zone_3',
+    unlockCost: 9000,
+    totalEssays: 0,
+    comingSoon: true
   }
 ];
 

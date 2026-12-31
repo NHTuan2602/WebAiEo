@@ -17,7 +17,8 @@ import {
   ESSAY_TOWN_ESSAYS,
   ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY,
   ESSAY_TOWN_NPC_TOWNS,
-  ESSAY_TOWN_RESIDENTS
+  ESSAY_TOWN_RESIDENTS,
+  ESSAY_TOWN_ZONES
 } from '../src/constants/essayTownData.js';
 
 function makeScryptHash(rawPassword) {
@@ -123,6 +124,8 @@ test('EssayTown v2 data structure: 16 essays across 3 zones (11 landmarks + 5 re
   assert.equal(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_3').length, 2);
   assert.equal(ESSAY_TOWN_BUILDINGS.length, 11);
   assert.equal(ESSAY_TOWN_RESIDENTS.length, 5);
+  assert.equal(ESSAY_TOWN_ZONES.length, 4);
+  assert.equal(ESSAY_TOWN_ZONES.find(z => z.id === 'zone_4')?.comingSoon, true);
   for (const e of ESSAY_TOWN_ESSAYS) {
     assert.ok(['zone_1', 'zone_2', 'zone_3'].includes(e.zoneId));
     assert.equal(e.sentences.length, 8, `Essay ${e.id} must have 8 sentences`);
@@ -342,6 +345,14 @@ test('EssayTown v2 anti-farm delta cap, 1 Level = 1 Essay & Zone 2 gate', async 
       body: { zoneId: 'zone_2' }
     });
     assert.equal(z2Fail.status, 400);
+
+    // Zone 4 (Coming Soon) MUST be blocked
+    const z4Fail = await httpJson(srv.baseUrl, '/api/sync/essaytown/zones/unlock', {
+      method: 'POST',
+      cookie,
+      body: { zoneId: 'zone_4' }
+    });
+    assert.equal(z4Fail.status, 400);
   } finally {
     await srv.cleanup();
   }
@@ -496,10 +507,12 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.equal(mapSrc.includes('StrollingNpc'), false, 'Sliding road cutouts must be replaced with station task actions');
 
   assert.ok(pageSrc.includes('EssayTownTutorialOverlay'), 'EssayTown.jsx must wire Milo guided tutorial');
+  assert.ok(pageSrc.includes('essaytown-zone-switcher'), 'EssayTown.jsx must render bottom Zone Switcher bar');
+  assert.ok(pageSrc.includes('viewedZoneId'), 'EssayTown.jsx must track active themed zone');
 
   const spritesSrc = fs.readFileSync(path.resolve('src/components/essaytown/essayTownSprites.js'), 'utf8');
   const spriteMatches = [...spritesSrc.matchAll(/['"]\/assets\/essaytown\/([^'"]+\.webp)['"]/g)];
-  assert.ok(spriteMatches.length >= 33, `Expected >= 33 registered EssayTown sprites, got ${spriteMatches.length}`);
+  assert.ok(spriteMatches.length >= 36, `Expected >= 36 registered EssayTown sprites, got ${spriteMatches.length}`);
   for (const m of spriteMatches) {
     assert.ok(fs.existsSync(path.resolve('public/assets/essaytown', m[1])), `Missing sprite file: ${m[1]}`);
   }

@@ -36,8 +36,11 @@ export const ESSAY_TOWN_PALETTE = {
 };
 
 export const ESSAY_TOWN_SPRITES = {
-  // Full-bleed sunlit watercolor world map backdrop
+  // Full-bleed sunlit watercolor themed zone map backdrops
   world_map_v2_bg: '/assets/essaytown/world_map_v2_bg.webp',
+  world_zone2_autumn_bg: '/assets/essaytown/world_zone2_autumn_bg.webp',
+  world_zone3_harbor_bg: '/assets/essaytown/world_zone3_harbor_bg.webp',
+  world_zone4_sakura_bg: '/assets/essaytown/world_zone4_sakura_bg.webp',
 
   // 7 Open-roof cutaway watercolor factories
   factory_juice: '/assets/essaytown/factory_juice.webp',

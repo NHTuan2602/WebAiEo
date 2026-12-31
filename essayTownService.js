@@ -1084,7 +1084,7 @@ export async function handleEssayTownRequest({
         profile.coins = Math.max(profile.coins, 9999);
         profile.totalCoinsEarned = Math.max(profile.totalCoinsEarned, 9999);
         profile.townLevel = 16;
-        profile.unlockedZones = ESSAY_TOWN_ZONES.map(z => z.id);
+        profile.unlockedZones = ESSAY_TOWN_ZONES.filter(z => !z.comingSoon).map(z => z.id);
         profile.unlockedEssays = activeEssays.map(e => e.id);
         profile.completedEssays = activeEssays.map(e => e.id);
         profile.unlockedFactories = ESSAY_TOWN_BUILDINGS.map(b => b.id);
@@ -1490,6 +1490,10 @@ export async function handleEssayTownRequest({
       const zone = ESSAY_TOWN_ZONES.find(z => z.id === zoneId);
       if (!zone) {
         sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vùng đất.' });
+        return true;
+      }
+      if (zone.comingSoon) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Vùng đất này đang hoàn thiện (Coming Soon) cho mùa cập nhật tiếp theo.' });
         return true;
       }
       if (profile.unlockedZones.includes(zoneId)) {
