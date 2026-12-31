@@ -288,6 +288,124 @@ function FactoryCogwheel({ cx, cy }) {
   );
 }
 
+// Animated conveyor belt visible ONLY while a factory is actively crafting
+function FactoryConveyorFx({ x, y, w, h, color = '#f59e0b' }) {
+  const bx = Math.round(x + w * 0.08);
+  const by = Math.round(y + h - 34);
+  const bw = Math.max(92, Math.round(w * 0.68));
+  const clipId = `etBeltClip_${bx}_${by}`;
+  const productPath = `M ${bx + 12} ${by + 1} L ${bx + bw - 14} ${by + 1}`;
+  return (
+    <g style={{ pointerEvents: 'none' }}>
+      <defs>
+        <clipPath id={clipId}>
+          <rect x={bx + 6} y={by + 2} width={bw - 12} height="10" rx="4" />
+        </clipPath>
+      </defs>
+      {/* Angled intake chute */}
+      <polygon
+        points={`${bx + 2},${by - 12} ${bx + 16},${by - 12} ${bx + 22},${by + 3} ${bx + 6},${by + 3}`}
+        fill="#cbd5e1"
+        stroke={P.outline}
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
+      {/* Conveyor shadow & legs */}
+      <ellipse cx={bx + bw / 2} cy={by + 22} rx={bw * 0.48} ry="5" fill={P.shadow} />
+      <rect x={bx + 10} y={by + 13} width="5" height="9" rx="1.5" fill="#475569" stroke={P.outline} strokeWidth="1.4" />
+      <rect x={bx + bw - 15} y={by + 13} width="5" height="9" rx="1.5" fill="#475569" stroke={P.outline} strokeWidth="1.4" />
+      {/* Belt frame */}
+      <rect x={bx} y={by} width={bw} height="14" rx="7" fill="#334155" stroke={P.outline} strokeWidth="2.2" />
+      {/* Scrolling slats */}
+      <g clipPath={`url(#${clipId})`}>
+        <line
+          x1={bx - 16}
+          y1={by + 7}
+          x2={bx + bw + 16}
+          y2={by + 7}
+          stroke="#fbbf24"
+          strokeWidth="6"
+          strokeDasharray="6 10"
+          className="et-belt-scroll"
+        />
+      </g>
+      {/* End rollers */}
+      <circle cx={bx + 7} cy={by + 7} r="4.2" fill="#e2e8f0" stroke={P.outline} strokeWidth="1.5" />
+      <circle cx={bx + bw - 7} cy={by + 7} r="4.2" fill="#e2e8f0" stroke={P.outline} strokeWidth="1.5" />
+      {/* Green working LED */}
+      <circle cx={bx + bw - 2} cy={by - 3} r="4" fill="#22c55e" stroke={P.outline} strokeWidth="1.4" className="et-sprout-pop" />
+      {/* 3 moving product boxes/bottles along belt */}
+      {[0, -0.7, -1.4].map((delay, idx) => (
+        <g key={idx}>
+          <animateMotion dur="2.1s" begin={`${delay}s`} repeatCount="indefinite" path={productPath} />
+          <rect x="-5.5" y="-11" width="11" height="10" rx="2.5" fill={color} stroke={P.outline} strokeWidth="1.5" />
+          <rect x="-3" y="-13" width="6" height="3" rx="1" fill="#fff8e7" stroke={P.outline} strokeWidth="1.1" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function BuilderWorker({ x, y, flip = false }) {
+  return (
+    <g transform={`translate(${x}, ${y})`}>
+      <ellipse cx="14" cy="36" rx="10" ry="3.5" fill={P.shadow} />
+      <g transform={flip ? 'translate(28, 0) scale(-1, 1)' : undefined}>
+        {/* Body */}
+        <rect x="6" y="18" width="16" height="14" rx="5" fill="#f97316" stroke={P.outline} strokeWidth="1.8" />
+        <rect x="9" y="21" width="10" height="10" rx="2" fill="#1e40af" stroke={P.outline} strokeWidth="1.2" />
+        {/* Head */}
+        <circle cx="14" cy="12" r="8.5" fill="#fde0c8" stroke={P.outline} strokeWidth="1.8" />
+        <circle cx="11.5" cy="12.5" r="1.3" fill={P.outline} />
+        <circle cx="16.5" cy="12.5" r="1.3" fill={P.outline} />
+        {/* Yellow hard hat */}
+        <path d="M5 10 Q14 0 23 10 Z" fill="#facc15" stroke={P.outline} strokeWidth="1.8" />
+        <rect x="4" y="9" width="20" height="3.5" rx="1.6" fill="#eab308" stroke={P.outline} strokeWidth="1.3" />
+        {/* Swinging hammer arm */}
+        <g transform="translate(21, 21)" className="et-hammer-swing">
+          <rect x="-1.5" y="-10" width="3" height="12" rx="1" fill="#a16207" stroke={P.outline} strokeWidth="1.1" />
+          <rect x="-5" y="-13" width="10" height="5" rx="1.2" fill="#94a3b8" stroke={P.outline} strokeWidth="1.2" />
+        </g>
+      </g>
+    </g>
+  );
+}
+
+// Animated scaffolding, hazard barrier, dust puffs & chibi crew while constructing
+function ConstructionSiteFx({ x, y, w, h, big = false }) {
+  const sx = Math.round(x + w * 0.08);
+  const sy = Math.round(y + h * 0.14);
+  const sw = Math.round(w * 0.84);
+  const sh = Math.round(h * 0.68);
+  return (
+    <g style={{ pointerEvents: 'none' }}>
+      {/* Dust puffs at base */}
+      <circle cx={sx + sw * 0.25} cy={sy + sh} r="8" fill="#fef3c7" stroke="#d6d3d1" strokeWidth="1" className="et-dust-puff" />
+      <circle cx={sx + sw * 0.72} cy={sy + sh - 2} r="9" fill="#f5f5f4" stroke="#d6d3d1" strokeWidth="1" className="et-dust-puff" style={{ animationDelay: '0.6s' }} />
+      {/* Wooden scaffolding poles & cross braces */}
+      <g opacity="0.92">
+        <line x1={sx} y1={sy} x2={sx} y2={sy + sh} stroke="#92400e" strokeWidth="4" strokeLinecap="round" />
+        <line x1={sx + sw} y1={sy} x2={sx + sw} y2={sy + sh} stroke="#92400e" strokeWidth="4" strokeLinecap="round" />
+        <line x1={sx} y1={sy + sh * 0.34} x2={sx + sw} y2={sy + sh * 0.34} stroke="#b45309" strokeWidth="3.5" strokeLinecap="round" />
+        <line x1={sx} y1={sy + sh * 0.68} x2={sx + sw} y2={sy + sh * 0.68} stroke="#b45309" strokeWidth="3.5" strokeLinecap="round" />
+        <line x1={sx} y1={sy} x2={sx + sw} y2={sy + sh * 0.68} stroke="#d97706" strokeWidth="2" strokeDasharray="5 4" />
+        <line x1={sx + sw} y1={sy} x2={sx} y2={sy + sh * 0.68} stroke="#d97706" strokeWidth="2" strokeDasharray="5 4" />
+      </g>
+      {/* Yellow/black hazard barrier */}
+      <g transform={`translate(${sx + sw * 0.14}, ${sy + sh - 6})`}>
+        <rect x="0" y="0" width={Math.max(46, sw * 0.72)} height="8" rx="3" fill="#facc15" stroke={P.outline} strokeWidth="1.6" />
+        <line x1="6" y1="4" x2={Math.max(40, sw * 0.72 - 6)} y2="4" stroke="#1e293b" strokeWidth="4.5" strokeDasharray="8 8" />
+      </g>
+      {/* Chibi construction crew */}
+      <BuilderWorker x={sx - 6} y={sy + sh - 30} />
+      {big && <BuilderWorker x={sx + sw - 22} y={sy + sh - 32} flip />}
+      {/* Gold spark stars */}
+      <text x={sx + sw * 0.42} y={sy + 12} fontSize="13" fill="#facc15" stroke={P.outline} strokeWidth="0.6" className="et-sprout-pop">✦</text>
+      {big && <text x={sx + sw * 0.68} y={sy + sh * 0.45} fontSize="12" fill="#fde047" stroke={P.outline} strokeWidth="0.6" className="et-sprout-pop" style={{ animationDelay: '0.5s' }}>✦</text>}
+    </g>
+  );
+}
+
 function CropWateringActionFx({ x, y }) {
   return (
     <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
@@ -887,6 +1005,16 @@ export default function EssayTownIsoMap({
           <rect x="-20" y="-10" width="40" height="20" rx="10" fill={facLv >= 3 ? '#f59e0b' : '#fff8e7'} stroke={P.outline} strokeWidth="2" />
           <text x="0" y="4" textAnchor="middle" fontSize="10" fontWeight="900" fill={P.outline}>Lv.{facLv}</text>
         </g>
+        {isBuildingFactory && <ConstructionSiteFx x={lay.x} y={lay.y} w={lay.w} h={lay.h} big />}
+        {!isBuildingFactory && isCrafting && (
+          <FactoryConveyorFx
+            x={lay.x}
+            y={lay.y}
+            w={lay.w}
+            h={lay.h}
+            color={ESSAY_TOWN_PRODUCTS[b.productId]?.color || b.color || '#f59e0b'}
+          />
+        )}
         {isBuildingFactory && <TimerPill cx={lay.x + lay.w / 2} cy={lay.y + 20} label={`🔨 ${formatTimer(buildReadyAt, effectiveNow)}`} color="#7c2d12" />}
         {isCrafting && <TimerPill cx={lay.x + lay.w / 2} cy={lay.y + 20} label={`⏱ ${formatTimer(job.readyAtMs, effectiveNow)}`} color="#0f172a" />}
         {badge && <StatusBubble cx={lay.x + lay.w / 2} cy={lay.y - 6} variant={badge} />}
@@ -965,6 +1093,7 @@ export default function EssayTownIsoMap({
         <FlipWrap flipped={Boolean(plot.flip)} cx={px + pw / 2}>
           <IsoSpriteOrFallback spriteKey={sprite} x={px} y={py} width={pw} height={ph} opacity={isBuilding ? 0.65 : 1} />
         </FlipWrap>
+        {isBuilding && <ConstructionSiteFx x={px} y={py} w={pw} h={ph} />}
         {isBuilding && <TimerPill cx={px + pw / 2} cy={py + 6} label={`🔨 ${formatTimer(plot.readyBuildAtMs, effectiveNow)}`} color="#7c2d12" />}
         {isGrowing && <TimerPill cx={px + pw / 2} cy={py + 6} label={`⏱ ${formatTimer(plot.readyAtMs, effectiveNow)}`} color="#166534" />}
         {isReady && <StatusBubble cx={px + pw / 2} cy={py - 2} variant="collect" />}
@@ -1011,6 +1140,7 @@ export default function EssayTownIsoMap({
         <FlipWrap flipped={Boolean(it.flip)} cx={px + w / 2}>
           <IsoSpriteOrFallback spriteKey={it.itemId} x={px} y={py} width={w} height={h} opacity={isBuilding ? 0.6 : 1} />
         </FlipWrap>
+        {isBuilding && <ConstructionSiteFx x={px} y={py} w={w} h={h} />}
         {isBuilding && <TimerPill cx={px + w / 2} cy={py + 8} label={`🔨 ${formatTimer(it.readyBuildAtMs, effectiveNow)}`} color="#7c2d12" />}
       </g>
     );
@@ -1053,6 +1183,9 @@ export default function EssayTownIsoMap({
         @keyframes etBurstRise { 0% { opacity: 0; transform: translateY(10px) scale(0.7); } 20% { opacity: 1; transform: translateY(-4px) scale(1.05); } 85% { opacity: 1; transform: translateY(-18px) scale(1); } 100% { opacity: 0; transform: translateY(-30px) scale(0.95); } }
         @keyframes etPulseRing { 0%, 100% { opacity: 0.7; stroke-width: 5; } 50% { opacity: 1; stroke-width: 8; } }
         @keyframes etLeafFall { 0% { opacity: 0; transform: translate(0, -10px) rotate(0deg); } 20% { opacity: 0.9; } 100% { opacity: 0; transform: translate(65px, 210px) rotate(220deg); } }
+        @keyframes etBeltScroll { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -32; } }
+        @keyframes etHammerSwing { 0%, 100% { transform: rotate(-28deg); } 50% { transform: rotate(36deg); } }
+        @keyframes etDustPuff { 0% { opacity: 0.72; transform: translateY(0) scale(0.6); } 100% { opacity: 0; transform: translateY(-16px) scale(1.65); } }
         .et-bob-slow { animation: etBob 2.6s ease-in-out infinite; }
         .et-boat-bob { animation: etBoatBob 3.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
         .et-bubble-bounce { animation: etBubble 1.7s ease-in-out infinite; }
@@ -1077,6 +1210,9 @@ export default function EssayTownIsoMap({
         .et-burst-rise { animation: etBurstRise 2.6s ease-out forwards; }
         .et-pulse-ring { animation: etPulseRing 1.3s ease-in-out infinite; }
         .et-leaf-fall { animation: etLeafFall 6.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+        .et-belt-scroll { animation: etBeltScroll 0.65s linear infinite; }
+        .et-hammer-swing { animation: etHammerSwing 0.55s ease-in-out infinite; transform-origin: 0 0; }
+        .et-dust-puff { animation: etDustPuff 1.3s ease-out infinite; transform-box: fill-box; transform-origin: center; }
       `}</style>
 
       {/* Pixel-exact cover-sized SVG */}

@@ -8,7 +8,8 @@ import {
   ESSAY_TOWN_PLOT_ITEM,
   ESSAY_TOWN_PRODUCTS,
   ESSAY_TOWN_RESIDENTS,
-  ESSAY_TOWN_SEEDS
+  ESSAY_TOWN_SEEDS,
+  formatBuildDuration
 } from '../../constants/essayTownData';
 import { ESSAY_TOWN_SPRITES } from './essayTownSprites';
 
@@ -94,6 +95,7 @@ export default function EssayTownShopPanel({
   const plots = profile?.plots || ESSAY_TOWN_DEFAULT_PLOTS;
   const unlockedFactories = new Set(profile?.unlockedFactories || []);
   const unlockedResidents = new Set(profile?.unlockedResidents || []);
+  const isTutorialFast = !profile?.tutorialDone;
   const totalBagCount = Object.values(buildBag).reduce((sum, n) => sum + (Number(n) || 0), 0);
   const maxPlotsAllowed = ESSAY_TOWN_DEFAULT_PLOTS.length + ESSAY_TOWN_PLOT_ITEM.maxExtraPlots;
   const totalPlotsCount = plots.length + Number(buildBag.plot_extra || 0);
@@ -146,9 +148,6 @@ export default function EssayTownShopPanel({
       {/* TAB 1: SELL */}
       {tab === 'market' && (
         <div className="space-y-2.5">
-          <p className="text-[#6d4c41] font-medium">
-            Bán nông sản và thành phẩm thu hoạch từ ruộng, nhà máy hoặc dịch câu để tích lũy Xu mở khóa công trình &amp; vùng đất mới.
-          </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {Object.values(ESSAY_TOWN_PRODUCTS).map(prod => {
               const qty = Number(inventory[prod.id] || 0);
@@ -180,9 +179,6 @@ export default function EssayTownShopPanel({
       {/* TAB 2: SEEDS ONLY */}
       {tab === 'seeds' && (
         <div className="space-y-3">
-          <div className="p-2.5 rounded-xl bg-[#dcfce7] border border-[#16a34a]/40 text-[#14532d] font-semibold">
-            Mua hạt giống rồi bấm trực tiếp vào <strong>Ô đất trống</strong> trên bản đồ để gieo trồng và chờ thu hoạch (+2 nông sản).
-          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {Object.values(ESSAY_TOWN_SEEDS).map(s => (
               <div key={s.id} className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-[#fffdf7] border-2 border-[#4e342e]/20">
@@ -221,7 +217,7 @@ export default function EssayTownShopPanel({
                   <SpriteThumb src={ESSAY_TOWN_SPRITES.plot_soil_empty} alt={ESSAY_TOWN_PLOT_ITEM.label} size={54} />
                   <div className="min-w-0">
                     <p className="font-extrabold">{ESSAY_TOWN_PLOT_ITEM.label} ({totalPlotsCount}/{maxPlotsAllowed})</p>
-                    <p className="text-[#6d4c41]">Không hàng rào, đặt sát cạnh nhau · Xây {ESSAY_TOWN_PLOT_ITEM.buildSeconds}s</p>
+                    <p className="text-[#6d4c41]">Thời gian xây: <strong>{formatBuildDuration(isTutorialFast ? 2 : ESSAY_TOWN_PLOT_ITEM.buildSeconds)}</strong></p>
                     {Number(buildBag.plot_extra || 0) > 0 && (
                       <p className="text-[11px] font-extrabold text-[#166534] mt-0.5">Trong Túi Xây: {buildBag.plot_extra}</p>
                     )}
@@ -258,7 +254,7 @@ export default function EssayTownShopPanel({
                       <SpriteThumb src={PASTURE_THUMB[a.id]} alt={a.label} size={54} />
                       <div className="min-w-0">
                         <p className="font-extrabold">{a.label} ({count}/{a.maxCount})</p>
-                        <p className="text-[#6d4c41]">Mua con đầu tiên sẽ hiện chuồng trên bản đồ.</p>
+                        <p className="text-[#6d4c41]">Thu hoạch: {ESSAY_TOWN_PRODUCTS[a.productId]?.label || a.productId}</p>
                       </div>
                     </div>
                     <button
@@ -276,7 +272,7 @@ export default function EssayTownShopPanel({
           </div>
 
           <div className="space-y-2">
-            <h4 className="font-extrabold text-sm">Nhà Máy (mua đặt từ Túi Xây · nâng cấp Lv.1-&gt;3 bằng Bài Luận)</h4>
+            <h4 className="font-extrabold text-sm">Nhà Máy (nâng cấp Lv.1-&gt;3 bằng Bài Luận)</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {ESSAY_TOWN_BUILDINGS.map(b => {
                 const built = unlockedFactories.has(b.id);
@@ -285,6 +281,7 @@ export default function EssayTownShopPanel({
                 const curLv = Number(profile?.factoryLevels?.[b.id] || 1);
                 const cost = Number(b.shopCost || 50);
                 const inLabel = ESSAY_TOWN_PRODUCTS[b.inputProductId]?.label || b.inputProductId;
+                const buildSec = isTutorialFast ? 2 : (b.buildSeconds || 45);
                 return (
                   <div key={b.id} className="p-2.5 rounded-xl bg-[#fffdf7] border-2 border-[#4e342e]/20 flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -294,7 +291,7 @@ export default function EssayTownShopPanel({
                         <p className="text-[#6d4c41]">
                           {built
                             ? `Đã xây · Lv.${curLv}/3`
-                            : `Cần ${b.inputQty || 1}x ${inLabel} · Xây ${b.buildSeconds || 15}s`}
+                            : `Cần ${b.inputQty || 1}x ${inLabel} · Thời gian xây: ${formatBuildDuration(buildSec)}`}
                         </p>
                       </div>
                     </div>
@@ -360,9 +357,6 @@ export default function EssayTownShopPanel({
       {/* TAB 4: DECORATIONS */}
       {tab === 'deco' && (
         <div className="space-y-3">
-          <div className="p-2.5 rounded-xl bg-[#e0f2fe] border border-[#0369a1]/40 text-[#0c4a6e] font-semibold">
-            Có bán <strong>Hàng Rào Gỗ</strong> (tối đa 20 đoạn, xoay được bằng nút Xoay / phím R). Mua xong bấm <strong>Đặt ngay</strong> hoặc vào <strong>Túi Xây</strong>!
-          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {ESSAY_TOWN_DECORATIONS.map(d => {
               const cap = Number(d.maxCount || 5);
@@ -370,13 +364,15 @@ export default function EssayTownShopPanel({
               const inBag = Number(buildBag[d.id] || 0);
               const totalCount = placedCount + inBag;
               const maxed = totalCount >= cap;
+              const buildSec = isTutorialFast ? 2 : (d.buildSeconds || 5);
               return (
                 <div key={d.id} className="p-2.5 rounded-xl bg-[#fffdf7] border-2 border-[#4e342e]/20 flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <SpriteThumb src={ESSAY_TOWN_SPRITES[d.id]} alt={d.label} size={56} />
                     <div className="min-w-0">
                       <p className="font-extrabold">{d.label} ({totalCount}/{cap})</p>
-                      <p className="text-[#6d4c41]">{d.desc} · Xây {d.buildSeconds || 15}s</p>
+                      <p className="text-[#6d4c41]">{d.desc}</p>
+                      <p className="text-[11px] font-bold text-[#92400e]">Thời gian xây: {formatBuildDuration(buildSec)}</p>
                       {inBag > 0 && (
                         <p className="text-[11px] font-extrabold text-[#0369a1] mt-0.5">Trong Túi Xây: {inBag}</p>
                       )}

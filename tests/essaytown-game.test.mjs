@@ -14,11 +14,14 @@ import {
 } from '../essayTownService.js';
 import {
   ESSAY_TOWN_BUILDINGS,
+  ESSAY_TOWN_DECORATIONS,
   ESSAY_TOWN_ESSAYS,
   ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY,
   ESSAY_TOWN_NPC_TOWNS,
+  ESSAY_TOWN_PLOT_ITEM,
   ESSAY_TOWN_RESIDENTS,
-  ESSAY_TOWN_ZONES
+  ESSAY_TOWN_ZONES,
+  formatBuildDuration
 } from '../src/constants/essayTownData.js';
 
 function makeScryptHash(rawPassword) {
@@ -533,6 +536,18 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   const shopSrc = fs.readFileSync(path.resolve('src/components/essaytown/EssayTownShopPanel.jsx'), 'utf8');
   assert.equal(shopSrc.includes('dark:bg-[#09090B]'), false, 'Shop cards must stay warm cream without dark mode overrides');
   assert.ok(shopSrc.includes('ESSAY_TOWN_SPRITES'), 'Shop must show illustrated .webp thumbnails');
+  assert.ok(shopSrc.includes('formatBuildDuration'), 'Shop must display explicit build durations via formatBuildDuration');
+  assert.equal(shopSrc.includes('Không hàng rào, đặt sát cạnh nhau'), false, 'Cluttered plot copy must be removed from Shop');
+  assert.ok(mapSrc.includes('FactoryConveyorFx'), 'Map must render animated conveyor belt while crafting');
+  assert.ok(mapSrc.includes('ConstructionSiteFx'), 'Map must render animated construction crew while building');
+  assert.ok(mapSrc.includes('et-belt-scroll'), 'Map CSS must define et-belt-scroll animation');
+  assert.ok(mapSrc.includes('et-hammer-swing'), 'Map CSS must define et-hammer-swing animation');
+  assert.ok(ESSAY_TOWN_PLOT_ITEM.buildSeconds <= 10, 'Plots must build quickly (<= 10s)');
+  assert.ok(ESSAY_TOWN_BUILDINGS[0].buildSeconds >= 30, 'Factories must take longer to build (>= 30s)');
+  assert.ok(ESSAY_TOWN_DECORATIONS.every(d => d.buildSeconds >= 3 && d.buildSeconds <= 30), 'Decorations build times must be 3s-30s');
+  assert.equal(formatBuildDuration(5), '5 giây');
+  assert.equal(formatBuildDuration(60), '1 phút');
+  assert.equal(formatBuildDuration(90), '1 phút 30 giây');
   assert.ok(mapSrc.includes('CropWateringActionFx'), 'EssayTownIsoMap.jsx must animate farmer watering crops');
   assert.ok(mapSrc.includes('EggCollectActionFx'), 'EssayTownIsoMap.jsx must animate egg collection');
   assert.equal(mapSrc.includes('SmallDecorationSvg'), false, 'Primitive SVG decorations must be replaced with real .webp');

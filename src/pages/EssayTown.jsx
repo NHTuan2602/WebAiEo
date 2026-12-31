@@ -27,7 +27,8 @@ import {
   ESSAY_TOWN_GUIDED_TUTORIAL,
   ESSAY_TOWN_PLOT_ITEM,
   ESSAY_TOWN_PRODUCTS,
-  ESSAY_TOWN_ZONES
+  ESSAY_TOWN_ZONES,
+  formatBuildDuration
 } from '../constants/essayTownData';
 import EssayTownIsoMap, { ChibiAvatarSvg } from '../components/essaytown/EssayTownIsoMap';
 import EssayTownShopPanel from '../components/essaytown/EssayTownShopPanel';
@@ -185,19 +186,20 @@ export default function EssayTown({
 
   const buildBagEntries = useMemo(() => {
     const bag = profile?.buildBag || {};
+    const isTutorialFast = !profile?.tutorialDone;
     return Object.entries(bag)
       .filter(([, qty]) => Number(qty) > 0)
       .map(([itemId, qty]) => {
         if (itemId === ESSAY_TOWN_PLOT_ITEM.id) {
-          return { itemId, qty: Number(qty), label: ESSAY_TOWN_PLOT_ITEM.label, desc: ESSAY_TOWN_PLOT_ITEM.desc, buildSeconds: ESSAY_TOWN_PLOT_ITEM.buildSeconds, thumb: ESSAY_TOWN_SPRITES.plot_soil_empty };
+          return { itemId, qty: Number(qty), label: ESSAY_TOWN_PLOT_ITEM.label, desc: ESSAY_TOWN_PLOT_ITEM.desc, buildSeconds: isTutorialFast ? 2 : ESSAY_TOWN_PLOT_ITEM.buildSeconds, thumb: ESSAY_TOWN_SPRITES.plot_soil_empty };
         }
         const fac = ESSAY_TOWN_BUILDINGS.find(b => b.id === itemId);
         if (fac) {
           const thumbKey = fac.id.startsWith('zone2_') || fac.id.startsWith('zone3_') ? fac.id : `factory_${fac.id.replace('_factory', '')}`;
-          return { itemId, qty: Number(qty), label: fac.label, desc: 'Nhà máy sản xuất (đặt lên bản đồ rồi nâng cấp bằng Bài Luận)', buildSeconds: !profile?.tutorialDone ? 2 : (fac.buildSeconds || 15), thumb: ESSAY_TOWN_SPRITES[thumbKey] };
+          return { itemId, qty: Number(qty), label: fac.label, desc: 'Nhà máy chế biến nông sản.', buildSeconds: isTutorialFast ? 2 : (fac.buildSeconds || 45), thumb: ESSAY_TOWN_SPRITES[thumbKey] };
         }
         const deco = ESSAY_TOWN_DECORATIONS.find(d => d.id === itemId);
-        return { itemId, qty: Number(qty), label: deco?.label || itemId, desc: deco?.desc || '', buildSeconds: deco?.buildSeconds || 15, thumb: ESSAY_TOWN_SPRITES[itemId] };
+        return { itemId, qty: Number(qty), label: deco?.label || itemId, desc: deco?.desc || '', buildSeconds: isTutorialFast ? 2 : (deco?.buildSeconds || 5), thumb: ESSAY_TOWN_SPRITES[itemId] };
       });
   }, [profile]);
   const totalBagCount = useMemo(() => buildBagEntries.reduce((s, x) => s + x.qty, 0), [buildBagEntries]);
@@ -585,7 +587,7 @@ export default function EssayTown({
     if (data.placedType === 'factory' && itemId === 'juice_factory' && activeTutStep?.id === 'tut_place_factory') {
       setTutorialStep(5);
     }
-    notify(`Đã bắt đầu xây (${data.buildSeconds || 15}s)! Chờ đếm ngược hoàn tất nhé.`);
+    notify(`Đã điều đội thi công (xây xong sau ${formatBuildDuration(data.buildSeconds)})!`);
   };
 
   const handleMoveLayout = async (kind, id, x, y) => {
@@ -1321,7 +1323,8 @@ export default function EssayTown({
                             </div>
                             <div className="min-w-0">
                               <p className="font-extrabold text-sm">{entry.label} <span className="text-[#0369a1]">x{entry.qty}</span></p>
-                              <p className="text-[#6d4c41]">{entry.desc} · Xây {entry.buildSeconds}s</p>
+                              <p className="text-[#6d4c41]">{entry.desc}</p>
+                              <p className="text-[11px] font-bold text-[#92400e]">Thời gian xây: {formatBuildDuration(entry.buildSeconds)}</p>
                             </div>
                           </div>
                           <button
