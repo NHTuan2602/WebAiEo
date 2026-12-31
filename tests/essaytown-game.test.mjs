@@ -261,6 +261,21 @@ test('EssayTown v2 LIVE RBAC lock, super-admin toggle & reset-test', async () =>
     assert.equal(tutDone.status, 200);
     assert.equal(tutDone.json.profile.tutorialDone, true);
 
+    // Replaying tutorial via /tutorial/start resets tutorialDone=false so 2s timer activates again
+    const tutStart = await httpJson(srv.baseUrl, '/api/sync/essaytown/tutorial/start', {
+      method: 'POST',
+      cookie: adminCookie
+    });
+    assert.equal(tutStart.status, 200);
+    assert.equal(tutStart.json.profile.tutorialDone, false);
+    const fastPlant = await httpJson(srv.baseUrl, '/api/sync/essaytown/plots/plant', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { plotId: 'plot_1', seedId: 'tomato' }
+    });
+    assert.equal(fastPlant.status, 200);
+    assert.equal(fastPlant.json.growSeconds, 2, 'Replay tutorial plant must take 2 seconds');
+
     // Super-admin CAN toggle studentAccess on/off
     const aToggleOn = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/config', {
       method: 'POST',

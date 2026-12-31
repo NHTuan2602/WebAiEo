@@ -179,7 +179,7 @@ export default function EssayTown({
 
   useEffect(() => {
     if (!hasActiveTimer) return undefined;
-    const timer = setTimeout(() => setNowMs(Date.now()), 1000);
+    const timer = setTimeout(() => setNowMs(Date.now()), 500);
     return () => clearTimeout(timer);
   }, [hasActiveTimer, nowMs]);
 
@@ -261,7 +261,7 @@ export default function EssayTown({
     setBusy(false);
     if (ok) {
       setState(prev => ({ ...prev, profile: data.profile }));
-      setDockOpen(true);
+      setDockOpen(false);
       setTutorialStep(0);
       notify('Chào mừng bạn đến với Thị trấn EssayTown!');
     }
@@ -319,9 +319,23 @@ export default function EssayTown({
     setSelectedSentenceId(data.essays?.[0]?.sentences?.[0]?.id || '');
     setViewedZoneId('zone_1');
     setLastGrade(null);
-    setDockOpen(true);
+    setDockOpen(false);
     setTutorialStep(0);
     notify('Đã reset thị trấn test về Lv.1.');
+  };
+
+  const handleStartGuidedTutorial = async () => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/tutorial/start', { method: 'POST' });
+    setBusy(false);
+    if (ok && data?.profile) {
+      setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    }
+    setViewedZoneId('zone_1');
+    setDockOpen(false);
+    setActiveModal(null);
+    setTutorialStep(0);
+    notify('Bắt đầu hướng dẫn 7 bước (thời gian trồng/xây/chế biến: 2 giây)!');
   };
 
   const handleSubmitSentence = async (sentenceId, text) => {
@@ -922,9 +936,10 @@ export default function EssayTown({
         <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
           <button
             type="button"
-            onClick={() => { setDockOpen(true); setViewedZoneId('zone_1'); setTutorialStep(0); }}
+            disabled={busy}
+            onClick={handleStartGuidedTutorial}
             className={pillCls}
-            title="Xem lại hướng dẫn chơi"
+            title="Chạy lại hướng dẫn 7 bước (tốc độ 2 giây)"
           >
             <HelpCircle className="w-3.5 h-3.5 text-[#0284c7]" /> Hướng dẫn
           </button>

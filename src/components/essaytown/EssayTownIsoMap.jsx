@@ -1449,7 +1449,7 @@ export default function EssayTownIsoMap({
                   }}
                   className="w-full flex items-center justify-between px-3 py-2 rounded-xl border-2 border-[#4e342e]/25 bg-white hover:bg-[#dcfce7] disabled:opacity-45 text-xs font-bold"
                 >
-                  <span>{s.label} ({s.growSeconds}s)</span>
+                  <span>{s.label} ({!town?.tutorialDone ? 2 : s.growSeconds}s)</span>
                   <span className="px-2 py-0.5 rounded-full bg-[#fef0ca] border border-[#4e342e]/30 tabular-nums">Có: {qty}</span>
                 </button>
               );

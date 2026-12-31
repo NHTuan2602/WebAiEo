@@ -1408,6 +1408,20 @@ export async function handleEssayTownRequest({
       return true;
     }
 
+    // 7a. POST /essaytown/tutorial/start (allows staff or Lv.1 players to replay 2s guided tutorial)
+    if (req.method === 'POST' && reqUrl === '/essaytown/tutorial/start') {
+      if (!isStaff && (Number(profile.townLevel || 1) > 1 || (profile.completedEssays || []).length > 0)) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Hướng dẫn nhanh 2 giây chỉ dành cho tài khoản mới Lv.1 hoặc Admin/Giáo viên.' });
+        return true;
+      }
+      profile.tutorialDone = false;
+      if (!profile.seeds || typeof profile.seeds !== 'object') profile.seeds = {};
+      profile.seeds.tomato = Math.max(1, Number(profile.seeds.tomato || 0));
+      save();
+      sendJsonResponse(res, 200, { ok: true, profile, stats: computeProfileStats(profile) });
+      return true;
+    }
+
     // 7b. POST /essaytown/tutorial/complete (persists NPC guided tutorial completion)
     if (req.method === 'POST' && reqUrl === '/essaytown/tutorial/complete') {
       profile.tutorialDone = true;
