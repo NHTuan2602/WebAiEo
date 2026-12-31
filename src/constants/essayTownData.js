@@ -10,6 +10,22 @@
 // Zero em-dash policy in all strings.
 // ==========================================
 
+import {
+  ZONE_MANIFESTS,
+  ZONE_MANIFEST_BY_ID,
+  buildLegacyLayoutRects,
+  buildLegacyMapNodes,
+  buildLegacyReservedObstacles,
+  buildLegacyStarterHouses,
+  buildLegacyZoneStarterPlots,
+  buildLegacyZonesList,
+  getLibraryLandmarkFromManifests,
+  getZoneManifest
+} from './zones/index.js';
+import { isPositionUnlocked } from '../services/zoneExpansionService.js';
+
+export { ZONE_MANIFESTS, ZONE_MANIFEST_BY_ID, getZoneManifest };
+
 export const ESSAY_TOWN_SCHEMA_VERSION = 3;
 export const ESSAY_TOWN_ENERGY_MAX = 50;
 export const ESSAY_TOWN_ENERGY_REGEN_MS = 60_000;
@@ -27,7 +43,8 @@ export const ESSAY_TOWN_ENERGY_ITEMS = {
   fruit_smoothie: { id: 'fruit_smoothie', label: 'Fruit Smoothie', energyGain: 20, fullRefill: false, cost: 45, type: 'energy', desc: 'Restores +20 Energy instantly.' },
   energy_drink: { id: 'energy_drink', label: 'Energy Drink', energyGain: 35, fullRefill: false, cost: 75, type: 'energy', desc: 'Restores +35 Energy instantly.' },
   power_bento: { id: 'power_bento', label: 'Power Bento', energyGain: 50, fullRefill: true, cost: 110, type: 'energy', desc: 'Refills Energy to full 50/50.' },
-  speed_fertilizer: { id: 'speed_fertilizer', label: 'Speed Fertilizer', energyGain: 0, fullRefill: false, cost: 30, type: 'fertilizer', desc: 'Finishes any growing crop immediately.' }
+  speed_fertilizer: { id: 'speed_fertilizer', label: 'Speed Fertilizer', energyGain: 0, fullRefill: false, cost: 30, type: 'fertilizer', desc: 'Finishes any growing crop immediately.' },
+  expansion_coupon: { id: 'expansion_coupon', label: 'Land Expansion Deed', energyGain: 0, fullRefill: false, cost: 350, type: 'coupon', desc: 'Unlocks any eligible locked chunk for free.' }
 };
 
 export const ESSAY_TOWN_RESOURCES = {
@@ -36,40 +53,9 @@ export const ESSAY_TOWN_RESOURCES = {
   stone: { id: 'stone', label: 'Quarry Stone', energyCost: 7, yieldQty: 2, xpReward: 15, respawnSeconds: 120, sellPrice: 8, color: '#64748b', nodeSprite: 'node_stone' }
 };
 
-export const ESSAY_TOWN_MAP_NODES = [
-  // Town 1 (Sunvale Valley) regenerating perimeter nodes (non-overlapping with buildings/roads)
-  { id: 'z1_wood_1', zoneId: 'zone_1', resourceId: 'wood', x: 145, y: 205, w: 108, h: 118 },
-  { id: 'z1_wood_2', zoneId: 'zone_1', resourceId: 'wood', x: 165, y: 405, w: 108, h: 118 },
-  { id: 'z1_wood_3', zoneId: 'zone_1', resourceId: 'wood', x: 1555, y: 185, w: 108, h: 118 },
-  { id: 'z1_wood_4', zoneId: 'zone_1', resourceId: 'wood', x: 1550, y: 365, w: 108, h: 118 },
-  { id: 'z1_stone_1', zoneId: 'zone_1', resourceId: 'stone', x: 290, y: 160, w: 106, h: 86 },
-  { id: 'z1_stone_2', zoneId: 'zone_1', resourceId: 'stone', x: 1380, y: 135, w: 106, h: 86 },
-  { id: 'z1_stone_3', zoneId: 'zone_1', resourceId: 'stone', x: 160, y: 805, w: 106, h: 86 },
-  { id: 'z1_grass_1', zoneId: 'zone_1', resourceId: 'grass', x: 145, y: 605, w: 94, h: 80 },
-  { id: 'z1_grass_2', zoneId: 'zone_1', resourceId: 'grass', x: 300, y: 825, w: 94, h: 80 },
-  { id: 'z1_grass_3', zoneId: 'zone_1', resourceId: 'grass', x: 1565, y: 815, w: 94, h: 80 },
-  { id: 'z1_grass_4', zoneId: 'zone_1', resourceId: 'grass', x: 585, y: 125, w: 94, h: 80 },
-  // Town 2 (Harbor Bay - New Land)
-  { id: 'z2_wood_1', zoneId: 'zone_2', resourceId: 'wood', x: 135, y: 455, w: 108, h: 118 },
-  { id: 'z2_stone_1', zoneId: 'zone_2', resourceId: 'stone', x: 1510, y: 505, w: 106, h: 86 },
-  { id: 'z2_grass_1', zoneId: 'zone_2', resourceId: 'grass', x: 215, y: 765, w: 94, h: 80 },
-  // Town 3 (Autumn Orchard)
-  { id: 'z3_wood_1', zoneId: 'zone_3', resourceId: 'wood', x: 185, y: 595, w: 108, h: 118 },
-  { id: 'z3_stone_1', zoneId: 'zone_3', resourceId: 'stone', x: 1485, y: 410, w: 106, h: 86 },
-  { id: 'z3_grass_1', zoneId: 'zone_3', resourceId: 'grass', x: 325, y: 720, w: 94, h: 80 }
-];
+export const ESSAY_TOWN_MAP_NODES = buildLegacyMapNodes();
 
-export const ESSAY_TOWN_LIBRARY_LANDMARK = {
-  id: 'town_library',
-  zoneId: 'zone_1',
-  label: 'Town Library',
-  desc: 'Review completed essays, writing stats, and polish sentences.',
-  sprite: 'building_library',
-  x: 912,
-  y: 355,
-  w: 162,
-  h: 154
-};
+export const ESSAY_TOWN_LIBRARY_LANDMARK = getLibraryLandmarkFromManifests();
 
 export function getXpForLevel(level) {
   const lv = Math.max(1, Math.floor(Number(level) || 1));
@@ -131,53 +117,7 @@ export function formatGrowDuration(seconds) {
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
-export const ESSAY_TOWN_ZONES = [
-  {
-    id: 'zone_1',
-    order: 1,
-    name: 'Town 1: Sunvale Valley',
-    shortName: 'Town 1: Sunvale',
-    desc: 'Sunny farming valley with the central Library, 10 factories, 5 villager cottages, and regenerating resource groves.',
-    requiredEssays: 0,
-    requiredZoneId: null,
-    unlockCost: 0,
-    totalEssays: 15
-  },
-  {
-    id: 'zone_2',
-    order: 2,
-    name: 'Town 2: Harbor Bay - New Land',
-    shortName: 'Town 2: Harbor Bay',
-    desc: 'Unlocked after finishing 15/15 essays in Sunvale Valley! Features Tea House (Lv.16) and Berry Jam Mill (Lv.17).',
-    requiredEssays: 15,
-    requiredZoneId: 'zone_1',
-    unlockCost: 0,
-    totalEssays: 2
-  },
-  {
-    id: 'zone_3',
-    order: 3,
-    name: 'Town 3: Seagull Pier',
-    shortName: 'Town 3: Pier',
-    desc: 'Coastal fishing pier with Cargo Ship (Lv.18) and Sushi & Seafood Bistro (Lv.19).',
-    requiredEssays: 2,
-    requiredZoneId: 'zone_2',
-    unlockCost: 2400,
-    totalEssays: 2
-  },
-  {
-    id: 'zone_4',
-    order: 4,
-    name: 'Town 4: Sakura Springs',
-    shortName: 'Town 4: Sakura',
-    desc: 'Dreamy cherry blossom valley across the red bridge (Coming Soon).',
-    requiredEssays: 19,
-    requiredZoneId: 'zone_3',
-    unlockCost: 5000,
-    totalEssays: 0,
-    comingSoon: true
-  }
-];
+export const ESSAY_TOWN_ZONES = buildLegacyZonesList();
 
 export const ESSAY_TOWN_SEEDS = {
   wheat: { id: 'wheat', label: 'Wheat Seeds', cropProductId: 'wheat', cost: 6, growSeconds: 30, unlockedAtLevel: 1, color: '#eab308' },
@@ -191,9 +131,11 @@ export const ESSAY_TOWN_SEEDS = {
 };
 
 export const ESSAY_TOWN_LIVESTOCK = {
-  chicken: { id: 'chicken', label: 'Coop Hen', cost: 45, maxCount: 6, productId: 'egg', feedSeed: 'wheat', color: '#fef08a', unlockedAtLevel: 1 },
-  cow: { id: 'cow', label: 'Dairy Cow', cost: 90, maxCount: 4, productId: 'milk', feedSeed: 'wheat', color: '#ffffff', unlockedAtLevel: 4 },
-  sheep: { id: 'sheep', label: 'Fluffy Sheep', cost: 140, maxCount: 4, productId: 'wool', feedSeed: 'cotton', color: '#e2e8f0', unlockedAtLevel: 7 }
+  chicken: { id: 'chicken', label: 'Chicken Coop', cost: 45, maxCount: 6, productId: 'egg', feedCrop: 'wheat', produceSeconds: 45, color: '#fef08a', unlockedAtLevel: 1 },
+  cow: { id: 'cow', label: 'Dairy Barn', cost: 90, maxCount: 4, productId: 'milk', feedCrop: 'wheat', produceSeconds: 60, color: '#ffffff', unlockedAtLevel: 4 },
+  sheep: { id: 'sheep', label: 'Sheep Farm', cost: 140, maxCount: 4, productId: 'wool', feedCrop: 'carrot', produceSeconds: 75, color: '#e2e8f0', unlockedAtLevel: 6 },
+  pig: { id: 'pig', label: 'Pig Farm', cost: 180, maxCount: 4, productId: 'bacon', feedCrop: 'corn', produceSeconds: 90, color: '#fbcfe8', unlockedAtLevel: 7 },
+  bee: { id: 'bee', label: 'Beehive Apiary', cost: 220, maxCount: 4, productId: 'honey', feedCrop: 'sugarcane', produceSeconds: 105, color: '#fde047', unlockedAtLevel: 8 }
 };
 
 export const ESSAY_TOWN_PRODUCTS = {
@@ -214,6 +156,8 @@ export const ESSAY_TOWN_PRODUCTS = {
   egg: { id: 'egg', label: 'Farm Egg', sellPrice: 12, category: 'livestock', color: '#fde68a' },
   milk: { id: 'milk', label: 'Fresh Milk', sellPrice: 18, category: 'livestock', color: '#f8fafc' },
   wool: { id: 'wool', label: 'Soft Wool', sellPrice: 24, category: 'livestock', color: '#e2e8f0' },
+  bacon: { id: 'bacon', label: 'Farm Bacon', sellPrice: 28, category: 'livestock', color: '#fb7185' },
+  honey: { id: 'honey', label: 'Golden Honeycomb', sellPrice: 32, category: 'livestock', color: '#facc15' },
   // Town 1 Factory crafted goods
   tomato_juice: { id: 'tomato_juice', label: 'Tomato Juice', sellPrice: 22, category: 'factory', factoryId: 'juice_factory', color: '#dc2626' },
   canned_tomato: { id: 'canned_tomato', label: 'Canned Tomato', sellPrice: 28, category: 'factory', factoryId: 'can_factory', color: '#b91c1c' },
@@ -235,7 +179,10 @@ export const ESSAY_TOWN_PRODUCTS = {
   berry_jam: { id: 'berry_jam', label: 'Berry Jam', sellPrice: 66, category: 'factory', factoryId: 'zone2_jam_house', color: '#9333ea' },
   export_crate: { id: 'export_crate', label: 'Export Crate', sellPrice: 74, category: 'factory', factoryId: 'zone3_cargo_ship', color: '#0284c7' },
   sushi_platter: { id: 'sushi_platter', label: 'Sushi Platter', sellPrice: 90, category: 'factory', factoryId: 'zone3_harbor_market', color: '#f43f5e' },
-  seafood_platter: { id: 'seafood_platter', label: 'Seafood Basket', sellPrice: 86, category: 'factory', factoryId: 'zone3_harbor_market', color: '#0d9488' }
+  seafood_platter: { id: 'seafood_platter', label: 'Seafood Basket', sellPrice: 86, category: 'factory', factoryId: 'zone3_harbor_market', color: '#0d9488' },
+  // Zone 4 Sakura Springs specialty crafted goods
+  sakura_mochi: { id: 'sakura_mochi', label: 'Sakura Mochi', sellPrice: 96, category: 'factory', factoryId: 'zone4_mochi_house', color: '#f472b6' },
+  sakura_tea: { id: 'sakura_tea', label: 'Blossom Tea', sellPrice: 102, category: 'factory', factoryId: 'zone4_onsen_spa', color: '#ec4899' }
 };
 
 export const ESSAY_TOWN_FACTORY_LEVELS = {
@@ -260,7 +207,10 @@ export const ESSAY_TOWN_BUILDINGS = [
   { id: 'zone2_jam_house', zoneId: 'zone_2', type: 'factory', level: 17, shopCost: 650, buildSeconds: 270, label: 'Berry Jam Mill', inputProductId: 'cacao', inputQty: 2, craftSeconds: 65, productId: 'berry_jam', essayId: 'z2_e02_vineyard_winery', buildMaterials: { wood: 8, stone: 6, grass: 6 }, color: '#a855f7' },
   // Zone 3 playable landmarks (fed by Pier Fishing Minigame)
   { id: 'zone3_cargo_ship', zoneId: 'zone_3', type: 'factory', level: 18, shopCost: 800, buildSeconds: 300, label: 'Cargo Ship', inputProductId: 'fish_mackerel', inputQty: 2, craftSeconds: 65, productId: 'export_crate', essayId: 'z3_e01_cargo_ship', buildMaterials: { wood: 10, stone: 6, grass: 4 }, color: '#0284c7' },
-  { id: 'zone3_harbor_market', zoneId: 'zone_3', type: 'factory', level: 19, shopCost: 950, buildSeconds: 330, label: 'Sushi Bistro', inputProductId: 'fish_salmon', inputQty: 2, craftSeconds: 60, productId: 'sushi_platter', essayId: 'z3_e02_seafood_bistro', buildMaterials: { wood: 10, stone: 8, grass: 6 }, color: '#f43f5e' }
+  { id: 'zone3_harbor_market', zoneId: 'zone_3', type: 'factory', level: 19, shopCost: 950, buildSeconds: 330, label: 'Sushi Bistro', inputProductId: 'fish_salmon', inputQty: 2, craftSeconds: 60, productId: 'sushi_platter', essayId: 'z3_e02_seafood_bistro', buildMaterials: { wood: 10, stone: 8, grass: 6 }, color: '#f43f5e' },
+  // Zone 4 playable landmarks (Sakura Springs)
+  { id: 'zone4_mochi_house', zoneId: 'zone_4', type: 'factory', level: 20, shopCost: 1100, buildSeconds: 300, label: 'Mochi House', inputProductId: 'wheat', inputQty: 2, craftSeconds: 60, productId: 'sakura_mochi', essayId: 'z4_e01_sakura_heritage', buildMaterials: { wood: 10, stone: 8, grass: 8 }, color: '#ec4899' },
+  { id: 'zone4_onsen_spa', zoneId: 'zone_4', type: 'factory', level: 21, shopCost: 1250, buildSeconds: 330, label: 'Onsen Tea Spa', inputProductId: 'matcha_tea', inputQty: 1, craftSeconds: 65, productId: 'sakura_tea', essayId: 'z4_e02_wellbeing_nature', buildMaterials: { wood: 12, stone: 10, grass: 8 }, color: '#db2777' }
 ];
 
 export const ESSAY_TOWN_RESIDENTS = [
@@ -287,28 +237,18 @@ export const ESSAY_TOWN_PLOT_ITEM = {
   label: 'Farm Plot',
   cost: 40,
   buildSeconds: 5,
-  maxExtraPlots: 11,
+  maxExtraPlots: 23,
   desc: 'Expand your farmland soil.',
   sprite: 'plot_soil_empty',
   w: 128,
   h: 80
 };
 
-export const ESSAY_TOWN_DEFAULT_PLOTS = [
-  { id: 'plot_1', zoneId: 'zone_1', x: 256, y: 620, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
-];
+export const ESSAY_TOWN_DEFAULT_PLOTS = getZoneManifest('zone_1').starterEntities.plots.map(p => ({ ...p }));
 
-export const ESSAY_TOWN_ZONE_STARTER_PLOTS = {
-  zone_2: [
-    { id: 'z2_plot_1', zoneId: 'zone_2', x: 256, y: 608, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
-  ]
-};
+export const ESSAY_TOWN_ZONE_STARTER_PLOTS = buildLegacyZoneStarterPlots();
 
-export const ESSAY_TOWN_STARTER_HOUSES = {
-  zone_1: { id: 'starter_house_z1', zoneId: 'zone_1', label: 'Town Hall Cottage', desc: 'Your Sunvale starter home. Click to open your active essay.', sprite: 'starter_house_z1', x: 745, y: 125, w: 175, h: 170 },
-  zone_2: { id: 'starter_house_z2', zoneId: 'zone_2', label: 'Harbor Lodge', desc: 'Your Harbor Bay starter home.', sprite: 'starter_house_z2', x: 200, y: 210, w: 178, h: 172 },
-  zone_3: { id: 'starter_house_z3', zoneId: 'zone_3', label: 'Pier Boathouse', desc: 'Your Seagull Pier starter home.', sprite: 'starter_house_z3', x: 1410, y: 655, w: 178, h: 172 }
-};
+export const ESSAY_TOWN_STARTER_HOUSES = buildLegacyStarterHouses();
 
 // Shared placement bounds, canonical rects & collision validation (Client + Server match 100%)
 export const ESSAY_TOWN_WORLD_BOUNDS = {
@@ -318,50 +258,9 @@ export const ESSAY_TOWN_WORLD_BOUNDS = {
   maxY: 910
 };
 
-export const ESSAY_TOWN_RESERVED_OBSTACLES = {
-  zone_1: [
-    { id: 'z1_pond', x: 1020, y: 530, w: 280, h: 175 },
-    { id: 'z1_gate_truck', x: 815, y: 815, w: 280, h: 195 }
-  ],
-  zone_2: [
-    { id: 'z2_river_top', x: 740, y: 80, w: 280, h: 410 },
-    { id: 'z2_bridge_river', x: 790, y: 480, w: 230, h: 520 },
-    { id: 'z2_truck', x: 495, y: 780, w: 145, h: 130 }
-  ],
-  zone_3: [
-    { id: 'z3_ocean_top', x: 100, y: 80, w: 1600, h: 120 },
-    { id: 'z3_truck', x: 710, y: 775, w: 145, h: 130 }
-  ]
-};
+export const ESSAY_TOWN_RESERVED_OBSTACLES = buildLegacyReservedObstacles();
 
-export const ESSAY_TOWN_DEFAULT_LAYOUT_RECTS = {
-  // Zone 1 factories (10 total)
-  juice_factory: { zoneId: 'zone_1', x: 452, y: 248, w: 192, h: 191 },
-  can_factory: { zoneId: 'zone_1', x: 660, y: 288, w: 190, h: 186 },
-  bakery_factory: { zoneId: 'zone_1', x: 422, y: 432, w: 185, h: 186 },
-  dairy_factory: { zoneId: 'zone_1', x: 1190, y: 268, w: 185, h: 184 },
-  fries_factory: { zoneId: 'zone_1', x: 652, y: 638, w: 184, h: 174 },
-  candy_factory: { zoneId: 'zone_1', x: 1228, y: 695, w: 178, h: 168 },
-  tailor_factory: { zoneId: 'zone_1', x: 1408, y: 472, w: 176, h: 171 },
-  wind_mill_factory: { zoneId: 'zone_1', x: 268, y: 315, w: 160, h: 186 },
-  roastery_factory: { zoneId: 'zone_1', x: 1388, y: 240, w: 158, h: 168 },
-  grand_station_factory: { zoneId: 'zone_1', x: 842, y: 585, w: 174, h: 162 },
-  // Zone 2 & 3 landmarks
-  zone2_tea_house: { zoneId: 'zone_2', x: 350, y: 315, w: 295, h: 276 },
-  zone2_jam_house: { zoneId: 'zone_2', x: 1165, y: 335, w: 295, h: 275 },
-  zone3_cargo_ship: { zoneId: 'zone_3', x: 430, y: 185, w: 320, h: 335 },
-  zone3_harbor_market: { zoneId: 'zone_3', x: 1095, y: 515, w: 296, h: 290 },
-  // Residents (zone_1)
-  res_milo: { zoneId: 'zone_1', x: 525, y: 808, w: 152, h: 169 },
-  res_pip: { zoneId: 'zone_1', x: 1088, y: 742, w: 148, h: 141 },
-  res_bina: { zoneId: 'zone_1', x: 1412, y: 642, w: 146, h: 157 },
-  res_barnaby: { zoneId: 'zone_1', x: 1574, y: 602, w: 142, h: 139 },
-  res_flora: { zoneId: 'zone_1', x: 1405, y: 782, w: 140, h: 144 },
-  // Pastures (zone_1)
-  pasture_chicken: { zoneId: 'zone_1', x: 952, y: 96, w: 150, h: 109 },
-  pasture_cow: { zoneId: 'zone_1', x: 1122, y: 138, w: 162, h: 108 },
-  pasture_sheep: { zoneId: 'zone_1', x: 1032, y: 248, w: 150, h: 102 }
-};
+export const ESSAY_TOWN_DEFAULT_LAYOUT_RECTS = buildLegacyLayoutRects();
 
 export function getEssayTownItemFootprint(kind, id) {
   if (kind === 'plot' || id === ESSAY_TOWN_PLOT_ITEM.id) {
@@ -411,12 +310,24 @@ export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed',
   if (!Number.isFinite(numX) || !Number.isFinite(numY)) {
     return { ok: false, reason: 'Invalid coordinates.' };
   }
-  if (zoneId === 'zone_3' && kind === 'plot') {
-    return { ok: false, reason: 'Seagull Pier is a fishing dock. Click the Pier to fish instead of placing soil plots.' };
+  const zoneManifest = getZoneManifest(zoneId);
+  if (zoneManifest.allowsPlots === false && kind === 'plot') {
+    return { ok: false, reason: `${zoneManifest.shortName} does not allow soil plots.` };
   }
   const b = ESSAY_TOWN_WORLD_BOUNDS;
   if (numX < b.minX || numY < b.minY || numX + numW > b.maxX || numY + numH > b.maxY) {
     return { ok: false, reason: 'Cannot place outside map boundaries!' };
+  }
+  if (profile) {
+    const chunkCheck = isPositionUnlocked(zoneId, numX, numY, numW, numH, profile.unlockedChunksByZone);
+    if (!chunkCheck.ok) {
+      return {
+        ok: false,
+        code: 'CHUNK_LOCKED',
+        chunkId: chunkCheck.lockedChunk?.id,
+        reason: `Locked area! Expand "${chunkCheck.lockedChunk?.label || 'this land'}" first.`
+      };
+    }
   }
   const fp = getEssayTownItemFootprint(kind, id);
   const box = toInnerBox(numX, numY, numW, numH, fp.padX, fp.padY);
@@ -583,8 +494,8 @@ export const ESSAY_TOWN_ESSAYS = [
     level: 1,
     order: 1,
     topic: 'Education',
-    title: 'Bài 1: Giáo dục & Học phí Đại học (Nhà máy Nước ép)',
-    shortTitle: 'Lv.1 · Giáo dục',
+    title: 'Essay 1: University Tuition & Education (Tomato Juice Mill)',
+    shortTitle: 'Lv.1 · Education',
     unlockCost: 0,
     rewardType: 'factory',
     buildingId: 'juice_factory',
@@ -674,8 +585,8 @@ export const ESSAY_TOWN_ESSAYS = [
     level: 2,
     order: 2,
     topic: 'Health',
-    title: 'Bài 2: Sức khỏe Cộng đồng & Thể thao (Xưởng Lon Cà chua)',
-    shortTitle: 'Lv.2 · Sức khỏe',
+    title: 'Essay 2: Public Health & Sports (Canning Plant)',
+    shortTitle: 'Lv.2 · Health',
     unlockCost: 35,
     rewardType: 'factory',
     buildingId: 'can_factory',
@@ -765,8 +676,8 @@ export const ESSAY_TOWN_ESSAYS = [
     level: 3,
     order: 3,
     topic: 'Environment',
-    title: 'Bài 3: Năng lượng Sạch & Bảo vệ Môi trường (Tiệm Bánh Mì)',
-    shortTitle: 'Lv.3 · Môi trường',
+    title: 'Essay 3: Clean Energy & Environment (Artisan Bakery)',
+    shortTitle: 'Lv.3 · Environment',
     unlockCost: 55,
     rewardType: 'factory',
     buildingId: 'bakery_factory',
@@ -856,8 +767,8 @@ export const ESSAY_TOWN_ESSAYS = [
     level: 4,
     order: 4,
     topic: 'Technology',
-    title: 'Bài 4: Trí tuệ Nhân tạo & Giáo dục (Xưởng Phô mai)',
-    shortTitle: 'Lv.4 · Công nghệ',
+    title: 'Essay 4: AI & Modern Education (Dairy Factory)',
+    shortTitle: 'Lv.4 · Technology',
     unlockCost: 80,
     rewardType: 'factory',
     buildingId: 'dairy_factory',
@@ -947,8 +858,8 @@ export const ESSAY_TOWN_ESSAYS = [
     level: 5,
     order: 5,
     topic: 'Work & Career',
-    title: 'Bài 5: Làm việc Từ xa & Cân bằng Cuộc sống (Tiệm Khoai Tây)',
-    shortTitle: 'Lv.5 · Công việc',
+    title: 'Essay 5: Remote Work & Balance (Fries Kitchen)',
+    shortTitle: 'Lv.5 · Work',
     unlockCost: 105,
     rewardType: 'factory',
     buildingId: 'fries_factory',
@@ -1038,8 +949,8 @@ export const ESSAY_TOWN_ESSAYS = [
     level: 6,
     order: 6,
     topic: 'Society & Family',
-    title: 'Bài 6: Khoảng cách Thế hệ & Gia đình (Xưởng Đường & Kẹo Ngọt)',
-    shortTitle: 'Lv.6 · Xã hội',
+    title: 'Essay 6: Generation Gap & Family (Candy Shop)',
+    shortTitle: 'Lv.6 · Society',
     unlockCost: 130,
     rewardType: 'factory',
     buildingId: 'candy_factory',
@@ -1129,8 +1040,8 @@ export const ESSAY_TOWN_ESSAYS = [
     level: 7,
     order: 7,
     topic: 'Culture & Media',
-    title: 'Bài 7: Bảo tồn Văn hóa & Truyền thông (Xưởng Dệt May)',
-    shortTitle: 'Lv.7 · Văn hóa',
+    title: 'Essay 7: Culture & Media Preservation (Tailor Studio)',
+    shortTitle: 'Lv.7 · Culture',
     unlockCost: 155,
     rewardType: 'factory',
     buildingId: 'tailor_factory',
@@ -1220,8 +1131,8 @@ export const ESSAY_TOWN_ESSAYS = [
     level: 8,
     order: 8,
     topic: 'Transport',
-    title: 'Bài 8: Giao thông Công cộng (Cư dân #1: Mèo Milo)',
-    shortTitle: 'Lv.8 · Giao thông',
+    title: 'Essay 8: Public Transport (Villager #1: Milo)',
+    shortTitle: 'Lv.8 · Transport',
     unlockCost: 180,
     rewardType: 'resident',
     buildingId: 'res_milo',
@@ -1311,8 +1222,8 @@ export const ESSAY_TOWN_ESSAYS = [
     level: 9,
     order: 9,
     topic: 'Tourism',
-    title: 'Bài 9: Du lịch Bền vững (Cư dân #2: Bếp Trưởng Pip)',
-    shortTitle: 'Lv.9 · Du lịch',
+    title: 'Essay 9: Sustainable Tourism (Villager #2: Chef Pip)',
+    shortTitle: 'Lv.9 · Tourism',
     unlockCost: 205,
     rewardType: 'resident',
     buildingId: 'res_pip',
@@ -1402,8 +1313,8 @@ export const ESSAY_TOWN_ESSAYS = [
     level: 10,
     order: 10,
     topic: 'Urbanization',
-    title: 'Bài 10: Đô thị hóa & Không gian Xanh (Cư dân #3: Bina)',
-    shortTitle: 'Lv.10 · Đô thị hóa',
+    title: 'Essay 10: Urbanization & Green Parks (Villager #3: Bina)',
+    shortTitle: 'Lv.10 · Urban',
     unlockCost: 230,
     rewardType: 'resident',
     buildingId: 'res_bina',
@@ -1493,8 +1404,8 @@ export const ESSAY_TOWN_ESSAYS = [
     level: 11,
     order: 11,
     topic: 'Globalisation',
-    title: 'Bài 11: Toàn cầu hóa & Thương mại Công bằng (Cư dân #4: Barnaby)',
-    shortTitle: 'Lv.11 · Toàn cầu hóa',
+    title: 'Essay 11: Globalisation & Fair Trade (Villager #4: Barnaby)',
+    shortTitle: 'Lv.11 · Global',
     unlockCost: 255,
     rewardType: 'resident',
     buildingId: 'res_barnaby',
@@ -1584,8 +1495,8 @@ export const ESSAY_TOWN_ESSAYS = [
     level: 12,
     order: 12,
     topic: 'Art & Science',
-    title: 'Bài 12: Nghệ thuật & Khoa học (Cư dân #5: Flora, Mở Vùng 2)',
-    shortTitle: 'Lv.12 · Nghệ thuật',
+    title: 'Essay 12: Art & Science Balance (Villager #5: Flora)',
+    shortTitle: 'Lv.12 · Art & Sci',
     unlockCost: 280,
     rewardType: 'resident',
     buildingId: 'res_flora',
@@ -2302,6 +2213,50 @@ export const ESSAY_TOWN_ESSAYS = [
         frameHint: 'Small actions taken today preserve ... for ...',
         keywords: ['actions', 'citizen', 'preserve', 'blue', 'seas', 'generations', 'today']
       }
+    ]
+  },
+  {
+    id: 'z4_e01_sakura_heritage',
+    level: 20,
+    zoneId: 'zone_4',
+    title: 'Lv.20 · Cultural Heritage & Festivals',
+    shortTitle: 'Lv.20 · Heritage',
+    unlockType: 'factory',
+    targetId: 'zone4_mochi_house',
+    prevEssayId: 'z3_e02_seafood_bistro',
+    unlockCost: 300,
+    deliverRewardCoins: 240,
+    sentences: [
+      { id: 'e20_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Gieo hạt nếp Sakura', productReward: 'sakura_mochi', vi: 'Các lễ hội truyền thống đóng vai trò thiết yếu trong việc bảo tồn bản sắc văn hóa dân tộc.', modelEn: 'Traditional festivals play an essential role in preserving a nation\'s cultural identity.', vocabHint: 'play an essential role, preserve cultural identity', frameHint: 'Traditional festivals play an essential role in ...', keywords: ['traditional', 'festivals', 'essential', 'role', 'preserving', 'cultural', 'identity'] },
+      { id: 'e20_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Dọn dẹp quán Mochi', productReward: 'sakura_mochi', vi: 'Tuy nhiên, lối sống hiện đại khiến giới trẻ ít quan tâm hơn đến các phong tục lâu đời.', modelEn: 'However, modern lifestyles have caused many young people to pay less attention to ancient customs.', vocabHint: 'modern lifestyles, pay less attention to, ancient customs', frameHint: 'However, modern lifestyles have caused ...', keywords: ['however', 'modern', 'lifestyles', 'young', 'people', 'attention', 'customs'] },
+      { id: 'e20_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Hấp bánh gạo nếp', productReward: 'sakura_mochi', vi: 'Lễ hội hoa anh đào giúp kết nối các thế hệ và củng cố tình làng nghĩa xóm.', modelEn: 'Cherry blossom festivals bridge generations and strengthen bonds among local communities.', vocabHint: 'bridge generations, strengthen bonds, local communities', frameHint: 'Festivals bridge generations and strengthen ...', keywords: ['festivals', 'bridge', 'generations', 'strengthen', 'bonds', 'local', 'communities'] },
+      { id: 'e20_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Gói lá anh đào', productReward: 'sakura_mochi', vi: 'Học sinh hiểu sâu hơn lịch sử đất nước thông qua các hoạt động trải nghiệm trực tiếp.', modelEn: 'Students gain a deeper understanding of national history through hands-on cultural activities.', vocabHint: 'gain a deeper understanding, hands-on activities', frameHint: 'Students gain a deeper understanding of ... through ...', keywords: ['students', 'deeper', 'understanding', 'history', 'hands-on', 'cultural', 'activities'] },
+      { id: 'e20_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Trưng bày khay Mochi', productReward: 'sakura_mochi', vi: 'Mặt khác, du lịch lễ hội mang lại nguồn thu nhập ổn định cho người dân địa phương.', modelEn: 'On the other hand, festival tourism generates steady income for local residents and artisans.', vocabHint: 'generates steady income, local residents, artisans', frameHint: 'On the other hand, festival tourism generates ...', keywords: ['festival', 'tourism', 'generates', 'income', 'local', 'residents', 'artisans'] },
+      { id: 'e20_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Mở cửa tiệm Sakura', productReward: 'sakura_mochi', vi: 'Chính quyền nên tài trợ giáo dục di sản để tránh nguy cơ mai một các nghề thủ công.', modelEn: 'Governments should fund heritage education to prevent traditional crafts from disappearing.', vocabHint: 'fund heritage education, traditional crafts, disappear', frameHint: 'Governments should fund ... to prevent ...', keywords: ['governments', 'fund', 'heritage', 'education', 'prevent', 'traditional', 'crafts'] },
+      { id: 'e20_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Giao hộp Mochi lễ hội', productReward: 'sakura_mochi', vi: 'Tóm lại, duy trì lễ hội vừa gìn giữ ký ức chung vừa nuôi dưỡng niềm tự hào dân tộc.', modelEn: 'In conclusion, maintaining festivals safeguards shared memories and nurtures civic pride.', vocabHint: 'safeguards shared memories, nurtures civic pride', frameHint: 'In conclusion, maintaining festivals safeguards ...', keywords: ['conclusion', 'maintaining', 'festivals', 'safeguards', 'memories', 'pride'] },
+      { id: 'e20_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Mochi House', productReward: 'sakura_mochi', vi: 'Sự kết hợp hài hòa giữa truyền thống và hiện đại tạo nên một xã hội giàu sức sống.', modelEn: 'A harmonious blend of tradition and modernity fosters a vibrant and resilient society.', vocabHint: 'harmonious blend, vibrant and resilient society', frameHint: 'A harmonious blend of ... fosters ...', keywords: ['harmonious', 'blend', 'tradition', 'modernity', 'vibrant', 'society'] }
+    ]
+  },
+  {
+    id: 'z4_e02_wellbeing_nature',
+    level: 21,
+    zoneId: 'zone_4',
+    title: 'Lv.21 · Nature & Mental Wellbeing',
+    shortTitle: 'Lv.21 · Wellbeing',
+    unlockType: 'factory',
+    targetId: 'zone4_onsen_spa',
+    prevEssayId: 'z4_e01_sakura_heritage',
+    unlockCost: 340,
+    deliverRewardCoins: 280,
+    sentences: [
+      { id: 'e21_s1', order: 1, section: 'Mở bài', phase: 'plant', actionLabel: 'Thu hái cánh hoa trà', productReward: 'sakura_tea', vi: 'Áp lực công việc kéo dài đang ảnh hưởng nghiêm trọng đến sức khỏe tinh thần ở đô thị.', modelEn: 'Prolonged work pressure is severely affecting the mental wellbeing of urban residents.', vocabHint: 'prolonged work pressure, mental wellbeing, urban residents', frameHint: 'Prolonged work pressure is severely affecting ...', keywords: ['prolonged', 'work', 'pressure', 'mental', 'wellbeing', 'urban', 'residents'] },
+      { id: 'e21_s2', order: 2, section: 'Mở bài', phase: 'plant', actionLabel: 'Đun nước suối khoáng', productReward: 'sakura_tea', vi: 'Nhiều nghiên cứu chỉ ra rằng dành thời gian gần thiên nhiên giúp giảm căng thẳng rõ rệt.', modelEn: 'Numerous studies indicate that spending time in nature significantly lowers stress levels.', vocabHint: 'numerous studies indicate, significantly lowers stress', frameHint: 'Numerous studies indicate that ... lowers ...', keywords: ['studies', 'indicate', 'spending', 'time', 'nature', 'lowers', 'stress'] },
+      { id: 'e21_s3', order: 3, section: 'Thân bài 1', phase: 'process', actionLabel: 'Pha ấm trà hoa đào', productReward: 'sakura_tea', vi: 'Không gian xanh như công viên và hồ nước khuyến khích người dân vận động ngoài trời.', modelEn: 'Green spaces such as parks and lakes encourage citizens to stay physically active outdoors.', vocabHint: 'green spaces, stay physically active outdoors', frameHint: 'Green spaces such as ... encourage ...', keywords: ['green', 'spaces', 'parks', 'encourage', 'physically', 'active', 'outdoors'] },
+      { id: 'e21_s4', order: 4, section: 'Thân bài 1', phase: 'process', actionLabel: 'Mở hiên ngắm hoa', productReward: 'sakura_tea', vi: 'Việc tạm rời màn hình điện tử giúp cải thiện chất lượng giấc ngủ và khả năng tập trung.', modelEn: 'Stepping away from digital screens enhances both sleep quality and daytime concentration.', vocabHint: 'step away from screens, sleep quality, concentration', frameHint: 'Stepping away from ... enhances ...', keywords: ['stepping', 'away', 'screens', 'sleep', 'quality', 'concentration'] },
+      { id: 'e21_s5', order: 5, section: 'Thân bài 2', phase: 'process', actionLabel: 'Chăm sóc vườn thiền', productReward: 'sakura_tea', vi: 'Các thành phố nên quy hoạch nhiều vườn cộng đồng ngay trong khu dân cư đông đúc.', modelEn: 'Municipal planners should integrate community gardens directly into dense neighborhoods.', vocabHint: 'municipal planners, community gardens, dense neighborhoods', frameHint: 'Planners should integrate ... into ...', keywords: ['planners', 'integrate', 'community', 'gardens', 'dense', 'neighborhoods'] },
+      { id: 'e21_s6', order: 6, section: 'Thân bài 2', phase: 'process', actionLabel: 'Rót trà mời du khách', productReward: 'sakura_tea', vi: 'Đầu tư vào phúc lợi tinh thần giúp giảm chi phí y tế dài hạn cho toàn xã hội.', modelEn: 'Investing in mental wellbeing reduces long-term healthcare expenses for the entire society.', vocabHint: 'mental wellbeing, long-term healthcare expenses', frameHint: 'Investing in ... reduces ...', keywords: ['investing', 'mental', 'wellbeing', 'reduces', 'healthcare', 'expenses'] },
+      { id: 'e21_s7', order: 7, section: 'Kết bài', phase: 'deliver', actionLabel: 'Giao trà suối khoáng', productReward: 'sakura_tea', vi: 'Tóm lại, lối sống cân bằng gắn với thiên nhiên là chìa khóa cho hạnh phúc bền vững.', modelEn: 'In conclusion, a balanced lifestyle connected with nature holds the key to lasting happiness.', vocabHint: 'balanced lifestyle, lasting happiness', frameHint: 'In conclusion, a balanced lifestyle ... holds the key to ...', keywords: ['conclusion', 'balanced', 'lifestyle', 'nature', 'key', 'happiness'] },
+      { id: 'e21_s8', order: 8, section: 'Kết bài', phase: 'deliver', actionLabel: 'Khánh thành Onsen Tea Spa', productReward: 'sakura_tea', vi: 'Mỗi cộng đồng đều xứng đáng có những khoảng lặng bình yên để tái tạo năng lượng.', modelEn: 'Every community deserves peaceful sanctuaries where citizens can restore their energy.', vocabHint: 'peaceful sanctuaries, restore their energy', frameHint: 'Every community deserves ... where ...', keywords: ['community', 'deserves', 'peaceful', 'sanctuaries', 'restore', 'energy'] }
     ]
   }
 ];

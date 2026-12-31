@@ -56,6 +56,21 @@ import {
   getXpProgress,
   validateEssayTownPlacement
 } from './src/constants/essayTownData.js';
+import {
+  getAllChunkIdsByZone,
+  getDefaultUnlockedChunksByZone,
+  normalizeUnlockedChunksByZone,
+  unlockChunk
+} from './src/services/zoneExpansionService.js';
+
+function sanitizeTownName(raw, fallback = 'Sunvale') {
+  const cleaned = String(raw ?? '')
+    .replace(/[\x00-\x1f\x7f<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 28);
+  return cleaned.length >= 2 ? cleaned : fallback;
+}
 
 const MAX_GRADE_CACHE_SIZE = 800;
 const pendingFishingCasts = new Map(); // ephemeral RAM-only cast tokens (0 bytes persisted)
@@ -320,6 +335,7 @@ function createFreshV2Profile(friendCode) {
   return {
     schemaVersion: ESSAY_TOWN_SCHEMA_VERSION,
     friendCode,
+    townName: 'Sunvale',
     onboardingDone: false,
     tutorialDone: false,
     avatar: getDefaultEssayTownAvatar(),
@@ -331,12 +347,14 @@ function createFreshV2Profile(friendCode) {
     lastEnergyUpdatedAtMs: now,
     townLevel: 1,
     unlockedZones: ['zone_1'],
+    unlockedChunksByZone: getDefaultUnlockedChunksByZone(),
     unlockedEssays: ['z1_e01_education'],
     completedEssays: [],
     unlockedFactories: [],
     unlockedResidents: [],
     seeds: { wheat: 2, tomato: 2 },
-    livestock: { chicken: 0, cow: 0, sheep: 0 },
+    livestock: { chicken: 0, cow: 0, sheep: 0, pig: 0, bee: 0 },
+    pastureJobs: {},
     decorations: [],
     inventory: {},
     consumables: {},
@@ -423,6 +441,7 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
     fresh.sentenceMistakes = cleanMis;
   }
 
+  fresh.townName = sanitizeTownName(raw.townName, 'Sunvale');
   fresh.onboardingDone = Boolean(raw.onboardingDone);
   fresh.tutorialDone = Boolean(raw.tutorialDone);
   fresh.avatar = sanitizeAvatar(raw.avatar);
@@ -507,8 +526,25 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
       fresh.livestock = {
         chicken: Math.max(0, Math.min(ESSAY_TOWN_LIVESTOCK.chicken.maxCount, Math.floor(Number(raw.livestock.chicken) || 0))),
         cow: Math.max(0, Math.min(ESSAY_TOWN_LIVESTOCK.cow.maxCount, Math.floor(Number(raw.livestock.cow) || 0))),
-        sheep: Math.max(0, Math.min(ESSAY_TOWN_LIVESTOCK.sheep.maxCount, Math.floor(Number(raw.livestock.sheep) || 0)))
+        sheep: Math.max(0, Math.min(ESSAY_TOWN_LIVESTOCK.sheep.maxCount, Math.floor(Number(raw.livestock.sheep) || 0))),
+        pig: Math.max(0, Math.min(ESSAY_TOWN_LIVESTOCK.pig.maxCount, Math.floor(Number(raw.livestock.pig) || 0))),
+        bee: Math.max(0, Math.min(ESSAY_TOWN_LIVESTOCK.bee.maxCount, Math.floor(Number(raw.livestock.bee) || 0)))
       };
+    }
+
+    if (raw.pastureJobs && typeof raw.pastureJobs === 'object') {
+      const cleanPJ = {};
+      for (const [aid, job] of Object.entries(raw.pastureJobs)) {
+        const meta = ESSAY_TOWN_LIVESTOCK[aid];
+        if (!meta || !job || typeof job !== 'object') continue;
+        cleanPJ[aid] = {
+          productId: meta.productId,
+          qty: Math.max(1, Math.min(meta.maxCount, Math.floor(Number(job.qty) || 1))),
+          startedAtMs: Math.max(0, Math.floor(Number(job.startedAtMs) || 0)),
+          readyAtMs: Math.max(0, Math.floor(Number(job.readyAtMs) || 0))
+        };
+      }
+      fresh.pastureJobs = cleanPJ;
     }
 
     if (raw.sentenceScores && typeof raw.sentenceScores === 'object') {
@@ -561,7 +597,7 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
       const cleanPlots = [];
       const seenPlotIds = new Set();
       for (const p of raw.plots) {
-        if (!p || typeof p !== 'object' || cleanPlots.length >= 15) continue;
+        if (!p || typeof p !== 'object' || cleanPlots.length >= 24) continue;
         const pid = String(p.id || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
         if (!pid || seenPlotIds.has(pid)) continue;
         seenPlotIds.add(pid);
@@ -618,7 +654,7 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
     if (raw.buildBag && typeof raw.buildBag === 'object') {
       const cleanBag = {};
       for (const [itemId, qtyRaw] of Object.entries(raw.buildBag)) {
-        if (itemId !== ESSAY_TOWN_PLOT_ITEM.id && !validDecoIds.has(itemId) && !validFactoryIds.has(itemId)) continue;
+        if (itemId !== ESSAY_TOWN_PLOT_ITEM.id && !validDecoIds.has(itemId) && !validFactoryIds.has(itemId) && !validResidentIds.has(itemId)) continue;
         const qty = Math.max(0, Math.min(20, Math.floor(Number(qtyRaw) || 0)));
         if (qty > 0) cleanBag[itemId] = qty;
       }
@@ -659,7 +695,7 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
       }
       fresh.customPositions = cleanPos;
     }
-    fresh.townLevel = Math.max(1, Math.min(16, Math.floor(Number(raw.townLevel) || (fresh.completedEssays.length + 1))));
+    fresh.townLevel = Math.max(1, Math.min(21, Math.floor(Number(raw.townLevel) || (fresh.completedEssays.length + 1))));
   } else {
     // v1 -> v2 clean migration: keep coins/seeds safely, start essay track at Lv.1 cleanly
     const legacySeeds = Math.max(2, Math.min(20, Math.floor(Number(raw.seeds) || 2)));
@@ -667,6 +703,8 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
     fresh.townLevel = 1;
   }
 
+  // Always auto-migrate chunk unlocks AFTER plots, placedItems, customPositions & unlockedFactories are populated
+  fresh.unlockedChunksByZone = normalizeUnlockedChunksByZone(raw.unlockedChunksByZone, fresh);
   return fresh;
 }
 
@@ -844,6 +882,7 @@ function buildCompactFriendCard(entry) {
   return {
     friendCode: entry.friendCode,
     displayName: entry.displayName,
+    townName: entry.isNpc ? (entry.townName || entry.displayName) : (entry.profile.townName || 'Sunvale'),
     isNpc: Boolean(entry.isNpc),
     townLevel: st.townLevel,
     totalCoins: st.totalCoins,
@@ -906,12 +945,14 @@ function buildPrivacySafeVisitTown(target) {
     return {
       friendCode: npc.friendCode,
       displayName: npc.displayName,
+      townName: npc.townName || npc.displayName,
       isNpc: true,
       townLevel: npc.townLevel,
       totalCoins: npc.totalCoins,
       completedEssaysCount: npc.completedEssaysCount,
       totalEssaysInZone1: ESSAY_TOWN_TOWN1_ESSAY_TARGET,
       unlockedZones: [...npc.unlockedZones],
+      unlockedChunksByZone: getAllChunkIdsByZone(),
       unlockedFactories: [...npc.unlockedFactories],
       unlockedResidents: [...npc.unlockedResidents],
       livestockOwned: { ...npc.livestockOwned },
@@ -925,18 +966,22 @@ function buildPrivacySafeVisitTown(target) {
   return {
     friendCode: p.friendCode,
     displayName: target.displayName,
+    townName: p.townName || 'Sunvale',
     isNpc: false,
     townLevel: st.townLevel,
     totalCoins: st.totalCoins,
     completedEssaysCount: st.completedEssaysCount,
     totalEssaysInZone1: ESSAY_TOWN_TOWN1_ESSAY_TARGET,
     unlockedZones: [...(p.unlockedZones || ['zone_1'])],
+    unlockedChunksByZone: p.unlockedChunksByZone || getDefaultUnlockedChunksByZone(),
     unlockedFactories: [...(p.unlockedFactories || [])],
     unlockedResidents: [...(p.unlockedResidents || [])],
     livestockOwned: {
       chicken: Number(p.livestock?.chicken || 0),
       cow: Number(p.livestock?.cow || 0),
-      sheep: Number(p.livestock?.sheep || 0)
+      sheep: Number(p.livestock?.sheep || 0),
+      pig: Number(p.livestock?.pig || 0),
+      bee: Number(p.livestock?.bee || 0)
     },
     decorationsOwned: [...(p.decorations || [])],
     plots: (p.plots || []).map(pl => ({
@@ -1465,14 +1510,16 @@ export async function handleEssayTownRequest({
         profile.tutorialDone = true;
         profile.coins = Math.max(profile.coins, 9999);
         profile.totalCoinsEarned = Math.max(profile.totalCoinsEarned, 9999);
-        profile.townLevel = 19;
+        profile.townLevel = 21;
         profile.unlockedZones = ESSAY_TOWN_ZONES.filter(z => !z.comingSoon).map(z => z.id);
+        profile.unlockedChunksByZone = getAllChunkIdsByZone();
         profile.unlockedEssays = activeEssays.map(e => e.id);
         profile.completedEssays = activeEssays.map(e => e.id);
         profile.unlockedFactories = ESSAY_TOWN_BUILDINGS.map(b => b.id);
         profile.unlockedResidents = ESSAY_TOWN_RESIDENTS.map(r => r.id);
         profile.decorations = ESSAY_TOWN_DECORATIONS.map(d => d.id);
-        profile.livestock = { chicken: 4, cow: 3, sheep: 3 };
+        profile.consumables = { ...(profile.consumables || {}), energy_drink: 3, berry_snack: 3, speed_fertilizer: 5, expansion_coupon: 2 };
+        profile.livestock = { chicken: 4, cow: 3, sheep: 3, pig: 3, bee: 3 };
         for (const seedId of Object.keys(ESSAY_TOWN_SEEDS)) {
           profile.seeds[seedId] = Math.max(Number(profile.seeds[seedId] || 0), 25);
         }
@@ -1480,28 +1527,45 @@ export async function handleEssayTownRequest({
           profile.inventory[prodId] = Math.max(Number(profile.inventory[prodId] || 0), 5);
         }
         ensureZoneStarterPlots(profile, 'zone_2');
-        profile.plots = (profile.plots || []).filter(p => (p.zoneId || 'zone_1') !== 'zone_3');
-        const extraTestPlots = [
-          { id: 'plot_2', zoneId: 'zone_1', x: 320, y: 660, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-          { id: 'plot_3', zoneId: 'zone_1', x: 192, y: 660, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-          { id: 'z2_plot_2', zoneId: 'zone_2', x: 1408, y: 680, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+        ensureZoneStarterPlots(profile, 'zone_4');
+        const now = Date.now();
+        // Clean 3x4 isometric crop diamond centered strictly inside the dirt-road farm loop
+        const showcaseZ1Plots = [
+          { id: 'plot_1', zoneId: 'zone_1', x: 248, y: 398, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_2', zoneId: 'zone_1', x: 312, y: 434, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_3', zoneId: 'zone_1', x: 376, y: 470, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_4', zoneId: 'zone_1', x: 186, y: 434, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_5', zoneId: 'zone_1', x: 250, y: 470, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_6', zoneId: 'zone_1', x: 314, y: 506, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_7', zoneId: 'zone_1', x: 124, y: 470, seedId: 'tomato', plantedAtMs: now - 200000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_8', zoneId: 'zone_1', x: 188, y: 506, seedId: 'tomato', plantedAtMs: now - 200000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_9', zoneId: 'zone_1', x: 252, y: 542, seedId: 'carrot', plantedAtMs: now - 350000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_10', zoneId: 'zone_1', x: 62, y: 506, seedId: 'carrot', plantedAtMs: now - 350000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_11', zoneId: 'zone_1', x: 126, y: 542, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+          { id: 'plot_12', zoneId: 'zone_1', x: 190, y: 578, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
         ];
-        const existingPlotIds = new Set(profile.plots.map(p => p.id));
-        for (const tp of extraTestPlots) {
-          if (!existingPlotIds.has(tp.id) && profile.plots.length < 15) {
-            profile.plots.push({ ...tp });
-          }
+        const z2Plots = (profile.plots || []).filter(p => (p.zoneId || 'zone_1') === 'zone_2');
+        if (!z2Plots.some(p => p.id === 'z2_plot_2')) {
+          z2Plots.push({ id: 'z2_plot_2', zoneId: 'zone_2', x: 312, y: 434, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 });
         }
+        profile.plots = [...showcaseZ1Plots, ...z2Plots].slice(0, 24);
+        profile.pastureJobs = {
+          chicken: { productId: 'egg', qty: 4, startedAtMs: now - 60000, readyAtMs: now - 1000 },
+          cow: { productId: 'milk', qty: 3, startedAtMs: now - 80000, readyAtMs: now - 1000 },
+          sheep: { productId: 'wool', qty: 3, startedAtMs: now - 90000, readyAtMs: now - 1000 },
+          pig: { productId: 'bacon', qty: 3, startedAtMs: now - 100000, readyAtMs: now - 1000 },
+          bee: { productId: 'honey', qty: 3, startedAtMs: now - 120000, readyAtMs: now - 1000 }
+        };
         const qaShowcaseItems = [
-          { uid: 'qa_z1_wind', itemId: 'deco_windmill', zoneId: 'zone_1', x: 722, y: 78, readyBuildAtMs: 0 },
-          { uid: 'qa_z1_fount', itemId: 'deco_fountain', zoneId: 'zone_1', x: 1088, y: 392, readyBuildAtMs: 0 },
-          { uid: 'qa_z1_flow', itemId: 'deco_flower_bed', zoneId: 'zone_1', x: 604, y: 492, readyBuildAtMs: 0 },
-          { uid: 'qa_z1_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_1', x: 1002, y: 492, readyBuildAtMs: 0 },
-          { uid: 'qa_z2_wind', itemId: 'deco_windmill', zoneId: 'zone_2', x: 520, y: 115, readyBuildAtMs: 0 },
-          { uid: 'qa_z2_gaz', itemId: 'deco_picnic_gazebo', zoneId: 'zone_2', x: 465, y: 625, readyBuildAtMs: 0 },
-          { uid: 'qa_z2_flow', itemId: 'deco_flower_bed', zoneId: 'zone_2', x: 210, y: 445, readyBuildAtMs: 0 },
-          { uid: 'qa_z2_lamp', itemId: 'deco_street_lamp', zoneId: 'zone_2', x: 660, y: 505, readyBuildAtMs: 0 },
-          { uid: 'qa_z2_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_2', x: 1080, y: 620, readyBuildAtMs: 0 },
+          { uid: 'qa_z1_wind', itemId: 'deco_windmill', zoneId: 'zone_1', x: 1410, y: 792, readyBuildAtMs: 0 },
+          { uid: 'qa_z1_fount', itemId: 'deco_fountain', zoneId: 'zone_1', x: 485, y: 695, readyBuildAtMs: 0 },
+          { uid: 'qa_z1_flow', itemId: 'deco_flower_bed', zoneId: 'zone_1', x: 730, y: 245, readyBuildAtMs: 0 },
+          { uid: 'qa_z1_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_1', x: 1225, y: 652, readyBuildAtMs: 0 },
+          { uid: 'qa_z2_wind', itemId: 'deco_windmill', zoneId: 'zone_2', x: 1410, y: 792, readyBuildAtMs: 0 },
+          { uid: 'qa_z2_gaz', itemId: 'deco_picnic_gazebo', zoneId: 'zone_2', x: 640, y: 555, readyBuildAtMs: 0 },
+          { uid: 'qa_z2_flow', itemId: 'deco_flower_bed', zoneId: 'zone_2', x: 485, y: 695, readyBuildAtMs: 0 },
+          { uid: 'qa_z2_lamp', itemId: 'deco_street_lamp', zoneId: 'zone_2', x: 755, y: 505, readyBuildAtMs: 0 },
+          { uid: 'qa_z2_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_2', x: 1225, y: 652, readyBuildAtMs: 0 },
           { uid: 'qa_z3_gaz', itemId: 'deco_picnic_gazebo', zoneId: 'zone_3', x: 240, y: 740, readyBuildAtMs: 0 },
           { uid: 'qa_z3_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_3', x: 520, y: 825, readyBuildAtMs: 0 },
           { uid: 'qa_z3_lamp', itemId: 'deco_street_lamp', zoneId: 'zone_3', x: 965, y: 765, readyBuildAtMs: 0 },
@@ -1510,19 +1574,9 @@ export async function handleEssayTownRequest({
         const userPlaced = (Array.isArray(profile.placedItems) ? profile.placedItems : [])
           .filter(it => !String(it.uid || '').startsWith('qa_'));
         profile.placedItems = [...userPlaced, ...qaShowcaseItems].slice(0, 45);
-        if (profile.customPositions) {
-          delete profile.customPositions.starter_house_z1;
-          delete profile.customPositions.starter_house_z2;
-          delete profile.customPositions.starter_house_z3;
-        }
-        const now = Date.now();
+        profile.customPositions = {};
         for (const pl of profile.plots) pl.readyBuildAtMs = 0;
         for (const it of profile.placedItems) it.readyBuildAtMs = 0;
-        if (profile.plots[0] && !profile.plots[0].seedId) {
-          profile.plots[0].seedId = 'tomato';
-          profile.plots[0].plantedAtMs = now - 30000;
-          profile.plots[0].readyAtMs = now - 1000;
-        }
         profile.factoryJobs.juice_factory = {
           productId: 'tomato_juice',
           startedAtMs: now - 35000,
@@ -1633,13 +1687,61 @@ export async function handleEssayTownRequest({
       return true;
     }
 
-    // 7. POST /essaytown/onboarding/complete
+    // 7. POST /essaytown/onboarding/complete (Town Name entry; tolerates legacy avatar field)
     if (req.method === 'POST' && reqUrl === '/essaytown/onboarding/complete') {
       const body = await readJsonBody(req);
+      if (body?.townName !== undefined) {
+        const cleaned = String(body.townName || '').replace(/[\x00-\x1f\x7f<>]/g, '').replace(/\s+/g, ' ').trim();
+        if (cleaned.length > 0 && cleaned.length < 2) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Town name must be at least 2 characters.' });
+          return true;
+        }
+        profile.townName = sanitizeTownName(cleaned, 'Sunvale');
+      }
       if (body?.avatar) profile.avatar = sanitizeAvatar(body.avatar);
       profile.onboardingDone = true;
       save();
       sendJsonResponse(res, 200, { ok: true, profile });
+      return true;
+    }
+
+    // 7-rename. POST /essaytown/profile/town-name (rename town anytime)
+    if (req.method === 'POST' && reqUrl === '/essaytown/profile/town-name') {
+      const body = await readJsonBody(req);
+      const cleaned = String(body?.townName || '').replace(/[\x00-\x1f\x7f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 28);
+      if (cleaned.length < 2) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Town name must be 2 to 28 characters.' });
+        return true;
+      }
+      profile.townName = cleaned;
+      save();
+      sendJsonResponse(res, 200, { ok: true, townName: cleaned, profile });
+      return true;
+    }
+
+    // 7-chunk. POST /essaytown/chunks/unlock (Island / Chunk Expansion)
+    if (req.method === 'POST' && reqUrl === '/essaytown/chunks/unlock') {
+      const body = await readJsonBody(req);
+      const zoneId = String(body?.zoneId || '').trim();
+      const chunkId = String(body?.chunkId || '').trim();
+      const useCoupon = Boolean(body?.useCoupon);
+      const statsNow = computeProfileStats(profile);
+      const result = unlockChunk({ profile, zoneId, chunkId, stats: statsNow, useCoupon });
+      if (!result.ok) {
+        sendJsonResponse(res, 400, { ok: false, code: result.code, error: result.error });
+        return true;
+      }
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        zoneId: result.zoneId,
+        chunkId: result.chunkId,
+        usedCoupon: result.usedCoupon,
+        xpGain: result.xpGain,
+        chunk: result.chunk,
+        profile,
+        stats: computeProfileStats(profile)
+      });
       return true;
     }
 
@@ -2451,13 +2553,18 @@ export async function handleEssayTownRequest({
         if (profile.buildBag[itemId] <= 0) delete profile.buildBag[itemId];
         if (!profile.unlockedFactories.includes(itemId)) profile.unlockedFactories.push(itemId);
         if (!profile.factoryLevels) profile.factoryLevels = {};
+        const alreadyBuiltBefore = Number(profile.factoryLevels[itemId] || 0) >= 1;
         profile.factoryLevels[itemId] = Math.max(1, Number(profile.factoryLevels[itemId] || 1));
         if (!profile.customPositions) profile.customPositions = {};
         profile.customPositions[itemId] = flip ? { x, y, flip: true } : { x, y };
-        const buildSeconds = !profile.tutorialDone ? 2 : (factoryMeta.buildSeconds || 15);
-        const readyBuildAtMs = now + buildSeconds * 1000;
+        const buildSeconds = alreadyBuiltBefore ? 0 : (!profile.tutorialDone ? 2 : (factoryMeta.buildSeconds || 15));
+        const readyBuildAtMs = alreadyBuiltBefore ? 0 : (now + buildSeconds * 1000);
         if (!profile.factoryBuildReadyAt) profile.factoryBuildReadyAt = {};
-        profile.factoryBuildReadyAt[itemId] = readyBuildAtMs;
+        if (alreadyBuiltBefore) {
+          delete profile.factoryBuildReadyAt[itemId];
+        } else {
+          profile.factoryBuildReadyAt[itemId] = readyBuildAtMs;
+        }
         save();
         sendJsonResponse(res, 200, {
           ok: true,
@@ -2466,6 +2573,37 @@ export async function handleEssayTownRequest({
           buildingId: itemId,
           readyBuildAtMs,
           buildSeconds,
+          profile,
+          stats: computeProfileStats(profile)
+        });
+        return true;
+      }
+
+      // Resident cottage placement from buildBag (instant free re-place like Township Edit Mode)
+      const residentMeta = ESSAY_TOWN_RESIDENTS.find(r => r.id === itemId);
+      if (residentMeta) {
+        if (zoneId !== 'zone_1') {
+          sendJsonResponse(res, 400, { ok: false, error: `Hãy chuyển sang Town 1: Sunvale để đặt nhà ${residentMeta.name}!` });
+          return true;
+        }
+        const fp = getEssayTownItemFootprint('resident', itemId);
+        const check = validateEssayTownPlacement({ zoneId, kind: 'resident', id: itemId, x, y, w: fp.w, h: fp.h, profile });
+        if (!check.ok) {
+          sendJsonResponse(res, 400, { ok: false, code: 'INVALID_PLACEMENT', error: check.reason });
+          return true;
+        }
+        profile.buildBag[itemId] = bagQty - 1;
+        if (profile.buildBag[itemId] <= 0) delete profile.buildBag[itemId];
+        if (!profile.unlockedResidents.includes(itemId)) profile.unlockedResidents.push(itemId);
+        if (!profile.customPositions) profile.customPositions = {};
+        profile.customPositions[itemId] = flip ? { x, y, flip: true } : { x, y };
+        save();
+        sendJsonResponse(res, 200, {
+          ok: true,
+          serverNowMs: now,
+          placedType: 'resident',
+          residentId: itemId,
+          buildSeconds: 0,
           profile,
           stats: computeProfileStats(profile)
         });
@@ -2704,7 +2842,136 @@ export async function handleEssayTownRequest({
         return true;
       }
 
-      sendJsonResponse(res, 400, { ok: false, error: 'Chỉ có thể cất thửa ruộng trống hoặc đồ trang trí.' });
+      if (kind === 'building') {
+        const idx = (profile.unlockedFactories || []).indexOf(id);
+        if (idx < 0) {
+          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy nhà máy này trên bản đồ.' });
+          return true;
+        }
+        if (Number(profile.factoryBuildReadyAt?.[id] || 0) > Date.now()) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Nhà máy đang xây dựng, hãy chờ hoàn tất trước khi cất vào Túi!' });
+          return true;
+        }
+        if (profile.factoryJobs?.[id]) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Hãy thu hoạch thành phẩm trước khi cất nhà máy vào Túi Xây!' });
+          return true;
+        }
+        profile.unlockedFactories.splice(idx, 1);
+        if (!profile.factoryLevels) profile.factoryLevels = {};
+        profile.factoryLevels[id] = Math.max(1, Number(profile.factoryLevels[id] || 1));
+        if (profile.customPositions) delete profile.customPositions[id];
+        profile.buildBag[id] = 1;
+        save();
+        sendJsonResponse(res, 200, { ok: true, storedItemId: id, profile, stats: computeProfileStats(profile) });
+        return true;
+      }
+
+      if (kind === 'resident') {
+        const idx = (profile.unlockedResidents || []).indexOf(id);
+        if (idx < 0) {
+          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy nhà cư dân này trên bản đồ.' });
+          return true;
+        }
+        profile.unlockedResidents.splice(idx, 1);
+        if (profile.customPositions) delete profile.customPositions[id];
+        profile.buildBag[id] = 1;
+        save();
+        sendJsonResponse(res, 200, { ok: true, storedItemId: id, profile, stats: computeProfileStats(profile) });
+        return true;
+      }
+
+      sendJsonResponse(res, 400, { ok: false, error: 'Chỉ có thể cất nhà máy, nhà cư dân, thửa ruộng trống hoặc đồ trang trí.' });
+      return true;
+    }
+
+    // 13i. POST /essaytown/layout/store-all (Township Edit Mode: clear non-busy items in a zone into buildBag)
+    if (req.method === 'POST' && reqUrl === '/essaytown/layout/store-all') {
+      const body = await readJsonBody(req);
+      const zoneId = String(body?.zoneId || 'zone_1').trim();
+      if (!profile.buildBag || typeof profile.buildBag !== 'object') profile.buildBag = {};
+      if (!profile.factoryLevels || typeof profile.factoryLevels !== 'object') profile.factoryLevels = {};
+      const now = Date.now();
+      let storedCount = 0;
+      let skippedBusyCount = 0;
+
+      // 1. Decorations in this zone
+      const keepPlaced = [];
+      for (const it of (profile.placedItems || [])) {
+        if ((it.zoneId || 'zone_1') === zoneId) {
+          profile.buildBag[it.itemId] = Math.min(20, Number(profile.buildBag[it.itemId] || 0) + 1);
+          storedCount += 1;
+        } else {
+          keepPlaced.push(it);
+        }
+      }
+      profile.placedItems = keepPlaced;
+
+      // 2. Empty plots in this zone (always keep at least 1 plot total across map)
+      const keepPlots = [];
+      let totalPlotsLeft = (profile.plots || []).length;
+      for (const pl of (profile.plots || [])) {
+        if ((pl.zoneId || 'zone_1') !== zoneId) {
+          keepPlots.push(pl);
+          continue;
+        }
+        if (pl.seedId) {
+          keepPlots.push(pl);
+          skippedBusyCount += 1;
+          continue;
+        }
+        if (totalPlotsLeft <= 1) {
+          keepPlots.push(pl);
+          continue;
+        }
+        profile.buildBag.plot_extra = Math.min(20, Number(profile.buildBag.plot_extra || 0) + 1);
+        totalPlotsLeft -= 1;
+        storedCount += 1;
+      }
+      profile.plots = keepPlots;
+
+      // 3. Idle factories in this zone (preserve factoryLevels!)
+      const keepFactories = [];
+      for (const fid of (profile.unlockedFactories || [])) {
+        const meta = ESSAY_TOWN_BUILDINGS.find(b => b.id === fid);
+        if (!meta || (meta.zoneId || 'zone_1') !== zoneId) {
+          keepFactories.push(fid);
+          continue;
+        }
+        const buildingBusy = Boolean(profile.factoryJobs?.[fid]) || Number(profile.factoryBuildReadyAt?.[fid] || 0) > now;
+        if (buildingBusy) {
+          keepFactories.push(fid);
+          skippedBusyCount += 1;
+          continue;
+        }
+        profile.factoryLevels[fid] = Math.max(1, Number(profile.factoryLevels[fid] || 1));
+        if (profile.customPositions) delete profile.customPositions[fid];
+        profile.buildBag[fid] = 1;
+        storedCount += 1;
+      }
+      profile.unlockedFactories = keepFactories;
+
+      // 4. Resident cottages (zone_1)
+      if (zoneId === 'zone_1') {
+        for (const rid of (profile.unlockedResidents || [])) {
+          if (profile.customPositions) delete profile.customPositions[rid];
+          profile.buildBag[rid] = 1;
+          storedCount += 1;
+        }
+        profile.unlockedResidents = [];
+      }
+
+      if (storedCount === 0) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          error: skippedBusyCount > 0
+            ? 'Các công trình còn lại đang sản xuất hoặc trồng cây, hãy thu hoạch trước khi cất!'
+            : 'Không còn công trình nào có thể cất vào Túi ở vùng này.'
+        });
+        return true;
+      }
+
+      save();
+      sendJsonResponse(res, 200, { ok: true, storedCount, skippedBusyCount, profile, stats: computeProfileStats(profile) });
       return true;
     }
 
@@ -3484,6 +3751,9 @@ export async function handleEssayTownRequest({
         for (const job of Object.values(profile.factoryJobs || {})) {
           if (job && Number(job.readyAtMs || 0) > now) job.readyAtMs = now;
         }
+        for (const pj of Object.values(profile.pastureJobs || {})) {
+          if (pj && Number(pj.readyAtMs || 0) > now) pj.readyAtMs = now;
+        }
         for (const k of Object.keys(profile.factoryBuildReadyAt || {})) {
           profile.factoryBuildReadyAt[k] = now;
         }
@@ -3508,9 +3778,11 @@ export async function handleEssayTownRequest({
       }
       if (action === 'reset') {
         const keepCode = profile.friendCode;
+        const keepTownName = profile.townName || 'Sunvale';
         const keepAvatar = profile.avatar;
         const keepFriends = profile.friends;
         const fresh = createFreshV2Profile(keepCode);
+        fresh.townName = keepTownName;
         fresh.avatar = keepAvatar;
         fresh.friends = keepFriends;
         fresh.onboardingDone = true;
@@ -3524,13 +3796,22 @@ export async function handleEssayTownRequest({
           sendJsonResponse(res, 403, { ok: false, code: 'SUPER_ADMIN_ONLY', error: 'Super Admin required for Unlock All.' });
           return true;
         }
-        profile.unlockedZones = ['zone_1', 'zone_2', 'zone_3'];
+        profile.unlockedZones = ESSAY_TOWN_ZONES.filter(z => !z.comingSoon).map(z => z.id);
+        profile.unlockedChunksByZone = getAllChunkIdsByZone();
         profile.unlockedEssays = activeEssays.map(e => e.id);
         profile.completedEssays = activeEssays.map(e => e.id);
         profile.unlockedFactories = ESSAY_TOWN_BUILDINGS.map(b => b.id);
         profile.unlockedResidents = ESSAY_TOWN_RESIDENTS.map(r => r.id);
+        profile.livestock = { chicken: 4, cow: 3, sheep: 3, pig: 3, bee: 3 };
+        profile.pastureJobs = {
+          chicken: { productId: 'egg', qty: 4, startedAtMs: now - 60000, readyAtMs: now - 1000 },
+          cow: { productId: 'milk', qty: 3, startedAtMs: now - 80000, readyAtMs: now - 1000 },
+          sheep: { productId: 'wool', qty: 3, startedAtMs: now - 90000, readyAtMs: now - 1000 },
+          pig: { productId: 'bacon', qty: 3, startedAtMs: now - 100000, readyAtMs: now - 1000 },
+          bee: { productId: 'honey', qty: 3, startedAtMs: now - 120000, readyAtMs: now - 1000 }
+        };
         profile.coins = Math.max(profile.coins, 9999);
-        profile.townLevel = Math.max(profile.townLevel, 19);
+        profile.townLevel = Math.max(profile.townLevel, 21);
         profile.xp = Math.max(profile.xp || 0, 4000);
         profile.energy = ESSAY_TOWN_ENERGY_MAX;
         profile.lastEnergyUpdatedAtMs = now;
@@ -3540,8 +3821,24 @@ export async function handleEssayTownRequest({
         profile.inventory.tomato = Math.max(Number(profile.inventory.tomato || 0), 20);
         profile.inventory.wheat = Math.max(Number(profile.inventory.wheat || 0), 20);
         profile.inventory.corn = Math.max(Number(profile.inventory.corn || 0), 20);
+        profile.inventory.carrot = Math.max(Number(profile.inventory.carrot || 0), 20);
+        profile.inventory.sugarcane = Math.max(Number(profile.inventory.sugarcane || 0), 20);
         profile.inventory.cacao = Math.max(Number(profile.inventory.cacao || 0), 20);
-        profile.consumables = { ...(profile.consumables || {}), energy_drink: 3, berry_snack: 3, speed_fertilizer: 5 };
+        profile.plots = [
+          { id: 'plot_1', zoneId: 'zone_1', x: 256, y: 620, seedId: 'tomato', plantedAtMs: now - 200000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_2', zoneId: 'zone_1', x: 320, y: 420, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_3', zoneId: 'zone_1', x: 384, y: 460, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_4', zoneId: 'zone_1', x: 256, y: 460, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_5', zoneId: 'zone_1', x: 320, y: 500, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_6', zoneId: 'zone_1', x: 192, y: 500, seedId: 'carrot', plantedAtMs: now - 350000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_7', zoneId: 'zone_1', x: 256, y: 540, seedId: 'carrot', plantedAtMs: now - 350000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_8', zoneId: 'zone_1', x: 320, y: 580, seedId: 'sugarcane', plantedAtMs: now - 950000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_9', zoneId: 'zone_1', x: 128, y: 540, seedId: 'tomato', plantedAtMs: now - 200000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_10', zoneId: 'zone_1', x: 192, y: 580, seedId: 'tomato', plantedAtMs: now - 200000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_11', zoneId: 'zone_1', x: 192, y: 660, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+          { id: 'plot_12', zoneId: 'zone_1', x: 256, y: 700, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+        ];
+        profile.consumables = { ...(profile.consumables || {}), energy_drink: 3, berry_snack: 3, speed_fertilizer: 5, expansion_coupon: 2 };
         for (const b of ESSAY_TOWN_BUILDINGS) {
           profile.factoryLevels = profile.factoryLevels || {};
           profile.factoryLevels[b.id] = 3;
@@ -3551,11 +3848,114 @@ export async function handleEssayTownRequest({
         profile.tutorialDone = true;
         profile.onboardingDone = true;
         ensureZoneStarterPlots(profile, 'zone_2');
+        ensureZoneStarterPlots(profile, 'zone_4');
         save();
         sendJsonResponse(res, 200, { ...buildStatePayload({ store, viewer, profile }), qaAction: 'unlock_all' });
         return true;
       }
       sendJsonResponse(res, 400, { ok: false, error: 'Unknown QA action.' });
+      return true;
+    }
+
+    // 26. POST /essaytown/pastures/feed (zero passive coins, consumes 1 feed crop from Barn)
+    if (req.method === 'POST' && reqUrl === '/essaytown/pastures/feed') {
+      const body = await readJsonBody(req);
+      const animalId = String(body?.animalId || '').trim();
+      const animal = ESSAY_TOWN_LIVESTOCK[animalId];
+      if (!animal) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Animal farm not found.' });
+        return true;
+      }
+      const count = Math.max(0, Math.floor(Number(profile.livestock?.[animalId] || 0)));
+      if (count < 1) {
+        sendJsonResponse(res, 400, { ok: false, error: `Buy a ${animal.label} in Shop first.` });
+        return true;
+      }
+      const now = Date.now();
+      profile.pastureJobs = profile.pastureJobs || {};
+      const existing = profile.pastureJobs[animalId];
+      if (existing) {
+        if (Number(existing.readyAtMs || 0) <= now) {
+          sendJsonResponse(res, 400, { ok: false, code: 'COLLECT_FIRST', error: `Collect ready ${ESSAY_TOWN_PRODUCTS[existing.productId]?.label || 'goods'} first!` });
+        } else {
+          sendJsonResponse(res, 400, { ok: false, code: 'ALREADY_PRODUCING', error: `${animal.label} is already producing.` });
+        }
+        return true;
+      }
+      const primaryCrop = animal.feedCrop || 'wheat';
+      let useCrop = null;
+      if (Number(profile.inventory?.[primaryCrop] || 0) >= 1) {
+        useCrop = primaryCrop;
+      } else if (Number(profile.inventory?.wheat || 0) >= 1) {
+        useCrop = 'wheat';
+      }
+      if (!useCrop) {
+        const feedLabel = ESSAY_TOWN_PRODUCTS[primaryCrop]?.label || primaryCrop;
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'FEED_REQUIRED',
+          error: `Need 1 ${feedLabel} (or Wheat) in Barn to feed ${animal.label}.`
+        });
+        return true;
+      }
+      profile.inventory[useCrop] = Math.max(0, Number(profile.inventory[useCrop] || 0) - 1);
+      if (profile.inventory[useCrop] <= 0) delete profile.inventory[useCrop];
+      const produceMs = Math.max(5, Number(animal.produceSeconds || 45)) * 1000;
+      profile.pastureJobs[animalId] = {
+        productId: animal.productId,
+        qty: count,
+        startedAtMs: now,
+        readyAtMs: now + produceMs
+      };
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        serverNowMs: now,
+        animalId,
+        fedWith: useCrop,
+        job: profile.pastureJobs[animalId],
+        profile,
+        stats: computeProfileStats(profile)
+      });
+      return true;
+    }
+
+    // 27. POST /essaytown/pastures/collect (yields Barn goods + XP, 0 passive coins)
+    if (req.method === 'POST' && reqUrl === '/essaytown/pastures/collect') {
+      const body = await readJsonBody(req);
+      const animalId = String(body?.animalId || '').trim();
+      const animal = ESSAY_TOWN_LIVESTOCK[animalId];
+      if (!animal) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Animal farm not found.' });
+        return true;
+      }
+      const now = Date.now();
+      profile.pastureJobs = profile.pastureJobs || {};
+      const job = profile.pastureJobs[animalId];
+      if (!job) {
+        sendJsonResponse(res, 400, { ok: false, error: `Feed ${animal.label} first.` });
+        return true;
+      }
+      if (Number(job.readyAtMs || 0) > now) {
+        const waitSec = Math.ceil((Number(job.readyAtMs) - now) / 1000);
+        sendJsonResponse(res, 400, { ok: false, code: 'NOT_READY', error: `Still producing (${waitSec}s left).` });
+        return true;
+      }
+      const qty = Math.max(1, Math.floor(Number(job.qty || 1)));
+      profile.inventory[job.productId] = Number(profile.inventory[job.productId] || 0) + qty;
+      profile.xp = Math.max(0, Math.floor(Number(profile.xp || 0)) + 15);
+      delete profile.pastureJobs[animalId];
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        serverNowMs: now,
+        animalId,
+        productId: job.productId,
+        qty,
+        xpGain: 15,
+        profile,
+        stats: computeProfileStats(profile)
+      });
       return true;
     }
 

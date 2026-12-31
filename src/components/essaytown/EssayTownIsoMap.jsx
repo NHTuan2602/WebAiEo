@@ -23,45 +23,42 @@ import {
   ESSAY_TOWN_DECORATIONS,
   ESSAY_TOWN_DEFAULT_PLOTS,
   ESSAY_TOWN_FACTORY_LEVELS,
-  ESSAY_TOWN_LIBRARY_LANDMARK,
-  ESSAY_TOWN_MAP_NODES,
+  ESSAY_TOWN_LIVESTOCK,
   ESSAY_TOWN_PLOT_ITEM,
   ESSAY_TOWN_PRODUCTS,
   ESSAY_TOWN_RESIDENTS,
   ESSAY_TOWN_RESOURCES,
   ESSAY_TOWN_SEEDS,
-  ESSAY_TOWN_STARTER_HOUSES,
   ESSAY_TOWN_WARDROBE,
   ESSAY_TOWN_ZONES,
   formatGrowDuration,
+  getZoneManifest,
   snapEssayTownCoord,
   validateEssayTownPlacement
 } from '../../constants/essayTownData';
+import {
+  canUnlockChunk,
+  getDefaultUnlockedChunksByZone,
+  isPositionUnlocked
+} from '../../services/zoneExpansionService';
 import { ESSAY_TOWN_PALETTE as P, ESSAY_TOWN_SPRITES, IsoSpriteOrFallback } from './essayTownSprites';
 
 // ==========================================
-// ESSAYTOWN v2 PER-ZONE FULL-SCREEN WATERCOLOR MAP
-// - ZERO wooden empty fences: unbuilt items stay hidden until constructed/bought!
-// - 1 Pre-Built Starter House per Zone (draggable, opens active essay)
-// - Fence-free tileable crop plots (128x80) that snap tightly edge-to-edge
-// - Live Green/Red collision & bounds checking + Grid Snap toggle
-// - Removed fluttering butterflies (calm duck with horizontal scale flip remains)
-// Zero em-dash policy in all strings.
+// ESSAYTOWN DATA-DRIVEN 5-LAYER ISOMETRIC MAP
+// 1) TerrainLayer (clean watercolor backdrop & optional plot snap dots)
+// 2) EntitiesLayer (house, landmarks, nodes, plots, pastures, decor, factories, residents)
+// 3) ChunkOverlayLayer (fog/lock overlays + interactive land expansion modal)
+// 4) AmbientLayer (sunvale / autumn / harbor / sakura via zone.ambientKind)
+// 5) PlacementGhostLayer (green/red live validation including chunk lock)
+// ZERO hardcoded zone JSX branches. ZERO conveyor belts. Zero em-dash policy.
 // ==========================================
 
 const WORLD_W = 1800;
 const WORLD_H = 1050;
 const WORLD_ASPECT = WORLD_W / WORLD_H;
 const MIN_ZOOM = 1.0;
-const MAX_ZOOM = 2.0;
-const DEFAULT_ZOOM = 1.08;
-
-const ZONE_BG_KEYS = {
-  zone_1: 'world_map_v2_bg',
-  zone_2: 'world_zone2_autumn_bg',
-  zone_3: 'world_zone3_harbor_bg',
-  zone_4: 'world_zone4_sakura_bg'
-};
+const MAX_ZOOM = 2.4;
+const DEFAULT_ZOOM = 1.32;
 
 function getCoverDims(vw, vh) {
   const safeW = Math.max(1, vw || 1280);
@@ -94,7 +91,13 @@ function formatTimer(readyAtMs, nowMs) {
 }
 
 function getReadyPlotSprite(seedId) {
-  if (seedId === 'wheat' || seedId === 'sugarcane') return 'plot_soil_wheat';
+  if (seedId === 'wheat') return 'plot_soil_wheat';
+  if (seedId === 'corn') return 'plot_soil_corn';
+  if (seedId === 'carrot') return 'plot_soil_carrot';
+  if (seedId === 'sugarcane') return 'plot_soil_sugarcane';
+  if (seedId === 'potato') return 'plot_potato_ready';
+  if (seedId === 'cotton') return 'plot_soil_cotton';
+  if (seedId === 'cacao') return 'plot_soil_cacao';
   return 'plot_soil_tomato';
 }
 
@@ -183,45 +186,7 @@ export function ChibiAvatarSvg({ avatar = {}, size = 64, className = '' }) {
   );
 }
 
-const ZONE1_FACTORIES = {
-  juice_factory: { x: 452, y: 248, w: 192, h: 191, sprite: 'factory_juice', worker: 'worker_farmer', wx: 150, wy: 120 },
-  can_factory: { x: 660, y: 288, w: 190, h: 186, sprite: 'factory_can', worker: 'worker_engineer', wx: 146, wy: 118 },
-  bakery_factory: { x: 422, y: 432, w: 185, h: 186, sprite: 'factory_bakery', worker: 'worker_chef', wx: 142, wy: 118 },
-  dairy_factory: { x: 1190, y: 268, w: 185, h: 184, sprite: 'factory_dairy', worker: 'worker_basket', wx: 144, wy: 116 },
-  fries_factory: { x: 652, y: 638, w: 184, h: 174, sprite: 'factory_fries', worker: 'worker_chef', wx: 142, wy: 112 },
-  candy_factory: { x: 1228, y: 695, w: 178, h: 168, sprite: 'factory_candy', worker: 'worker_basket', wx: 138, wy: 108 },
-  tailor_factory: { x: 1408, y: 472, w: 176, h: 171, sprite: 'factory_tailor', worker: 'worker_engineer', wx: 136, wy: 110 },
-  wind_mill_factory: { x: 268, y: 315, w: 160, h: 186, sprite: 'factory_windmill_mill', worker: 'worker_farmer', wx: 118, wy: 118 },
-  roastery_factory: { x: 1388, y: 240, w: 158, h: 168, sprite: 'factory_roastery', worker: 'worker_chef', wx: 122, wy: 108 },
-  grand_station_factory: { x: 842, y: 585, w: 174, h: 162, sprite: 'factory_station', worker: 'worker_engineer', wx: 130, wy: 102 }
-};
-
-const ZONE2_LANDMARKS = {
-  zone2_tea_house: { x: 350, y: 315, w: 295, h: 276, sprite: 'zone2_tea_house', worker: 'worker_basket', wx: 238, wy: 172 },
-  zone2_jam_house: { x: 1165, y: 335, w: 295, h: 275, sprite: 'zone2_jam_house', worker: 'worker_chef', wx: 236, wy: 172 }
-};
-
-const ZONE3_LANDMARKS = {
-  zone3_cargo_ship: { x: 430, y: 185, w: 320, h: 335, sprite: 'zone3_cargo_ship', worker: 'worker_engineer', wx: 256, wy: 210, isBoat: true },
-  zone3_harbor_market: { x: 1095, y: 515, w: 296, h: 290, sprite: 'zone3_harbor_market', worker: 'worker_basket', wx: 234, wy: 184 }
-};
-
-const RESIDENT_LAYOUT = {
-  res_milo: { x: 525, y: 808, w: 152, h: 169, sprite: 'resident_milo' },
-  res_pip: { x: 1088, y: 742, w: 148, h: 141, sprite: 'resident_pip' },
-  res_bina: { x: 1412, y: 642, w: 146, h: 157, sprite: 'resident_bina' },
-  res_barnaby: { x: 1574, y: 602, w: 142, h: 139, sprite: 'resident_barnaby' },
-  res_flora: { x: 1405, y: 782, w: 140, h: 144, sprite: 'resident_flora' }
-};
-
-const PASTURE_LAYOUT = [
-  { id: 'chicken', label: 'Chuồng Gà', x: 952, y: 96, w: 150, h: 109, sprite: 'pasture_chicken' },
-  { id: 'cow', label: 'Chuồng Bò sữa', x: 1122, y: 138, w: 162, h: 108, sprite: 'pasture_cow' },
-  { id: 'sheep', label: 'Trại Cừu bông', x: 1032, y: 248, w: 150, h: 102, sprite: 'pasture_sheep' }
-];
-
 const AMBIENT_PATHS = {
-  pondDuck: 'M 1075 605 Q 1165 575 1240 620 Q 1155 655 1075 605',
   seagullA: 'M -80 180 Q 420 90 960 210 T 1880 140',
   seagullB: 'M 1880 260 Q 1300 160 760 250 T -80 190'
 };
@@ -241,8 +206,8 @@ function StatusBubble({ cx, cy, variant }) {
     return (
       <g transform={`translate(${cx}, ${cy - 8})`} style={{ pointerEvents: 'none' }}>
         <g className="et-bubble-bounce">
-          <rect x="-46" y="-15" width="92" height="28" rx="14" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
-          <text x="0" y="4" textAnchor="middle" fontSize="11.5" fontWeight="900" fill={P.outline}>Thu hoạch!</text>
+          <rect x="-42" y="-15" width="84" height="28" rx="14" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
+          <text x="0" y="4" textAnchor="middle" fontSize="11.5" fontWeight="900" fill={P.outline}>Harvest!</text>
         </g>
       </g>
     );
@@ -301,12 +266,6 @@ function FactoryCogwheel({ cx, cy }) {
   );
 }
 
-// Conveyor belts ONLY on factories that have painted isometric conveyors (juice_factory, can_factory)
-const FACTORY_CONVEYOR_PATHS = {
-  juice_factory: { pts: [[0.53, 0.46], [0.76, 0.58], [0.55, 0.71]], kind: 'tomato_juice', hasPaintedBelt: true, fx: null },
-  can_factory: { pts: [[0.25, 0.58], [0.45, 0.69]], kind: 'canned_tomato', hasPaintedBelt: true, fx: 'steam' }
-};
-
 const WORKSHOP_ACTIVITY_BADGE = {
   juice_factory: '🧃',
   can_factory: '🥫',
@@ -315,48 +274,37 @@ const WORKSHOP_ACTIVITY_BADGE = {
   fries_factory: '🍟',
   candy_factory: '🍬',
   tailor_factory: '🧵',
+  wind_mill_factory: '🌾',
+  roastery_factory: '☕',
+  grand_station_factory: '📦',
   zone2_tea_house: '🍵',
   zone2_jam_house: '🫐',
   zone3_cargo_ship: '⚓',
-  zone3_harbor_market: '🍣'
+  zone3_harbor_market: '🍣',
+  zone4_mochi_house: '🍡',
+  zone4_onsen_spa: '♨'
 };
 
-function BeltItemSprite({ kind = 'tomato' }) {
-  if (kind === 'tomato_juice') {
-    return (
-      <g transform="translate(0, -3) scale(0.82)">
-        <ellipse cx="0" cy="9" rx="5.5" ry="2.2" fill={P.shadow} />
-        <rect x="-4.8" y="-5" width="9.6" height="13" rx="3" fill="#dc2626" stroke={P.outline} strokeWidth="1.6" />
-        <rect x="-2.4" y="-10" width="4.8" height="5.5" rx="1.2" fill="#f8fafc" stroke={P.outline} strokeWidth="1.4" />
-        <rect x="-2.8" y="-11.5" width="5.6" height="2.4" rx="0.8" fill="#a16207" stroke={P.outline} strokeWidth="1.1" />
-        <rect x="-3.8" y="-0.5" width="7.6" height="4.8" rx="0.8" fill="#fef3c7" stroke={P.outline} strokeWidth="0.9" />
-        <circle cx="0" cy="1.9" r="1.6" fill="#ef4444" />
-      </g>
-    );
-  }
-  if (kind === 'canned_tomato') {
-    return (
-      <g transform="translate(0, -2) scale(0.82)">
-        <ellipse cx="0" cy="8.5" rx="6" ry="2.4" fill={P.shadow} />
-        <rect x="-5.8" y="-6.5" width="11.6" height="14" rx="2" fill="#cbd5e1" stroke={P.outline} strokeWidth="1.6" />
-        <rect x="-5.8" y="-2.5" width="11.6" height="6.8" fill="#dc2626" stroke={P.outline} strokeWidth="1.2" />
-        <ellipse cx="0" cy="-6.5" rx="5.8" ry="2" fill="#e2e8f0" stroke={P.outline} strokeWidth="1.4" />
-        <circle cx="0" cy="1" r="2.2" fill="#fef08a" stroke={P.outline} strokeWidth="0.8" />
-        <circle cx="0" cy="1" r="1.1" fill="#ef4444" />
-      </g>
-    );
-  }
-  return (
-    <g transform="translate(0, -1) scale(0.82)">
-      <ellipse cx="0" cy="6.5" rx="6.5" ry="2.4" fill={P.shadow} />
-      <circle cx="0" cy="0" r="6" fill="#ef4444" stroke={P.outline} strokeWidth="1.5" />
-      <path d="M-2.5 -5.5 L0 -3 L2.5 -5.5 L1 -8 L-1 -8 Z" fill="#22c55e" stroke={P.outline} strokeWidth="0.9" />
-    </g>
-  );
-}
-
-// Localized authentic crafting FX for artisan workshops (NO floating conveyors!)
+// Localized authentic crafting FX for all workshops (zero conveyor belts)
 function WorkshopWorkingFx({ buildingId, x, y, w, h }) {
+  if (buildingId === 'juice_factory' || buildingId === 'can_factory') {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        <circle cx={x + w * 0.44} cy={y + h * 0.36} r="5.5" fill="#fffdf7" className="et-smoke-1" />
+        <circle cx={x + w * 0.50} cy={y + h * 0.32} r="4.5" fill="#fee2e2" className="et-smoke-2" />
+        <text x={x + w * 0.60} y={y + h * 0.42} fontSize="13" fill="#fde047" stroke={P.outline} strokeWidth="0.6" className="et-sprout-pop">✦</text>
+      </g>
+    );
+  }
+  if (buildingId === 'zone4_mochi_house' || buildingId === 'zone4_onsen_spa') {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        <circle cx={x + w * 0.42} cy={y + h * 0.34} r="5.5" fill="#fce7f3" className="et-smoke-1" />
+        <circle cx={x + w * 0.52} cy={y + h * 0.28} r="4.5" fill="#fff1f2" className="et-smoke-2" />
+        <text x={x + w * 0.62} y={y + h * 0.38} fontSize="13" fill="#f9a8d4" stroke={P.outline} strokeWidth="0.6" className="et-sprout-pop">✦</text>
+      </g>
+    );
+  }
   if (buildingId === 'bakery_factory') {
     const ox = x + w * 0.40;
     const oy = y + h * 0.42;
@@ -478,60 +426,6 @@ function WorkshopWorkingFx({ buildingId, x, y, w, h }) {
     );
   }
   return null;
-}
-
-// Clean isometric rolling interior conveyor aligned to each watercolor factory sprite (5 AM style)
-function FactoryConveyorFx({ buildingId, x, y, w, h, level = 1 }) {
-  const cfg = FACTORY_CONVEYOR_PATHS[buildingId];
-  if (!cfg || !Array.isArray(cfg.pts) || cfg.pts.length < 2) return null;
-  const coords = cfg.pts.map(([px, py]) => [Math.round(x + px * w), Math.round(y + py * h)]);
-  const d = coords.map(([cx, cy], idx) => `${idx === 0 ? 'M' : 'L'} ${cx} ${cy}`).join(' ');
-  const first = coords[0];
-  const last = coords[coords.length - 1];
-  const safeLv = Math.max(1, Number(level || 1));
-  const count = Math.min(4, 1 + safeLv);
-  const dur = safeLv >= 3 ? 2.0 : safeLv === 2 ? 2.6 : 3.3;
-
-  return (
-    <g style={{ pointerEvents: 'none' }}>
-      <path
-        d={d}
-        fill="none"
-        stroke={cfg.hasPaintedBelt ? '#fefce8' : '#fef3c7'}
-        strokeWidth={cfg.hasPaintedBelt ? '2.4' : '2'}
-        strokeDasharray={cfg.hasPaintedBelt ? '5 9' : '4 9'}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        opacity={cfg.hasPaintedBelt ? '0.82' : '0.62'}
-        className="et-belt-scroll"
-      />
-      {cfg.hasPaintedBelt && (
-        <>
-          <circle cx={first[0]} cy={first[1]} r="2.6" fill="#e2e8f0" stroke={P.outline} strokeWidth="1" opacity="0.8" />
-          <circle cx={last[0]} cy={last[1]} r="2.6" fill="#e2e8f0" stroke={P.outline} strokeWidth="1" opacity="0.8" />
-        </>
-      )}
-      {Array.from({ length: count }).map((_, i) => (
-        <g key={i}>
-          <animateMotion
-            dur={`${dur}s`}
-            begin={`${-(dur / count) * i}s`}
-            repeatCount="indefinite"
-            path={d}
-          />
-          <g className={cfg.fx === 'puff' ? 'et-sprout-pop' : undefined}>
-            <BeltItemSprite kind={cfg.kind} />
-            {cfg.fx === 'steam' && (
-              <circle cx="0" cy="-12" r="2.2" fill="#fff8e7" opacity="0.8" className="et-smoke-1" />
-            )}
-            {cfg.fx === 'sparkle' && (
-              <text x="6" y="-8" fontSize="8" fill="#fde047" stroke={P.outline} strokeWidth="0.5" className="et-sprout-pop">✦</text>
-            )}
-          </g>
-        </g>
-      ))}
-    </g>
-  );
 }
 
 function BuilderWorker({ x, y, flip = false }) {
@@ -674,6 +568,60 @@ function Seagull({ path, dur }) {
 }
 
 function FallingParticles({ kind }) {
+  if (kind === 'winter_sakura') {
+    const flakes = [
+      { x: 180, y: 80, d: '0s', r: 5 },
+      { x: 390, y: 140, d: '1.1s', r: 4 },
+      { x: 610, y: 60, d: '2.2s', r: 6 },
+      { x: 860, y: 110, d: '0.6s', r: 4.5 },
+      { x: 1090, y: 75, d: '1.8s', r: 5.5 },
+      { x: 1320, y: 130, d: '2.8s', r: 4 },
+      { x: 1560, y: 90, d: '3.5s', r: 5 },
+      { x: 470, y: 210, d: '3.9s', r: 4.5 },
+      { x: 1210, y: 185, d: '4.4s', r: 5 }
+    ];
+    const petals = [
+      { x: 260, y: 120, d: '0.4s', c: '#fbcfe8' },
+      { x: 540, y: 70, d: '1.6s', c: '#f9a8d4' },
+      { x: 780, y: 155, d: '2.7s', c: '#fce7f3' },
+      { x: 1040, y: 100, d: '1.0s', c: '#f472b6' },
+      { x: 1390, y: 140, d: '2.3s', c: '#fbcfe8' },
+      { x: 1620, y: 170, d: '3.2s', c: '#f9a8d4' }
+    ];
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        {flakes.map((fl, idx) => (
+          <circle
+            key={`sn_${idx}`}
+            cx={fl.x}
+            cy={fl.y}
+            r={fl.r}
+            fill="#ffffff"
+            stroke="#dbeafe"
+            strokeWidth="1"
+            opacity="0.92"
+            className="et-leaf-fall"
+            style={{ animationDelay: fl.d }}
+          />
+        ))}
+        {petals.map((pt, idx) => (
+          <ellipse
+            key={`pk_${idx}`}
+            cx={pt.x}
+            cy={pt.y}
+            rx={6}
+            ry={3.8}
+            fill={pt.c}
+            stroke="#be185d"
+            strokeWidth="0.6"
+            opacity="0.88"
+            className="et-leaf-fall"
+            style={{ animationDelay: pt.d }}
+          />
+        ))}
+      </g>
+    );
+  }
   const items = [
     { x: 240, y: 120, d: '0s', c: kind === 'sakura' ? '#fbcfe8' : '#f59e0b' },
     { x: 520, y: 60, d: '1.4s', c: kind === 'sakura' ? '#f9a8d4' : '#ea580c' },
@@ -704,6 +652,38 @@ function FallingParticles({ kind }) {
   );
 }
 
+function SickleBladeSvg({ swinging = false }) {
+  return (
+    <g
+      style={{
+        transform: swinging ? 'rotate(-58deg) scale(1.16)' : 'rotate(-16deg)',
+        transformOrigin: '14px 28px',
+        transition: 'transform 110ms ease-out',
+        filter: 'drop-shadow(0 3px 4px rgba(62,39,35,0.45))'
+      }}
+    >
+      {/* Wooden handle */}
+      <path d="M 8 34 L 18 18 L 24 22 L 13 38 Z" fill="#8d5524" stroke="#4e342e" strokeWidth="2.2" strokeLinejoin="round" />
+      <line x1="12" y1="30" x2="17" y2="33" stroke="#5d3616" strokeWidth="1.5" />
+      {/* Gold ferrule collar */}
+      <ellipse cx="20.5" cy="19.5" rx="4.2" ry="2.8" transform="rotate(33 20.5 19.5)" fill="#facc15" stroke="#4e342e" strokeWidth="1.8" />
+      {/* Curved gleaming blade */}
+      <path
+        d="M 19 18 C 10 2, 2 -14, -22 -18 C -30 -19, -32 -12, -24 -9 C -10 -4, -1 6, 13 18 Z"
+        fill="#f8fafc"
+        stroke="#4e342e"
+        strokeWidth="2.4"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M 14 15 C 6 2, -2 -10, -22 -14 C -10 -8, 1 3, 12 16 Z"
+        fill="#fde047"
+        opacity="0.72"
+      />
+    </g>
+  );
+}
+
 function ActionBurst({ actionFx, activeZoneId }) {
   if (!actionFx) return null;
   let cx = actionFx.x ?? 548;
@@ -712,7 +692,7 @@ function ActionBurst({ actionFx, activeZoneId }) {
     if (actionFx.type === 'plant' && activeZoneId === 'zone_1') { cx = 320; cy = 560; }
     else if (actionFx.type === 'deliver' && activeZoneId === 'zone_1') { cx = 1020; cy = 838; }
     else {
-      const lay = ZONE1_FACTORIES[actionFx.buildingId] || ZONE2_LANDMARKS[actionFx.buildingId] || ZONE3_LANDMARKS[actionFx.buildingId];
+      const lay = getZoneManifest(activeZoneId).factories?.[actionFx.buildingId];
       if (lay) { cx = lay.x + lay.w / 2; cy = lay.y - 12; }
       else { cx = 900; cy = 480; }
     }
@@ -729,6 +709,411 @@ function ActionBurst({ actionFx, activeZoneId }) {
   );
 }
 
+const CHUNK_BIOME_STYLES = {
+  sunvale: {
+    mistTop: '#f6fce9',
+    mistBot: '#cde8b5',
+    mistOpacity: 0.42,
+    cloudFill: '#fffdf7',
+    cloudShade: '#dff0d2',
+    propFilter: 'saturate(0.72) brightness(1.06)',
+    tint: '#558b2f'
+  },
+  autumn: {
+    mistTop: '#fff7e8',
+    mistBot: '#f0cfa3',
+    mistOpacity: 0.44,
+    cloudFill: '#fffaf2',
+    cloudShade: '#f5dfc2',
+    propFilter: 'saturate(0.75) sepia(0.18) brightness(1.04)',
+    tint: '#b45309'
+  },
+  harbor: {
+    mistTop: '#effafd',
+    mistBot: '#c0e4ee',
+    mistOpacity: 0.46,
+    cloudFill: '#f8fdff',
+    cloudShade: '#d5eef5',
+    propFilter: 'saturate(0.68) hue-rotate(8deg) brightness(1.06)',
+    tint: '#0369a1'
+  },
+  sakura: {
+    mistTop: '#fff3f8',
+    mistBot: '#f4cedf',
+    mistOpacity: 0.44,
+    cloudFill: '#fff9fc',
+    cloudShade: '#f6dce8',
+    propFilter: 'saturate(0.72) hue-rotate(-10deg) brightness(1.07)',
+    tint: '#be185d'
+  },
+  winter_sakura: {
+    mistTop: '#f0f7ff',
+    mistBot: '#dbeafe',
+    mistOpacity: 0.46,
+    cloudFill: '#ffffff',
+    cloudShade: '#e0ecff',
+    propFilter: 'saturate(0.62) brightness(1.08)',
+    tint: '#be185d'
+  }
+};
+
+function chunkHash(str) {
+  let h = 2166136261;
+  const s = String(str || 'chunk');
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function makeRng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function pointInPoly(px, py, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0];
+    const yi = poly[i][1];
+    const xj = poly[j][0];
+    const yj = poly[j][1];
+    const hit = ((yi > py) !== (yj > py)) && (px < ((xj - xi) * (py - yi)) / ((yj - yi) || 0.0001) + xi);
+    if (hit) inside = !inside;
+  }
+  return inside;
+}
+
+function getChunkPoly(chunk) {
+  if (Array.isArray(chunk.polygon) && chunk.polygon.length >= 3) return chunk.polygon;
+  const r = chunk.rect || { x: 0, y: 0, w: 200, h: 200 };
+  return [[r.x, r.y], [r.x + r.w, r.y], [r.x + r.w, r.y + r.h], [r.x, r.y + r.h]];
+}
+
+function getChunkBorderEdge(chunk, poly) {
+  if (Array.isArray(chunk.borderEdge) && chunk.borderEdge.length >= 2) return chunk.borderEdge;
+  return [...poly, poly[0]];
+}
+
+function samplePolyline(pts, spacing = 105) {
+  const out = [];
+  if (!pts || pts.length < 2) return out;
+  out.push({ x: pts[0][0], y: pts[0][1], isCorner: true });
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const [x1, y1] = pts[i];
+    const [x2, y2] = pts[i + 1];
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const steps = Math.max(1, Math.round(len / spacing));
+    for (let s = 1; s <= steps; s += 1) {
+      const t = s / steps;
+      out.push({
+        x: x1 + (x2 - x1) * t,
+        y: y1 + (y2 - y1) * t,
+        isCorner: s === steps
+      });
+    }
+  }
+  return out;
+}
+
+function buildChunkDecor(chunk, poly, signX, signY) {
+  const rng = makeRng(chunkHash(chunk.id));
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [x, y] of poly) {
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+  }
+
+  // Wilderness trees/rocks/hay scattered organically inside the locked chunk (avoiding the signpost)
+  const props = [];
+  const spritePool = ['node_wood', 'node_wood', 'node_wood', 'node_stone', 'node_grass'];
+  let tries = 0;
+  while (props.length < 18 && tries < 180) {
+    tries += 1;
+    const px = minX + 18 + rng() * Math.max(40, maxX - minX - 36);
+    const py = minY + 18 + rng() * Math.max(40, maxY - minY - 36);
+    if (!pointInPoly(px, py, poly)) continue;
+    if (Math.hypot(px - signX, py - signY) < 115) continue;
+    const tooClose = props.some(p => Math.hypot(p.cx - px, p.cy - py) < 76);
+    if (tooClose) continue;
+    const sp = spritePool[Math.floor(rng() * spritePool.length)];
+    const scale = 0.68 + rng() * 0.42;
+    const w = (sp === 'node_wood' ? 84 : 78) * scale;
+    const h = (sp === 'node_wood' ? 98 : 68) * scale;
+    props.push({
+      id: `${chunk.id}_p_${props.length}`,
+      sprite: sp,
+      cx: px,
+      cy: py,
+      x: px - w / 2,
+      y: py - h * 0.78,
+      w,
+      h,
+      opacity: 0.72 + rng() * 0.2
+    });
+  }
+  props.sort((a, b) => (a.y + a.h) - (b.y + b.h));
+
+  // Fluffy mist clouds along outer perimeter and softly across corners
+  const clouds = [];
+  for (let i = 0; i < 16; i += 1) {
+    const t = i / 16;
+    const edgeIdx = Math.floor(t * poly.length);
+    const a = poly[edgeIdx % poly.length];
+    const b = poly[(edgeIdx + 1) % poly.length];
+    const frac = rng();
+    const cx = a[0] + (b[0] - a[0]) * frac + (rng() - 0.5) * 44;
+    const cy = a[1] + (b[1] - a[1]) * frac + (rng() - 0.5) * 32;
+    clouds.push({
+      id: `${chunk.id}_c_${i}`,
+      cx,
+      cy,
+      rx: 56 + rng() * 54,
+      ry: 28 + rng() * 26,
+      opacity: 0.42 + rng() * 0.26
+    });
+  }
+  return { props, clouds, minX, minY, maxX, maxY };
+}
+
+function TownshipChunkOverlay({
+  chunk,
+  ambientKind = 'sunvale',
+  canClick = true,
+  isReadyToExpand = false,
+  onClick,
+  onMouseEnter,
+  onMouseLeave
+}) {
+  const biome = CHUNK_BIOME_STYLES[ambientKind] || CHUNK_BIOME_STYLES.sunvale;
+  const poly = useMemo(() => getChunkPoly(chunk), [chunk]);
+  const polyStr = useMemo(() => poly.map(p => p.join(',')).join(' '), [poly]);
+  const borderEdge = useMemo(() => getChunkBorderEdge(chunk, poly), [chunk, poly]);
+  const borderPath = useMemo(
+    () => borderEdge.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0]} ${p[1]}`).join(' '),
+    [borderEdge]
+  );
+  const stakes = useMemo(() => samplePolyline(borderEdge, 118), [borderEdge]);
+  const [signX, signY] = useMemo(() => {
+    if (Array.isArray(chunk.signPos) && chunk.signPos.length === 2) return chunk.signPos;
+    const r = chunk.rect || { x: 1000, y: 300, w: 400, h: 300 };
+    return [r.x + r.w / 2, r.y + r.h / 2];
+  }, [chunk]);
+  const decor = useMemo(() => buildChunkDecor(chunk, poly, signX, signY), [chunk, poly, signX, signY]);
+  const clipId = `etChunkClip_${chunk.id}`;
+  const coinCost = Number(chunk.cost?.coins || 0);
+  const reqLv = Number(chunk.requiredLevel || 1);
+
+  return (
+    <g
+      data-testid={`essaytown-chunk-${chunk.id}`}
+      className={canClick ? 'cursor-pointer group' : ''}
+      onClick={onClick}
+      onMouseEnter={onMouseEnter}
+      onMouseLeave={onMouseLeave}
+    >
+      <defs>
+        <clipPath id={clipId}>
+          <polygon points={polyStr} />
+        </clipPath>
+      </defs>
+
+      {/* Clipped biome mist wash + overgrown wilderness sprites + soft perimeter clouds */}
+      <g clipPath={`url(#${clipId})`}>
+        <polygon
+          points={polyStr}
+          fill={`url(#etMistGrad_${ambientKind in CHUNK_BIOME_STYLES ? ambientKind : 'sunvale'})`}
+          fillOpacity={biome.mistOpacity}
+        />
+
+        {/* Soft inner edge shadow along the frontier */}
+        <path
+          d={borderPath}
+          fill="none"
+          stroke={biome.cloudShade}
+          strokeWidth="38"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          opacity="0.55"
+          filter="url(#etCloudBlur)"
+        />
+
+        {/* Organic wilderness trees, rocks & grass waiting to be cleared */}
+        <g style={{ filter: biome.propFilter, pointerEvents: 'none' }}>
+          {decor.props.map(p => (
+            <IsoSpriteOrFallback
+              key={p.id}
+              spriteKey={p.sprite}
+              x={p.x}
+              y={p.y}
+              width={p.w}
+              height={p.h}
+              opacity={p.opacity}
+            />
+          ))}
+        </g>
+
+        {/* Billowing sunlit mist clouds around edges */}
+        <g filter="url(#etCloudBlur)" style={{ pointerEvents: 'none' }}>
+          {decor.clouds.map(c => (
+            <g key={c.id}>
+              <ellipse cx={c.cx} cy={c.cy + 10} rx={c.rx * 0.96} ry={c.ry * 0.92} fill={biome.cloudShade} opacity={c.opacity * 0.85} />
+              <ellipse cx={c.cx} cy={c.cy} rx={c.rx} ry={c.ry} fill={biome.cloudFill} opacity={c.opacity} />
+            </g>
+          ))}
+        </g>
+      </g>
+
+      {/* Isometric frontier rope & wooden survey stakes (ONLY along unlocked edge) */}
+      <g style={{ pointerEvents: 'none' }}>
+        <path
+          d={borderPath}
+          fill="none"
+          stroke="rgba(62,39,35,0.28)"
+          strokeWidth="8"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          transform="translate(0, 4)"
+        />
+        <path
+          d={borderPath}
+          fill="none"
+          stroke={isReadyToExpand ? '#16a34a' : '#795548'}
+          strokeWidth={isReadyToExpand ? '4.5' : '4'}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d={borderPath}
+          fill="none"
+          stroke={isReadyToExpand ? '#fef08a' : '#f3d5a5'}
+          strokeWidth="2.2"
+          strokeDasharray="10 9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        {stakes.map((st, idx) => (
+          <g key={`${chunk.id}_st_${idx}`} transform={`translate(${st.x}, ${st.y})`}>
+            <ellipse cx="0" cy="2" rx="8" ry="3.5" fill="rgba(62,39,35,0.25)" />
+            <rect x="-3.8" y="-17" width="7.6" height="19" rx="2" fill="#8d5e37" stroke={P.outline} strokeWidth="1.6" />
+            <rect x="-3.8" y="-17" width="7.6" height="5" rx="1.5" fill="#c9935b" stroke={P.outline} strokeWidth="1.3" />
+            {st.isCorner && (
+              <polygon
+                points="2,-16 14,-11 2,-6"
+                fill={isReadyToExpand ? '#22c55e' : biome.tint}
+                stroke={P.outline}
+                strokeWidth="1.2"
+              />
+            )}
+          </g>
+        ))}
+      </g>
+
+      {/* In-world rustic wooden Expansion Signpost */}
+      <g transform={`translate(${signX}, ${signY})`} filter="url(#etSignShadow)">
+        <g className={isReadyToExpand ? 'et-bubble-bounce' : ''}>
+          {/* Contact shadow & twin wooden legs */}
+          <ellipse cx="0" cy="40" rx="54" ry="12" fill="rgba(62,39,35,0.24)" />
+          <rect x="-38" y="14" width="12" height="28" rx="3" fill="#794c2c" stroke={P.outline} strokeWidth="2.2" />
+          <rect x="26" y="14" width="12" height="28" rx="3" fill="#794c2c" stroke={P.outline} strokeWidth="2.2" />
+
+          {/* Carved timber frame & warm cream sign board */}
+          <rect
+            x="-96"
+            y="-28"
+            width="192"
+            height="54"
+            rx="13"
+            fill={isReadyToExpand ? '#4d7c0f' : '#8d5e37'}
+            stroke={P.outline}
+            strokeWidth="3"
+          />
+          <rect
+            x="-88"
+            y="-21"
+            width="176"
+            height="40"
+            rx="9"
+            fill={isReadyToExpand ? '#f7fee7' : '#fff5df'}
+            stroke={isReadyToExpand ? '#84cc16' : '#c99763'}
+            strokeWidth="2"
+          />
+          {/* Tiny corner brass rivets */}
+          <circle cx="-81" cy="-14" r="2.2" fill="#b45309" />
+          <circle cx="81" cy="-14" r="2.2" fill="#b45309" />
+          <circle cx="-81" cy="12" r="2.2" fill="#b45309" />
+          <circle cx="81" cy="12" r="2.2" fill="#b45309" />
+
+          {/* Top crest medallion (padlock or ready expand sparkle) */}
+          <g transform="translate(0, -32)">
+            <circle
+              cx="0"
+              cy="0"
+              r="18"
+              fill={isReadyToExpand ? '#22c55e' : '#f59e0b'}
+              stroke={P.outline}
+              strokeWidth="2.8"
+            />
+            {isReadyToExpand ? (
+              <path
+                d="M-6 0 L-1 5 L7 -5"
+                fill="none"
+                stroke="#ffffff"
+                strokeWidth="3.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            ) : (
+              <g transform="translate(0, 1)">
+                <path
+                  d="M-4.5 -2 V-5.5 A4.5 4.5 0 0 1 4.5 -5.5 V-2"
+                  fill="none"
+                  stroke="#fffdf7"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                />
+                <rect x="-6.5" y="-2" width="13" height="9.5" rx="2.5" fill="#fffdf7" stroke={P.outline} strokeWidth="1.5" />
+                <circle cx="0" cy="2.6" r="1.4" fill={P.outline} />
+              </g>
+            )}
+          </g>
+
+          {/* Title & coin/level badge */}
+          <text
+            x="0"
+            y="-4"
+            textAnchor="middle"
+            fontSize="13.5"
+            fontWeight="900"
+            fill={P.outline}
+          >
+            {chunk.fogLabel || chunk.label}
+          </text>
+          <g transform="translate(0, 11)">
+            <circle cx="-46" cy="-1" r="6" fill="#facc15" stroke={P.outline} strokeWidth="1.5" />
+            <text x="-46" y="1.8" textAnchor="middle" fontSize="6.8" fontWeight="900" fill={P.outline}>$</text>
+            <text x="6" y="2.8" textAnchor="middle" fontSize="11" fontWeight="900" fill={isReadyToExpand ? '#15803d' : '#92400e'}>
+              {coinCost} · Lv.{reqLv}
+            </text>
+          </g>
+        </g>
+      </g>
+    </g>
+  );
+}
+
 export default function EssayTownIsoMap({
   actionFx = null,
   canDeliverActive = false,
@@ -740,6 +1125,8 @@ export default function EssayTownIsoMap({
   nowMs = 0,
   onCancelPlace = null,
   onCollectFactory = null,
+  onCollectPasture = null,
+  onFeedPasture = null,
   onFertilizePlot = null,
   onGatherNode = null,
   onHarvestPlot = null,
@@ -757,8 +1144,10 @@ export default function EssayTownIsoMap({
   onSelectTruck = null,
   onStartFactoryCraft = null,
   onStoreLayout = null,
+  onStoreAllLayout = null,
   onToggleMoveMode = null,
   onTravelNewLand = null,
+  onUnlockChunk = null,
   onUnlockZone = null,
   onUpgradeFactory = null,
   placingItemId = null,
@@ -767,6 +1156,16 @@ export default function EssayTownIsoMap({
   tutorialTarget = null,
   viewedZoneId = 'zone_1'
 }) {
+  const zoneManifest = useMemo(() => getZoneManifest(viewedZoneId), [viewedZoneId]);
+  const unlockedChunksByZone = useMemo(
+    () => town?.unlockedChunksByZone || getDefaultUnlockedChunksByZone(),
+    [town?.unlockedChunksByZone]
+  );
+  const unlockedChunkSet = useMemo(
+    () => new Set(unlockedChunksByZone[zoneManifest.id] || (zoneManifest.chunks || []).filter(c => c.unlockedByDefault).map(c => c.id)),
+    [unlockedChunksByZone, zoneManifest]
+  );
+  const [chunkModal, setChunkModal] = useState(null);
   const containerRef = useRef(null);
   const svgRef = useRef(null);
   const [vpSize, setVpSize] = useState(() => ({
@@ -791,6 +1190,14 @@ export default function EssayTownIsoMap({
   const [tooltip, setTooltip] = useState(null);
   const [seedPickerPlot, setSeedPickerPlot] = useState(null);
   const [factoryMenu, setFactoryMenu] = useState(null);
+  const [sickleMode, setSickleMode] = useState(false);
+  const [sickleWorldPos, setSickleWorldPos] = useState(null);
+  const [sickleSwinging, setSickleSwinging] = useState(false);
+  const [sickleSlashes, setSickleSlashes] = useState([]);
+  const [confirmStoreAll, setConfirmStoreAll] = useState(false);
+  const sickleSweepingRef = useRef(false);
+  const harvestedInSweepRef = useRef(new Set());
+  const slashSeqRef = useRef(0);
 
   const resetCamera = useCallback(() => {
     const targetX = dockOpen && vpSize.vw >= 1024 ? -110 : 0;
@@ -838,13 +1245,14 @@ export default function EssayTownIsoMap({
       setSeedPickerPlot(null);
       setFactoryMenu(null);
       setSelectedEdit(null);
+      setConfirmStoreAll(false);
     }, 0);
     return () => clearTimeout(timer);
   }, [dockOpen, viewedZoneId, vpSize.vw, vpSize.vh]);
 
   useEffect(() => {
     if (!moveMode) {
-      const timer = setTimeout(() => setSelectedEdit(null), 0);
+      const timer = setTimeout(() => { setSelectedEdit(null); setConfirmStoreAll(false); }, 0);
       return () => clearTimeout(timer);
     }
     return undefined;
@@ -887,18 +1295,94 @@ export default function EssayTownIsoMap({
   const unlockedFactories = useMemo(() => new Set(town?.unlockedFactories || []), [town]);
   const unlockedResidents = useMemo(() => new Set(town?.unlockedResidents || []), [town]);
   const unlockedZones = useMemo(() => new Set(town?.unlockedZones || ['zone_1']), [town]);
-  const livestock = town?.livestock || town?.livestockOwned || { chicken: 0, cow: 0, sheep: 0 };
+  const livestock = town?.livestock || town?.livestockOwned || { chicken: 0, cow: 0, sheep: 0, pig: 0, bee: 0 };
+  const pastureJobs = town?.pastureJobs || {};
   const customPositions = town?.customPositions || {};
   const factoryJobs = town?.factoryJobs || {};
   const placedItems = useMemo(() => (Array.isArray(town?.placedItems) ? town.placedItems : []), [town]);
   const plots = useMemo(() => (
     Array.isArray(town?.plots) && town.plots.length > 0 ? town.plots : ESSAY_TOWN_DEFAULT_PLOTS
   ), [town]);
-  const zonePlots = useMemo(() => plots.filter(p => (p.zoneId || 'zone_1') === viewedZoneId), [plots, viewedZoneId]);
+  const zonePlots = useMemo(
+    () => [...plots.filter(p => (p.zoneId || 'zone_1') === viewedZoneId)].sort((a, b) => (a.y - b.y) || (a.x - b.x)),
+    [plots, viewedZoneId]
+  );
+  const readyPlotsCount = useMemo(
+    () => zonePlots.filter(p => Boolean(p.seedId && Number(p.readyAtMs || 0) <= effectiveNow)).length,
+    [zonePlots, effectiveNow]
+  );
+
+  // Prune harvestedInSweepRef once server state clears harvested plots
+  useEffect(() => {
+    const ripeIds = new Set(
+      zonePlots
+        .filter(p => Boolean(p.seedId && Number(p.readyAtMs || 0) <= effectiveNow))
+        .map(p => p.id)
+    );
+    for (const id of Array.from(harvestedInSweepRef.current)) {
+      if (!ripeIds.has(id)) harvestedInSweepRef.current.delete(id);
+    }
+  }, [zonePlots, effectiveNow]);
+
   const zonePlacedItems = useMemo(() => placedItems.filter(it => (it.zoneId || 'zone_1') === viewedZoneId), [placedItems, viewedZoneId]);
 
   const viewedZoneMeta = ESSAY_TOWN_ZONES.find(z => z.id === viewedZoneId) || ESSAY_TOWN_ZONES[0];
   const isViewedZoneLocked = Boolean(viewedZoneMeta.comingSoon) || !unlockedZones.has(viewedZoneId);
+
+  // Auto-exit sickle mode when no ripe plots remain or entering edit/place/visit/locked mode
+  useEffect(() => {
+    if (!sickleMode) return undefined;
+    if (readyPlotsCount === 0 || moveMode || Boolean(placingItemId) || isVisitMode || isViewedZoneLocked) {
+      const timer = setTimeout(() => {
+        setSickleMode(false);
+        setSickleWorldPos(null);
+        sickleSweepingRef.current = false;
+        harvestedInSweepRef.current.clear();
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+    return undefined;
+  }, [sickleMode, readyPlotsCount, moveMode, placingItemId, isVisitMode, isViewedZoneLocked]);
+
+  useEffect(() => {
+    if (!sickleMode) return undefined;
+    const onEsc = (e) => {
+      if (e.key === 'Escape') {
+        setSickleMode(false);
+        setSickleWorldPos(null);
+        sickleSweepingRef.current = false;
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [sickleMode]);
+
+  const triggerSickleSlashFx = useCallback((cx, cy) => {
+    setSickleSwinging(true);
+    setTimeout(() => setSickleSwinging(false), 180);
+    slashSeqRef.current += 1;
+    const uid = `sl_${slashSeqRef.current}_${Date.now()}`;
+    setSickleSlashes(prev => [...prev.slice(-8), { uid, x: cx, y: cy }]);
+    setTimeout(() => {
+      setSickleSlashes(prev => prev.filter(s => s.uid !== uid));
+    }, 480);
+  }, []);
+
+  const reapRipePlotAt = useCallback((worldX, worldY) => {
+    const pw = ESSAY_TOWN_PLOT_ITEM.w;
+    const ph = ESSAY_TOWN_PLOT_ITEM.h;
+    for (const pl of zonePlots) {
+      if (harvestedInSweepRef.current.has(pl.id)) continue;
+      if (!pl.seedId || Number(pl.readyAtMs || 0) > effectiveNow || Number(pl.readyBuildAtMs || 0) > effectiveNow) continue;
+      const cx = pl.x + pw / 2;
+      const cy = pl.y + ph / 2;
+      if (Math.abs(worldX - cx) / 68 + Math.abs(worldY - cy) / 44 <= 1.05) {
+        harvestedInSweepRef.current.add(pl.id);
+        onHarvestPlot?.(pl.id, cx, pl.y - 6);
+        triggerSickleSlashFx(cx, cy - 8);
+      }
+    }
+  }, [zonePlots, effectiveNow, onHarvestPlot, triggerSickleSlashFx]);
 
   const prevZoneMeta = viewedZoneMeta.requiredZoneId
     ? ESSAY_TOWN_ZONES.find(z => z.id === viewedZoneMeta.requiredZoneId)
@@ -926,8 +1410,14 @@ export default function EssayTownIsoMap({
     if (itemId === ESSAY_TOWN_PLOT_ITEM.id) return ESSAY_TOWN_PLOT_ITEM;
     const fac = ESSAY_TOWN_BUILDINGS.find(b => b.id === itemId);
     if (fac) {
-      const lay = ZONE1_FACTORIES[fac.id] || ZONE2_LANDMARKS[fac.id] || ZONE3_LANDMARKS[fac.id];
+      const fZone = getZoneManifest(fac.zoneId);
+      const lay = fZone.factories?.[fac.id];
       return { id: fac.id, label: fac.label, sprite: lay?.sprite || fac.id, w: lay?.w || 184, h: lay?.h || 180, isFactory: true };
+    }
+    const res = ESSAY_TOWN_RESIDENTS.find(r => r.id === itemId);
+    if (res) {
+      const lay = getZoneManifest('zone_1').residents?.[res.id];
+      return { id: res.id, label: `Nhà ${res.name}`, sprite: lay?.sprite || `resident_${res.id.replace('res_', '')}`, w: lay?.w || 124, h: lay?.h || 122, isResident: true };
     }
     return ESSAY_TOWN_DECORATIONS.find(d => d.id === itemId) || { id: itemId, label: itemId, w: 100, h: 100 };
   };
@@ -935,6 +1425,7 @@ export default function EssayTownIsoMap({
   const placingMeta = placingItemId ? getPlacedMeta(placingItemId) : null;
   const isPlacingPlot = placingItemId === ESSAY_TOWN_PLOT_ITEM.id;
   const isPlacingFactory = Boolean(placingMeta?.isFactory);
+  const isPlacingResident = Boolean(placingMeta?.isResident);
 
   const placingPlacement = useMemo(() => {
     if (!placingItemId || !placingMeta) return null;
@@ -943,7 +1434,7 @@ export default function EssayTownIsoMap({
     const coords = snapEnabled ? snapEssayTownCoord(rawX, rawY, isPlacingPlot) : { x: rawX, y: rawY };
     const check = validateEssayTownPlacement({
       zoneId: viewedZoneId,
-      kind: isPlacingPlot ? 'plot' : isPlacingFactory ? 'building' : 'placed',
+      kind: isPlacingPlot ? 'plot' : isPlacingFactory ? 'building' : isPlacingResident ? 'resident' : 'placed',
       id: placingItemId,
       x: coords.x,
       y: coords.y,
@@ -952,7 +1443,7 @@ export default function EssayTownIsoMap({
       profile: town
     });
     return { ...coords, w: placingMeta.w || 120, h: placingMeta.h || 90, ...check };
-  }, [placingItemId, placingMeta, ghostWorldPos, snapEnabled, isPlacingPlot, isPlacingFactory, viewedZoneId, town]);
+  }, [placingItemId, placingMeta, ghostWorldPos, snapEnabled, isPlacingPlot, isPlacingFactory, isPlacingResident, viewedZoneId, town]);
 
   const startMovingEntity = (e, kind, id, w, h, curX, curY, itemId = '', label = '') => {
     if (!moveMode || isVisitMode || isViewedZoneLocked) return false;
@@ -997,6 +1488,13 @@ export default function EssayTownIsoMap({
       onPlaceItem?.(placingItemId, viewedZoneId, placingPlacement.x, placingPlacement.y, placeFlipped);
       return;
     }
+    if (sickleMode && !moveMode && !placingItemId && !isVisitMode && !isViewedZoneLocked && (e.button === 0 || e.pointerType !== 'mouse')) {
+      sickleSweepingRef.current = true;
+      const world = clientToWorld(e.clientX, e.clientY);
+      setSickleWorldPos(world);
+      reapRipePlotAt(world.x, world.y);
+      return;
+    }
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     setDragging(true);
     dragStartRef.current = { px: e.clientX, py: e.clientY, cx: cam.x, cy: cam.y, moved: false };
@@ -1005,6 +1503,14 @@ export default function EssayTownIsoMap({
   const handlePointerMove = (e) => {
     if (placingItemId) {
       setGhostWorldPos(clientToWorld(e.clientX, e.clientY));
+      return;
+    }
+    if (sickleMode && !moveMode && !placingItemId) {
+      const world = clientToWorld(e.clientX, e.clientY);
+      setSickleWorldPos(world);
+      if (sickleSweepingRef.current) {
+        reapRipePlotAt(world.x, world.y);
+      }
       return;
     }
     if (movingTargetRef.current) {
@@ -1044,6 +1550,7 @@ export default function EssayTownIsoMap({
   };
 
   const handlePointerUp = () => {
+    sickleSweepingRef.current = false;
     if (movingTargetRef.current) {
       const done = movingTargetRef.current;
       movingTargetRef.current = null;
@@ -1074,13 +1581,27 @@ export default function EssayTownIsoMap({
     if (Number(plot.readyBuildAtMs || 0) > effectiveNow) return;
     if (plot.seedId) {
       if (Number(plot.readyAtMs || 0) <= effectiveNow) {
-        onHarvestPlot?.(plot.id, plot.x + ESSAY_TOWN_PLOT_ITEM.w / 2, plot.y - 6);
+        const cx = plot.x + ESSAY_TOWN_PLOT_ITEM.w / 2;
+        const cy = plot.y + ESSAY_TOWN_PLOT_ITEM.h / 2;
+        if (!harvestedInSweepRef.current.has(plot.id)) {
+          harvestedInSweepRef.current.add(plot.id);
+          onHarvestPlot?.(plot.id, cx, plot.y - 6);
+          triggerSickleSlashFx(cx, cy - 8);
+        }
+        setSeedPickerPlot(null);
+        setFactoryMenu(null);
+        if (readyPlotsCount > 1) {
+          setSickleMode(true);
+          setSickleWorldPos({ x: cx, y: cy });
+        }
       } else {
+        if (sickleMode) return;
         setFactoryMenu(null);
         setSeedPickerPlot(plot);
       }
       return;
     }
+    if (sickleMode) return;
     setFactoryMenu(null);
     setSeedPickerPlot(plot);
   };
@@ -1090,7 +1611,7 @@ export default function EssayTownIsoMap({
     if (Number(town?.factoryBuildReadyAt?.[b.id] || 0) > effectiveNow) return;
     const job = factoryJobs[b.id];
     if (job && Number(job.readyAtMs || 0) <= effectiveNow) {
-      const lay = ZONE1_FACTORIES[b.id] || ZONE2_LANDMARKS[b.id] || ZONE3_LANDMARKS[b.id];
+      const lay = zoneManifest.factories?.[b.id];
       const pos = lay ? getItemPos(b.id, lay.x, lay.y) : { x: 900, y: 480 };
       onCollectFactory?.(b.id, pos.x + (lay?.w || 160) / 2, pos.y - 12);
       return;
@@ -1100,7 +1621,7 @@ export default function EssayTownIsoMap({
   };
 
   const renderStarterHouse = (zoneId) => {
-    const sh = ESSAY_TOWN_STARTER_HOUSES[zoneId];
+    const sh = getZoneManifest(zoneId).starterEntities?.house;
     if (!sh) return null;
     const pos = getItemPos(sh.id, sh.x, sh.y);
     const isTut = tutorialTarget === 'starter_house_z1' && zoneId === 'zone_1';
@@ -1195,24 +1716,13 @@ export default function EssayTownIsoMap({
           <FlipWrap flipped={Boolean(customPositions[b.id]?.flip)} cx={lay.x + lay.w / 2}>
             <IsoSpriteOrFallback spriteKey={lay.sprite} x={lay.x} y={lay.y} width={lay.w} height={lay.h} />
             {!isBuildingFactory && isCrafting && (
-              FACTORY_CONVEYOR_PATHS[b.id] ? (
-                <FactoryConveyorFx
-                  buildingId={b.id}
-                  x={lay.x}
-                  y={lay.y}
-                  w={lay.w}
-                  h={lay.h}
-                  level={facLv}
-                />
-              ) : (
-                <WorkshopWorkingFx
-                  buildingId={b.id}
-                  x={lay.x}
-                  y={lay.y}
-                  w={lay.w}
-                  h={lay.h}
-                />
-              )
+              <WorkshopWorkingFx
+                buildingId={b.id}
+                x={lay.x}
+                y={lay.y}
+                w={lay.w}
+                h={lay.h}
+              />
             )}
           </FlipWrap>
         </g>
@@ -1324,7 +1834,15 @@ export default function EssayTownIsoMap({
           />
         )}
         <FlipWrap flipped={Boolean(plot.flip)} cx={px + pw / 2}>
-          <IsoSpriteOrFallback spriteKey={sprite} x={px} y={py} width={pw} height={ph} opacity={isBuilding ? 0.65 : 1} />
+          <IsoSpriteOrFallback
+            spriteKey={sprite}
+            x={px - 2}
+            y={py - 18}
+            width={pw + 4}
+            height={ph + 19}
+            opacity={isBuilding ? 0.65 : 1}
+            preserveAspectRatio="none"
+          />
         </FlipWrap>
         {isMidFlowering && (
           <g transform={`translate(${px + pw / 2}, ${py + ph / 2 - 4})`} style={{ pointerEvents: 'none' }}>
@@ -1334,20 +1852,20 @@ export default function EssayTownIsoMap({
           </g>
         )}
         {isReady && (
-          <g transform={`translate(${px + pw - 22}, ${py + 18})`} style={{ pointerEvents: 'none' }}>
+          <g transform={`translate(${px + pw - 24}, ${py + 16})`} style={{ pointerEvents: 'none' }}>
             <g className="et-pulse-ring">
-              <circle cx="0" cy="0" r="6" fill="#fef08a" opacity="0.85" />
+              <circle cx="0" cy="0" r="6" fill="#fef08a" opacity="0.88" />
             </g>
           </g>
         )}
         {isBuilding && <ConstructionSiteFx x={px} y={py} w={pw} h={ph} />}
         {isBuilding && <TimerPill cx={px + pw / 2} cy={py + 6} label={`BUILD ${formatTimer(plot.readyBuildAtMs, effectiveNow)}`} color="#7c2d12" />}
         {isGrowing && <TimerPill cx={px + pw / 2} cy={py + 6} label={`${formatTimer(plot.readyAtMs, effectiveNow)}`} color="#166534" />}
-        {isReady && <StatusBubble cx={px + pw / 2} cy={py - 2} variant="collect" />}
+        {isReady && readyPlotsCount <= 3 && <StatusBubble cx={px + pw / 2} cy={py - 6} variant="collect" />}
         {!isBuilding && !plot.seedId && !isVisitMode && !moveMode && (
           <g transform={`translate(${px + pw / 2}, ${py + ph / 2})`} style={{ pointerEvents: 'none' }}>
-            <circle cx="0" cy="0" r="12" fill="#fff9ec" stroke={P.outline} strokeWidth="2" opacity="0.88" />
-            <text x="0" y="4.5" textAnchor="middle" fontSize="15" fontWeight="900" fill="#15803d">+</text>
+            <circle cx="0" cy="0" r="10.5" fill="#fff9ec" stroke={P.outline} strokeWidth="1.8" opacity="0.72" />
+            <text x="0" y="4" textAnchor="middle" fontSize="13.5" fontWeight="900" fill="#78350f">+</text>
           </g>
         )}
       </g>
@@ -1367,7 +1885,7 @@ export default function EssayTownIsoMap({
         key={it.uid}
         className={moveMode ? 'cursor-move' : 'cursor-pointer'}
         onPointerDown={e => startMovingEntity(e, 'placed', it.uid, w, h, px, py, it.itemId, meta.label)}
-        onMouseEnter={e => showTip(meta.label, isBuilding ? `Đang xây (${formatTimer(it.readyBuildAtMs, effectiveNow)})` : 'Vật phẩm trang trí tự đặt', e)}
+        onMouseEnter={e => showTip(meta.label, isBuilding ? `Building (${formatTimer(it.readyBuildAtMs, effectiveNow)})` : 'Placed decoration', e)}
         onMouseLeave={hideTip}
       >
         {moveMode && (
@@ -1394,19 +1912,30 @@ export default function EssayTownIsoMap({
   };
 
   const { renderW, renderH } = getCoverDims(vpSize.vw, vpSize.vh);
-  const bgKey = ZONE_BG_KEYS[viewedZoneId] || 'world_map_v2_bg';
+  const bgKey = zoneManifest.bgSprite || 'world_map_v2_bg';
+  const townDisplayName = String(town?.townName || 'Sunvale').trim().toUpperCase().slice(0, 18) || 'SUNVALE';
+  const archLandmark = (zoneManifest.landmarks || []).find(l => l.kind === 'archway_truck');
+  const hasFishingPier = (zoneManifest.landmarks || []).some(l => l.kind === 'fishing_pier');
 
   return (
     <div
       ref={containerRef}
       data-testid="essaytown-big-map"
       className={`relative w-full h-full overflow-hidden select-none touch-none ${
-        placingItemId ? 'cursor-crosshair' : moveMode ? 'cursor-move' : dragging ? 'cursor-grabbing' : 'cursor-grab'
+        placingItemId ? 'cursor-crosshair' : moveMode ? 'cursor-move' : sickleMode ? 'cursor-none' : dragging ? 'cursor-grabbing' : 'cursor-grab'
       }`}
-      style={{ backgroundColor: viewedZoneId === 'zone_3' ? '#6fb9cb' : viewedZoneId === 'zone_4' ? '#e7bfd0' : P.grassShade }}
+      style={{ backgroundColor: zoneManifest.theme?.backdropColor || P.grassShade }}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
+      onContextMenu={e => {
+        if (sickleMode) {
+          e.preventDefault();
+          setSickleMode(false);
+          setSickleWorldPos(null);
+          sickleSweepingRef.current = false;
+        }
+      }}
       onPointerLeave={() => { handlePointerUp(); hideTip(); }}
     >
       <style>{`
@@ -1430,9 +1959,10 @@ export default function EssayTownIsoMap({
         @keyframes etBurstRise { 0% { opacity: 0; transform: translateY(10px) scale(0.7); } 20% { opacity: 1; transform: translateY(-4px) scale(1.05); } 85% { opacity: 1; transform: translateY(-18px) scale(1); } 100% { opacity: 0; transform: translateY(-30px) scale(0.95); } }
         @keyframes etPulseRing { 0%, 100% { opacity: 0.7; stroke-width: 5; } 50% { opacity: 1; stroke-width: 8; } }
         @keyframes etLeafFall { 0% { opacity: 0; transform: translate(0, -10px) rotate(0deg); } 20% { opacity: 0.9; } 100% { opacity: 0; transform: translate(65px, 210px) rotate(220deg); } }
-        @keyframes etBeltScroll { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -32; } }
         @keyframes etHammerSwing { 0%, 100% { transform: rotate(-28deg); } 50% { transform: rotate(36deg); } }
         @keyframes etDustPuff { 0% { opacity: 0.72; transform: translateY(0) scale(0.6); } 100% { opacity: 0; transform: translateY(-16px) scale(1.65); } }
+        @keyframes etSickleSlash { 0% { opacity: 0.96; transform: scale(0.55) rotate(-32deg); } 55% { opacity: 0.9; transform: scale(1.08) rotate(12deg); } 100% { opacity: 0; transform: scale(1.28) rotate(26deg); } }
+        .et-sickle-slash { animation: etSickleSlash 0.45s ease-out forwards; transform-box: fill-box; transform-origin: center; }
         .et-bob-slow { animation: etBob 2.6s ease-in-out infinite; }
         .et-boat-bob { animation: etBoatBob 3.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center bottom; }
         .et-bubble-bounce { animation: etBubble 1.7s ease-in-out infinite; }
@@ -1457,7 +1987,6 @@ export default function EssayTownIsoMap({
         .et-burst-rise { animation: etBurstRise 2.6s ease-out forwards; }
         .et-pulse-ring { animation: etPulseRing 1.3s ease-in-out infinite; }
         .et-leaf-fall { animation: etLeafFall 6.8s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
-        .et-belt-scroll { animation: etBeltScroll 0.65s linear infinite; }
         .et-hammer-swing { animation: etHammerSwing 0.55s ease-in-out infinite; transform-origin: 0 0; }
         .et-dust-puff { animation: etDustPuff 1.3s ease-out infinite; transform-box: fill-box; transform-origin: center; }
       `}</style>
@@ -1475,367 +2004,524 @@ export default function EssayTownIsoMap({
           top: `${(vpSize.vh - renderH) / 2}px`,
           transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.zoom})`,
           transformOrigin: 'center center',
-          filter: isViewedZoneLocked ? 'brightness(0.55) saturate(0.72)' : 'none',
+          filter: isViewedZoneLocked ? 'blur(20px) brightness(0.14) saturate(0.15)' : 'none',
           transition: dragging || movingTarget ? 'none' : 'transform 160ms ease-out, filter 240ms ease'
         }}
       >
         <defs>
-          <path id="etArchSignPath" d="M 887 870 Q 922 851 957 852" />
+          <path id="etArchSignPath" d={archLandmark?.signPathD || 'M 622 870 Q 657 851 692 852'} />
+          <filter id="etCloudBlur" x="-30%" y="-30%" width="160%" height="160%">
+            <feGaussianBlur stdDeviation="15" />
+          </filter>
+          <filter id="etSignShadow" x="-25%" y="-25%" width="150%" height="160%">
+            <feDropShadow dx="0" dy="5" stdDeviation="3.5" floodColor="#3e2723" floodOpacity="0.28" />
+          </filter>
+          {Object.entries(CHUNK_BIOME_STYLES).map(([k, s]) => (
+            <linearGradient key={k} id={`etMistGrad_${k}`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={s.mistTop} stopOpacity="0.92" />
+              <stop offset="100%" stopColor={s.mistBot} stopOpacity="0.72" />
+            </linearGradient>
+          ))}
         </defs>
 
-        <image
-          href={ESSAY_TOWN_SPRITES[bgKey]}
-          x="0"
-          y="0"
-          width={WORLD_W}
-          height={WORLD_H}
-          preserveAspectRatio="xMidYMid slice"
-        />
-
-        {/* Subtle snap guide dots when placing or moving fence-free plots */}
-        {(isPlacingPlot || movingTarget?.kind === 'plot') && snapEnabled && !isViewedZoneLocked && (
-          <g style={{ pointerEvents: 'none' }} opacity="0.5">
-            {zonePlots.map(pl => {
-              const offsets = [[-64, -40], [64, -40], [-64, 40], [64, 40], [-128, 0], [128, 0]];
-              return offsets.map(([dx, dy], idx) => (
-                <circle key={`${pl.id}_${idx}`} cx={pl.x + dx + 64} cy={pl.y + dy + 40} r="4.5" fill="#fef08a" stroke="#16a34a" strokeWidth="1.5" />
-              ));
-            })}
-          </g>
-        )}
-
-        {/* ========== ZONE 1: NÔNG TRẠI NẮNG ẤM ========== */}
-        {viewedZoneId === 'zone_1' && (
-          <>
-            <g style={{ pointerEvents: 'none' }}>
-              <ellipse cx="1158" cy="612" rx="18" ry="8" fill="none" stroke="#ffffff" strokeWidth="2" className="et-ripple" />
-              <ellipse cx="1205" cy="628" rx="14" ry="6" fill="none" stroke="#e8f7fc" strokeWidth="1.8" className="et-ripple-delay" />
-              <g>
-                <animateMotion dur="14s" repeatCount="indefinite" path={AMBIENT_PATHS.pondDuck} />
-                <g>
-                  <animateTransform
-                    attributeName="transform"
-                    type="scale"
-                    values="1 1; 1 1; -1 1; -1 1; 1 1"
-                    keyTimes="0; 0.49; 0.5; 0.99; 1"
-                    dur="14s"
-                    repeatCount="indefinite"
-                  />
-                  <ellipse cx="0" cy="4" rx="11" ry="4.5" fill="rgba(255,255,255,0.45)" />
-                  <ellipse cx="0" cy="0" rx="8.5" ry="5.5" fill="#fffdf7" stroke={P.outline} strokeWidth="1.5" />
-                  <circle cx="6.5" cy="-5" r="4.5" fill="#fffdf7" stroke={P.outline} strokeWidth="1.5" />
-                  <polygon points="10,-5.5 15,-4 10,-2.5" fill="#f59e0b" stroke={P.outline} strokeWidth="0.9" />
-                  <circle cx="7.8" cy="-5.8" r="1" fill={P.outline} />
-                </g>
-              </g>
+        {/* LAYER 1: TerrainLayer (backdrop & optional plot snap dots) */}
+        <g data-layer="TerrainLayer">
+          <image
+            href={ESSAY_TOWN_SPRITES[bgKey]}
+            x="0"
+            y="0"
+            width={WORLD_W}
+            height={WORLD_H}
+            preserveAspectRatio="xMidYMid slice"
+          />
+          {zoneManifest.allowsPlots !== false && (isPlacingPlot || movingTarget?.kind === 'plot') && snapEnabled && !isViewedZoneLocked && (
+            <g style={{ pointerEvents: 'none' }} opacity="0.5">
+              {zonePlots.map(pl => {
+                const offsets = [[-64, -40], [64, -40], [-64, 40], [64, 40], [-128, 0], [128, 0]];
+                return offsets.map(([dx, dy], idx) => (
+                  <circle key={`${pl.id}_${idx}`} cx={pl.x + dx + 64} cy={pl.y + dy + 40} r="4.5" fill="#fef08a" stroke="#16a34a" strokeWidth="1.5" />
+                ));
+              })}
             </g>
+          )}
+        </g>
 
-            {/* Fallback decorations when visiting NPC demo towns with decorationsOwned */}
-            {isVisitMode && placedItems.length === 0 && (town?.decorationsOwned || []).map(decoId => {
-              const d = ESSAY_TOWN_DECORATIONS.find(x => x.id === decoId);
-              if (!d) return null;
-              return (
-                <IsoSpriteOrFallback key={`npc_${d.id}`} spriteKey={d.id} x={d.x} y={d.y} width={d.w || 100} height={d.h || 100} />
-              );
-            })}
+        {/* LAYER 2: EntitiesLayer (purely driven by zoneManifest; hidden when zone is locked) */}
+        <g data-layer="EntitiesLayer" style={isViewedZoneLocked ? { display: 'none' } : undefined}>
+          {isVisitMode && placedItems.length === 0 && (town?.decorationsOwned || []).map(decoId => {
+            const d = ESSAY_TOWN_DECORATIONS.find(x => x.id === decoId);
+            if (!d) return null;
+            return (
+              <IsoSpriteOrFallback key={`npc_${d.id}`} spriteKey={d.id} x={d.x} y={d.y} width={d.w || 100} height={d.h || 100} />
+            );
+          })}
 
-            {/* Zone 1 Starter House (always built!) */}
-            {renderStarterHouse('zone_1')}
+          {/* Starter House */}
+          {zoneManifest.starterEntities?.house && renderStarterHouse(zoneManifest.id)}
 
-            {/* Central Town Library (always built in Town 1, opens Essay Archive & Stats) */}
-            {!isVisitMode && (
-              <g
-                data-testid="essaytown-library-building"
-                className="cursor-pointer"
-                onClick={handleSpriteClick(() => onOpenLibrary?.())}
-                onMouseEnter={e => showTip(ESSAY_TOWN_LIBRARY_LANDMARK.label, ESSAY_TOWN_LIBRARY_LANDMARK.desc, e)}
-                onMouseLeave={hideTip}
-              >
-                <IsoSpriteOrFallback
-                  spriteKey={ESSAY_TOWN_LIBRARY_LANDMARK.sprite}
-                  x={ESSAY_TOWN_LIBRARY_LANDMARK.x}
-                  y={ESSAY_TOWN_LIBRARY_LANDMARK.y}
-                  width={ESSAY_TOWN_LIBRARY_LANDMARK.w}
-                  height={ESSAY_TOWN_LIBRARY_LANDMARK.h}
-                />
-                <g transform={`translate(${ESSAY_TOWN_LIBRARY_LANDMARK.x + ESSAY_TOWN_LIBRARY_LANDMARK.w / 2}, ${ESSAY_TOWN_LIBRARY_LANDMARK.y - 6})`} style={{ pointerEvents: 'none' }}>
-                  <g className="et-bubble-bounce">
-                    <rect x="-34" y="-12" width="68" height="22" rx="11" fill="#fde047" stroke={P.outline} strokeWidth="2.2" />
-                    <text x="0" y="3" textAnchor="middle" fontSize="10" fontWeight="900" fill={P.outline}>LIBRARY</text>
-                  </g>
-                </g>
-              </g>
-            )}
-
-            {/* Regenerating Resource Nodes (Wood / Stone / Grass) */}
-            {!isVisitMode && ESSAY_TOWN_MAP_NODES.filter(n => n.zoneId === 'zone_1').map(node => {
-              const resMeta = ESSAY_TOWN_RESOURCES[node.resourceId];
-              if (!resMeta) return null;
-              const respawnAt = Number(town?.nodeRespawnAt?.[node.id] || 0);
-              const cooling = respawnAt > effectiveNow;
-              const labelVerb = node.resourceId === 'wood' ? 'Chop' : node.resourceId === 'stone' ? 'Mine' : 'Cut';
+          {/* Landmarks (library, delivery_truck, archway_truck, fishing_pier) */}
+          {(zoneManifest.landmarks || []).map(lm => {
+            if (lm.kind === 'library') {
+              if (isVisitMode) return null;
               return (
                 <g
-                  key={node.id}
-                  data-node-id={node.id}
-                  className={cooling ? 'opacity-45 cursor-default' : 'cursor-pointer'}
-                  onClick={handleSpriteClick(() => { if (!cooling) onGatherNode?.(node.id, node.x + node.w / 2, node.y + 18); })}
+                  key={lm.id}
+                  data-testid="essaytown-library-building"
+                  className="cursor-pointer"
+                  onClick={handleSpriteClick(() => onOpenLibrary?.())}
+                  onMouseEnter={e => showTip(lm.label, lm.desc, e)}
+                  onMouseLeave={hideTip}
+                >
+                  <IsoSpriteOrFallback spriteKey={lm.sprite} x={lm.x} y={lm.y} width={lm.w} height={lm.h} />
+                  <g transform={`translate(${lm.x + lm.w / 2}, ${lm.y - 6})`} style={{ pointerEvents: 'none' }}>
+                    <g className="et-bubble-bounce">
+                      <rect x="-34" y="-12" width="68" height="22" rx="11" fill="#fde047" stroke={P.outline} strokeWidth="2.2" />
+                      <text x="0" y="3" textAnchor="middle" fontSize="10" fontWeight="900" fill={P.outline}>LIBRARY</text>
+                    </g>
+                  </g>
+                </g>
+              );
+            }
+            if (lm.kind === 'delivery_truck') {
+              return (
+                <g
+                  key={lm.id}
+                  className="cursor-pointer et-truck-idle"
+                  onClick={handleSpriteClick(() => !isVisitMode && onSelectShop?.('market'))}
+                  onMouseEnter={e => showTip(lm.label, lm.desc, e)}
+                  onMouseLeave={hideTip}
+                >
+                  <IsoSpriteOrFallback spriteKey={lm.sprite} x={lm.x} y={lm.y} width={lm.w} height={lm.h} />
+                </g>
+              );
+            }
+            if (lm.kind === 'archway_truck') {
+              const allowBus = Boolean(lm.supportsRoadTrip && canTravelNewLand);
+              return (
+                <g
+                  key={lm.id}
+                  className="cursor-pointer"
+                  onClick={handleSpriteClick(() => {
+                    if (isVisitMode) return;
+                    if (allowBus) onTravelNewLand?.();
+                    else onSelectTruck?.();
+                  })}
                   onMouseEnter={e => showTip(
-                    `${labelVerb} ${resMeta.label}`,
-                    cooling ? `Regrowing (${formatTimer(respawnAt, effectiveNow)})` : `Cost: -${resMeta.energyCost} Energy · +${resMeta.yieldQty} ${resMeta.label} · +${resMeta.xpReward} XP`,
+                    allowBus ? `${townDisplayName} Highway Gate (READY!)` : `${townDisplayName} Gate & Truck`,
+                    allowBus ? '15/15 Essays complete! Click to ride to Town 2: Harbor Bay!' : (canDeliverActive ? 'Ready to deliver order & Level Up!' : 'Click to open Shop / Sell goods'),
                     e
                   )}
                   onMouseLeave={hideTip}
                 >
-                  <IsoSpriteOrFallback spriteKey={resMeta.nodeSprite} x={node.x} y={node.y} width={node.w} height={node.h} />
-                  {cooling ? (
-                    <TimerPill cx={node.x + node.w / 2} cy={node.y + 8} label={formatTimer(respawnAt, effectiveNow)} color="#475569" />
+                  <IsoSpriteOrFallback spriteKey={lm.archwaySprite} x={lm.archwayX} y={lm.archwayY} width={lm.archwayW} height={lm.archwayH} />
+                  <text fontSize="9.2" fontWeight="900" fill="#4e342e" stroke="#f6e2b8" strokeWidth="1.8" paintOrder="stroke" letterSpacing="0.45" style={{ pointerEvents: 'none' }}>
+                    <textPath href="#etArchSignPath" startOffset="50%" textAnchor="middle">{townDisplayName}</textPath>
+                  </text>
+                  <g className={canDeliverActive || unlockedFactories.size > 0 ? 'et-truck-idle' : ''}>
+                    <IsoSpriteOrFallback spriteKey={allowBus ? 'roadtrip_bus' : 'delivery_truck'} x={lm.truckX} y={lm.truckY} width={lm.truckW} height={lm.truckH} />
+                    {(canDeliverActive || unlockedFactories.size > 0 || allowBus) && (
+                      <circle cx={lm.truckX + 14} cy={lm.truckY + 103} r="5" fill="#f8fafc" className="et-smoke-1" style={{ pointerEvents: 'none' }} />
+                    )}
+                  </g>
+                  {allowBus && !isVisitMode ? (
+                    <g transform={`translate(${lm.archwayX + 100}, ${lm.archwayY - 10})`} style={{ pointerEvents: 'none' }}>
+                      <g className="et-bubble-bounce">
+                        <rect x="-72" y="-14" width="144" height="26" rx="13" fill="#22c55e" stroke={P.outline} strokeWidth="2.5" />
+                        <text x="0" y="3.5" textAnchor="middle" fontSize="10.5" fontWeight="900" fill="#ffffff">TRAVEL TO TOWN 2!</text>
+                      </g>
+                    </g>
                   ) : (
-                    <g transform={`translate(${node.x + node.w / 2}, ${node.y + node.h - 4})`} style={{ pointerEvents: 'none' }}>
-                      <rect x="-24" y="-10" width="48" height="17" rx="8.5" fill="#fff9ec" stroke={P.outline} strokeWidth="1.8" />
-                      <text x="0" y="2" textAnchor="middle" fontSize="9.5" fontWeight="900" fill={resMeta.color}>-{resMeta.energyCost}E</text>
+                    canDeliverActive && !isVisitMode && <StatusBubble cx={lm.truckX + 64} cy={lm.truckY - 10} variant="deliver" />
+                  )}
+                </g>
+              );
+            }
+            if (lm.kind === 'fishing_pier') {
+              return (
+                <g
+                  key={lm.id}
+                  data-testid="essaytown-fishing-pier"
+                  className="cursor-pointer"
+                  onClick={handleSpriteClick(() => !isVisitMode && !isViewedZoneLocked && onOpenFishing?.())}
+                  onMouseEnter={e => showTip(lm.label, lm.desc, e)}
+                  onMouseLeave={hideTip}
+                >
+                  <ellipse cx={lm.x} cy={lm.y} rx="22" ry="8.5" fill="none" stroke="#ffffff" strokeWidth="2.2" className="et-ripple" style={{ pointerEvents: 'none' }} />
+                  <ellipse cx={lm.x} cy={lm.y} rx="16" ry="6" fill="none" stroke="#bae6fd" strokeWidth="1.8" className="et-ripple-delay" style={{ pointerEvents: 'none' }} />
+                  <line x1={lm.anglerX + 11} y1={lm.anglerY + 23} x2={lm.x} y2={lm.y - 2} stroke="#fffdf7" strokeWidth="1.8" style={{ pointerEvents: 'none' }} />
+                  <g transform={`translate(${lm.x}, ${lm.y - 2})`} style={{ pointerEvents: 'none' }}>
+                    <g className="et-bob-slow">
+                      <circle cx="0" cy="0" r="6.5" fill="#ef4444" stroke={P.outline} strokeWidth="1.6" />
+                      <path d="M-6.5 0 A6.5 6.5 0 0 0 6.5 0 Z" fill="#fffdf7" stroke={P.outline} strokeWidth="1.6" />
+                    </g>
+                  </g>
+                  <g transform={`translate(${lm.x - 40}, ${lm.y - 20})`} style={{ pointerEvents: 'none' }}>
+                    <g className="et-egg-arc">
+                      <ellipse cx="0" cy="0" rx="7.5" ry="3.8" fill="#7dd3fc" stroke={P.outline} strokeWidth="1.2" />
+                      <polygon points="-6.5,0 -11.5,-3.2 -11.5,3.2" fill="#38bdf8" stroke={P.outline} strokeWidth="1" />
+                    </g>
+                  </g>
+                  <g transform={`translate(${lm.anglerX}, ${lm.anglerY})`}>
+                    <g className="et-work-arm">
+                      <IsoSpriteOrFallback spriteKey="worker_farmer" x={0} y={0} width={58} height={66} />
+                    </g>
+                  </g>
+                  {!isVisitMode && (
+                    <g transform={`translate(${lm.badgeX}, ${lm.badgeY})`} style={{ pointerEvents: 'none' }}>
+                      <g className="et-bubble-bounce">
+                        <rect x="-52" y="-16" width="104" height="30" rx="15" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
+                        <text x="0" y="4.5" textAnchor="middle" fontSize="12.5" fontWeight="900" fill={P.outline}>🎣 Fish!</text>
+                      </g>
                     </g>
                   )}
                 </g>
               );
-            })}
+            }
+            return null;
+          })}
 
-            {/* Fence-free interactive Zone 1 plots */}
-            {zonePlots.map(renderInteractivePlot)}
-
-            {/* Ambient farmer watering only when a plot is planted or a factory exists */}
-            {(zonePlots.some(p => Boolean(p.seedId)) || unlockedFactories.size > 0) && (
-              <CropWateringActionFx x={392} y={596} />
-            )}
-
-            {/* Owned pastures ONLY (hide unowned completely) */}
-            {PASTURE_LAYOUT.filter(pt => Number(livestock[pt.id] || 0) > 0).map(pt => {
-              const count = Number(livestock[pt.id] || 0);
-              const pos = getItemPos(`pasture_${pt.id}`, pt.x, pt.y);
-              return (
-                <g
-                  key={pt.id}
-                  className={moveMode ? 'cursor-move' : 'cursor-pointer'}
-                  onPointerDown={e => startMovingEntity(e, 'pasture', `pasture_${pt.id}`, pt.w, pt.h, pos.x, pos.y, `pasture_${pt.id}`, pt.label)}
-                  onClick={handleSpriteClick(() => !isVisitMode && onSelectShop?.('build'))}
-                  onMouseEnter={e => showTip(pt.label, `Hiện nuôi: ${count} con (bấm mở Cửa Hàng)`, e)}
-                  onMouseLeave={hideTip}
-                >
-                  <FlipWrap flipped={Boolean(customPositions[`pasture_${pt.id}`]?.flip)} cx={pos.x + pt.w / 2}>
-                    <IsoSpriteOrFallback spriteKey={pt.sprite} x={pos.x} y={pos.y} width={pt.w} height={pt.h} />
-                  </FlipWrap>
-                </g>
-              );
-            })}
-
-            {Number(livestock.chicken || 0) > 0 && <EggCollectActionFx x={1068} y={120} />}
-            {Number(livestock.cow || 0) > 0 && <MilkCollectActionFx x={1224} y={158} />}
-            {Number(livestock.sheep || 0) > 0 && <WoolCollectActionFx x={1118} y={266} />}
-
-            {zonePlacedItems.map(renderPlacedDecoration)}
-
-            {/* Built Zone 1 factories ONLY */}
-            {ESSAY_TOWN_BUILDINGS.filter(b => (b.zoneId || 'zone_1') === 'zone_1').map(b => renderFactoryGroup(b, ZONE1_FACTORIES[b.id]))}
-
-            {/* Joined residents ONLY */}
-            {ESSAY_TOWN_RESIDENTS.filter(r => unlockedResidents.has(r.id)).map(r => {
-              const baseLay = RESIDENT_LAYOUT[r.id];
-              if (!baseLay) return null;
-              const pos = getItemPos(r.id, baseLay.x, baseLay.y);
-              const lay = { ...baseLay, x: pos.x, y: pos.y };
-              const isMovingThis = movingTarget && movingTarget.kind === 'resident' && movingTarget.id === r.id;
-              return (
-                <g
-                  key={r.id}
-                  className={moveMode ? 'cursor-move' : 'cursor-pointer'}
-                  onPointerDown={e => startMovingEntity(e, 'resident', r.id, lay.w, lay.h, lay.x, lay.y, r.id, r.name)}
-                  onClick={handleSpriteClick(() => !isVisitMode && onSelectResident?.(r))}
-                  onMouseEnter={e => showTip(`${r.name} · ${r.role}`, `Lv.${r.level} · Đã gia nhập thị trấn`, e)}
-                  onMouseLeave={hideTip}
-                >
-                  {moveMode && !isVisitMode && (
-                    <ellipse
-                      cx={lay.x + lay.w / 2}
-                      cy={lay.y + lay.h * 0.78}
-                      rx={lay.w * 0.5}
-                      ry={lay.h * 0.22}
-                      fill={isMovingThis && !movingTarget.valid ? '#ef4444' : '#38bdf8'}
-                      opacity="0.26"
-                      stroke={isMovingThis && !movingTarget.valid ? '#dc2626' : '#0284c7'}
-                      strokeWidth="3.5"
-                      strokeDasharray="8 6"
-                    />
-                  )}
-                  <g className="et-bob-slow">
-                    <FlipWrap flipped={Boolean(customPositions[r.id]?.flip)} cx={lay.x + lay.w / 2}>
-                      <IsoSpriteOrFallback spriteKey={lay.sprite} x={lay.x} y={lay.y} width={lay.w} height={lay.h} />
-                    </FlipWrap>
+          {/* Resource Nodes */}
+          {!isVisitMode && (zoneManifest.resourceNodes || []).map(node => {
+            const resMeta = ESSAY_TOWN_RESOURCES[node.resourceId];
+            if (!resMeta) return null;
+            const nodeUnlocked = isPositionUnlocked(zoneManifest.id, node.x, node.y, node.w, node.h, unlockedChunksByZone).ok;
+            if (!nodeUnlocked) return null;
+            const respawnAt = Number(town?.nodeRespawnAt?.[node.id] || 0);
+            const cooling = respawnAt > effectiveNow;
+            const labelVerb = node.resourceId === 'wood' ? 'Chop' : node.resourceId === 'stone' ? 'Mine' : 'Cut';
+            return (
+              <g
+                key={node.id}
+                data-node-id={node.id}
+                className={cooling ? 'opacity-45 cursor-default' : 'cursor-pointer'}
+                onClick={handleSpriteClick(() => { if (!cooling) onGatherNode?.(node.id, node.x + node.w / 2, node.y + 18); })}
+                onMouseEnter={e => showTip(
+                  `${labelVerb} ${resMeta.label}`,
+                  cooling ? `Regrowing (${formatTimer(respawnAt, effectiveNow)})` : `Cost: -${resMeta.energyCost} Energy · +${resMeta.yieldQty} ${resMeta.label} · +${resMeta.xpReward} XP`,
+                  e
+                )}
+                onMouseLeave={hideTip}
+              >
+                <IsoSpriteOrFallback spriteKey={resMeta.nodeSprite} x={node.x} y={node.y} width={node.w} height={node.h} />
+                {cooling ? (
+                  <TimerPill cx={node.x + node.w / 2} cy={node.y + 8} label={formatTimer(respawnAt, effectiveNow)} color="#475569" />
+                ) : (
+                  <g transform={`translate(${node.x + node.w / 2}, ${node.y + node.h - 4})`} style={{ pointerEvents: 'none' }}>
+                    <rect x="-24" y="-10" width="48" height="17" rx="8.5" fill="#fff9ec" stroke={P.outline} strokeWidth="1.8" />
+                    <text x="0" y="2" textAnchor="middle" fontSize="9.5" fontWeight="900" fill={resMeta.color}>-{resMeta.energyCost}E</text>
                   </g>
-                  <StatusBubble cx={lay.x + lay.w / 2} cy={lay.y - 6} variant="done" />
-                </g>
-              );
-            })}
-
-            {/* Town Archway & Delivery Truck / Highway Gate to Town 2 */}
-            <g
-              className="cursor-pointer"
-              onClick={handleSpriteClick(() => {
-                if (isVisitMode) return;
-                if (canTravelNewLand) onTravelNewLand?.();
-                else onSelectTruck?.();
-              })}
-              onMouseEnter={e => showTip(
-                canTravelNewLand ? 'Sunvale Highway Gate (READY!)' : 'Town Gate & Delivery Truck',
-                canTravelNewLand ? '15/15 Essays complete! Click to ride to Town 2: Harbor Bay!' : (canDeliverActive ? 'Ready to deliver order & Level Up!' : 'Click to open Shop / Sell goods'),
-                e
-              )}
-              onMouseLeave={hideTip}
-            >
-              <IsoSpriteOrFallback spriteKey="town_archway" x={820} y={818} width={196} height={195} />
-              <text fontSize="9.8" fontWeight="900" fill="#4e342e" stroke="#f6e2b8" strokeWidth="1.8" paintOrder="stroke" letterSpacing="0.55" style={{ pointerEvents: 'none' }}>
-                <textPath href="#etArchSignPath" startOffset="50%" textAnchor="middle">SUNVALE</textPath>
-              </text>
-              <g className={canDeliverActive || unlockedFactories.size > 0 ? 'et-truck-idle' : ''}>
-                <IsoSpriteOrFallback spriteKey={canTravelNewLand ? 'roadtrip_bus' : 'delivery_truck'} x={958} y={862} width={132} height={128} />
-                {(canDeliverActive || unlockedFactories.size > 0 || canTravelNewLand) && (
-                  <circle cx="972" cy="965" r="5" fill="#f8fafc" className="et-smoke-1" style={{ pointerEvents: 'none' }} />
                 )}
               </g>
-              {canTravelNewLand && !isVisitMode ? (
-                <g transform="translate(920, 810)" style={{ pointerEvents: 'none' }}>
-                  <g className="et-bubble-bounce">
-                    <rect x="-72" y="-14" width="144" height="26" rx="13" fill="#22c55e" stroke={P.outline} strokeWidth="2.5" />
-                    <text x="0" y="3.5" textAnchor="middle" fontSize="10.5" fontWeight="900" fill="#ffffff">TRAVEL TO TOWN 2!</text>
-                  </g>
+            );
+          })}
+
+          {/* Crop Plots */}
+          {zoneManifest.allowsPlots !== false && zonePlots.map(renderInteractivePlot)}
+          {zoneManifest.allowsPlots !== false && (zonePlots.some(p => Boolean(p.seedId)) || unlockedFactories.size > 0) && zonePlots.length > 0 && (
+            <CropWateringActionFx x={Math.min(485, zonePlots[0].x + 175)} y={zonePlots[0].y + 4} />
+          )}
+
+          {/* Animal Farms / Pastures */}
+          {(zoneManifest.pastures || []).filter(pt => Number(livestock[pt.id] || 0) > 0).map(pt => {
+            if (pt.decorativeOnly) {
+              return (
+                <g key={`dec_past_${pt.id}`}>
+                  <IsoSpriteOrFallback spriteKey={pt.sprite} x={pt.x} y={pt.y} width={pt.w} height={pt.h} />
+                  <WoolCollectActionFx x={pt.x + pt.w * 0.54} y={pt.y + 20} />
                 </g>
-              ) : (
-                canDeliverActive && !isVisitMode && <StatusBubble cx={1024} cy={852} variant="deliver" />
-              )}
-            </g>
-          </>
-        )}
+              );
+            }
+            const count = Number(livestock[pt.id] || 0);
+            const meta = ESSAY_TOWN_LIVESTOCK[pt.id];
+            const prodId = meta?.productId || pt.productId;
+            const prodLabel = ESSAY_TOWN_PRODUCTS[prodId]?.label || prodId;
+            const feedLabel = ESSAY_TOWN_PRODUCTS[meta?.feedCrop || 'wheat']?.label || 'Wheat';
+            const job = pastureJobs[pt.id];
+            const isProducing = Boolean(job && Number(job.readyAtMs || 0) > effectiveNow);
+            const isReady = Boolean(job && Number(job.readyAtMs || 0) <= effectiveNow);
+            const pos = getItemPos(`pasture_${pt.id}`, pt.x, pt.y);
+            const subTip = isReady
+              ? `Ready! Click to collect +${job.qty} ${prodLabel}`
+              : isProducing
+                ? `Producing ${prodLabel} (${formatTimer(job.readyAtMs, effectiveNow)})`
+                : `Animals: ${count}/${meta?.maxCount || 4} · Click to feed (1 ${feedLabel})`;
+            return (
+              <g
+                key={pt.id}
+                data-pasture-id={pt.id}
+                className={moveMode ? 'cursor-move' : 'cursor-pointer'}
+                onPointerDown={e => startMovingEntity(e, 'pasture', `pasture_${pt.id}`, pt.w, pt.h, pos.x, pos.y, `pasture_${pt.id}`, pt.label)}
+                onClick={handleSpriteClick(() => {
+                  if (isVisitMode || moveMode) return;
+                  if (isReady) onCollectPasture?.(pt.id);
+                  else if (!isProducing) onFeedPasture?.(pt.id);
+                })}
+                onMouseEnter={e => showTip(pt.label, subTip, e)}
+                onMouseLeave={hideTip}
+              >
+                <FlipWrap flipped={Boolean(customPositions[`pasture_${pt.id}`]?.flip)} cx={pos.x + pt.w / 2}>
+                  <IsoSpriteOrFallback spriteKey={pt.sprite} x={pos.x} y={pos.y} width={pt.w} height={pt.h} />
+                </FlipWrap>
+                {isProducing && pt.id === 'chicken' && <EggCollectActionFx x={pos.x + pt.w * 0.52} y={pos.y + 18} />}
+                {isProducing && pt.id === 'cow' && <MilkCollectActionFx x={pos.x + pt.w * 0.52} y={pos.y + 20} />}
+                {isProducing && pt.id === 'sheep' && <WoolCollectActionFx x={pos.x + pt.w * 0.52} y={pos.y + 22} />}
+                {isProducing && (
+                  <TimerPill cx={pos.x + pt.w / 2} cy={pos.y + 10} label={`${formatTimer(job.readyAtMs, effectiveNow)}`} color="#1e3a8a" />
+                )}
+                {isReady && (
+                  <g transform={`translate(${pos.x + pt.w / 2}, ${pos.y - 4})`} style={{ pointerEvents: 'none' }}>
+                    <g className="et-bubble-bounce">
+                      <path
+                        d="M -20 -26 Q -20 -34 -12 -34 L 12 -34 Q 20 -34 20 -26 L 20 -6 Q 20 2 12 2 L 5 2 L 0 9 L -5 2 L -12 2 Q -20 2 -20 -6 Z"
+                        fill="#ffffff"
+                        stroke={P.outline}
+                        strokeWidth="2.4"
+                        strokeLinejoin="round"
+                      />
+                      <image
+                        href={`/assets/essaytown/items/item_${prodId}.webp`}
+                        x="-13"
+                        y="-30"
+                        width="26"
+                        height="26"
+                        preserveAspectRatio="xMidYMid meet"
+                      />
+                    </g>
+                  </g>
+                )}
+                {!isReady && !isProducing && !isVisitMode && !moveMode && (
+                  <g transform={`translate(${pos.x + pt.w / 2}, ${pos.y + pt.h - 6})`} style={{ pointerEvents: 'none' }}>
+                    <rect x="-26" y="-9" width="52" height="17" rx="8.5" fill="#fff9ec" stroke={P.outline} strokeWidth="1.6" />
+                    <text x="0" y="2.5" textAnchor="middle" fontSize="9.2" fontWeight="900" fill="#78350f">Feed x{count}</text>
+                  </g>
+                )}
+              </g>
+            );
+          })}
 
-        {/* ========== ZONE 2: THUNG LŨNG ĐỒI CHÈ & NHO (MÙA THU) ========== */}
-        {viewedZoneId === 'zone_2' && (
-          <>
-            {renderStarterHouse('zone_2')}
-            {Number(livestock.sheep || 0) > 0 && (
-              <>
-                <IsoSpriteOrFallback spriteKey="pasture_sheep" x={1170} y={680} width={158} height={108} />
-                <WoolCollectActionFx x={1255} y={700} />
-              </>
-            )}
-            <g
-              className="cursor-pointer et-truck-idle"
-              onClick={handleSpriteClick(() => !isVisitMode && onSelectShop?.('market'))}
-              onMouseEnter={e => showTip('Xe Giao Hàng Đồi Thu', 'Bấm để bán nông sản & trà xanh', e)}
-              onMouseLeave={hideTip}
-            >
-              <IsoSpriteOrFallback spriteKey="delivery_truck" x={495} y={780} width={140} height={134} />
-            </g>
-            {zonePlots.map(renderInteractivePlot)}
-            {zonePlots.some(p => Boolean(p.seedId)) && <CropWateringActionFx x={392} y={625} />}
-            {zonePlacedItems.map(renderPlacedDecoration)}
-            {ESSAY_TOWN_BUILDINGS.filter(b => b.zoneId === 'zone_2').map(b => renderFactoryGroup(b, ZONE2_LANDMARKS[b.id]))}
-            <FallingParticles kind="autumn" />
-          </>
-        )}
+          {/* Placed Decorations */}
+          {zonePlacedItems.map(renderPlacedDecoration)}
 
-        {/* ========== ZONE 3: BẾN CẢNG HẢI ÂU (PHỐ BIỂN) ========== */}
-        {viewedZoneId === 'zone_3' && (
-          <>
-            <ellipse cx="640" cy="435" rx="95" ry="26" fill="none" stroke="#ffffff" strokeWidth="2.5" className="et-ripple" style={{ pointerEvents: 'none' }} />
-            <ellipse cx="725" cy="465" rx="75" ry="20" fill="none" stroke="#e0f2fe" strokeWidth="2" className="et-ripple-delay" style={{ pointerEvents: 'none' }} />
-            {renderStarterHouse('zone_3')}
-            <g
-              className="cursor-pointer et-truck-idle"
-              onClick={handleSpriteClick(() => !isVisitMode && onSelectShop?.('market'))}
-              onMouseEnter={e => showTip('Xe Giao Hàng Bến Cảng', 'Bấm để bán cá tươi, Sushi & thùng hàng', e)}
-              onMouseLeave={hideTip}
-            >
-              <IsoSpriteOrFallback spriteKey="delivery_truck" x={710} y={775} width={140} height={134} />
-            </g>
-            {/* Interactive Pier Fishing Hotspot (replaces dirt plots in Zone 3) */}
-            <g
-              data-testid="essaytown-fishing-pier"
-              className="cursor-pointer"
-              onClick={handleSpriteClick(() => !isVisitMode && !isViewedZoneLocked && onOpenFishing?.())}
-              onMouseEnter={e => showTip('Cầu Cảng Câu Cá', 'Bấm để câu Cá Thu, Cá Hồi, Cá Ngừ & Tôm Hùm làm Sushi!', e)}
-              onMouseLeave={hideTip}
-            >
-              <ellipse cx="875" cy="455" rx="22" ry="8.5" fill="none" stroke="#ffffff" strokeWidth="2.2" className="et-ripple" style={{ pointerEvents: 'none' }} />
-              <ellipse cx="875" cy="455" rx="16" ry="6" fill="none" stroke="#bae6fd" strokeWidth="1.8" className="et-ripple-delay" style={{ pointerEvents: 'none' }} />
-              {/* Fishing line & bobbing red-white float */}
-              <line x1="986" y1="418" x2="875" y2="453" stroke="#fffdf7" strokeWidth="1.8" style={{ pointerEvents: 'none' }} />
-              <g transform="translate(875, 453)" style={{ pointerEvents: 'none' }}>
+          {/* Built Factories */}
+          {ESSAY_TOWN_BUILDINGS.filter(b => (b.zoneId || 'zone_1') === zoneManifest.id).map(b => renderFactoryGroup(b, zoneManifest.factories?.[b.id]))}
+
+          {/* Residents */}
+          {ESSAY_TOWN_RESIDENTS.filter(r => unlockedResidents.has(r.id) && zoneManifest.residents?.[r.id]).map(r => {
+            const baseLay = zoneManifest.residents[r.id];
+            const pos = getItemPos(r.id, baseLay.x, baseLay.y);
+            const lay = { ...baseLay, x: pos.x, y: pos.y };
+            const isMovingThis = movingTarget && movingTarget.kind === 'resident' && movingTarget.id === r.id;
+            return (
+              <g
+                key={r.id}
+                className={moveMode ? 'cursor-move' : 'cursor-pointer'}
+                onPointerDown={e => startMovingEntity(e, 'resident', r.id, lay.w, lay.h, lay.x, lay.y, r.id, r.name)}
+                onClick={handleSpriteClick(() => !isVisitMode && onSelectResident?.(r))}
+                onMouseEnter={e => showTip(`${r.name} · ${r.role}`, `Lv.${r.level} · Resident`, e)}
+                onMouseLeave={hideTip}
+              >
+                {moveMode && !isVisitMode && (
+                  <ellipse
+                    cx={lay.x + lay.w / 2}
+                    cy={lay.y + lay.h * 0.78}
+                    rx={lay.w * 0.5}
+                    ry={lay.h * 0.22}
+                    fill={isMovingThis && !movingTarget.valid ? '#ef4444' : '#38bdf8'}
+                    opacity="0.26"
+                    stroke={isMovingThis && !movingTarget.valid ? '#dc2626' : '#0284c7'}
+                    strokeWidth="3.5"
+                    strokeDasharray="8 6"
+                  />
+                )}
                 <g className="et-bob-slow">
-                  <circle cx="0" cy="0" r="6.5" fill="#ef4444" stroke={P.outline} strokeWidth="1.6" />
-                  <path d="M-6.5 0 A6.5 6.5 0 0 0 6.5 0 Z" fill="#fffdf7" stroke={P.outline} strokeWidth="1.6" />
+                  <FlipWrap flipped={Boolean(customPositions[r.id]?.flip)} cx={lay.x + lay.w / 2}>
+                    <IsoSpriteOrFallback spriteKey={lay.sprite} x={lay.x} y={lay.y} width={lay.w} height={lay.h} />
+                  </FlipWrap>
                 </g>
+                <StatusBubble cx={lay.x + lay.w / 2} cy={lay.y - 6} variant="done" />
               </g>
-              {/* Jumping fish glint */}
-              <g transform="translate(835, 435)" style={{ pointerEvents: 'none' }}>
-                <g className="et-egg-arc">
-                  <ellipse cx="0" cy="0" rx="7.5" ry="3.8" fill="#7dd3fc" stroke={P.outline} strokeWidth="1.2" />
-                  <polygon points="-6.5,0 -11.5,-3.2 -11.5,3.2" fill="#38bdf8" stroke={P.outline} strokeWidth="1" />
-                </g>
-              </g>
-              {/* Chibi angler standing on pier */}
-              <g transform="translate(975, 395)">
-                <g className="et-work-arm">
-                  <IsoSpriteOrFallback spriteKey="worker_farmer" x={0} y={0} width={58} height={66} />
-                </g>
-              </g>
-              {/* Bouncy call-to-action pill */}
-              {!isVisitMode && (
-                <g transform="translate(1005, 368)" style={{ pointerEvents: 'none' }}>
-                  <g className="et-bubble-bounce">
-                    <rect x="-52" y="-16" width="104" height="30" rx="15" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
-                    <text x="0" y="4.5" textAnchor="middle" fontSize="12.5" fontWeight="900" fill={P.outline}>🎣 Câu cá!</text>
-                  </g>
-                </g>
-              )}
-            </g>
-            {zonePlacedItems.map(renderPlacedDecoration)}
-            {ESSAY_TOWN_BUILDINGS.filter(b => b.zoneId === 'zone_3').map(b => renderFactoryGroup(b, ZONE3_LANDMARKS[b.id]))}
-            <Seagull path={AMBIENT_PATHS.seagullA} dur="18s" />
-            <Seagull path={AMBIENT_PATHS.seagullB} dur="22s" />
-          </>
-        )}
+            );
+          })}
+        </g>
 
-        {/* ========== ZONE 4: LÀNG HOA ANH ĐÀO (COMING SOON) ========== */}
-        {viewedZoneId === 'zone_4' && <FallingParticles kind="sakura" />}
-
-        {/* Live Green/Red Placement Ghost Preview */}
-        {placingItemId && placingPlacement && !isViewedZoneLocked && (
-          <g style={{ pointerEvents: 'none' }}>
-            <rect
-              x={placingPlacement.x - 4}
-              y={placingPlacement.y - 4}
-              width={placingPlacement.w + 8}
-              height={placingPlacement.h + 8}
-              rx="14"
-              fill={placingPlacement.ok ? '#22c55e' : '#ef4444'}
-              opacity="0.26"
-              stroke={placingPlacement.ok ? '#15803d' : '#b91c1c'}
-              strokeWidth="3.5"
-              strokeDasharray="10 6"
-            />
-            <FlipWrap flipped={placeFlipped} cx={placingPlacement.x + placingPlacement.w / 2}>
-              <IsoSpriteOrFallback
-                spriteKey={placingMeta?.sprite || placingItemId}
-                x={placingPlacement.x}
-                y={placingPlacement.y}
-                width={placingPlacement.w}
-                height={placingPlacement.h}
-                opacity={placingPlacement.ok ? 0.85 : 0.45}
+        {/* LAYER 3: ChunkOverlayLayer (hidden when whole zone is locked) */}
+        <g data-layer="ChunkOverlayLayer" style={isViewedZoneLocked ? { display: 'none' } : undefined}>
+          {(zoneManifest.chunks || []).filter(c => !c.unlockedByDefault && !unlockedChunkSet.has(c.id)).map(chunk => {
+            const canClick = !isVisitMode && !isViewedZoneLocked && !placingItemId && !moveMode;
+            const readyCoins = canUnlockChunk({ profile: town, zoneId: zoneManifest.id, chunkId: chunk.id, useCoupon: false }).ok;
+            const readyCoupon = canUnlockChunk({ profile: town, zoneId: zoneManifest.id, chunkId: chunk.id, useCoupon: true }).ok;
+            return (
+              <TownshipChunkOverlay
+                key={chunk.id}
+                chunk={chunk}
+                ambientKind={zoneManifest.ambientKind}
+                canClick={canClick}
+                isReadyToExpand={readyCoins || readyCoupon}
+                onClick={handleSpriteClick(() => { if (canClick) setChunkModal(chunk); })}
+                onMouseEnter={e => showTip(chunk.fogLabel || chunk.label, `Click to expand (${chunk.cost?.coins || 0} Coins · Lv.${chunk.requiredLevel || 1})`, e)}
+                onMouseLeave={hideTip}
               />
-            </FlipWrap>
-          </g>
-        )}
+            );
+          })}
+        </g>
 
-        <ActionBurst actionFx={actionFx} activeZoneId={viewedZoneId} />
+        {/* LAYER 4: AmbientLayer (purely driven by zoneManifest.ambientKind) */}
+        <g data-layer="AmbientLayer" style={{ pointerEvents: 'none' }}>
+          {zoneManifest.ambientKind === 'autumn' && <FallingParticles kind="autumn" />}
+          {zoneManifest.ambientKind === 'sakura' && <FallingParticles kind="sakura" />}
+          {zoneManifest.ambientKind === 'winter_sakura' && <FallingParticles kind="winter_sakura" />}
+          {zoneManifest.ambientKind === 'harbor' && (
+            <>
+              <ellipse cx="640" cy="435" rx="95" ry="26" fill="none" stroke="#ffffff" strokeWidth="2.5" className="et-ripple" />
+              <ellipse cx="725" cy="465" rx="75" ry="20" fill="none" stroke="#e0f2fe" strokeWidth="2" className="et-ripple-delay" />
+              <Seagull path={AMBIENT_PATHS.seagullA} dur="18s" />
+              <Seagull path={AMBIENT_PATHS.seagullB} dur="22s" />
+            </>
+          )}
+        </g>
+
+        {/* LAYER 5: PlacementGhostLayer (live green/red validation + Sickle harvest FX) */}
+        <g data-layer="PlacementGhostLayer" style={{ pointerEvents: 'none' }}>
+          {placingItemId && placingPlacement && !isViewedZoneLocked && (
+            <g>
+              <rect
+                x={placingPlacement.x - 4}
+                y={placingPlacement.y - 4}
+                width={placingPlacement.w + 8}
+                height={placingPlacement.h + 8}
+                rx="14"
+                fill={placingPlacement.ok ? '#22c55e' : '#ef4444'}
+                opacity="0.28"
+                stroke={placingPlacement.ok ? '#15803d' : '#b91c1c'}
+                strokeWidth="3.5"
+                strokeDasharray="10 6"
+              />
+              <FlipWrap flipped={placeFlipped} cx={placingPlacement.x + placingPlacement.w / 2}>
+                <IsoSpriteOrFallback
+                  spriteKey={placingMeta?.sprite || placingItemId}
+                  x={placingPlacement.x}
+                  y={placingPlacement.y}
+                  width={placingPlacement.w}
+                  height={placingPlacement.h}
+                  opacity={placingPlacement.ok ? 0.85 : 0.45}
+                />
+              </FlipWrap>
+            </g>
+          )}
+          {sickleSlashes.map(sl => (
+            <g key={sl.uid} transform={`translate(${sl.x}, ${sl.y})`}>
+              <g className="et-sickle-slash">
+                <path
+                  d="M -38 14 Q -4 -34 42 -6 Q 4 -12 -38 14 Z"
+                  fill="#fef08a"
+                  stroke="#f59e0b"
+                  strokeWidth="2.5"
+                />
+              </g>
+            </g>
+          ))}
+          {sickleMode && sickleWorldPos && !moveMode && !placingItemId && !isViewedZoneLocked && (
+            <g transform={`translate(${sickleWorldPos.x}, ${sickleWorldPos.y})`}>
+              <SickleBladeSvg swinging={sickleSwinging} />
+            </g>
+          )}
+        </g>
+
+        <ActionBurst actionFx={actionFx} activeZoneId={zoneManifest.id} />
       </svg>
+
+      {/* Expand Chunk Confirmation Modal */}
+      {chunkModal && (() => {
+        const checkCoins = canUnlockChunk({ profile: town, zoneId: zoneManifest.id, chunkId: chunkModal.id, useCoupon: false });
+        const checkCoupon = canUnlockChunk({ profile: town, zoneId: zoneManifest.id, chunkId: chunkModal.id, useCoupon: true });
+        const cost = chunkModal.cost || {};
+        const couponsOwned = Number(town?.consumables?.expansion_coupon || 0);
+        return (
+          <div
+            data-testid="essaytown-chunk-modal"
+            className="absolute inset-0 z-40 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4"
+            onPointerDown={e => e.stopPropagation()}
+            onClick={() => setChunkModal(null)}
+          >
+            <div
+              className="max-w-sm w-full rounded-2xl border-2 border-[#4e342e] bg-[#fff9ec] p-5 space-y-3 text-[#4e342e] shadow-2xl"
+              onClick={e => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wide text-[#92400e]">Land Expansion</p>
+                  <h3 className="text-base font-extrabold">{chunkModal.label}</h3>
+                </div>
+                <button type="button" onClick={() => setChunkModal(null)} className="p-1 rounded-lg hover:bg-[#fef0ca]">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs text-[#6d4c41]">
+                Requires <strong>Town Lv.{chunkModal.requiredLevel || 1}</strong> &amp; <strong>{chunkModal.requiredEssays || 0} essays</strong>.
+              </p>
+              <div className="grid grid-cols-2 gap-2 text-xs font-extrabold">
+                <div className="px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-300">Coins: {cost.coins || 0}</div>
+                <div className="px-2.5 py-1.5 rounded-xl bg-stone-50 border border-stone-300">Wood: {cost.wood || 0}</div>
+                <div className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-300">Stone: {cost.stone || 0}</div>
+                <div className="px-2.5 py-1.5 rounded-xl bg-lime-50 border border-lime-300">Grass: {cost.grass || 0}</div>
+              </div>
+              {!checkCoins.ok && (
+                <p className="text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-2.5 py-1.5">
+                  {checkCoins.error}
+                </p>
+              )}
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  disabled={!checkCoins.ok}
+                  onClick={async () => {
+                    await onUnlockChunk?.(zoneManifest.id, chunkModal.id, false);
+                    setChunkModal(null);
+                  }}
+                  className="w-full py-2 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-40 border-2 border-[#14532d] text-white text-xs font-extrabold"
+                >
+                  Expand Land (+45 XP)
+                </button>
+                {couponsOwned > 0 && (
+                  <button
+                    type="button"
+                    disabled={!checkCoupon.ok}
+                    onClick={async () => {
+                      await onUnlockChunk?.(zoneManifest.id, chunkModal.id, true);
+                      setChunkModal(null);
+                    }}
+                    className="w-full py-2 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] disabled:opacity-40 border-2 border-[#0c4a6e] text-white text-xs font-extrabold"
+                  >
+                    Use Expansion Deed (Free · {couponsOwned} left)
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Active Sickle Harvest Mode Banner */}
+      {sickleMode && !placingItemId && !moveMode && !isViewedZoneLocked && (
+        <div
+          data-testid="essaytown-sickle-banner"
+          className="absolute top-[102px] left-1/2 -translate-x-1/2 z-30 flex flex-wrap items-center justify-center gap-2 px-4 py-2 rounded-2xl border-2 border-[#92400e] bg-[#fef3c7] text-[#451a03] text-xs font-extrabold shadow-[0_6px_18px_rgba(0,0,0,0.28)]"
+          onPointerDown={e => e.stopPropagation()}
+        >
+          <span>Liềm thu hoạch: Kéo qua ruộng chín để gặt (bỏ qua ô trống) · Còn {readyPlotsCount} ô</span>
+          <button
+            type="button"
+            onClick={() => {
+              setSickleMode(false);
+              setSickleWorldPos(null);
+              sickleSweepingRef.current = false;
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#fff9ec] hover:bg-amber-200 border border-[#92400e] text-[11px]"
+          >
+            Xong
+          </button>
+        </div>
+      )}
 
       {/* Active Placement Mode Banner */}
       {placingItemId && placingPlacement && !isViewedZoneLocked && (
@@ -1905,6 +2591,29 @@ export default function EssayTownIsoMap({
           >
             <Grid3X3 className="w-3 h-3" /> Lưới: {snapEnabled ? 'BẬT' : 'TẮT'}
           </button>
+          {onStoreAllLayout && (
+            <button
+              type="button"
+              data-testid="essaytown-store-all-btn"
+              onClick={async () => {
+                if (!confirmStoreAll) {
+                  setConfirmStoreAll(true);
+                  return;
+                }
+                setConfirmStoreAll(false);
+                setSelectedEdit(null);
+                await onStoreAllLayout(zoneManifest.id);
+              }}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border text-[11px] font-extrabold ${
+                confirmStoreAll
+                  ? 'bg-[#be123c] border-[#881337] text-white'
+                  : 'bg-[#ffe4e6] hover:bg-rose-200 border-[#be123c] text-[#9f1239]'
+              }`}
+              title="Cất toàn bộ đồ trang trí, ruộng trống, nhà máy rảnh & nhà dân vào Túi Xây để sắp xếp lại"
+            >
+              <Package className="w-3 h-3" /> {confirmStoreAll ? 'Xác nhận cất hết?' : 'Cất hết vào Túi'}
+            </button>
+          )}
           <button
             type="button"
             onClick={onToggleMoveMode}
@@ -2089,11 +2798,12 @@ export default function EssayTownIsoMap({
         );
       })()}
 
-      {/* Dark-Mist Strict Sequential Lock / Coming Soon Card */}
+      {/* Dark-Blur Strict Sequential Lock / Coming Soon Card */}
       {isViewedZoneLocked && (
         <div
           data-testid="essaytown-zone-locked-overlay"
-          className="absolute inset-0 z-10 flex items-center justify-center p-4 pointer-events-none"
+          className="absolute inset-0 z-10 flex items-center justify-center p-4 bg-[#090d16]/80 backdrop-blur-md"
+          onPointerDown={e => e.stopPropagation()}
         >
           <div
             className="pointer-events-auto max-w-md w-full rounded-2xl border-[3px] border-[#4e342e] bg-[#fff9ec] p-5 text-center space-y-3 shadow-[0_12px_36px_rgba(20,12,8,0.45)] text-[#4e342e]"
@@ -2187,7 +2897,7 @@ export default function EssayTownIsoMap({
           >
             <RotateCw className="w-3.5 h-3.5" /> Xoay
           </button>
-          {(selectedEdit.kind === 'plot' || selectedEdit.kind === 'placed') && (
+          {(selectedEdit.kind === 'plot' || selectedEdit.kind === 'placed' || selectedEdit.kind === 'building' || selectedEdit.kind === 'resident') && (
             <button
               type="button"
               onClick={() => {
@@ -2214,7 +2924,7 @@ export default function EssayTownIsoMap({
         <button type="button" onClick={resetCamera} className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#fff9ec]/95 border-2 border-[#4e342e] text-[#4e342e] hover:bg-[#fef0ca] text-xs font-extrabold shadow-[0_2px_0_#4e342e]" title="Đưa về trung tâm">
           <LocateFixed className="w-3.5 h-3.5" /> Căn giữa
         </button>
-        {!isVisitMode && !isViewedZoneLocked && viewedZoneId === 'zone_3' && (
+        {!isVisitMode && !isViewedZoneLocked && hasFishingPier && (
           <button
             type="button"
             onClick={() => onOpenFishing?.()}
@@ -2222,6 +2932,30 @@ export default function EssayTownIsoMap({
             title="Mở mini game Câu Cá Cầu Cảng"
           >
             🎣 Câu Cá
+          </button>
+        )}
+        {!isVisitMode && !isViewedZoneLocked && !moveMode && !placingItemId && readyPlotsCount > 0 && (
+          <button
+            type="button"
+            data-testid="essaytown-sickle-toggle"
+            onClick={() => {
+              setSickleMode(prev => {
+                const next = !prev;
+                if (!next) {
+                  setSickleWorldPos(null);
+                  sickleSweepingRef.current = false;
+                }
+                return next;
+              });
+            }}
+            className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border-2 text-xs font-extrabold shadow-[0_2px_0_#4e342e] ${
+              sickleMode
+                ? 'bg-[#fde047] border-[#92400e] text-[#451a03]'
+                : 'bg-[#fef3c7]/95 border-[#92400e] text-[#78350f] hover:bg-[#fde68a]'
+            }`}
+            title="Cầm liềm kéo thu hoạch nhanh (không chạm nhầm ô trống)"
+          >
+            Gặt liềm ({readyPlotsCount})
           </button>
         )}
         {!isVisitMode && !isViewedZoneLocked && (

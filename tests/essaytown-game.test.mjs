@@ -15,8 +15,11 @@ import {
 import {
   ESSAY_TOWN_BUILDINGS,
   ESSAY_TOWN_DECORATIONS,
+  ESSAY_TOWN_DEFAULT_LAYOUT_RECTS,
   ESSAY_TOWN_ESSAYS,
   ESSAY_TOWN_FISH_TYPES,
+  ESSAY_TOWN_LIBRARY_LANDMARK,
+  ESSAY_TOWN_LIVESTOCK,
   ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY,
   ESSAY_TOWN_NPC_TOWNS,
   ESSAY_TOWN_PLOT_ITEM,
@@ -122,17 +125,18 @@ async function createTestServer({ studentAccess = false, extraStore = {} } = {})
   };
 }
 
-test('EssayTown v3 data structure: 19 essays across 3 zones (14 factories + 5 residents)', () => {
-  assert.equal(ESSAY_TOWN_ESSAYS.length, 19);
+test('EssayTown v3 data structure: 21 essays across 4 playable zones (16 factories + 5 residents)', () => {
+  assert.equal(ESSAY_TOWN_ESSAYS.length, 21);
   assert.equal(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_1').length, 15);
   assert.equal(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_2').length, 2);
   assert.equal(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_3').length, 2);
-  assert.equal(ESSAY_TOWN_BUILDINGS.length, 14);
+  assert.equal(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_4').length, 2);
+  assert.equal(ESSAY_TOWN_BUILDINGS.length, 16);
   assert.equal(ESSAY_TOWN_RESIDENTS.length, 5);
   assert.equal(ESSAY_TOWN_ZONES.length, 4);
-  assert.equal(ESSAY_TOWN_ZONES.find(z => z.id === 'zone_4')?.comingSoon, true);
+  assert.equal(ESSAY_TOWN_ZONES.find(z => z.id === 'zone_4')?.comingSoon, false);
   for (const e of ESSAY_TOWN_ESSAYS) {
-    assert.ok(['zone_1', 'zone_2', 'zone_3'].includes(e.zoneId));
+    assert.ok(['zone_1', 'zone_2', 'zone_3', 'zone_4'].includes(e.zoneId));
     assert.equal(e.sentences.length, 8, `Essay ${e.id} must have 8 sentences`);
     assert.ok(e.sentences.slice(0, 2).every(s => s.phase === 'plant'));
     assert.ok(e.sentences.slice(2, 6).every(s => s.phase === 'process'));
@@ -237,11 +241,11 @@ test('EssayTown v2 LIVE RBAC lock, super-admin toggle & reset-test', async () =>
       body: { action: 'unlock_all' }
     });
     assert.equal(aUnlockAll.status, 200);
-    assert.equal(aUnlockAll.json.profile.townLevel, 19);
-    assert.equal(aUnlockAll.json.profile.unlockedFactories.length, 14);
+    assert.equal(aUnlockAll.json.profile.townLevel, 21);
+    assert.equal(aUnlockAll.json.profile.unlockedFactories.length, 16);
     assert.equal(aUnlockAll.json.profile.unlockedResidents.length, 5);
-    assert.equal(aUnlockAll.json.profile.unlockedZones.length, 3);
-    assert.equal(aUnlockAll.json.profile.completedEssays.length, 19);
+    assert.equal(aUnlockAll.json.profile.unlockedZones.length, 4);
+    assert.equal(aUnlockAll.json.profile.completedEssays.length, 21);
     assert.equal(aUnlockAll.json.profile.tutorialDone, true);
     assert.ok(aUnlockAll.json.profile.placedItems.length >= 10, 'Test Full should showcase curated decorations');
     assert.ok(aUnlockAll.json.profile.coins >= 9999);
@@ -527,11 +531,11 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.ok(mapSrc.includes('world_map_v2_bg'), 'EssayTownIsoMap.jsx must render watercolor backdrop');
   assert.ok(mapSrc.includes('IsoSpriteOrFallback'), 'EssayTownIsoMap.jsx must render watercolor .webp sprites');
   assert.ok(mapSrc.includes('etArchSignPath'), 'EssayTownIsoMap.jsx must curve ESSAYTOWN text along wooden plank');
-  assert.ok(mapSrc.includes('animateMotion'), 'EssayTownIsoMap.jsx must animate pond duck/seagulls');
-  assert.ok(mapSrc.includes('type="scale"'), 'EssayTownIsoMap.jsx must horizontally flip duck on return leg');
+  assert.ok(mapSrc.includes('animateMotion'), 'EssayTownIsoMap.jsx must animate ambient seagulls');
+  assert.equal(mapSrc.includes('pondDuck'), false, 'Floating duck must be removed per user request');
   assert.equal(mapSrc.includes('EmptyFencedLot'), false, 'Empty wooden fences must be completely removed');
   assert.equal(mapSrc.includes('<Butterfly'), false, 'Distracting butterflies must be removed');
-  assert.ok(mapSrc.includes('ESSAY_TOWN_STARTER_HOUSES'), 'Map must render 1 pre-built Starter House per zone');
+  assert.ok(mapSrc.includes('starterEntities?.house'), 'Map must render 1 pre-built Starter House per zone from manifest');
   assert.ok(mapSrc.includes('validateEssayTownPlacement'), 'Map must run live collision & bounds validation');
   assert.ok(mapSrc.includes('scale(-1, 1)'), 'Map must support clean horizontal sprite mirroring via FlipWrap');
   assert.ok(mapSrc.includes('onRotateLayout'), 'Map must wire rotate button to server handler');
@@ -543,12 +547,22 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.ok(shopSrc.includes('formatBuildDuration'), 'Shop must display explicit build durations via formatBuildDuration');
   assert.ok(shopSrc.includes('tutorialStepId'), 'Shop must enforce spotlight & locks via tutorialStepId');
   assert.equal(shopSrc.includes('Không hàng rào, đặt sát cạnh nhau'), false, 'Cluttered plot copy must be removed from Shop');
-  assert.ok(mapSrc.includes('FactoryConveyorFx'), 'Map must render animated conveyor belt while crafting');
-  assert.ok(mapSrc.includes('FACTORY_CONVEYOR_PATHS'), 'Map must define calibrated isometric conveyor paths');
-  assert.ok(mapSrc.includes('juice_factory: { pts:'), 'juice_factory must have conveyor path');
-  assert.ok(mapSrc.includes('can_factory: { pts:'), 'can_factory must have conveyor path');
-  assert.equal(mapSrc.includes('fries_factory: { pts:'), false, 'Non-conveyor workshops must NOT use floating conveyor belts');
-  assert.ok(mapSrc.includes('WorkshopWorkingFx'), 'Map must render authentic workshop crafting FX for non-conveyor shops');
+  assert.equal(mapSrc.includes('FactoryConveyorFx'), false, 'Conveyor belts must be completely removed');
+  assert.equal(mapSrc.includes('FACTORY_CONVEYOR_PATHS'), false, 'Conveyor paths must be completely removed');
+  assert.equal(mapSrc.includes('BeltItemSprite'), false, 'BeltItemSprite must be completely removed');
+  assert.equal(mapSrc.includes('et-belt-scroll'), false, 'et-belt-scroll CSS must be completely removed');
+  assert.equal(mapSrc.includes("viewedZoneId === 'zone_1'"), false, 'Map must NOT hardcode zone_1 JSX branches');
+  assert.equal(mapSrc.includes("viewedZoneId === 'zone_2'"), false, 'Map must NOT hardcode zone_2 JSX branches');
+  assert.equal(mapSrc.includes("viewedZoneId === 'zone_3'"), false, 'Map must NOT hardcode zone_3 JSX branches');
+  assert.equal(mapSrc.includes("viewedZoneId === 'zone_4'"), false, 'Map must NOT hardcode zone_4 JSX branches');
+  assert.ok(mapSrc.includes('data-layer="TerrainLayer"'), 'Map must render TerrainLayer');
+  assert.ok(mapSrc.includes('data-layer="EntitiesLayer"'), 'Map must render EntitiesLayer');
+  assert.ok(mapSrc.includes('data-layer="ChunkOverlayLayer"'), 'Map must render ChunkOverlayLayer');
+  assert.ok(mapSrc.includes('data-layer="AmbientLayer"'), 'Map must render AmbientLayer');
+  assert.ok(mapSrc.includes('data-layer="PlacementGhostLayer"'), 'Map must render PlacementGhostLayer');
+  assert.equal(pageSrc.includes('EssayTownWardrobePanel'), false, 'Character creation / wardrobe UI must be removed');
+  assert.ok(pageSrc.includes('essaytown-town-name-input'), 'First-time onboarding must prompt for Town Name');
+  assert.ok(mapSrc.includes('WorkshopWorkingFx'), 'Map must render authentic workshop crafting FX');
   assert.ok(mapSrc.includes('WORKSHOP_ACTIVITY_BADGE'), 'Map must display NPC activity badge while crafting');
   assert.ok(mapSrc.includes('essaytown-fishing-pier'), 'Zone 3 must render interactive fishing pier hotspot');
   assert.ok(pageSrc.includes('EssayTownFishingModal'), 'EssayTown.jsx must wire EssayTownFishingModal');
@@ -560,10 +574,18 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.ok(ESSAY_TOWN_FISH_TYPES.fish_salmon.hitsNeeded < ESSAY_TOWN_FISH_TYPES.fish_tuna.hitsNeeded);
   assert.ok(ESSAY_TOWN_FISH_TYPES.fish_tuna.hitsNeeded < ESSAY_TOWN_FISH_TYPES.fish_lobster.hitsNeeded);
   assert.ok(ESSAY_TOWN_FISH_TYPES.fish_mackerel.speed < ESSAY_TOWN_FISH_TYPES.fish_lobster.speed);
-  assert.ok(mapSrc.includes('BeltItemSprite'), 'Map must render bespoke watercolor product sprites on conveyors');
   assert.ok(mapSrc.includes('ConstructionSiteFx'), 'Map must render animated construction crew while building');
-  assert.ok(mapSrc.includes('et-belt-scroll'), 'Map CSS must define et-belt-scroll animation');
   assert.ok(mapSrc.includes('et-hammer-swing'), 'Map CSS must define et-hammer-swing animation');
+  for (const rel of [
+    'src/constants/zones/zone1Sunvale.js',
+    'src/constants/zones/zone2HarborBay.js',
+    'src/constants/zones/zone3Pier.js',
+    'src/constants/zones/zone4Sakura.js',
+    'src/constants/zones/index.js',
+    'src/services/zoneExpansionService.js'
+  ]) {
+    assert.equal(fs.readFileSync(path.resolve(rel), 'utf8').includes('\u2014'), false, `Found banned em-dash in ${rel}`);
+  }
   assert.ok(ESSAY_TOWN_PLOT_ITEM.buildSeconds <= 10, 'Plots must build quickly (<= 10s)');
   assert.ok(ESSAY_TOWN_BUILDINGS[0].buildSeconds >= 30, 'Factories must take longer to build (>= 30s)');
   assert.ok(ESSAY_TOWN_DECORATIONS.every(d => d.buildSeconds >= 3 && d.buildSeconds <= 30), 'Decorations build times must be 3s-30s');
@@ -777,12 +799,12 @@ test('EssayTown v2 sequential Zone 3 unlock, plot harvest, factory craft, build 
     assert.deepEqual(moveRes.json.profile.customPositions.juice_factory, { x: 480, y: 200, flip: true });
 
     const movePlaced = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/move', {
-      method: 'POST', cookie: c, body: { kind: 'placed', id: placePond.json.placed.uid, x: 1050, y: 680 }
+      method: 'POST', cookie: c, body: { kind: 'placed', id: placePond.json.placed.uid, x: 460, y: 630 }
     });
     assert.equal(movePlaced.status, 200);
     const movedPond = movePlaced.json.profile.placedItems.find(it => it.uid === placePond.json.placed.uid);
-    assert.equal(movedPond.x, 1050);
-    assert.equal(movedPond.y, 680);
+    assert.equal(movedPond.x, 460);
+    assert.equal(movedPond.y, 630);
 
     // 5. Store-to-bag: storing empty extra plot & placed pond returns to buildBag
     const storePlot = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/store', {
@@ -1188,6 +1210,186 @@ test('EssayTown v3: 50 Energy regen, gathering, Cafe items, tiered crop timers, 
     for (const f of ['src/pages/EssayTown.jsx', 'src/components/essaytown/EssayTownBarnModal.jsx', 'src/components/essaytown/EssayTownLibraryModal.jsx', 'src/components/essaytown/EssayTownRoadTripCutscene.jsx']) {
       assert.equal(fs.readFileSync(path.join(root, f), 'utf8').includes('\u2014'), false, `Em-dash found in ${f}`);
     }
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test('EssayTown 5-barn animal farm feed/collect chain (0 passive coins) & 12-plot unlock_all showcase', async () => {
+  const barnIds = ['chicken', 'cow', 'sheep', 'pig', 'bee'];
+  for (const id of barnIds) {
+    assert.ok(ESSAY_TOWN_LIVESTOCK[id], `Missing livestock ${id}`);
+    assert.ok(ESSAY_TOWN_DEFAULT_LAYOUT_RECTS[`pasture_${id}`], `Missing layout rect for pasture_${id}`);
+  }
+  const z1Rects = [
+    ...Object.entries(ESSAY_TOWN_DEFAULT_LAYOUT_RECTS).filter(([, r]) => r.zoneId === 'zone_1').map(([k, r]) => ({ k, ...r })),
+    { k: 'town_library', ...ESSAY_TOWN_LIBRARY_LANDMARK },
+    { k: 'starter_house_z1', ...ESSAY_TOWN_STARTER_HOUSES.zone_1 }
+  ];
+  for (let i = 0; i < z1Rects.length; i += 1) {
+    for (let j = i + 1; j < z1Rects.length; j += 1) {
+      const a = z1Rects[i];
+      const b = z1Rects[j];
+      const overlap = (a.x + 20 < b.x + b.w - 20) && (a.x + a.w - 20 > b.x + 20)
+        && (a.y + 22 < b.y + b.h - 22) && (a.y + a.h - 22 > b.y + 22);
+      assert.equal(overlap, false, `Zone 1 layout overlap between ${a.k} and ${b.k}`);
+    }
+  }
+
+  const srv = await createTestServer({
+    studentAccess: false,
+    extraStore: {
+      essayTownProfiles: {
+        tuanpro123s: normalizeEssayTownProfile({
+          schemaVersion: 3,
+          friendCode: 'ET-FARM',
+          onboardingDone: true,
+          tutorialDone: true,
+          coins: 500,
+          totalCoinsEarned: 500,
+          livestock: { chicken: 2, cow: 0, sheep: 0, pig: 1, bee: 1 },
+          inventory: { wheat: 2, corn: 1, sugarcane: 1 },
+          plots: [{ id: 'plot_1', zoneId: 'zone_1', x: 256, y: 620, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }]
+        }, 'ET-FARM')
+      }
+    }
+  });
+  try {
+    const adminCookie = await loginAs(srv.baseUrl, 'tuanpro123s', 'adminpass123');
+    const coinsBefore = 500;
+
+    // Feed pig & bee, block early collect
+    const feedPig = await httpJson(srv.baseUrl, '/api/sync/essaytown/pastures/feed', {
+      method: 'POST', cookie: adminCookie, body: { animalId: 'pig' }
+    });
+    assert.equal(feedPig.status, 200);
+    assert.equal(feedPig.json.profile.pastureJobs.pig.productId, 'bacon');
+
+    const earlyCollect = await httpJson(srv.baseUrl, '/api/sync/essaytown/pastures/collect', {
+      method: 'POST', cookie: adminCookie, body: { animalId: 'pig' }
+    });
+    assert.equal(earlyCollect.status, 400);
+    assert.equal(earlyCollect.json.code, 'NOT_READY');
+
+    // QA instant_harvest completes pasture job, collect yields goods + XP and 0 passive coins
+    const instant = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/qa', {
+      method: 'POST', cookie: adminCookie, body: { action: 'instant_harvest' }
+    });
+    assert.equal(instant.status, 200);
+
+    const colPig = await httpJson(srv.baseUrl, '/api/sync/essaytown/pastures/collect', {
+      method: 'POST', cookie: adminCookie, body: { animalId: 'pig' }
+    });
+    assert.equal(colPig.status, 200);
+    assert.equal(colPig.json.productId, 'bacon');
+    assert.equal(colPig.json.qty, 1);
+    assert.equal(colPig.json.profile.inventory.bacon, 1);
+    assert.equal(colPig.json.profile.coins, coinsBefore, 'Collecting pasture must award 0 passive coins');
+
+    // unlock_all sets up all 5 barns & 12 seamless Zone 1 farm plots
+    const unlock = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/sandbox', {
+      method: 'POST', cookie: adminCookie, body: { action: 'unlock_all' }
+    });
+    assert.equal(unlock.status, 200);
+    for (const id of barnIds) {
+      assert.ok(unlock.json.profile.livestock[id] >= 3, `unlock_all must populate ${id} barn`);
+      assert.ok(unlock.json.profile.pastureJobs[id], `unlock_all must ready ${id} bubble`);
+    }
+    const z1Plots = unlock.json.profile.plots.filter(p => (p.zoneId || 'zone_1') === 'zone_1');
+    assert.equal(z1Plots.length, 12, 'unlock_all must create a seamless 12-plot Zone 1 farm block');
+    assert.ok(unlock.json.profile.unlockedZones.includes('zone_4'), 'unlock_all must unlock playable zone_4');
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test('EssayTown Town Name onboarding, ExpansionChunks gating, coupon unlock & legacy auto-migration', async () => {
+  // Legacy save with a plot already placed inside z1_east_district MUST auto-unlock that chunk
+  const legacyWithEastPlot = normalizeEssayTownProfile({
+    schemaVersion: 2,
+    friendCode: 'ET-MIGR',
+    onboardingDone: true,
+    coins: 200,
+    plots: [
+      { id: 'plot_1', zoneId: 'zone_1', x: 256, y: 620, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+      { id: 'plot_east', zoneId: 'zone_1', x: 1120, y: 300, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+    ]
+  }, 'ET-MIGR');
+  assert.ok(legacyWithEastPlot.unlockedChunksByZone.zone_1.includes('z1_east_district'));
+  assert.ok(Buffer.byteLength(JSON.stringify(legacyWithEastPlot), 'utf8') < 2500);
+
+  const srv = await createTestServer({
+    studentAccess: false,
+    extraStore: {
+      essayTownProfiles: {
+        tuanpro123s: normalizeEssayTownProfile({
+          schemaVersion: 3,
+          friendCode: 'ET-CHUK',
+          onboardingDone: false,
+          tutorialDone: true,
+          townLevel: 10,
+          coins: 500,
+          completedEssays: ESSAY_TOWN_ESSAYS.slice(0, 8).map(e => e.id),
+          inventory: { wood: 10, stone: 10, grass: 10 },
+          consumables: { expansion_coupon: 1 },
+          buildBag: { deco_pond: 2 },
+          plots: [{ id: 'plot_1', zoneId: 'zone_1', x: 256, y: 620, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }]
+        }, 'ET-CHUK')
+      }
+    }
+  });
+  try {
+    const cookie = await loginAs(srv.baseUrl, 'tuanpro123s', 'adminpass123');
+
+    // 1. First-time onboarding sets Town Name
+    const onb = await httpJson(srv.baseUrl, '/api/sync/essaytown/onboarding/complete', {
+      method: 'POST', cookie, body: { townName: 'Nha Trang Bay' }
+    });
+    assert.equal(onb.status, 200);
+    assert.equal(onb.json.profile.townName, 'Nha Trang Bay');
+    assert.equal(onb.json.profile.onboardingDone, true);
+
+    // 2. Rename Town Name
+    const ren = await httpJson(srv.baseUrl, '/api/sync/essaytown/profile/town-name', {
+      method: 'POST', cookie, body: { townName: 'Sunny Coast' }
+    });
+    assert.equal(ren.status, 200);
+    assert.equal(ren.json.profile.townName, 'Sunny Coast');
+
+    // 3. Placing inside locked chunk z1_east_district MUST be blocked with CHUNK_LOCKED
+    const blockedPlace = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/place', {
+      method: 'POST', cookie, body: { itemId: 'deco_pond', zoneId: 'zone_1', x: 1120, y: 300 }
+    });
+    assert.equal(blockedPlace.status, 400);
+    assert.equal(blockedPlace.json.code, 'INVALID_PLACEMENT');
+    assert.ok(String(blockedPlace.json.error || '').includes('East Craft Quarter'));
+
+    // 4. Unlock z1_east_district using Coins & Materials
+    const unlockCoins = await httpJson(srv.baseUrl, '/api/sync/essaytown/chunks/unlock', {
+      method: 'POST', cookie, body: { zoneId: 'zone_1', chunkId: 'z1_east_district', useCoupon: false }
+    });
+    assert.equal(unlockCoins.status, 200);
+    assert.equal(unlockCoins.json.usedCoupon, false);
+    assert.equal(unlockCoins.json.profile.coins, 320); // 500 - 180
+    assert.equal(unlockCoins.json.profile.inventory.wood, 6); // 10 - 4
+    assert.ok(unlockCoins.json.profile.unlockedChunksByZone.zone_1.includes('z1_east_district'));
+
+    // 5. Placing inside z1_east_district NOW succeeds
+    const okPlace = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/place', {
+      method: 'POST', cookie, body: { itemId: 'deco_pond', zoneId: 'zone_1', x: 1120, y: 300 }
+    });
+    assert.equal(okPlace.status, 200);
+
+    // 6. Unlock z1_south_meadow using Land Expansion Deed coupon (0 Coins/Materials deducted!)
+    const coinsBeforeCoupon = okPlace.json.profile.coins;
+    const unlockCoupon = await httpJson(srv.baseUrl, '/api/sync/essaytown/chunks/unlock', {
+      method: 'POST', cookie, body: { zoneId: 'zone_1', chunkId: 'z1_south_meadow', useCoupon: true }
+    });
+    assert.equal(unlockCoupon.status, 200);
+    assert.equal(unlockCoupon.json.usedCoupon, true);
+    assert.equal(unlockCoupon.json.profile.coins, coinsBeforeCoupon);
+    assert.equal(unlockCoupon.json.profile.consumables.expansion_coupon, undefined);
+    assert.ok(unlockCoupon.json.profile.unlockedChunksByZone.zone_1.includes('z1_south_meadow'));
   } finally {
     await srv.cleanup();
   }

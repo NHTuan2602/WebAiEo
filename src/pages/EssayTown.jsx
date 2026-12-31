@@ -12,7 +12,6 @@ import {
   Package,
   RotateCcw,
   ShieldCheck,
-  Shirt,
   ShoppingBag,
   Sparkles,
   Sprout,
@@ -30,12 +29,15 @@ import {
   ESSAY_TOWN_GUIDED_TUTORIAL,
   ESSAY_TOWN_PLOT_ITEM,
   ESSAY_TOWN_PRODUCTS,
+  ESSAY_TOWN_RESIDENTS,
   ESSAY_TOWN_TOWN1_ESSAY_TARGET,
   ESSAY_TOWN_ZONES,
-  formatBuildDuration
+  ZONE_MANIFESTS,
+  formatBuildDuration,
+  getZoneManifest
 } from '../constants/essayTownData';
 import EssayTownBarnModal from '../components/essaytown/EssayTownBarnModal';
-import EssayTownIsoMap, { ChibiAvatarSvg } from '../components/essaytown/EssayTownIsoMap';
+import EssayTownIsoMap from '../components/essaytown/EssayTownIsoMap';
 import EssayTownFishingModal from '../components/essaytown/EssayTownFishingModal';
 import EssayTownLibraryModal from '../components/essaytown/EssayTownLibraryModal';
 import EssayTownRoadTripCutscene from '../components/essaytown/EssayTownRoadTripCutscene';
@@ -46,8 +48,7 @@ import EssayTownTutorialOverlay from '../components/essaytown/EssayTownTutorialO
 import {
   EssayTownEssayBookPanel,
   EssayTownFriendsPanel,
-  EssayTownTournamentPanel,
-  EssayTownWardrobePanel
+  EssayTownTournamentPanel
 } from '../components/essaytown/EssayTownSocialAndEvents';
 
 // ==========================================
@@ -88,14 +89,8 @@ export default function EssayTown({
   const [placingItemId, setPlacingItemId] = useState(null);
   const [moveMode, setMoveMode] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
-  const [onboardingAvatar, setOnboardingAvatar] = useState({
-    gender: 'female',
-    skin: 'light',
-    hairStyle: 'bob',
-    hairColor: 'brown',
-    outfit: 'farmer',
-    accessory: 'none'
-  });
+  const [townNameInput, setTownNameInput] = useState('');
+  const [renameModalOpen, setRenameModalOpen] = useState(false);
 
   const actionFxTimerRef = useRef(null);
   const clockOffsetRef = useRef(0); // serverMs - clientMs (eliminates PC/phone clock skew)
@@ -300,6 +295,39 @@ export default function EssayTown({
     notify(`Factory built! +${data.xpGain || 60} XP`);
   };
 
+  const handleFeedPasture = async (animalId) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/pastures/feed', {
+      method: 'POST',
+      body: JSON.stringify({ animalId })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Need crops in Barn to feed animals.', 'error');
+      return;
+    }
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    triggerActionFx({ type: 'process', label: `Fed! Producing...` });
+    notify(`Fed animals with ${data.fedWith}!`);
+  };
+
+  const handleCollectPasture = async (animalId) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/pastures/collect', {
+      method: 'POST',
+      body: JSON.stringify({ animalId })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Animals are still producing.', 'error');
+      return;
+    }
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    const label = data.productId?.replace(/_/g, ' ') || 'goods';
+    triggerActionFx({ type: 'process', label: `+${data.qty} ${label} · +${data.xpGain || 15} XP` });
+    notify(`Collected +${data.qty} ${label} (+${data.xpGain || 15} XP)!`);
+  };
+
   const handleTravelNewLand = async () => {
     setBusy(true);
     const { ok, data } = await fetchJson('/api/sync/essaytown/travel', {
@@ -355,8 +383,22 @@ export default function EssayTown({
         }
         const fac = ESSAY_TOWN_BUILDINGS.find(b => b.id === itemId);
         if (fac) {
-          const thumbKey = fac.id.startsWith('zone2_') || fac.id.startsWith('zone3_') ? fac.id : `factory_${fac.id.replace('_factory', '')}`;
-          return { itemId, qty: Number(qty), label: fac.label, desc: 'Nhà máy chế biến nông sản.', buildSeconds: isTutorialFast ? 2 : (fac.buildSeconds || 45), thumb: ESSAY_TOWN_SPRITES[thumbKey] };
+          const manifestLay = getZoneManifest(fac.zoneId || 'zone_1').factories?.[fac.id];
+          const thumbKey = manifestLay?.sprite || (fac.id.startsWith('zone2_') || fac.id.startsWith('zone3_') ? fac.id : `factory_${fac.id.replace('_factory', '')}`);
+          const alreadyBuilt = Number(profile?.factoryLevels?.[fac.id] || 0) >= 1;
+          return {
+            itemId,
+            qty: Number(qty),
+            label: fac.label,
+            desc: alreadyBuilt ? 'Sẵn sàng đặt lại miễn phí (giữ nguyên Lv).' : 'Nhà máy chế biến nông sản.',
+            buildSeconds: alreadyBuilt ? 0 : (isTutorialFast ? 2 : (fac.buildSeconds || 45)),
+            thumb: ESSAY_TOWN_SPRITES[thumbKey]
+          };
+        }
+        const res = ESSAY_TOWN_RESIDENTS.find(r => r.id === itemId);
+        if (res) {
+          const resKey = `resident_${res.id.replace('res_', '')}`;
+          return { itemId, qty: Number(qty), label: `Nhà ${res.name}`, desc: res.desc || 'Nhà cư dân.', buildSeconds: 0, thumb: ESSAY_TOWN_SPRITES[resKey] };
         }
         const deco = ESSAY_TOWN_DECORATIONS.find(d => d.id === itemId);
         return { itemId, qty: Number(qty), label: deco?.label || itemId, desc: deco?.desc || '', buildSeconds: isTutorialFast ? 2 : (deco?.buildSeconds || 5), thumb: ESSAY_TOWN_SPRITES[itemId] };
@@ -415,18 +457,62 @@ export default function EssayTown({
   }, [fetchJson]);
 
   const handleCompleteOnboarding = async () => {
+    const cleanName = townNameInput.trim() || 'Sunvale';
+    if (cleanName.length < 2) {
+      notify('Town name must be at least 2 characters.', 'error');
+      return;
+    }
     setBusy(true);
     const { ok, data } = await fetchJson('/api/sync/essaytown/onboarding/complete', {
       method: 'POST',
-      body: JSON.stringify({ avatar: onboardingAvatar })
+      body: JSON.stringify({ townName: cleanName })
     });
     setBusy(false);
-    if (ok) {
-      setState(prev => ({ ...prev, profile: data.profile }));
-      setDockOpen(false);
-      setTutorialStep(0);
-      notify('Chào mừng bạn đến với Thị trấn EssayTown!');
+    if (!ok) {
+      notify(data?.error || 'Could not save town name.', 'error');
+      return;
     }
+    setState(prev => ({ ...prev, profile: data.profile }));
+    setDockOpen(false);
+    setTutorialStep(0);
+    notify(`Welcome to ${data.profile.townName || cleanName}!`);
+  };
+
+  const handleRenameTown = async () => {
+    const cleanName = townNameInput.trim();
+    if (cleanName.length < 2) {
+      notify('Town name must be 2 to 28 characters.', 'error');
+      return;
+    }
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/profile/town-name', {
+      method: 'POST',
+      body: JSON.stringify({ townName: cleanName })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Could not rename town.', 'error');
+      return;
+    }
+    setState(prev => ({ ...prev, profile: data.profile }));
+    setRenameModalOpen(false);
+    notify(`Town renamed to ${data.townName}!`);
+  };
+
+  const handleUnlockChunk = async (zoneId, chunkId, useCoupon = false) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/chunks/unlock', {
+      method: 'POST',
+      body: JSON.stringify({ zoneId, chunkId, useCoupon })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Could not expand this land yet.', 'error');
+      return;
+    }
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    triggerActionFx({ type: 'process', label: `Expanded ${data.chunk?.label || 'land'}! +${data.xpGain || 45} XP` });
+    notify(`Expanded ${data.chunk?.label || 'land'}${data.usedCoupon ? ' (Deed used)' : ''}!`);
   };
 
   const handleToggleStudentAccess = async () => {
@@ -779,6 +865,21 @@ export default function EssayTown({
     notify('Đã cất vào Túi Xây!');
   };
 
+  const handleStoreAllLayout = async (zoneId) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/layout/store-all', {
+      method: 'POST',
+      body: JSON.stringify({ zoneId })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Không thể cất hết vào Túi Xây.', 'error');
+      return;
+    }
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    notify(`Đã cất ${data.storedCount} công trình vào Túi Xây!${data.skippedBusyCount ? ` (giữ lại ${data.skippedBusyCount} ô đang sản xuất/trồng cây)` : ''}`);
+  };
+
   const handleRotateLayout = async (kind, id) => {
     const { ok, data } = await fetchJson('/api/sync/essaytown/layout/rotate', {
       method: 'POST',
@@ -839,21 +940,6 @@ export default function EssayTown({
       notify(`Câu trúng +${data.caughtQty} ${data.fish?.label || 'cá tươi'} (vào kho)!`);
     }
     return data;
-  };
-
-  const handleSaveAvatar = async (avatar) => {
-    setBusy(true);
-    const { ok, data } = await fetchJson('/api/sync/essaytown/profile/avatar', {
-      method: 'POST',
-      body: JSON.stringify({ avatar })
-    });
-    setBusy(false);
-    if (!ok) {
-      notify(data?.error || 'Không thể lưu tạo hình.', 'error');
-      return;
-    }
-    setState(prev => ({ ...prev, profile: data.profile }));
-    notify('Đã lưu nhân vật mới!');
   };
 
   const handleAddFriend = async (friendCode) => {
@@ -1044,6 +1130,8 @@ export default function EssayTown({
           viewedZoneId={viewedZoneId}
           onCancelPlace={() => setPlacingItemId(null)}
           onCollectFactory={handleCollectFactory}
+          onCollectPasture={handleCollectPasture}
+          onFeedPasture={handleFeedPasture}
           onFertilizePlot={handleFertilizePlot}
           onGatherNode={handleGatherNode}
           onHarvestPlot={handleHarvestPlot}
@@ -1069,8 +1157,10 @@ export default function EssayTown({
           onStartFactoryCraft={handleStartFactoryCraft}
           onRotateLayout={handleRotateLayout}
           onStoreLayout={handleStoreLayout}
+          onStoreAllLayout={handleStoreAllLayout}
           onToggleMoveMode={() => { setPlacingItemId(null); setMoveMode(m => !m); }}
           onTravelNewLand={handleTravelNewLand}
+          onUnlockChunk={handleUnlockChunk}
           onUnlockZone={handleUnlockZone}
           onUpgradeFactory={handleUpgradeFactory}
         />
@@ -1082,33 +1172,31 @@ export default function EssayTown({
         className="absolute top-[56px] left-3 z-20 flex items-center gap-1 p-1 rounded-2xl bg-[#fff9ec] border-2 border-[#4e342e] shadow-[0_3px_0_rgba(78,52,46,0.24)] max-w-[calc(100vw-24px)] overflow-x-auto"
         style={{ backgroundColor: 'rgba(255, 249, 236, 0.96)' }}
       >
-        {ESSAY_TOWN_ZONES.map(z => {
+        {ZONE_MANIFESTS.map(z => {
           const zUnlocked = (mapTownData?.unlockedZones || ['zone_1']).includes(z.id) && !z.comingSoon;
           const active = viewedZoneId === z.id;
+          const totalEssays = z.unlockGate?.totalEssays || 0;
           const zDone = essays.filter(e => e.zoneId === z.id && (mapTownData?.completedEssays || []).includes(e.id)).length;
           return (
             <button
               key={z.id}
               type="button"
               onClick={() => setViewedZoneId(z.id)}
+              style={active ? {
+                backgroundColor: z.theme?.accentBg || '#dcfce7',
+                borderColor: z.theme?.accentBorder || '#166534',
+                color: z.theme?.accentText || '#14532d'
+              } : undefined}
               className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold border-2 transition-colors ${
-                active
-                  ? z.id === 'zone_2'
-                    ? 'bg-[#fed7aa] border-[#9a3412] text-[#7c2d12]'
-                    : z.id === 'zone_3'
-                    ? 'bg-[#bae6fd] border-[#0369a1] text-[#0c4a6e]'
-                    : z.id === 'zone_4'
-                    ? 'bg-[#fbcfe8] border-[#be185d] text-[#831843]'
-                    : 'bg-[#dcfce7] border-[#166534] text-[#14532d]'
-                  : 'bg-white/90 hover:bg-[#fef0ca] border-transparent text-[#5d4037]'
+                active ? '' : 'bg-white/90 hover:bg-[#fef0ca] border-transparent text-[#5d4037]'
               }`}
             >
               {!zUnlocked && !z.comingSoon && <Lock className="w-3 h-3 text-[#92400e]" />}
               <span>{z.shortName}</span>
               {z.comingSoon ? (
                 <span className="px-1 rounded bg-[#fce7f3] text-[#9d174d] text-[9px]">Soon</span>
-              ) : z.totalEssays > 0 && zUnlocked && !visitingTown ? (
-                <span className="opacity-75 tabular-nums text-[10px]">{zDone}/{z.totalEssays}</span>
+              ) : totalEssays > 0 && zUnlocked && !visitingTown ? (
+                <span className="opacity-75 tabular-nums text-[10px]">{zDone}/{totalEssays}</span>
               ) : null}
             </button>
           );
@@ -1121,6 +1209,19 @@ export default function EssayTown({
           <button type="button" onClick={onBack} className={pillCls}>
             <ChevronLeft className="w-3.5 h-3.5" /> Exit
           </button>
+          {!visitingTown && (
+            <button
+              type="button"
+              onClick={() => {
+                setTownNameInput(profile.townName || 'Sunvale');
+                setRenameModalOpen(true);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff9ec]/95 hover:bg-[#fef0ca] border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e] max-w-[160px]"
+              title="Click to rename your town"
+            >
+              <span className="truncate">{profile.townName || 'Sunvale'}</span>
+            </button>
+          )}
           <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fef0ca]/95 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e] tabular-nums">
             <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" /> Lv.{stats.townLevel}
             <span className="text-[10px] text-[#92400e] hidden sm:inline">({stats.xpInfo?.current ?? 0}/{stats.xpInfo?.nextLevelXp ?? 60} XP)</span>
@@ -1206,9 +1307,6 @@ export default function EssayTown({
               <Move className="w-3.5 h-3.5" /> {moveMode ? 'Editing' : 'Edit'}
             </button>
           )}
-          <button type="button" disabled={Boolean(activeTutStep)} onClick={() => setActiveModal('wardrobe')} className={`${pillCls} disabled:opacity-45`}>
-            <Shirt className="w-3.5 h-3.5" />
-          </button>
           <button type="button" disabled={Boolean(activeTutStep)} onClick={() => setActiveModal('friends')} className={`${pillCls} disabled:opacity-45`}>
             <Users className="w-3.5 h-3.5" /> Friends
           </button>
@@ -1267,7 +1365,9 @@ export default function EssayTown({
           style={{ backgroundColor: 'rgba(255, 249, 236, 0.97)' }}
         >
           <div className="flex items-center gap-2.5 min-w-0">
-            <ChibiAvatarSvg avatar={visitingTown.avatar} size={38} />
+            <span className="w-9 h-9 rounded-xl bg-[#fef0ca] border-2 border-[#4e342e] flex items-center justify-center shrink-0">
+              <Star className="w-4 h-4 text-amber-500 fill-amber-400" />
+            </span>
             <div className="min-w-0">
               <p className="font-extrabold text-[#075985] truncate">
                 Visiting: {visitingTown.displayName} ({visitingTown.friendCode})
@@ -1426,41 +1526,79 @@ export default function EssayTown({
         />
       )}
 
-      {/* ONBOARDING AVATAR MODAL */}
+      {/* ONBOARDING TOWN NAME MODAL */}
       {!profile.onboardingDone && !visitingTown && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="max-w-md w-full rounded-2xl border-2 border-[#4e342e] bg-[#fff9ec] p-6 space-y-4 text-center shadow-2xl">
-            <h2 className="text-xl font-extrabold text-[#4e342e]">Welcome to EssayTown v3!</h2>
+            <h2 className="text-xl font-extrabold text-[#4e342e]">Welcome to EssayTown!</h2>
             <p className="text-xs text-[#6d4c41]">
-              <strong>1 Factory = 1 IELTS Essay + Gathered Materials.</strong> Pick your avatar and Milo will guide you through Sunvale Valley!
+              <strong>Name your town</strong> to engrave on your wooden archway gate and begin building!
             </p>
-            <div className="flex justify-center">
-              <ChibiAvatarSvg avatar={onboardingAvatar} size={108} />
+            <div className="mx-auto max-w-[260px] rounded-2xl bg-[#f4e2b8] border-2 border-[#7a5030] px-4 py-2 shadow-inner">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-[#7a5030]">Gate Sign Preview</p>
+              <p className="text-base font-extrabold tracking-wide text-[#4e342e] truncate">
+                {(townNameInput.trim() || 'Sunvale').toUpperCase()}
+              </p>
             </div>
-            <div className="flex justify-center gap-2">
-              {['female', 'male'].map(g => (
-                <button
-                  key={g}
-                  type="button"
-                  onClick={() => setOnboardingAvatar(prev => ({ ...prev, gender: g }))}
-                  className={`px-4 py-1.5 rounded-xl border-2 text-xs font-extrabold ${
-                    onboardingAvatar.gender === g
-                      ? 'bg-[#fde047] border-[#4e342e] text-[#4e342e]'
-                      : 'bg-white border-[#4e342e]/25 text-[#6d4c41]'
-                  }`}
-                >
-                  {g === 'female' ? 'Girl' : 'Boy'}
-                </button>
-              ))}
-            </div>
+            <input
+              type="text"
+              data-testid="essaytown-town-name-input"
+              maxLength={28}
+              value={townNameInput}
+              onChange={e => setTownNameInput(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && !busy) handleCompleteOnboarding(); }}
+              placeholder="Sunvale"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-white border-2 border-[#4e342e] text-sm font-extrabold text-[#4e342e] text-center focus:outline-none focus:ring-4 focus:ring-[#fde047]"
+            />
             <button
               type="button"
               disabled={busy}
               onClick={handleCompleteOnboarding}
               className="w-full py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] border-2 border-[#14532d] text-white text-sm font-extrabold shadow-[0_3px_0_#14532d]"
             >
-              Start Building Sunvale!
+              Found My Town!
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* RENAME TOWN MODAL */}
+      {renameModalOpen && !visitingTown && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setRenameModalOpen(false)}
+        >
+          <div
+            className="max-w-sm w-full rounded-2xl border-2 border-[#4e342e] bg-[#fff9ec] p-5 space-y-3 text-center shadow-2xl"
+            onClick={e => e.stopPropagation()}
+          >
+            <h3 className="text-base font-extrabold text-[#4e342e]">Rename Your Town</h3>
+            <input
+              type="text"
+              maxLength={28}
+              value={townNameInput}
+              onChange={e => setTownNameInput(e.target.value)}
+              onKeyDown={e => { if (e.key === 'Enter' && !busy) handleRenameTown(); }}
+              placeholder="Sunvale"
+              className="w-full px-3 py-2 rounded-xl bg-white border-2 border-[#4e342e] text-sm font-extrabold text-[#4e342e] text-center focus:outline-none focus:ring-4 focus:ring-[#fde047]"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setRenameModalOpen(false)}
+                className="flex-1 py-2 rounded-xl bg-white border-2 border-[#4e342e]/30 text-xs font-extrabold text-[#4e342e]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleRenameTown}
+                className="flex-1 py-2 rounded-xl bg-[#16a34a] hover:bg-[#15803d] border-2 border-[#14532d] text-white text-xs font-extrabold"
+              >
+                Save Name
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1516,7 +1654,6 @@ export default function EssayTown({
                 {activeModal === 'book' && 'Essay Book (19 Essays · 3 Lands)'}
                 {activeModal === 'shop' && 'Town Shop & Cafe'}
                 {activeModal === 'bag' && `Build Bag (${totalBagCount} ready)`}
-                {activeModal === 'wardrobe' && 'Wardrobe & Avatar'}
                 {activeModal === 'friends' && 'Friends & Visits (Gift Seeds)'}
                 {activeModal === 'event' && 'EssayTown Tournaments'}
                 {activeModal === 'fishing' && 'Pier Fishing (Town 3)'}
@@ -1631,9 +1768,6 @@ export default function EssayTown({
                   </div>
                 )}
               </div>
-            )}
-            {activeModal === 'wardrobe' && (
-              <EssayTownWardrobePanel busy={busy} profile={profile} onSaveAvatar={handleSaveAvatar} />
             )}
             {activeModal === 'friends' && (
               <EssayTownFriendsPanel

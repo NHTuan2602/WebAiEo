@@ -1,12 +1,61 @@
+import { useState } from 'react';
+
 // ==========================================
 // ESSAYTOWN v3 ITEM ICON LIBRARY (ZERO TEXT INSIDE ICONS)
-// Crisp colorful vector illustrations for Crops, Resources, Goods,
-// Fish, Energy Drinks/Snacks, Speed Fertilizer & Seeds.
+// WebP-first glossy Township icons (/assets/essaytown/items/item_<id>.webp)
+// with crisp inline SVG fallback on error.
 // Zero em-dash policy.
 // ==========================================
 
+const ITEM_WEBP_IDS = new Set([
+  'wheat', 'corn', 'tomato', 'carrot', 'sugarcane', 'potato', 'cacao', 'cotton',
+  'grass', 'wood', 'stone',
+  'egg', 'milk', 'wool', 'bacon', 'honey',
+  'tomato_juice', 'canned_tomato', 'bread', 'cheese', 'fries', 'candy', 'outfit_cloth',
+  'flour_bag', 'roast_coffee', 'express_crate', 'matcha_tea', 'berry_jam',
+  'export_crate', 'sushi_platter', 'seafood_platter',
+  'fish_mackerel', 'fish_salmon', 'fish_tuna', 'fish_lobster',
+  'berry_snack', 'fruit_smoothie', 'energy_drink', 'power_bento', 'speed_fertilizer'
+]);
+
+const ITEM_BG = {
+  wheat: '#fef9c3', corn: '#fef3c7', tomato: '#fee2e2', carrot: '#ffedd5',
+  sugarcane: '#ecfccb', potato: '#fef3c7', cacao: '#f5ebe0', cotton: '#f1f5f9',
+  grass: '#dcfce7', wood: '#fef3c7', stone: '#e2e8f0',
+  egg: '#fef9c3', milk: '#e0f2fe', wool: '#f3e8ff', bacon: '#ffe4e6', honey: '#fef3c7',
+  tomato_juice: '#fee2e2', canned_tomato: '#ffe4e6', bread: '#fef3c7', cheese: '#fef9c3',
+  fries: '#ffedd5', candy: '#fce7f3', outfit_cloth: '#ede9fe', flour_bag: '#fef3c7',
+  roast_coffee: '#f5ebe0', express_crate: '#e0f2fe', matcha_tea: '#dcfce7', berry_jam: '#f3e8ff',
+  export_crate: '#e0f2fe', sushi_platter: '#ffe4e6', seafood_platter: '#ffe4e6',
+  fish_mackerel: '#e0f2fe', fish_salmon: '#ffedd5', fish_tuna: '#e0f2fe', fish_lobster: '#ffedd5',
+  berry_snack: '#fce7f3', fruit_smoothie: '#ffedd5', energy_drink: '#e0f2fe',
+  power_bento: '#dcfce7', speed_fertilizer: '#ecfccb', expansion_coupon: '#fef3c7',
+  sakura_mochi: '#fce7f3', sakura_tea: '#fdf2f8'
+};
+
 export default function EssayTownItemIcon({ itemId, size = 44, className = '' }) {
+  const [failedId, setFailedId] = useState(null);
   const s = size;
+
+  if (ITEM_WEBP_IDS.has(itemId) && failedId !== itemId) {
+    return (
+      <span
+        className={`inline-flex items-center justify-center rounded-xl overflow-hidden border border-[#4e342e]/15 shrink-0 ${className}`}
+        style={{ width: s, height: s, backgroundColor: ITEM_BG[itemId] || '#fef6e4', padding: 3 }}
+        aria-hidden="true"
+      >
+        <img
+          src={`/assets/essaytown/items/item_${itemId}.webp`}
+          alt=""
+          draggable={false}
+          loading="lazy"
+          className="w-full h-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.2)]"
+          onError={() => setFailedId(itemId)}
+        />
+      </span>
+    );
+  }
+
   const wrap = (bg, children) => (
     <svg
       width={s}
@@ -329,6 +378,30 @@ export default function EssayTownItemIcon({ itemId, size = 44, className = '' })
           <path d="M19 18 L45 18 L47 48 C47 50 45 52 42 52 L22 52 C19 52 17 50 17 48 Z" fill="#22c55e" />
           <polygon points="34,24 26,36 31,36 29,46 38,33 33,33" fill="#fde047" stroke="#4e342e" strokeWidth="1.5" />
           <path d="M22 18 L27 12 L37 12 L42 18" fill="#84cc16" />
+        </g>
+      ));
+    case 'expansion_coupon':
+      return wrap('#fef3c7', (
+        <g stroke="#4e342e" strokeWidth="2" strokeLinejoin="round">
+          <rect x="12" y="18" width="40" height="28" rx="5" fill="#fde047" />
+          <rect x="17" y="23" width="30" height="18" rx="3" fill="#fffbeb" strokeDasharray="3 2" />
+          <polygon points="32,26 34.4,30.6 39.4,31.3 35.7,34.9 36.6,39.8 32,37.4 27.4,39.8 28.3,34.9 24.6,31.3 29.6,30.6" fill="#f59e0b" />
+        </g>
+      ));
+    case 'sakura_mochi':
+      return wrap('#fce7f3', (
+        <g stroke="#4e342e" strokeWidth="2" strokeLinejoin="round">
+          <ellipse cx="32" cy="36" rx="18" ry="12" fill="#f9a8d4" />
+          <path d="M16 38 Q32 48 48 38 L46 45 Q32 52 18 45 Z" fill="#4ade80" />
+          <ellipse cx="26" cy="32" rx="4" ry="2.2" fill="#fbcfe8" stroke="none" />
+        </g>
+      ));
+    case 'sakura_tea':
+      return wrap('#fdf2f8', (
+        <g stroke="#4e342e" strokeWidth="2" strokeLinejoin="round">
+          <path d="M16 26 H44 V38 Q44 48 30 48 Q16 48 16 38 Z" fill="#f472b6" />
+          <path d="M44 30 Q52 30 52 36 Q52 42 44 42" fill="none" strokeWidth="2.5" />
+          <circle cx="30" cy="37" r="4" fill="#fbcfe8" stroke="none" />
         </g>
       ));
     default:

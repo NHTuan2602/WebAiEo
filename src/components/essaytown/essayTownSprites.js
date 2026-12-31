@@ -58,16 +58,25 @@ export const ESSAY_TOWN_SPRITES = {
   resident_barnaby: '/assets/essaytown/resident_barnaby.webp',
   resident_flora: '/assets/essaytown/resident_flora.webp',
 
-  // 3 Livestock pastures
+  // 5 Livestock animal farms
   pasture_chicken: '/assets/essaytown/pasture_chicken.webp',
   pasture_cow: '/assets/essaytown/pasture_cow.webp',
   pasture_sheep: '/assets/essaytown/pasture_sheep.webp',
+  pasture_pig: '/assets/essaytown/pasture_pig.webp',
+  pasture_bee: '/assets/essaytown/pasture_bee.webp',
 
   // Fence-free tileable crop plots (snap tightly side-by-side)
   plot_soil_empty: '/assets/essaytown/plot_soil_empty.webp',
   plot_soil_growing: '/assets/essaytown/plot_soil_growing.webp',
   plot_soil_tomato: '/assets/essaytown/plot_soil_tomato.webp',
   plot_soil_wheat: '/assets/essaytown/plot_soil_wheat.webp',
+  plot_soil_corn: '/assets/essaytown/plot_soil_corn.webp',
+  plot_soil_carrot: '/assets/essaytown/plot_soil_carrot.webp',
+  plot_soil_sugarcane: '/assets/essaytown/plot_soil_sugarcane.webp',
+  plot_soil_cotton: '/assets/essaytown/plot_soil_cotton.webp',
+  plot_soil_cacao: '/assets/essaytown/plot_soil_cacao.webp',
+  avatar_boy: '/assets/essaytown/avatar_boy.webp',
+  avatar_girl: '/assets/essaytown/avatar_girl.webp',
 
   // Starter pre-built houses (1 per themed zone)
   starter_house_z1: '/assets/essaytown/starter_house_z1.webp',
@@ -135,6 +144,7 @@ export function IsoSpriteOrFallback({
   fallback = null,
   className = '',
   opacity = 1,
+  preserveAspectRatio = 'xMidYMid meet',
   style = undefined
 }) {
   const src = ESSAY_TOWN_SPRITES[spriteKey];
@@ -149,7 +159,7 @@ export function IsoSpriteOrFallback({
     opacity,
     style,
     className,
-    preserveAspectRatio: 'xMidYMid meet',
+    preserveAspectRatio,
     onError: () => setFailedSrc(src)
   });
 }

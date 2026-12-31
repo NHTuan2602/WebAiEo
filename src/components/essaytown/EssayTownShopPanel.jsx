@@ -26,7 +26,9 @@ import { ESSAY_TOWN_SPRITES } from './essayTownSprites';
 const PASTURE_THUMB = {
   chicken: ESSAY_TOWN_SPRITES.pasture_chicken,
   cow: ESSAY_TOWN_SPRITES.pasture_cow,
-  sheep: ESSAY_TOWN_SPRITES.pasture_sheep
+  sheep: ESSAY_TOWN_SPRITES.pasture_sheep,
+  pig: ESSAY_TOWN_SPRITES.pasture_pig,
+  bee: ESSAY_TOWN_SPRITES.pasture_bee
 };
 
 const BUILDING_THUMB = {
@@ -43,7 +45,9 @@ const BUILDING_THUMB = {
   zone2_tea_house: ESSAY_TOWN_SPRITES.zone2_tea_house,
   zone2_jam_house: ESSAY_TOWN_SPRITES.zone2_jam_house,
   zone3_cargo_ship: ESSAY_TOWN_SPRITES.zone3_cargo_ship,
-  zone3_harbor_market: ESSAY_TOWN_SPRITES.zone3_harbor_market
+  zone3_harbor_market: ESSAY_TOWN_SPRITES.zone3_harbor_market,
+  zone4_mochi_house: ESSAY_TOWN_SPRITES.zone2_tea_house,
+  zone4_onsen_spa: ESSAY_TOWN_SPRITES.zone2_jam_house
 };
 
 const RESIDENT_THUMB = {
@@ -325,7 +329,9 @@ export default function EssayTownShopPanel({
                       <SpriteThumb src={PASTURE_THUMB[a.id]} alt={a.label} size={52} />
                       <div className="min-w-0">
                         <p className="font-extrabold">{a.label} ({count}/{a.maxCount})</p>
-                        <p className="text-[#6d4c41]">Yields: {ESSAY_TOWN_PRODUCTS[a.productId]?.label || a.productId}</p>
+                        <p className="text-[#6d4c41]">
+                          Feed: {ESSAY_TOWN_PRODUCTS[a.feedCrop]?.label || 'Wheat'} · {formatBuildDuration(a.produceSeconds || 45)} -&gt; {ESSAY_TOWN_PRODUCTS[a.productId]?.label || a.productId}
+                        </p>
                       </div>
                     </div>
                     <button
