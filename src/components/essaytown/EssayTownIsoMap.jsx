@@ -288,58 +288,202 @@ function FactoryCogwheel({ cx, cy }) {
   );
 }
 
-// Animated conveyor belt visible ONLY while a factory is actively crafting
-function FactoryConveyorFx({ x, y, w, h, color = '#f59e0b' }) {
-  const bx = Math.round(x + w * 0.08);
-  const by = Math.round(y + h - 34);
-  const bw = Math.max(92, Math.round(w * 0.68));
-  const clipId = `etBeltClip_${bx}_${by}`;
-  const productPath = `M ${bx + 12} ${by + 1} L ${bx + bw - 14} ${by + 1}`;
+// Calibrated normalized [0..1, 0..1] isometric interior belt/counter paths per factory
+const FACTORY_CONVEYOR_PATHS = {
+  juice_factory: { pts: [[0.53, 0.46], [0.76, 0.58], [0.55, 0.71]], kind: 'tomato_juice', hasPaintedBelt: true, fx: null },
+  can_factory: { pts: [[0.25, 0.58], [0.45, 0.69]], kind: 'canned_tomato', hasPaintedBelt: true, fx: 'steam' },
+  bakery_factory: { pts: [[0.58, 0.47], [0.73, 0.57], [0.51, 0.72]], kind: 'bread', hasPaintedBelt: false, fx: 'puff' },
+  dairy_factory: { pts: [[0.46, 0.55], [0.72, 0.69]], kind: 'cheese', hasPaintedBelt: false, fx: null },
+  fries_factory: { pts: [[0.33, 0.53], [0.53, 0.62], [0.77, 0.66]], kind: 'fries', hasPaintedBelt: false, fx: 'steam' },
+  candy_factory: { pts: [[0.47, 0.75], [0.80, 0.59]], kind: 'candy', hasPaintedBelt: false, fx: 'sparkle' },
+  tailor_factory: { pts: [[0.32, 0.61], [0.49, 0.72], [0.68, 0.58]], kind: 'outfit_cloth', hasPaintedBelt: false, fx: null },
+  zone2_tea_house: { pts: [[0.21, 0.66], [0.38, 0.75]], kind: 'matcha_tea', hasPaintedBelt: false, fx: 'steam' },
+  zone2_jam_house: { pts: [[0.56, 0.63], [0.77, 0.58]], kind: 'berry_jam', hasPaintedBelt: false, fx: 'steam' },
+  zone3_cargo_ship: { pts: [[0.77, 0.62], [0.51, 0.74]], kind: 'export_crate', hasPaintedBelt: false, fx: null },
+  zone3_harbor_market: { pts: [[0.29, 0.50], [0.54, 0.63]], kind: 'seafood_platter', hasPaintedBelt: false, fx: null }
+};
+
+function BeltItemSprite({ kind = 'tomato' }) {
+  if (kind === 'tomato_juice') {
+    return (
+      <g transform="translate(0, -3) scale(0.82)">
+        <ellipse cx="0" cy="9" rx="5.5" ry="2.2" fill={P.shadow} />
+        <rect x="-4.8" y="-5" width="9.6" height="13" rx="3" fill="#dc2626" stroke={P.outline} strokeWidth="1.6" />
+        <rect x="-2.4" y="-10" width="4.8" height="5.5" rx="1.2" fill="#f8fafc" stroke={P.outline} strokeWidth="1.4" />
+        <rect x="-2.8" y="-11.5" width="5.6" height="2.4" rx="0.8" fill="#a16207" stroke={P.outline} strokeWidth="1.1" />
+        <rect x="-3.8" y="-0.5" width="7.6" height="4.8" rx="0.8" fill="#fef3c7" stroke={P.outline} strokeWidth="0.9" />
+        <circle cx="0" cy="1.9" r="1.6" fill="#ef4444" />
+      </g>
+    );
+  }
+  if (kind === 'canned_tomato') {
+    return (
+      <g transform="translate(0, -2) scale(0.82)">
+        <ellipse cx="0" cy="8.5" rx="6" ry="2.4" fill={P.shadow} />
+        <rect x="-5.8" y="-6.5" width="11.6" height="14" rx="2" fill="#cbd5e1" stroke={P.outline} strokeWidth="1.6" />
+        <rect x="-5.8" y="-2.5" width="11.6" height="6.8" fill="#dc2626" stroke={P.outline} strokeWidth="1.2" />
+        <ellipse cx="0" cy="-6.5" rx="5.8" ry="2" fill="#e2e8f0" stroke={P.outline} strokeWidth="1.4" />
+        <circle cx="0" cy="1" r="2.2" fill="#fef08a" stroke={P.outline} strokeWidth="0.8" />
+        <circle cx="0" cy="1" r="1.1" fill="#ef4444" />
+      </g>
+    );
+  }
+  if (kind === 'bread') {
+    return (
+      <g transform="translate(0, -2) scale(0.85)">
+        <ellipse cx="0" cy="6.2" rx="9" ry="3" fill={P.shadow} />
+        <ellipse cx="0" cy="0" rx="9" ry="5.5" fill="#e6a84c" stroke={P.outline} strokeWidth="1.6" />
+        <line x1="-4.5" y1="-2.8" x2="-1.8" y2="2" stroke="#92400e" strokeWidth="1.4" strokeLinecap="round" />
+        <line x1="0" y1="-3.2" x2="2.2" y2="2" stroke="#92400e" strokeWidth="1.4" strokeLinecap="round" />
+        <line x1="4.5" y1="-2.8" x2="6.2" y2="1.5" stroke="#92400e" strokeWidth="1.4" strokeLinecap="round" />
+      </g>
+    );
+  }
+  if (kind === 'cheese') {
+    return (
+      <g transform="translate(0, -2) scale(0.8)">
+        <ellipse cx="0" cy="6.5" rx="9" ry="3.5" fill={P.shadow} />
+        <path d="M-8.5 -1.5 L-8.5 3 A8.5 4.2 0 0 0 8.5 3 L8.5 -1.5 Z" fill="#eab308" stroke={P.outline} strokeWidth="1.6" />
+        <ellipse cx="0" cy="-1.5" rx="8.5" ry="4.2" fill="#fde047" stroke={P.outline} strokeWidth="1.6" />
+        <circle cx="-3.5" cy="-1.8" r="1.5" fill="#ca8a04" opacity="0.75" />
+        <circle cx="3.2" cy="-0.8" r="1.8" fill="#ca8a04" opacity="0.7" />
+        <circle cx="0.4" cy="-3.5" r="1.1" fill="#ca8a04" opacity="0.75" />
+      </g>
+    );
+  }
+  if (kind === 'fries') {
+    return (
+      <g transform="translate(0, -3) scale(0.82)">
+        <ellipse cx="0" cy="9" rx="6" ry="2.2" fill={P.shadow} />
+        <rect x="-4.5" y="-10" width="2.4" height="9" rx="0.8" fill="#facc15" stroke={P.outline} strokeWidth="1" />
+        <rect x="-1.2" y="-11.5" width="2.4" height="10" rx="0.8" fill="#fde047" stroke={P.outline} strokeWidth="1" />
+        <rect x="2.1" y="-9.5" width="2.4" height="8.5" rx="0.8" fill="#f59e0b" stroke={P.outline} strokeWidth="1" />
+        <polygon points="-6,-2 6,-2 4.8,8 -4.8,8" fill="#ef4444" stroke={P.outline} strokeWidth="1.5" strokeLinejoin="round" />
+        <line x1="-2" y1="-1.5" x2="-1.6" y2="7.5" stroke="#fff8e7" strokeWidth="1.6" />
+        <line x1="2" y1="-1.5" x2="1.6" y2="7.5" stroke="#fff8e7" strokeWidth="1.6" />
+      </g>
+    );
+  }
+  if (kind === 'candy') {
+    return (
+      <g transform="translate(0, -2) scale(0.85)">
+        <ellipse cx="0" cy="7.5" rx="5.8" ry="2.2" fill={P.shadow} />
+        <rect x="-5.4" y="-4.5" width="10.8" height="11" rx="3.4" fill="#fce7f3" stroke={P.outline} strokeWidth="1.5" />
+        <circle cx="-1.8" cy="1" r="2.1" fill="#ec4899" />
+        <circle cx="2" cy="2" r="1.9" fill="#fbbf24" />
+        <circle cx="0.2" cy="-1.6" r="1.8" fill="#38bdf8" />
+        <rect x="-4.5" y="-7.6" width="9" height="3.2" rx="1.2" fill="#f472b6" stroke={P.outline} strokeWidth="1.3" />
+      </g>
+    );
+  }
+  if (kind === 'outfit_cloth') {
+    return (
+      <g transform="translate(0, -2) scale(0.85)">
+        <ellipse cx="0" cy="6.5" rx="8.5" ry="2.8" fill={P.shadow} />
+        <rect x="-8" y="-3.5" width="16" height="8.5" rx="3.5" fill="#c4b5fd" stroke={P.outline} strokeWidth="1.5" />
+        <path d="M-8 -0.5 Q0 -5 8 -0.5" fill="none" stroke="#a7f3d0" strokeWidth="2.8" />
+        <ellipse cx="6.2" cy="0.8" rx="2.4" ry="3.6" fill="#ede9fe" stroke={P.outline} strokeWidth="1.2" />
+      </g>
+    );
+  }
+  if (kind === 'matcha_tea') {
+    return (
+      <g transform="translate(0, -2) scale(0.84)">
+        <ellipse cx="0" cy="7" rx="6.5" ry="2.5" fill={P.shadow} />
+        <rect x="-5.5" y="-4.5" width="11" height="10.2" rx="3" fill="#fffdf7" stroke={P.outline} strokeWidth="1.5" />
+        <path d="M5.5 -2 Q9 0 5.5 2.5" fill="none" stroke={P.outline} strokeWidth="1.4" />
+        <ellipse cx="0" cy="-4.2" rx="4.6" ry="1.8" fill="#4ade80" stroke="#166534" strokeWidth="0.9" />
+      </g>
+    );
+  }
+  if (kind === 'berry_jam') {
+    return (
+      <g transform="translate(0, -2) scale(0.84)">
+        <ellipse cx="0" cy="7.5" rx="6" ry="2.3" fill={P.shadow} />
+        <rect x="-5.5" y="-4.2" width="11" height="10.8" rx="3.2" fill="#9333ea" stroke={P.outline} strokeWidth="1.5" />
+        <rect x="-3.4" y="0" width="6.8" height="3.8" rx="0.8" fill="#fffdf7" opacity="0.9" />
+        <path d="M-6 -4 Q0 -9.2 6 -4 Z" fill="#fef3c7" stroke={P.outline} strokeWidth="1.3" />
+        <rect x="-5" y="-5.2" width="10" height="2" rx="0.8" fill="#ec4899" stroke={P.outline} strokeWidth="0.9" />
+      </g>
+    );
+  }
+  if (kind === 'export_crate') {
+    return (
+      <g transform="translate(0, -2) scale(0.8)">
+        <ellipse cx="0" cy="8.5" rx="9.5" ry="3.4" fill={P.shadow} />
+        <rect x="-8.5" y="-7.5" width="17" height="15" rx="2.2" fill="#d49a68" stroke={P.outline} strokeWidth="1.6" />
+        <line x1="-7.5" y1="6" x2="7.5" y2="-6" stroke="#9c6b43" strokeWidth="1.5" />
+        <rect x="-5.2" y="-4.8" width="10.4" height="3.4" rx="0.9" fill="#0284c7" stroke={P.outline} strokeWidth="0.9" />
+      </g>
+    );
+  }
+  if (kind === 'seafood_platter') {
+    return (
+      <g transform="translate(0, -2) scale(0.84)">
+        <ellipse cx="0" cy="6.8" rx="8.5" ry="2.8" fill={P.shadow} />
+        <path d="M-8 -1 H8 L6 5.5 H-6 Z" fill="#d49a68" stroke={P.outline} strokeWidth="1.5" strokeLinejoin="round" />
+        <ellipse cx="-2.5" cy="-2.2" rx="3.8" ry="2.2" fill="#7dd3fc" stroke={P.outline} strokeWidth="1.1" />
+        <circle cx="3.2" cy="-2.6" r="2.6" fill="#fda4af" stroke={P.outline} strokeWidth="1.1" />
+      </g>
+    );
+  }
+  return (
+    <g transform="translate(0, -1) scale(0.82)">
+      <ellipse cx="0" cy="6.5" rx="6.5" ry="2.4" fill={P.shadow} />
+      <circle cx="0" cy="0" r="6" fill="#ef4444" stroke={P.outline} strokeWidth="1.5" />
+      <path d="M-2.5 -5.5 L0 -3 L2.5 -5.5 L1 -8 L-1 -8 Z" fill="#22c55e" stroke={P.outline} strokeWidth="0.9" />
+    </g>
+  );
+}
+
+// Clean isometric rolling interior conveyor aligned to each watercolor factory sprite (5 AM style)
+function FactoryConveyorFx({ buildingId, x, y, w, h, level = 1 }) {
+  const cfg = FACTORY_CONVEYOR_PATHS[buildingId];
+  if (!cfg || !Array.isArray(cfg.pts) || cfg.pts.length < 2) return null;
+  const coords = cfg.pts.map(([px, py]) => [Math.round(x + px * w), Math.round(y + py * h)]);
+  const d = coords.map(([cx, cy], idx) => `${idx === 0 ? 'M' : 'L'} ${cx} ${cy}`).join(' ');
+  const first = coords[0];
+  const last = coords[coords.length - 1];
+  const safeLv = Math.max(1, Number(level || 1));
+  const count = Math.min(4, 1 + safeLv);
+  const dur = safeLv >= 3 ? 2.0 : safeLv === 2 ? 2.6 : 3.3;
+
   return (
     <g style={{ pointerEvents: 'none' }}>
-      <defs>
-        <clipPath id={clipId}>
-          <rect x={bx + 6} y={by + 2} width={bw - 12} height="10" rx="4" />
-        </clipPath>
-      </defs>
-      {/* Angled intake chute */}
-      <polygon
-        points={`${bx + 2},${by - 12} ${bx + 16},${by - 12} ${bx + 22},${by + 3} ${bx + 6},${by + 3}`}
-        fill="#cbd5e1"
-        stroke={P.outline}
-        strokeWidth="1.8"
+      <path
+        d={d}
+        fill="none"
+        stroke={cfg.hasPaintedBelt ? '#fefce8' : '#fef3c7'}
+        strokeWidth={cfg.hasPaintedBelt ? '2.4' : '2'}
+        strokeDasharray={cfg.hasPaintedBelt ? '5 9' : '4 9'}
+        strokeLinecap="round"
         strokeLinejoin="round"
+        opacity={cfg.hasPaintedBelt ? '0.82' : '0.62'}
+        className="et-belt-scroll"
       />
-      {/* Conveyor shadow & legs */}
-      <ellipse cx={bx + bw / 2} cy={by + 22} rx={bw * 0.48} ry="5" fill={P.shadow} />
-      <rect x={bx + 10} y={by + 13} width="5" height="9" rx="1.5" fill="#475569" stroke={P.outline} strokeWidth="1.4" />
-      <rect x={bx + bw - 15} y={by + 13} width="5" height="9" rx="1.5" fill="#475569" stroke={P.outline} strokeWidth="1.4" />
-      {/* Belt frame */}
-      <rect x={bx} y={by} width={bw} height="14" rx="7" fill="#334155" stroke={P.outline} strokeWidth="2.2" />
-      {/* Scrolling slats */}
-      <g clipPath={`url(#${clipId})`}>
-        <line
-          x1={bx - 16}
-          y1={by + 7}
-          x2={bx + bw + 16}
-          y2={by + 7}
-          stroke="#fbbf24"
-          strokeWidth="6"
-          strokeDasharray="6 10"
-          className="et-belt-scroll"
-        />
-      </g>
-      {/* End rollers */}
-      <circle cx={bx + 7} cy={by + 7} r="4.2" fill="#e2e8f0" stroke={P.outline} strokeWidth="1.5" />
-      <circle cx={bx + bw - 7} cy={by + 7} r="4.2" fill="#e2e8f0" stroke={P.outline} strokeWidth="1.5" />
-      {/* Green working LED */}
-      <circle cx={bx + bw - 2} cy={by - 3} r="4" fill="#22c55e" stroke={P.outline} strokeWidth="1.4" className="et-sprout-pop" />
-      {/* 3 moving product boxes/bottles along belt */}
-      {[0, -0.7, -1.4].map((delay, idx) => (
-        <g key={idx}>
-          <animateMotion dur="2.1s" begin={`${delay}s`} repeatCount="indefinite" path={productPath} />
-          <rect x="-5.5" y="-11" width="11" height="10" rx="2.5" fill={color} stroke={P.outline} strokeWidth="1.5" />
-          <rect x="-3" y="-13" width="6" height="3" rx="1" fill="#fff8e7" stroke={P.outline} strokeWidth="1.1" />
+      {cfg.hasPaintedBelt && (
+        <>
+          <circle cx={first[0]} cy={first[1]} r="2.6" fill="#e2e8f0" stroke={P.outline} strokeWidth="1" opacity="0.8" />
+          <circle cx={last[0]} cy={last[1]} r="2.6" fill="#e2e8f0" stroke={P.outline} strokeWidth="1" opacity="0.8" />
+        </>
+      )}
+      {Array.from({ length: count }).map((_, i) => (
+        <g key={i}>
+          <animateMotion
+            dur={`${dur}s`}
+            begin={`${-(dur / count) * i}s`}
+            repeatCount="indefinite"
+            path={d}
+          />
+          <g className={cfg.fx === 'puff' ? 'et-sprout-pop' : undefined}>
+            <BeltItemSprite kind={cfg.kind} />
+            {cfg.fx === 'steam' && (
+              <circle cx="0" cy="-12" r="2.2" fill="#fff8e7" opacity="0.8" className="et-smoke-1" />
+            )}
+            {cfg.fx === 'sparkle' && (
+              <text x="6" y="-8" fontSize="8" fill="#fde047" stroke={P.outline} strokeWidth="0.5" className="et-sprout-pop">✦</text>
+            )}
+          </g>
         </g>
       ))}
     </g>
@@ -984,6 +1128,16 @@ export default function EssayTownIsoMap({
         <g className={!isBuildingFactory ? (lay.isBoat ? 'et-boat-bob' : 'et-factory-work') : ''} opacity={isBuildingFactory ? 0.65 : 1}>
           <FlipWrap flipped={Boolean(customPositions[b.id]?.flip)} cx={lay.x + lay.w / 2}>
             <IsoSpriteOrFallback spriteKey={lay.sprite} x={lay.x} y={lay.y} width={lay.w} height={lay.h} />
+            {!isBuildingFactory && isCrafting && (
+              <FactoryConveyorFx
+                buildingId={b.id}
+                x={lay.x}
+                y={lay.y}
+                w={lay.w}
+                h={lay.h}
+                level={facLv}
+              />
+            )}
           </FlipWrap>
         </g>
         {!isBuildingFactory && (
@@ -1006,15 +1160,6 @@ export default function EssayTownIsoMap({
           <text x="0" y="4" textAnchor="middle" fontSize="10" fontWeight="900" fill={P.outline}>Lv.{facLv}</text>
         </g>
         {isBuildingFactory && <ConstructionSiteFx x={lay.x} y={lay.y} w={lay.w} h={lay.h} big />}
-        {!isBuildingFactory && isCrafting && (
-          <FactoryConveyorFx
-            x={lay.x}
-            y={lay.y}
-            w={lay.w}
-            h={lay.h}
-            color={ESSAY_TOWN_PRODUCTS[b.productId]?.color || b.color || '#f59e0b'}
-          />
-        )}
         {isBuildingFactory && <TimerPill cx={lay.x + lay.w / 2} cy={lay.y + 20} label={`🔨 ${formatTimer(buildReadyAt, effectiveNow)}`} color="#7c2d12" />}
         {isCrafting && <TimerPill cx={lay.x + lay.w / 2} cy={lay.y + 20} label={`⏱ ${formatTimer(job.readyAtMs, effectiveNow)}`} color="#0f172a" />}
         {badge && <StatusBubble cx={lay.x + lay.w / 2} cy={lay.y - 6} variant={badge} />}

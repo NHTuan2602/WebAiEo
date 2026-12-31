@@ -539,6 +539,11 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.ok(shopSrc.includes('formatBuildDuration'), 'Shop must display explicit build durations via formatBuildDuration');
   assert.equal(shopSrc.includes('Không hàng rào, đặt sát cạnh nhau'), false, 'Cluttered plot copy must be removed from Shop');
   assert.ok(mapSrc.includes('FactoryConveyorFx'), 'Map must render animated conveyor belt while crafting');
+  assert.ok(mapSrc.includes('FACTORY_CONVEYOR_PATHS'), 'Map must define calibrated isometric conveyor paths per factory');
+  assert.ok(mapSrc.includes('BeltItemSprite'), 'Map must render bespoke watercolor product sprites on conveyors');
+  for (const b of ESSAY_TOWN_BUILDINGS) {
+    assert.ok(mapSrc.includes(`${b.id}: { pts:`), `Missing calibrated conveyor path for factory ${b.id}`);
+  }
   assert.ok(mapSrc.includes('ConstructionSiteFx'), 'Map must render animated construction crew while building');
   assert.ok(mapSrc.includes('et-belt-scroll'), 'Map CSS must define et-belt-scroll animation');
   assert.ok(mapSrc.includes('et-hammer-swing'), 'Map CSS must define et-hammer-swing animation');
