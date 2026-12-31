@@ -1070,6 +1070,32 @@ export async function handleEssayTownRequest({
         for (const seedId of Object.keys(ESSAY_TOWN_SEEDS)) {
           profile.seeds[seedId] = Math.max(Number(profile.seeds[seedId] || 0), 20);
         }
+      } else if (body?.action === 'unlock_all') {
+        profile.onboardingDone = true;
+        profile.coins = Math.max(profile.coins, 9999);
+        profile.totalCoinsEarned = Math.max(profile.totalCoinsEarned, 9999);
+        profile.townLevel = 12;
+        profile.unlockedZones = ESSAY_TOWN_ZONES.map(z => z.id);
+        profile.unlockedEssays = activeEssays.map(e => e.id);
+        profile.completedEssays = activeEssays.map(e => e.id);
+        profile.unlockedFactories = ESSAY_TOWN_BUILDINGS.map(b => b.id);
+        profile.unlockedResidents = ESSAY_TOWN_RESIDENTS.map(r => r.id);
+        profile.decorations = ESSAY_TOWN_DECORATIONS.map(d => d.id);
+        profile.livestock = { chicken: 4, cow: 3, sheep: 3 };
+        for (const seedId of Object.keys(ESSAY_TOWN_SEEDS)) {
+          profile.seeds[seedId] = Math.max(Number(profile.seeds[seedId] || 0), 25);
+        }
+        for (const prodId of Object.keys(ESSAY_TOWN_PRODUCTS)) {
+          profile.inventory[prodId] = Math.max(Number(profile.inventory[prodId] || 0), 5);
+        }
+        for (const essay of activeEssays) {
+          for (const s of (essay.sentences || [])) {
+            if (Number(profile.sentenceScores[s.id] || 0) < 9) {
+              profile.sentenceScores[s.id] = 9;
+              profile.sentenceTexts[s.id] = profile.sentenceTexts[s.id] || s.modelEn;
+            }
+          }
+        }
       } else if (body?.action === 'add_coins') {
         const add = Math.max(0, Math.min(50000, Math.floor(Number(body.amount) || 500)));
         profile.coins += add;

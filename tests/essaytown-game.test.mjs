@@ -210,6 +210,35 @@ test('EssayTown v2 LIVE RBAC lock, super-admin toggle & reset-test', async () =>
     assert.equal(tReset.json.profile.townLevel, 1);
     assert.equal(tReset.json.profile.coins, 20);
 
+    // Super-admin CAN unlock all Lv.12 via sandbox and reset back to Lv.1
+    const tUnlockAll = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/sandbox', {
+      method: 'POST',
+      cookie: teacherCookie,
+      body: { action: 'unlock_all' }
+    });
+    assert.equal(tUnlockAll.status, 403);
+    assert.equal(tUnlockAll.json?.code, 'SUPER_ADMIN_ONLY');
+
+    const aUnlockAll = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/sandbox', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { action: 'unlock_all' }
+    });
+    assert.equal(aUnlockAll.status, 200);
+    assert.equal(aUnlockAll.json.profile.townLevel, 12);
+    assert.equal(aUnlockAll.json.profile.unlockedFactories.length, 7);
+    assert.equal(aUnlockAll.json.profile.unlockedResidents.length, 5);
+    assert.equal(aUnlockAll.json.profile.unlockedZones.length, 3);
+    assert.equal(aUnlockAll.json.profile.completedEssays.length, 12);
+    assert.ok(aUnlockAll.json.profile.coins >= 9999);
+
+    const aResetBack = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/reset-test', {
+      method: 'POST',
+      cookie: adminCookie
+    });
+    assert.equal(aResetBack.status, 200);
+    assert.equal(aResetBack.json.profile.townLevel, 1);
+
     // Super-admin CAN toggle studentAccess on/off
     const aToggleOn = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/config', {
       method: 'POST',
@@ -439,10 +468,14 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.equal(pageSrc.includes('scrollIntoView'), false, 'EssayTown.jsx must NOT scroll the outer page');
   assert.ok(pageSrc.includes('h-[100dvh]'), 'EssayTown.jsx must use full-viewport 100dvh shell');
   assert.ok(pageSrc.includes('overflow-hidden'), 'EssayTown.jsx must lock outer overflow');
+  assert.equal(pageSrc.includes('/96'), false, 'EssayTown.jsx must NOT use unsupported Tailwind CDN /96 opacity');
 
   const mapSrc = fs.readFileSync(path.resolve('src/components/essaytown/EssayTownIsoMap.jsx'), 'utf8');
   assert.ok(mapSrc.includes('world_map_v2_bg'), 'EssayTownIsoMap.jsx must render watercolor backdrop');
   assert.ok(mapSrc.includes('IsoSpriteOrFallback'), 'EssayTownIsoMap.jsx must render watercolor .webp sprites');
+  assert.ok(mapSrc.includes('etArchSignPath'), 'EssayTownIsoMap.jsx must curve ESSAYTOWN text along wooden plank');
+  assert.ok(mapSrc.includes('animateMotion'), 'EssayTownIsoMap.jsx must animate strolling NPCs/duck/butterflies');
+  assert.ok(mapSrc.includes('clampCam'), 'EssayTownIsoMap.jsx must clamp camera pan/zoom to prevent green void borders');
 
   const spritesSrc = fs.readFileSync(path.resolve('src/components/essaytown/essayTownSprites.js'), 'utf8');
   const spriteMatches = [...spritesSrc.matchAll(/['"]\/assets\/essaytown\/([^'"]+\.webp)['"]/g)];

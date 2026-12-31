@@ -15,7 +15,8 @@ import {
   Trophy,
   Truck,
   Users,
-  X
+  X,
+  Zap
 } from 'lucide-react';
 import { ESSAY_TOWN_ZONES } from '../constants/essayTownData';
 import EssayTownIsoMap, { ChibiAvatarSvg } from '../components/essaytown/EssayTownIsoMap';
@@ -195,6 +196,24 @@ export default function EssayTown({
     setState(prev => ({ ...prev, config: { ...prev.config, studentAccess: data.config.studentAccess } }));
     onStudentAccessChangedRef.current?.(data.config.studentAccess);
     notify(data.config.studentAccess ? 'Đã MỞ EssayTown cho học sinh.' : 'Đã KHÓA EssayTown (Coming Soon) cho học sinh.');
+  };
+
+  const handleUnlockAllSandbox = async () => {
+    if (!isSuperAdmin) return;
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/admin/sandbox', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'unlock_all' })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Không thể mở khóa Sandbox.', 'error');
+      return;
+    }
+    setState(data);
+    setVisitingTown(null);
+    setLastGrade(null);
+    notify('Đã mở FULL Lv.12 (7 nhà máy, 5 cư dân, 3 vùng, 9.999 Xu) để test!');
   };
 
   const handleResetTestTown = async () => {
@@ -581,6 +600,17 @@ export default function EssayTown({
           <button type="button" onClick={() => setActiveModal('event')} className={pillCls}>
             <Trophy className="w-3.5 h-3.5 text-amber-500" /> Đấu Giải
           </button>
+          {isSuperAdmin && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleUnlockAllSandbox}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#e0e7ff] hover:bg-indigo-200 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#312e81] shadow-[0_2px_0_#4e342e]"
+              title="Mở toàn bộ Lv.12 để kiểm thử"
+            >
+              <Zap className="w-3.5 h-3.5 text-[#4338ca]" /> Test Full
+            </button>
+          )}
           {isStaff && (
             <button
               type="button"
@@ -610,7 +640,10 @@ export default function EssayTown({
 
       {/* FRIEND VISIT READ-ONLY BANNER (floating inside viewport) */}
       {visitingTown && (
-        <div className="absolute top-[64px] left-1/2 -translate-x-1/2 z-20 max-w-[94vw] w-[620px] flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 rounded-2xl bg-[#fff9ec]/96 border-2 border-[#4e342e] shadow-[0_6px_24px_rgba(45,28,18,0.28)] text-xs">
+        <div
+          className="absolute top-[64px] left-1/2 -translate-x-1/2 z-20 max-w-[94vw] w-[620px] flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 rounded-2xl bg-[#fff9ec] border-2 border-[#4e342e] shadow-[0_6px_24px_rgba(45,28,18,0.28)] text-xs"
+          style={{ backgroundColor: 'rgba(255, 249, 236, 0.97)' }}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <ChibiAvatarSvg avatar={visitingTown.avatar} size={38} />
             <div className="min-w-0">
@@ -648,7 +681,8 @@ export default function EssayTown({
         dockOpen ? (
           <aside
             data-testid="essaytown-ingame-dock"
-            className="absolute md:top-[64px] md:right-3 md:bottom-3 md:left-auto md:w-[420px] max-md:left-2.5 max-md:right-2.5 max-md:bottom-2.5 max-md:max-h-[62dvh] max-w-[calc(100vw-20px)] z-20 flex flex-col rounded-2xl border-2 border-[#4e342e] bg-[#fff9ec]/96 backdrop-blur-md shadow-[0_10px_32px_rgba(45,28,18,0.34)] overflow-hidden"
+            className="absolute md:top-[64px] md:right-3 md:bottom-3 md:left-auto md:w-[420px] max-md:left-2.5 max-md:right-2.5 max-md:bottom-2.5 max-md:max-h-[62dvh] max-w-[calc(100vw-20px)] z-20 flex flex-col rounded-2xl border-2 border-[#4e342e] bg-[#fff9ec] backdrop-blur-md shadow-[0_10px_32px_rgba(45,28,18,0.34)] overflow-hidden"
+            style={{ backgroundColor: 'rgba(255, 249, 236, 0.97)' }}
           >
             {/* Dock Header */}
             <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2.5 bg-[#fef0ca] border-b-2 border-[#4e342e]/25">
