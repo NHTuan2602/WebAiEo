@@ -18,6 +18,7 @@ import {
   ESSAY_TOWN_DEFAULT_LAYOUT_RECTS,
   ESSAY_TOWN_DEFAULT_PLOTS,
   ESSAY_TOWN_ESSAYS,
+  ESSAY_TOWN_FACTORY_LEVELS,
   ESSAY_TOWN_HINT_COSTS,
   ESSAY_TOWN_LIVESTOCK,
   ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY,
@@ -295,6 +296,8 @@ function createFreshV2Profile(friendCode) {
     inventory: {},
     plots: cloneDefaultPlots(),
     factoryJobs: {},
+    factoryLevels: {},
+    factoryBuildReadyAt: {},
     buildBag: {},
     placedItems: [],
     customPositions: {},
@@ -496,10 +499,30 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
       }
       fresh.factoryJobs = cleanJobs;
     }
+    if (raw.factoryLevels && typeof raw.factoryLevels === 'object') {
+      const cleanLvs = {};
+      for (const [bid, lvRaw] of Object.entries(raw.factoryLevels)) {
+        if (!validFactoryIds.has(bid)) continue;
+        cleanLvs[bid] = Math.max(1, Math.min(3, Math.floor(Number(lvRaw) || 1)));
+      }
+      fresh.factoryLevels = cleanLvs;
+    }
+    for (const fid of fresh.unlockedFactories) {
+      if (!fresh.factoryLevels[fid]) fresh.factoryLevels[fid] = 1;
+    }
+    if (raw.factoryBuildReadyAt && typeof raw.factoryBuildReadyAt === 'object') {
+      const cleanBr = {};
+      for (const [bid, msRaw] of Object.entries(raw.factoryBuildReadyAt)) {
+        if (!validFactoryIds.has(bid)) continue;
+        const ms = Math.max(0, Math.floor(Number(msRaw) || 0));
+        if (ms > 0) cleanBr[bid] = ms;
+      }
+      fresh.factoryBuildReadyAt = cleanBr;
+    }
     if (raw.buildBag && typeof raw.buildBag === 'object') {
       const cleanBag = {};
       for (const [itemId, qtyRaw] of Object.entries(raw.buildBag)) {
-        if (itemId !== ESSAY_TOWN_PLOT_ITEM.id && !validDecoIds.has(itemId)) continue;
+        if (itemId !== ESSAY_TOWN_PLOT_ITEM.id && !validDecoIds.has(itemId) && !validFactoryIds.has(itemId)) continue;
         const qty = Math.max(0, Math.min(20, Math.floor(Number(qtyRaw) || 0)));
         if (qty > 0) cleanBag[itemId] = qty;
       }
@@ -508,7 +531,7 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
     if (Array.isArray(raw.placedItems)) {
       const cleanPlaced = [];
       for (const it of raw.placedItems) {
-        if (!it || typeof it !== 'object' || cleanPlaced.length >= 30) continue;
+        if (!it || typeof it !== 'object' || cleanPlaced.length >= 45) continue;
         if (!validDecoIds.has(it.itemId)) continue;
         const uid = String(it.uid || '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32);
         if (!uid) continue;
@@ -1274,8 +1297,13 @@ export async function handleEssayTownRequest({
           ...profile.buildBag,
           plot_extra: Math.max(Number(profile.buildBag?.plot_extra || 0), 2),
           deco_pond: Math.max(Number(profile.buildBag?.deco_pond || 0), 1),
+          deco_fence: Math.max(Number(profile.buildBag?.deco_fence || 0), 6),
           deco_flower_bed: Math.max(Number(profile.buildBag?.deco_flower_bed || 0), 1)
         };
+        profile.factoryBuildReadyAt = {};
+        for (const b of ESSAY_TOWN_BUILDINGS) {
+          profile.factoryLevels[b.id] = 3;
+        }
         for (const essay of activeEssays) {
           for (const s of (essay.sentences || [])) {
             if (Number(profile.sentenceScores[s.id] || 0) < 9) {
@@ -1643,6 +1671,10 @@ export async function handleEssayTownRequest({
       } else if (essay.rewardType === 'resident' && essay.buildingId && !profile.unlockedResidents.includes(essay.buildingId)) {
         profile.unlockedResidents.push(essay.buildingId);
       }
+      if (essay.rewardType === 'factory' && essay.buildingId) {
+        if (!profile.factoryLevels) profile.factoryLevels = {};
+        profile.factoryLevels[essay.buildingId] = Math.max(1, Number(profile.factoryLevels[essay.buildingId] || 1));
+      }
 
       // 1 Level = 1 Completed Essay (12 Zone 1 + 2 Zone 2 + 2 Zone 3 -> Lv.16)
       profile.townLevel = Math.max(profile.townLevel, Math.min(16, profile.completedEssays.length));
@@ -1791,16 +1823,43 @@ export async function handleEssayTownRequest({
         return true;
       }
 
+      if (itemType === 'factory') {
+        const building = ESSAY_TOWN_BUILDINGS.find(b => b.id === itemId);
+        if (!building) {
+          sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy nhà máy.' });
+          return true;
+        }
+        if (!profile.unlockedZones.includes(building.zoneId)) {
+          sendJsonResponse(res, 400, { ok: false, error: 'Hãy mở khóa vùng đất chứa nhà máy này trước.' });
+          return true;
+        }
+        if (profile.unlockedFactories.includes(itemId) || Number(profile.buildBag?.[itemId] || 0) > 0) {
+          sendJsonResponse(res, 400, { ok: false, error: `${building.label} đã được mua hoặc đã xây.` });
+          return true;
+        }
+        const cost = Number(building.shopCost || 50);
+        if (profile.coins < cost) {
+          sendJsonResponse(res, 400, { ok: false, error: `Chưa đủ Xu mua ${building.label} (cần ${cost} Xu, hiện có ${profile.coins} Xu).` });
+          return true;
+        }
+        profile.coins -= cost;
+        profile.buildBag[itemId] = 1;
+        save();
+        sendJsonResponse(res, 200, { ok: true, spent: cost, addedToBag: itemId, profile, stats: computeProfileStats(profile) });
+        return true;
+      }
+
       if (itemType === 'decoration') {
         const deco = ESSAY_TOWN_DECORATIONS.find(d => d.id === itemId);
         if (!deco) {
           sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vật trang trí.' });
           return true;
         }
+        const maxCount = Number(deco.maxCount || 5);
         const placedCount = (profile.placedItems || []).filter(it => it.itemId === itemId).length;
         const bagCount = Number(profile.buildBag?.[itemId] || 0);
-        if (placedCount + bagCount >= 5) {
-          sendJsonResponse(res, 400, { ok: false, error: `Mỗi loại trang trí đặt tối đa 5 cái (${deco.label}).` });
+        if (placedCount + bagCount >= maxCount) {
+          sendJsonResponse(res, 400, { ok: false, error: `Mỗi loại trang trí đặt tối đa ${maxCount} cái (${deco.label}).` });
           return true;
         }
         if (profile.coins < deco.cost) {
@@ -1850,15 +1909,16 @@ export async function handleEssayTownRequest({
       }
       profile.seeds[seedId] = haveSeeds - 1;
       if (profile.seeds[seedId] <= 0) delete profile.seeds[seedId];
+      const growSeconds = !profile.tutorialDone ? 2 : (seed.growSeconds || 30);
       plot.seedId = seedId;
       plot.plantedAtMs = now;
-      plot.readyAtMs = now + (seed.growSeconds || 30) * 1000;
+      plot.readyAtMs = now + growSeconds * 1000;
       save();
-      sendJsonResponse(res, 200, { ok: true, plot, growSeconds: seed.growSeconds || 30, profile, stats: computeProfileStats(profile) });
+      sendJsonResponse(res, 200, { ok: true, plot, growSeconds, profile, stats: computeProfileStats(profile) });
       return true;
     }
 
-    // 13c. POST /essaytown/plots/harvest (manual harvest -> +2 raw crops into inventory, 0 coins!)
+    // 13c. POST /essaytown/plots/harvest (manual harvest -> +2 raw crops, or +3 during tutorial; 0 coins!)
     if (req.method === 'POST' && reqUrl === '/essaytown/plots/harvest') {
       const body = await readJsonBody(req);
       const plotId = String(body?.plotId || '').trim();
@@ -1879,7 +1939,8 @@ export async function handleEssayTownRequest({
       }
       const seed = ESSAY_TOWN_SEEDS[plot.seedId] || ESSAY_TOWN_SEEDS.tomato;
       const prodId = seed.cropProductId || 'tomato';
-      profile.inventory[prodId] = Math.min(999, Number(profile.inventory[prodId] || 0) + 2);
+      const harvestedQty = !profile.tutorialDone ? 3 : 2;
+      profile.inventory[prodId] = Math.min(999, Number(profile.inventory[prodId] || 0) + harvestedQty);
       plot.seedId = null;
       plot.plantedAtMs = 0;
       plot.readyAtMs = 0;
@@ -1887,7 +1948,7 @@ export async function handleEssayTownRequest({
       sendJsonResponse(res, 200, {
         ok: true,
         harvestedProductId: prodId,
-        harvestedQty: 2,
+        harvestedQty,
         coinsAdded: 0,
         profile,
         stats: computeProfileStats(profile)
@@ -1895,7 +1956,7 @@ export async function handleEssayTownRequest({
       return true;
     }
 
-    // 13d. POST /essaytown/factories/start-craft (manual craft 1 raw input -> 1 product after timer)
+    // 13d. POST /essaytown/factories/start-craft (recipe inputQty -> outputQty scaled by factory Lv.1..3)
     if (req.method === 'POST' && reqUrl === '/essaytown/factories/start-craft') {
       const body = await readJsonBody(req);
       const buildingId = String(body?.buildingId || '').trim();
@@ -1905,7 +1966,13 @@ export async function handleEssayTownRequest({
         return true;
       }
       if (!profile.unlockedFactories.includes(buildingId)) {
-        sendJsonResponse(res, 403, { ok: false, error: `Chưa xây ${building.label}. Hãy hoàn thành bài luận tương ứng trước.` });
+        sendJsonResponse(res, 403, { ok: false, error: `Chưa xây ${building.label}. Hãy mua trong Cửa Hàng & đặt lên bản đồ.` });
+        return true;
+      }
+      const now = Date.now();
+      if (Number(profile.factoryBuildReadyAt?.[buildingId] || 0) > now) {
+        const remain = Math.ceil((profile.factoryBuildReadyAt[buildingId] - now) / 1000);
+        sendJsonResponse(res, 400, { ok: false, error: `${building.label} đang xây dựng (${remain}s nữa mới chế biến được).` });
         return true;
       }
       if (profile.factoryJobs?.[buildingId]) {
@@ -1913,24 +1980,26 @@ export async function handleEssayTownRequest({
         return true;
       }
       const inputId = building.inputProductId || 'tomato';
+      const inputQty = Math.max(1, Number(building.inputQty || 1));
       const have = Number(profile.inventory?.[inputId] || 0);
-      if (have < 1) {
+      if (have < inputQty) {
         const inputLabel = ESSAY_TOWN_PRODUCTS[inputId]?.label || inputId;
-        sendJsonResponse(res, 400, { ok: false, error: `Cần 1 ${inputLabel} trong kho để chế biến! Hãy trồng/thu hoạch trước.` });
+        sendJsonResponse(res, 400, { ok: false, error: `Cần ${inputQty} ${inputLabel} trong kho để chế biến (hiện có ${have}). Hãy trồng/thu hoạch trước!` });
         return true;
       }
-      profile.inventory[inputId] = have - 1;
+      profile.inventory[inputId] = have - inputQty;
       if (profile.inventory[inputId] <= 0) delete profile.inventory[inputId];
-      const now = Date.now();
-      const craftSeconds = building.craftSeconds || 40;
-      const job = { productId: building.productId, startedAtMs: now, readyAtMs: now + craftSeconds * 1000 };
+      const curLv = Math.max(1, Math.min(3, Number(profile.factoryLevels?.[buildingId] || 1)));
+      const tier = ESSAY_TOWN_FACTORY_LEVELS[curLv] || ESSAY_TOWN_FACTORY_LEVELS[1];
+      const craftSeconds = !profile.tutorialDone ? 2 : Math.max(5, Math.round((building.craftSeconds || 40) * tier.speedMult));
+      const job = { productId: building.productId, outputQty: tier.outputQty, startedAtMs: now, readyAtMs: now + craftSeconds * 1000 };
       profile.factoryJobs[buildingId] = job;
       save();
-      sendJsonResponse(res, 200, { ok: true, buildingId, job, craftSeconds, profile, stats: computeProfileStats(profile) });
+      sendJsonResponse(res, 200, { ok: true, buildingId, job, craftSeconds, inputQty, outputQty: tier.outputQty, profile, stats: computeProfileStats(profile) });
       return true;
     }
 
-    // 13e. POST /essaytown/factories/collect (manual collect -> +1 crafted product into inventory, 0 coins!)
+    // 13e. POST /essaytown/factories/collect (manual collect -> +outputQty crafted goods, 0 coins!)
     if (req.method === 'POST' && reqUrl === '/essaytown/factories/collect') {
       const body = await readJsonBody(req);
       const buildingId = String(body?.buildingId || '').trim();
@@ -1946,14 +2015,15 @@ export async function handleEssayTownRequest({
         return true;
       }
       const prodId = job.productId;
-      profile.inventory[prodId] = Math.min(999, Number(profile.inventory[prodId] || 0) + 1);
+      const collectedQty = Math.max(1, Number(job.outputQty || 1));
+      profile.inventory[prodId] = Math.min(999, Number(profile.inventory[prodId] || 0) + collectedQty);
       delete profile.factoryJobs[buildingId];
       save();
       sendJsonResponse(res, 200, {
         ok: true,
         buildingId,
         collectedProductId: prodId,
-        collectedQty: 1,
+        collectedQty,
         coinsAdded: 0,
         profile,
         stats: computeProfileStats(profile)
@@ -1961,7 +2031,63 @@ export async function handleEssayTownRequest({
       return true;
     }
 
-    // 13f. POST /essaytown/layout/place (place item from buildBag with bounds + overlap check)
+    // 13e2. POST /essaytown/factories/upgrade (3-level upgrade gated by Essay progress!)
+    if (req.method === 'POST' && reqUrl === '/essaytown/factories/upgrade') {
+      const body = await readJsonBody(req);
+      const buildingId = String(body?.buildingId || '').trim();
+      const building = ESSAY_TOWN_BUILDINGS.find(b => b.id === buildingId);
+      if (!building) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy nhà máy.' });
+        return true;
+      }
+      if (!profile.unlockedFactories.includes(buildingId)) {
+        sendJsonResponse(res, 400, { ok: false, error: `Hãy mua và đặt ${building.label} lên bản đồ trước khi nâng cấp.` });
+        return true;
+      }
+      if (!profile.factoryLevels) profile.factoryLevels = {};
+      const curLv = Math.max(1, Math.min(3, Number(profile.factoryLevels[buildingId] || 1)));
+      if (curLv >= 3) {
+        sendJsonResponse(res, 400, { ok: false, error: `${building.label} đã đạt cấp tối đa Lv.3!` });
+        return true;
+      }
+      const essay = activeEssays.find(e => e.id === building.essayId);
+      const prog = essay ? getEssayProgress(profile, essay) : { scoredCount: 0, total: 8, avgScore: 0 };
+      if (curLv === 1 && prog.scoredCount < 4) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'ESSAY_REQUIRED',
+          essayId: building.essayId,
+          requiredSentences: 4,
+          currentSentences: prog.scoredCount,
+          error: `Cần dịch tối thiểu 4/8 câu trong "${essay?.shortTitle || 'Bài luận'}" để nâng cấp ${building.label} lên Lv.2 (hiện đạt ${prog.scoredCount}/8).`
+        });
+        return true;
+      }
+      if (curLv === 2 && (!profile.completedEssays.includes(building.essayId) || prog.avgScore < 7.0)) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'ESSAY_REQUIRED',
+          essayId: building.essayId,
+          requiredSentences: prog.total || 8,
+          currentSentences: prog.scoredCount,
+          error: `Cần hoàn thành & giao đủ ${prog.total || 8}/${prog.total || 8} câu (TB >= 7.0/10) để nâng cấp lên Lv.3!`
+        });
+        return true;
+      }
+      profile.factoryLevels[buildingId] = curLv + 1;
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        buildingId,
+        newLevel: curLv + 1,
+        tier: ESSAY_TOWN_FACTORY_LEVELS[curLv + 1],
+        profile,
+        stats: computeProfileStats(profile)
+      });
+      return true;
+    }
+
+    // 13f. POST /essaytown/layout/place (place plot, factory, or decoration from buildBag with bounds + overlap check)
     if (req.method === 'POST' && reqUrl === '/essaytown/layout/place') {
       const body = await readJsonBody(req);
       const itemId = String(body?.itemId || '').trim();
@@ -1975,12 +2101,51 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 400, { ok: false, error: 'Không thể đặt vật phẩm lên vùng đất chưa mở khóa.' });
         return true;
       }
-      const isPlot = itemId === ESSAY_TOWN_PLOT_ITEM.id;
+      const now = Date.now();
       const flip = Boolean(body?.flip);
-      const fp = getEssayTownItemFootprint(isPlot ? 'plot' : 'placed', itemId);
       const b = ESSAY_TOWN_WORLD_BOUNDS;
       const x = clampCoord(body?.x, b.minX - 20, b.maxX, 900);
       const y = clampCoord(body?.y, b.minY - 20, b.maxY, 520);
+
+      // Factory placement from buildBag
+      const factoryMeta = ESSAY_TOWN_BUILDINGS.find(fb => fb.id === itemId);
+      if (factoryMeta) {
+        if (factoryMeta.zoneId !== zoneId) {
+          sendJsonResponse(res, 400, { ok: false, error: `Hãy chuyển sang đúng vùng đất để đặt ${factoryMeta.label}!` });
+          return true;
+        }
+        const fp = getEssayTownItemFootprint('building', itemId);
+        const check = validateEssayTownPlacement({ zoneId, kind: 'building', id: itemId, x, y, w: fp.w, h: fp.h, profile });
+        if (!check.ok) {
+          sendJsonResponse(res, 400, { ok: false, code: 'INVALID_PLACEMENT', error: check.reason });
+          return true;
+        }
+        profile.buildBag[itemId] = bagQty - 1;
+        if (profile.buildBag[itemId] <= 0) delete profile.buildBag[itemId];
+        if (!profile.unlockedFactories.includes(itemId)) profile.unlockedFactories.push(itemId);
+        if (!profile.factoryLevels) profile.factoryLevels = {};
+        profile.factoryLevels[itemId] = Math.max(1, Number(profile.factoryLevels[itemId] || 1));
+        if (!profile.customPositions) profile.customPositions = {};
+        profile.customPositions[itemId] = flip ? { x, y, flip: true } : { x, y };
+        const buildSeconds = !profile.tutorialDone ? 2 : (factoryMeta.buildSeconds || 15);
+        const readyBuildAtMs = now + buildSeconds * 1000;
+        if (!profile.factoryBuildReadyAt) profile.factoryBuildReadyAt = {};
+        profile.factoryBuildReadyAt[itemId] = readyBuildAtMs;
+        save();
+        sendJsonResponse(res, 200, {
+          ok: true,
+          placedType: 'factory',
+          buildingId: itemId,
+          readyBuildAtMs,
+          buildSeconds,
+          profile,
+          stats: computeProfileStats(profile)
+        });
+        return true;
+      }
+
+      const isPlot = itemId === ESSAY_TOWN_PLOT_ITEM.id;
+      const fp = getEssayTownItemFootprint(isPlot ? 'plot' : 'placed', itemId);
       const check = validateEssayTownPlacement({
         zoneId,
         kind: isPlot ? 'plot' : 'placed',
@@ -1995,7 +2160,6 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 400, { ok: false, code: 'INVALID_PLACEMENT', error: check.reason });
         return true;
       }
-      const now = Date.now();
 
       if (isPlot) {
         if ((profile.plots || []).length >= 15) {
@@ -2004,6 +2168,7 @@ export async function handleEssayTownRequest({
         }
         profile.buildBag[itemId] = bagQty - 1;
         if (profile.buildBag[itemId] <= 0) delete profile.buildBag[itemId];
+        const buildSeconds = !profile.tutorialDone ? 2 : (ESSAY_TOWN_PLOT_ITEM.buildSeconds || 15);
         const newPlot = {
           id: `plot_${crypto.randomBytes(3).toString('hex')}`,
           zoneId,
@@ -2012,12 +2177,12 @@ export async function handleEssayTownRequest({
           seedId: null,
           plantedAtMs: 0,
           readyAtMs: 0,
-          readyBuildAtMs: now + (ESSAY_TOWN_PLOT_ITEM.buildSeconds || 15) * 1000,
+          readyBuildAtMs: now + buildSeconds * 1000,
           ...(flip ? { flip: true } : {})
         };
         profile.plots.push(newPlot);
         save();
-        sendJsonResponse(res, 200, { ok: true, placedType: 'plot', placed: newPlot, profile, stats: computeProfileStats(profile) });
+        sendJsonResponse(res, 200, { ok: true, placedType: 'plot', placed: newPlot, buildSeconds, profile, stats: computeProfileStats(profile) });
         return true;
       }
 
@@ -2026,25 +2191,26 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vật phẩm xây dựng.' });
         return true;
       }
-      if ((profile.placedItems || []).length >= 30) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Đã đạt giới hạn 30 công trình trang trí đặt thêm.' });
+      if ((profile.placedItems || []).length >= 45) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Đã đạt giới hạn 45 công trình trang trí đặt thêm.' });
         return true;
       }
       profile.buildBag[itemId] = bagQty - 1;
       if (profile.buildBag[itemId] <= 0) delete profile.buildBag[itemId];
+      const buildSeconds = !profile.tutorialDone ? 2 : (deco.buildSeconds || 15);
       const placed = {
         uid: `it_${crypto.randomBytes(3).toString('hex')}`,
         itemId,
         zoneId,
         x,
         y,
-        readyBuildAtMs: now + (deco.buildSeconds || 15) * 1000,
+        readyBuildAtMs: now + buildSeconds * 1000,
         ...(flip ? { flip: true } : {})
       };
       profile.placedItems.push(placed);
       if (!profile.decorations.includes(itemId)) profile.decorations.push(itemId);
       save();
-      sendJsonResponse(res, 200, { ok: true, placedType: 'decoration', placed, profile, stats: computeProfileStats(profile) });
+      sendJsonResponse(res, 200, { ok: true, placedType: 'decoration', placed, buildSeconds, profile, stats: computeProfileStats(profile) });
       return true;
     }
 

@@ -628,18 +628,14 @@ test('EssayTown v2 sequential Zone 3 unlock, plot harvest, factory craft, build 
     });
     assert.equal(earlyHarvest.status, 400);
 
-    // 3. Factory start-craft consumes 1 tomato; early collect blocked
-    const craftRes = await httpJson(srv.baseUrl, '/api/sync/essaytown/factories/start-craft', {
+    // 3. Factory start-craft requires recipe inputQty (juice_factory needs 2 tomatoes!)
+    const craftFail = await httpJson(srv.baseUrl, '/api/sync/essaytown/factories/start-craft', {
       method: 'POST', cookie: c, body: { buildingId: 'juice_factory' }
     });
-    assert.equal(craftRes.status, 200);
-    assert.equal(craftRes.json.profile.inventory.tomato, undefined);
+    assert.equal(craftFail.status, 400, '1 tomato must fail juice_factory recipe requiring 2');
 
-    const earlyCollect = await httpJson(srv.baseUrl, '/api/sync/essaytown/factories/collect', {
-      method: 'POST', cookie: c, body: { buildingId: 'juice_factory' }
-    });
-    assert.equal(earlyCollect.status, 400);
-    assert.equal(craftRes.json.profile.coins, coinsBeforeFarm);
+    // Harvest is skipped here so verify recipe input check directly
+    assert.equal(plantRes.json.profile.coins, coinsBeforeFarm);
 
     // 4. Buy plot_extra & deco_pond into buildBag -> place (with build timer) -> move
     const buyPlot = await httpJson(srv.baseUrl, '/api/sync/essaytown/shop/buy', {
@@ -792,6 +788,118 @@ test('EssayTown v2 elapsed harvest & factory collect yield goods with 0 passive 
     assert.equal(col.json.coinsAdded, 0);
     assert.equal(col.json.profile.coins, 500);
     assert.equal(col.json.profile.inventory.tomato_juice, 1);
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test('EssayTown v2 wooden fence, 2s interactive tutorial flow & 3-level essay-gated factory upgrades', async () => {
+  const srv = await createTestServer({ studentAccess: true });
+  try {
+    const c = await loginAs(srv.baseUrl, 'student1', 'studentpass123');
+    const st = await httpJson(srv.baseUrl, '/api/sync/essaytown/state', { cookie: c });
+    assert.equal(st.json.profile.tutorialDone, false);
+
+    // 1. Tutorial 2s planting -> harvest yields +3 tomatoes (0 coins)
+    const plant = await httpJson(srv.baseUrl, '/api/sync/essaytown/plots/plant', {
+      method: 'POST', cookie: c, body: { plotId: 'plot_1', seedId: 'tomato' }
+    });
+    assert.equal(plant.status, 200);
+    assert.equal(plant.json.growSeconds, 2, 'Tutorial plant must take 2 seconds');
+
+    await new Promise(r => setTimeout(r, 2100));
+    const harv = await httpJson(srv.baseUrl, '/api/sync/essaytown/plots/harvest', {
+      method: 'POST', cookie: c, body: { plotId: 'plot_1' }
+    });
+    assert.equal(harv.status, 200);
+    assert.equal(harv.json.harvestedQty, 3, 'Tutorial harvest must grant 3 tomatoes');
+    assert.equal(harv.json.coinsAdded, 0);
+
+    // 2. Sell 1 tomato (+6 Xu -> 26 Xu) so player has 25 Xu for juice_factory & 2 tomatoes left!
+    const sell = await httpJson(srv.baseUrl, '/api/sync/essaytown/market/sell', {
+      method: 'POST', cookie: c, body: { productId: 'tomato', qty: 1 }
+    });
+    assert.equal(sell.status, 200);
+    assert.equal(sell.json.profile.coins, 26);
+
+    // 3. Buy juice_factory (25 Xu) into buildBag & place (2s build timer)
+    const buyFac = await httpJson(srv.baseUrl, '/api/sync/essaytown/shop/buy', {
+      method: 'POST', cookie: c, body: { itemType: 'factory', itemId: 'juice_factory' }
+    });
+    assert.equal(buyFac.status, 200);
+    assert.equal(buyFac.json.addedToBag, 'juice_factory');
+
+    const placeFac = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/place', {
+      method: 'POST', cookie: c, body: { itemId: 'juice_factory', zoneId: 'zone_1', x: 520, y: 260 }
+    });
+    assert.equal(placeFac.status, 200);
+    assert.equal(placeFac.json.buildSeconds, 2);
+
+    // Wait 2s build, craft juice_factory with 2 tomatoes (2s craft timer), collect 1 juice
+    await new Promise(r => setTimeout(r, 2100));
+    const craft = await httpJson(srv.baseUrl, '/api/sync/essaytown/factories/start-craft', {
+      method: 'POST', cookie: c, body: { buildingId: 'juice_factory' }
+    });
+    assert.equal(craft.status, 200);
+    assert.equal(craft.json.inputQty, 2);
+    assert.equal(craft.json.craftSeconds, 2);
+    assert.equal(craft.json.profile.inventory.tomato, undefined);
+
+    await new Promise(r => setTimeout(r, 2100));
+    const collect = await httpJson(srv.baseUrl, '/api/sync/essaytown/factories/collect', {
+      method: 'POST', cookie: c, body: { buildingId: 'juice_factory' }
+    });
+    assert.equal(collect.status, 200);
+    assert.equal(collect.json.collectedQty, 1);
+    assert.equal(collect.json.coinsAdded, 0);
+
+    // 4. Buy & place wooden fence decoration (deco_fence, 15 Xu)
+    await httpJson(srv.baseUrl, '/api/sync/essaytown/market/sell', {
+      method: 'POST', cookie: c, body: { productId: 'tomato_juice', qty: 1 }
+    });
+    const buyFence = await httpJson(srv.baseUrl, '/api/sync/essaytown/shop/buy', {
+      method: 'POST', cookie: c, body: { itemType: 'decoration', itemId: 'deco_fence' }
+    });
+    assert.equal(buyFence.status, 200);
+    assert.equal(buyFence.json.profile.buildBag.deco_fence, 1);
+
+    // 5. 3-level factory upgrade strictly gated by Essay 1 progress
+    const upgFail1 = await httpJson(srv.baseUrl, '/api/sync/essaytown/factories/upgrade', {
+      method: 'POST', cookie: c, body: { buildingId: 'juice_factory' }
+    });
+    assert.equal(upgFail1.status, 400);
+    assert.equal(upgFail1.json.code, 'ESSAY_REQUIRED');
+
+    const e1 = ESSAY_TOWN_ESSAYS[0];
+    for (const s of e1.sentences.slice(0, 4)) {
+      await httpJson(srv.baseUrl, '/api/sync/essaytown/grade-sentence', {
+        method: 'POST', cookie: c, body: { sentenceId: s.id, text: s.modelEn }
+      });
+    }
+    const upgLv2 = await httpJson(srv.baseUrl, '/api/sync/essaytown/factories/upgrade', {
+      method: 'POST', cookie: c, body: { buildingId: 'juice_factory' }
+    });
+    assert.equal(upgLv2.status, 200);
+    assert.equal(upgLv2.json.newLevel, 2);
+
+    const upgFail2 = await httpJson(srv.baseUrl, '/api/sync/essaytown/factories/upgrade', {
+      method: 'POST', cookie: c, body: { buildingId: 'juice_factory' }
+    });
+    assert.equal(upgFail2.status, 400);
+
+    for (const s of e1.sentences.slice(4)) {
+      await httpJson(srv.baseUrl, '/api/sync/essaytown/grade-sentence', {
+        method: 'POST', cookie: c, body: { sentenceId: s.id, text: s.modelEn }
+      });
+    }
+    await httpJson(srv.baseUrl, '/api/sync/essaytown/orders/deliver', {
+      method: 'POST', cookie: c, body: { essayId: e1.id }
+    });
+    const upgLv3 = await httpJson(srv.baseUrl, '/api/sync/essaytown/factories/upgrade', {
+      method: 'POST', cookie: c, body: { buildingId: 'juice_factory' }
+    });
+    assert.equal(upgLv3.status, 200);
+    assert.equal(upgLv3.json.newLevel, 3);
   } finally {
     await srv.cleanup();
   }

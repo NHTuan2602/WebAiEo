@@ -22,6 +22,7 @@ import {
   ESSAY_TOWN_BUILDINGS,
   ESSAY_TOWN_DECORATIONS,
   ESSAY_TOWN_DEFAULT_PLOTS,
+  ESSAY_TOWN_FACTORY_LEVELS,
   ESSAY_TOWN_PLOT_ITEM,
   ESSAY_TOWN_PRODUCTS,
   ESSAY_TOWN_RESIDENTS,
@@ -437,6 +438,7 @@ export default function EssayTownIsoMap({
   onStoreLayout = null,
   onToggleMoveMode = null,
   onUnlockZone = null,
+  onUpgradeFactory = null,
   placingItemId = null,
   town = null,
   tutorialTarget = null,
@@ -599,11 +601,17 @@ export default function EssayTownIsoMap({
 
   const getPlacedMeta = (itemId) => {
     if (itemId === ESSAY_TOWN_PLOT_ITEM.id) return ESSAY_TOWN_PLOT_ITEM;
+    const fac = ESSAY_TOWN_BUILDINGS.find(b => b.id === itemId);
+    if (fac) {
+      const lay = ZONE1_FACTORIES[fac.id] || ZONE2_LANDMARKS[fac.id] || ZONE3_LANDMARKS[fac.id];
+      return { id: fac.id, label: fac.label, sprite: lay?.sprite || fac.id, w: lay?.w || 184, h: lay?.h || 180, isFactory: true };
+    }
     return ESSAY_TOWN_DECORATIONS.find(d => d.id === itemId) || { id: itemId, label: itemId, w: 100, h: 100 };
   };
 
   const placingMeta = placingItemId ? getPlacedMeta(placingItemId) : null;
   const isPlacingPlot = placingItemId === ESSAY_TOWN_PLOT_ITEM.id;
+  const isPlacingFactory = Boolean(placingMeta?.isFactory);
 
   const placingPlacement = useMemo(() => {
     if (!placingItemId || !placingMeta) return null;
@@ -612,7 +620,7 @@ export default function EssayTownIsoMap({
     const coords = snapEnabled ? snapEssayTownCoord(rawX, rawY, isPlacingPlot) : { x: rawX, y: rawY };
     const check = validateEssayTownPlacement({
       zoneId: viewedZoneId,
-      kind: isPlacingPlot ? 'plot' : 'placed',
+      kind: isPlacingPlot ? 'plot' : isPlacingFactory ? 'building' : 'placed',
       id: placingItemId,
       x: coords.x,
       y: coords.y,
@@ -621,7 +629,7 @@ export default function EssayTownIsoMap({
       profile: town
     });
     return { ...coords, w: placingMeta.w || 120, h: placingMeta.h || 90, ...check };
-  }, [placingItemId, placingMeta, ghostWorldPos, snapEnabled, isPlacingPlot, viewedZoneId, town]);
+  }, [placingItemId, placingMeta, ghostWorldPos, snapEnabled, isPlacingPlot, isPlacingFactory, viewedZoneId, town]);
 
   const startMovingEntity = (e, kind, id, w, h, curX, curY, itemId = '', label = '') => {
     if (!moveMode || isVisitMode || isViewedZoneLocked) return false;
@@ -753,6 +761,7 @@ export default function EssayTownIsoMap({
 
   const handleFactoryClick = (b) => {
     if (isVisitMode) return;
+    if (Number(town?.factoryBuildReadyAt?.[b.id] || 0) > effectiveNow) return;
     const job = factoryJobs[b.id];
     if (job && Number(job.readyAtMs || 0) <= effectiveNow) {
       const lay = ZONE1_FACTORIES[b.id] || ZONE2_LANDMARKS[b.id] || ZONE3_LANDMARKS[b.id];
@@ -813,10 +822,14 @@ export default function EssayTownIsoMap({
     const pos = getItemPos(b.id, baseLay.x, baseLay.y);
     const lay = { ...baseLay, x: pos.x, y: pos.y };
     const job = factoryJobs[b.id];
+    const buildReadyAt = Number(town?.factoryBuildReadyAt?.[b.id] || 0);
+    const isBuildingFactory = buildReadyAt > effectiveNow;
+    const facLv = Math.max(1, Math.min(3, Number(town?.factoryLevels?.[b.id] || 1)));
     const isCrafting = Boolean(job && Number(job.readyAtMs || 0) > effectiveNow);
     const isReadyToCollect = Boolean(job && Number(job.readyAtMs || 0) <= effectiveNow);
     const isMovingThis = movingTarget && movingTarget.kind === 'building' && movingTarget.id === b.id;
-    const badge = isReadyToCollect ? 'collect' : 'done';
+    const isTutFactory = tutorialTarget === b.id;
+    const badge = isBuildingFactory ? null : (isReadyToCollect ? 'collect' : 'done');
     return (
       <g
         key={b.id}
@@ -824,49 +837,59 @@ export default function EssayTownIsoMap({
         onPointerDown={e => startMovingEntity(e, 'building', b.id, lay.w, lay.h, lay.x, lay.y, b.id, b.label)}
         onClick={handleSpriteClick(() => handleFactoryClick(b))}
         onMouseEnter={e => showTip(
-          b.label,
-          isReadyToCollect
-            ? 'Thành phẩm đã xong! Bấm để thu hoạch'
-            : isCrafting
-              ? `Đang chế biến (${formatTimer(job.readyAtMs, effectiveNow)})`
-              : `Lv.${b.level} · Bấm để chế biến hoặc xem bài luận`,
+          `${b.label} · Lv.${facLv}/3`,
+          isBuildingFactory
+            ? `Đang xây (${formatTimer(buildReadyAt, effectiveNow)})`
+            : isReadyToCollect
+              ? 'Thành phẩm đã xong! Bấm để thu hoạch'
+              : isCrafting
+                ? `Đang chế biến (${formatTimer(job.readyAtMs, effectiveNow)})`
+                : 'Bấm để bỏ nguyên liệu chế biến hoặc nâng cấp',
           e
         )}
         onMouseLeave={hideTip}
       >
-        {moveMode && !isVisitMode && (
+        {(moveMode || isTutFactory) && !isVisitMode && (
           <ellipse
             cx={lay.x + lay.w / 2}
             cy={lay.y + lay.h * 0.72}
             rx={lay.w * 0.5}
             ry={lay.h * 0.25}
-            fill={isMovingThis && !movingTarget.valid ? '#ef4444' : '#38bdf8'}
-            opacity="0.26"
-            stroke={isMovingThis && !movingTarget.valid ? '#dc2626' : '#0284c7'}
+            fill={isMovingThis && !movingTarget.valid ? '#ef4444' : (isTutFactory ? '#fde047' : '#38bdf8')}
+            opacity={isTutFactory ? 0.42 : 0.26}
+            stroke={isMovingThis && !movingTarget.valid ? '#dc2626' : (isTutFactory ? '#d97706' : '#0284c7')}
             strokeWidth="4"
-            strokeDasharray="8 6"
+            strokeDasharray={moveMode ? '8 6' : undefined}
+            className={isTutFactory ? 'et-pulse-ring' : ''}
           />
         )}
-        <g className={lay.isBoat ? 'et-boat-bob' : 'et-factory-work'}>
+        <g className={!isBuildingFactory ? (lay.isBoat ? 'et-boat-bob' : 'et-factory-work') : ''} opacity={isBuildingFactory ? 0.65 : 1}>
           <FlipWrap flipped={Boolean(customPositions[b.id]?.flip)} cx={lay.x + lay.w / 2}>
             <IsoSpriteOrFallback spriteKey={lay.sprite} x={lay.x} y={lay.y} width={lay.w} height={lay.h} />
           </FlipWrap>
         </g>
-        <g style={{ pointerEvents: 'none' }}>
-          {!lay.isBoat && (
-            <>
-              <circle cx={lay.x + lay.w * 0.52} cy={lay.y + 18} r="7.5" fill="#ffffff" className="et-smoke-1" />
-              <circle cx={lay.x + lay.w * 0.48} cy={lay.y + 14} r="6.5" fill="#fffdf7" className="et-smoke-2" />
-              <circle cx={lay.x + lay.w * 0.55} cy={lay.y + 16} r="7" fill="#ffffff" className="et-smoke-3" />
-              <FactoryCogwheel cx={lay.x + 28} cy={lay.y + lay.h - 26} />
-            </>
-          )}
-          <g transform={`translate(${lay.x + lay.wx}, ${lay.y + lay.wy})`} className="et-work-arm">
-            <IsoSpriteOrFallback spriteKey={lay.worker} x={0} y={0} width={52} height={58} />
+        {!isBuildingFactory && (
+          <g style={{ pointerEvents: 'none' }}>
+            {!lay.isBoat && (
+              <>
+                <circle cx={lay.x + lay.w * 0.52} cy={lay.y + 18} r="7.5" fill="#ffffff" className="et-smoke-1" />
+                <circle cx={lay.x + lay.w * 0.48} cy={lay.y + 14} r="6.5" fill="#fffdf7" className="et-smoke-2" />
+                <circle cx={lay.x + lay.w * 0.55} cy={lay.y + 16} r="7" fill="#ffffff" className="et-smoke-3" />
+                <FactoryCogwheel cx={lay.x + 28} cy={lay.y + lay.h - 26} />
+              </>
+            )}
+            <g transform={`translate(${lay.x + lay.wx}, ${lay.y + lay.wy})`} className="et-work-arm">
+              <IsoSpriteOrFallback spriteKey={lay.worker} x={0} y={0} width={52} height={58} />
+            </g>
           </g>
+        )}
+        <g transform={`translate(${lay.x + lay.w - 28}, ${lay.y + 18})`} style={{ pointerEvents: 'none' }}>
+          <rect x="-20" y="-10" width="40" height="20" rx="10" fill={facLv >= 3 ? '#f59e0b' : '#fff8e7'} stroke={P.outline} strokeWidth="2" />
+          <text x="0" y="4" textAnchor="middle" fontSize="10" fontWeight="900" fill={P.outline}>Lv.{facLv}</text>
         </g>
+        {isBuildingFactory && <TimerPill cx={lay.x + lay.w / 2} cy={lay.y + 20} label={`🔨 ${formatTimer(buildReadyAt, effectiveNow)}`} color="#7c2d12" />}
         {isCrafting && <TimerPill cx={lay.x + lay.w / 2} cy={lay.y + 20} label={`⏱ ${formatTimer(job.readyAtMs, effectiveNow)}`} color="#0f172a" />}
-        <StatusBubble cx={lay.x + lay.w / 2} cy={lay.y - 6} variant={badge} />
+        {badge && <StatusBubble cx={lay.x + lay.w / 2} cy={lay.y - 6} variant={badge} />}
       </g>
     );
   };
@@ -923,6 +946,20 @@ export default function EssayTownIsoMap({
             stroke={isMovingThis && !movingTarget.valid ? '#dc2626' : (selectedEdit?.id === plot.id ? '#d97706' : '#0284c7')}
             strokeWidth={selectedEdit?.id === plot.id ? 4 : 3}
             strokeDasharray="6 4"
+          />
+        )}
+        {tutorialTarget === plot.id && !moveMode && (
+          <rect
+            x={px - 6}
+            y={py - 6}
+            width={pw + 12}
+            height={ph + 12}
+            rx="14"
+            fill="#fde047"
+            opacity="0.32"
+            stroke="#d97706"
+            strokeWidth="4"
+            className="et-pulse-ring"
           />
         )}
         <FlipWrap flipped={Boolean(plot.flip)} cx={px + pw / 2}>
@@ -1428,28 +1465,42 @@ export default function EssayTownIsoMap({
         </div>
       )}
 
-      {/* Inline Factory Action Popover */}
+      {/* Inline Factory Action & 3-Level Upgrade Popover */}
       {factoryMenu && !isVisitMode && !moveMode && !placingItemId && (() => {
         const b = factoryMenu;
         const job = factoryJobs[b.id];
+        const facLv = Math.max(1, Math.min(3, Number(town?.factoryLevels?.[b.id] || 1)));
+        const tier = ESSAY_TOWN_FACTORY_LEVELS[facLv] || ESSAY_TOWN_FACTORY_LEVELS[1];
+        const nextTier = facLv < 3 ? ESSAY_TOWN_FACTORY_LEVELS[facLv + 1] : null;
         const inProd = ESSAY_TOWN_PRODUCTS[b.inputProductId];
         const outProd = ESSAY_TOWN_PRODUCTS[b.productId];
+        const inputQty = Math.max(1, Number(b.inputQty || 1));
         const haveIn = Number(town?.inventory?.[b.inputProductId] || 0);
         const isCrafting = Boolean(job && Number(job.readyAtMs || 0) > effectiveNow);
+        const estSeconds = !town?.tutorialDone ? 2 : Math.max(5, Math.round((b.craftSeconds || 40) * tier.speedMult));
+        const matchingEssay = essays.find(e => e.id === b.essayId);
+        const essayProg = matchingEssay?.progress || { scoredCount: 0, total: 8, avgScore: 0, delivered: false };
+        const canUpgrade = nextTier
+          ? (facLv === 1 ? essayProg.scoredCount >= 4 : (essayProg.delivered && essayProg.avgScore >= 7.0))
+          : false;
         return (
           <div
-            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-30 w-[330px] max-w-[92vw] rounded-2xl border-2 border-[#4e342e] bg-[#fff9ec] p-4 space-y-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.35)] text-[#4e342e]"
-            style={{ backgroundColor: 'rgba(255, 249, 236, 0.98)' }}
+            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-30 w-[355px] max-w-[92vw] rounded-2xl border-2 border-[#4e342e] bg-[#fff9ec] p-4 space-y-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.35)] text-[#4e342e]"
+            style={{ backgroundColor: 'rgba(255, 249, 236, 0.99)' }}
             onPointerDown={e => e.stopPropagation()}
           >
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-extrabold">{b.label} (Lv.{b.level})</h3>
+              <div>
+                <h3 className="text-sm font-extrabold">{b.label} · Lv.{facLv}/3</h3>
+                <p className="text-[11px] font-bold text-[#92400e]">
+                  Sản lượng: x{tier.outputQty} · Tốc độ: {Math.round((1 / tier.speedMult) * 100)}%
+                </p>
+              </div>
               <button type="button" onClick={() => setFactoryMenu(null)} className="p-1 rounded-lg hover:bg-[#fef0ca]"><X className="w-4 h-4" /></button>
             </div>
             <div className="p-2.5 rounded-xl bg-[#fef3c7] border border-[#d97706]/40 text-xs font-semibold space-y-0.5">
-              <p>Nguyên liệu: <strong>1x {inProd?.label || b.inputProductId}</strong> (Kho: {haveIn})</p>
-              <p>Thành phẩm: <strong>1x {outProd?.label || b.productId}</strong> · Thời gian: {b.craftSeconds || 40}s</p>
-              <p className="text-[11px] text-[#92400e]">Không tự sinh Xu: thu hoạch xong mang ra Xe tải bán!</p>
+              <p>Nguyên liệu cần: <strong>{inputQty}x {inProd?.label || b.inputProductId}</strong> (Kho: {haveIn})</p>
+              <p>Thành phẩm: <strong>{tier.outputQty}x {outProd?.label || b.productId}</strong> · Thời gian: {estSeconds}s</p>
             </div>
             {isCrafting ? (
               <div className="py-2 rounded-xl bg-[#e0f2fe] border border-[#0369a1] text-center text-xs font-extrabold text-[#0c4a6e]">
@@ -1458,26 +1509,58 @@ export default function EssayTownIsoMap({
             ) : (
               <button
                 type="button"
-                disabled={haveIn < 1}
+                disabled={haveIn < inputQty}
                 onClick={() => {
                   onStartFactoryCraft?.(b.id);
                   setFactoryMenu(null);
                 }}
                 className="w-full py-2 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-45 border-2 border-[#14532d] text-white text-xs font-extrabold"
               >
-                {haveIn < 1 ? `Cần 1 ${inProd?.label || 'nguyên liệu'}` : `Chế biến ngay (${b.craftSeconds || 40}s)`}
+                {haveIn < inputQty
+                  ? `Cần ${inputQty} ${inProd?.label || 'nguyên liệu'} (thiếu ${inputQty - haveIn})`
+                  : `Bỏ ${inputQty} ${inProd?.label} vào chế biến (${estSeconds}s)`}
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                setFactoryMenu(null);
-                onSelectBuilding?.(b);
-              }}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-xl bg-[#fde047] hover:bg-yellow-300 border-2 border-[#4e342e] text-xs font-extrabold"
-            >
-              <BookOpen className="w-3.5 h-3.5" /> Mở / Viết lại Bài Luận
-            </button>
+
+            {/* 3-Level Factory Upgrade Section (gated by Essay!) */}
+            <div className="p-2.5 rounded-xl bg-white border-2 border-[#4e342e]/20 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between font-extrabold">
+                <span>Nâng cấp nhà máy (Lv.{facLv}/3)</span>
+                <span className="text-[#0369a1] tabular-nums">{essayProg.scoredCount}/{essayProg.total || 8} câu</span>
+              </div>
+              {nextTier ? (
+                <>
+                  <p className="text-[11px] font-semibold text-[#5d4037]">
+                    Lên <strong>Lv.{nextTier.level}</strong> (x{nextTier.outputQty} thành phẩm, nhanh hơn): {nextTier.reqDesc}
+                  </p>
+                  {canUpgrade ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpgradeFactory?.(b.id);
+                        setFactoryMenu(null);
+                      }}
+                      className="w-full py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] border-2 border-[#14532d] text-white font-extrabold"
+                    >
+                      Nâng cấp lên Lv.{nextTier.level} ngay!
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFactoryMenu(null);
+                        onSelectBuilding?.(b);
+                      }}
+                      className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-[#fde047] hover:bg-yellow-300 border-2 border-[#4e342e] font-extrabold"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" /> Làm Bài Luận để Nâng Cấp
+                    </button>
+                  )}
+                </>
+              ) : (
+                <p className="text-[11px] font-extrabold text-[#166534]">Đã đạt cấp tối đa Lv.3 (x3 sản lượng)!</p>
+              )}
+            </div>
           </div>
         );
       })()}

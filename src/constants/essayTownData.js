@@ -109,20 +109,26 @@ export const ESSAY_TOWN_PRODUCTS = {
   seafood_platter: { id: 'seafood_platter', label: 'Giỏ Hải Sản Bến Cảng', sellPrice: 84, category: 'factory', factoryId: 'zone3_harbor_market', color: '#0d9488' }
 };
 
+export const ESSAY_TOWN_FACTORY_LEVELS = {
+  1: { level: 1, label: 'Lv.1 Cơ bản', speedMult: 1.0, outputQty: 1, reqDesc: 'Mua & đặt từ Cửa Hàng' },
+  2: { level: 2, label: 'Lv.2 Nâng cấp', speedMult: 0.75, outputQty: 2, requiredSentences: 4, reqDesc: 'Dịch tối thiểu 4/8 câu bài luận của nhà máy' },
+  3: { level: 3, label: 'Lv.3 Tối đa', speedMult: 0.55, outputQty: 3, requiredSentences: 8, minAvgScore: 7.0, reqDesc: 'Hoàn thành đủ 8/8 câu bài luận (TB >= 7.0/10)' }
+};
+
 export const ESSAY_TOWN_BUILDINGS = [
-  { id: 'juice_factory', zoneId: 'zone_1', type: 'factory', level: 1, label: 'Nhà máy Nước ép', inputProductId: 'tomato', craftSeconds: 30, productId: 'tomato_juice', essayId: 'z1_e01_education', color: '#e15f41' },
-  { id: 'can_factory', zoneId: 'zone_1', type: 'factory', level: 2, label: 'Xưởng Lon Cà chua', inputProductId: 'tomato', craftSeconds: 40, productId: 'canned_tomato', essayId: 'z1_e02_health', color: '#d96b52' },
-  { id: 'bakery_factory', zoneId: 'zone_1', type: 'factory', level: 3, label: 'Tiệm Bánh Mì', inputProductId: 'wheat', craftSeconds: 45, productId: 'bread', essayId: 'z1_e03_environment', color: '#d99a4e' },
-  { id: 'dairy_factory', zoneId: 'zone_1', type: 'factory', level: 4, label: 'Xưởng Bơ Sữa & Phô mai', inputProductId: 'milk', craftSeconds: 55, productId: 'cheese', essayId: 'z1_e04_technology', color: '#5c9ead' },
-  { id: 'fries_factory', zoneId: 'zone_1', type: 'factory', level: 5, label: 'Tiệm Khoai Tây Chiên', inputProductId: 'potato', craftSeconds: 50, productId: 'fries', essayId: 'z1_e05_work', color: '#e6a23c' },
-  { id: 'candy_factory', zoneId: 'zone_1', type: 'factory', level: 6, label: 'Xưởng Đường & Kẹo Ngọt', inputProductId: 'sugarcane', craftSeconds: 60, productId: 'candy', essayId: 'z1_e06_society', color: '#e07a9a' },
-  { id: 'tailor_factory', zoneId: 'zone_1', type: 'factory', level: 7, label: 'Xưởng Dệt May & Trang Phục', inputProductId: 'wool', craftSeconds: 70, productId: 'outfit_cloth', essayId: 'z1_e07_culture', color: '#8b72be' },
+  { id: 'juice_factory', zoneId: 'zone_1', type: 'factory', level: 1, shopCost: 25, buildSeconds: 15, label: 'Nhà máy Nước ép', inputProductId: 'tomato', inputQty: 2, craftSeconds: 30, productId: 'tomato_juice', essayId: 'z1_e01_education', color: '#e15f41' },
+  { id: 'can_factory', zoneId: 'zone_1', type: 'factory', level: 2, shopCost: 80, buildSeconds: 18, label: 'Xưởng Lon Cà chua', inputProductId: 'tomato', inputQty: 3, craftSeconds: 40, productId: 'canned_tomato', essayId: 'z1_e02_health', color: '#d96b52' },
+  { id: 'bakery_factory', zoneId: 'zone_1', type: 'factory', level: 3, shopCost: 140, buildSeconds: 20, label: 'Tiệm Bánh Mì', inputProductId: 'wheat', inputQty: 2, craftSeconds: 45, productId: 'bread', essayId: 'z1_e03_environment', color: '#d99a4e' },
+  { id: 'dairy_factory', zoneId: 'zone_1', type: 'factory', level: 4, shopCost: 220, buildSeconds: 22, label: 'Xưởng Bơ Sữa & Phô mai', inputProductId: 'milk', inputQty: 2, craftSeconds: 55, productId: 'cheese', essayId: 'z1_e04_technology', color: '#5c9ead' },
+  { id: 'fries_factory', zoneId: 'zone_1', type: 'factory', level: 5, shopCost: 300, buildSeconds: 22, label: 'Tiệm Khoai Tây Chiên', inputProductId: 'potato', inputQty: 2, craftSeconds: 50, productId: 'fries', essayId: 'z1_e05_work', color: '#e6a23c' },
+  { id: 'candy_factory', zoneId: 'zone_1', type: 'factory', level: 6, shopCost: 380, buildSeconds: 24, label: 'Xưởng Đường & Kẹo Ngọt', inputProductId: 'sugarcane', inputQty: 2, craftSeconds: 60, productId: 'candy', essayId: 'z1_e06_society', color: '#e07a9a' },
+  { id: 'tailor_factory', zoneId: 'zone_1', type: 'factory', level: 7, shopCost: 460, buildSeconds: 25, label: 'Xưởng Dệt May & Trang Phục', inputProductId: 'wool', inputQty: 2, craftSeconds: 70, productId: 'outfit_cloth', essayId: 'z1_e07_culture', color: '#8b72be' },
   // Zone 2 playable landmarks
-  { id: 'zone2_tea_house', zoneId: 'zone_2', type: 'factory', level: 13, label: 'Nhà Kính Trà Xanh', inputProductId: 'sugarcane', craftSeconds: 60, productId: 'matcha_tea', essayId: 'z2_e01_tea_house', color: '#22c55e' },
-  { id: 'zone2_jam_house', zoneId: 'zone_2', type: 'factory', level: 14, label: 'Xưởng Mứt Nho Đồi Xanh', inputProductId: 'cotton', craftSeconds: 65, productId: 'berry_jam', essayId: 'z2_e02_vineyard_winery', color: '#a855f7' },
+  { id: 'zone2_tea_house', zoneId: 'zone_2', type: 'factory', level: 13, shopCost: 550, buildSeconds: 25, label: 'Nhà Kính Trà Xanh', inputProductId: 'sugarcane', inputQty: 2, craftSeconds: 60, productId: 'matcha_tea', essayId: 'z2_e01_tea_house', color: '#22c55e' },
+  { id: 'zone2_jam_house', zoneId: 'zone_2', type: 'factory', level: 14, shopCost: 650, buildSeconds: 25, label: 'Xưởng Mứt Nho Đồi Xanh', inputProductId: 'cotton', inputQty: 2, craftSeconds: 65, productId: 'berry_jam', essayId: 'z2_e02_vineyard_winery', color: '#a855f7' },
   // Zone 3 playable landmarks
-  { id: 'zone3_cargo_ship', zoneId: 'zone_3', type: 'factory', level: 15, label: 'Tàu Hàng Xuất Khẩu', inputProductId: 'wheat', craftSeconds: 70, productId: 'export_crate', essayId: 'z3_e01_cargo_ship', color: '#0284c7' },
-  { id: 'zone3_harbor_market', zoneId: 'zone_3', type: 'factory', level: 16, label: 'Chợ Hải Sản Bến Cảng', inputProductId: 'potato', craftSeconds: 75, productId: 'seafood_platter', essayId: 'z3_e02_seafood_bistro', color: '#0d9488' }
+  { id: 'zone3_cargo_ship', zoneId: 'zone_3', type: 'factory', level: 15, shopCost: 800, buildSeconds: 28, label: 'Tàu Hàng Xuất Khẩu', inputProductId: 'wheat', inputQty: 3, craftSeconds: 70, productId: 'export_crate', essayId: 'z3_e01_cargo_ship', color: '#0284c7' },
+  { id: 'zone3_harbor_market', zoneId: 'zone_3', type: 'factory', level: 16, shopCost: 950, buildSeconds: 28, label: 'Chợ Hải Sản Bến Cảng', inputProductId: 'potato', inputQty: 3, craftSeconds: 75, productId: 'seafood_platter', essayId: 'z3_e02_seafood_bistro', color: '#0d9488' }
 ];
 
 export const ESSAY_TOWN_RESIDENTS = [
@@ -134,13 +140,14 @@ export const ESSAY_TOWN_RESIDENTS = [
 ];
 
 export const ESSAY_TOWN_DECORATIONS = [
-  { id: 'deco_flower_bed', label: 'Luống Hoa Pastel', cost: 60, buildSeconds: 15, desc: 'Điểm xuyết hoa cúc & tulip ven đường đất.', x: 604, y: 492, w: 96, h: 72 },
-  { id: 'deco_wooden_bench', label: 'Ghế Gỗ Công Viên', cost: 85, buildSeconds: 15, desc: 'Góc nghỉ chân ấm áp bên hồ nước nhỏ.', x: 1002, y: 492, w: 86, h: 76 },
-  { id: 'deco_street_lamp', label: 'Đèn Lồng Cổ Tích', cost: 110, buildSeconds: 15, desc: 'Đèn vàng ấm soi sáng quảng trường thị trấn.', x: 836, y: 392, w: 56, h: 86 },
-  { id: 'deco_pond', label: 'Hồ Nước Nhỏ', cost: 120, buildSeconds: 20, desc: 'Hồ nước hoa súng đặt tự do trong thị trấn.', x: 920, y: 520, w: 154, h: 112 },
-  { id: 'deco_fountain', label: 'Đài Phun Nước Đá', cost: 160, buildSeconds: 20, desc: 'Biểu tượng trung tâm quảng trường EssayTown.', x: 1088, y: 392, w: 98, h: 72 },
-  { id: 'deco_windmill', label: 'Cối Xoay Gió Gỗ', cost: 195, buildSeconds: 25, desc: 'Cối xay gió pastel quay đều trên đồi cỏ.', x: 722, y: 78, w: 128, h: 165 },
-  { id: 'deco_picnic_gazebo', label: 'Chòi Trà Chiều', cost: 220, buildSeconds: 25, desc: 'Chòi gỗ mái ngói đỏ nơi cư dân tụ họp.', x: 1255, y: 505, w: 132, h: 132 }
+  { id: 'deco_fence', label: 'Hàng Rào Gỗ', cost: 15, buildSeconds: 5, maxCount: 20, desc: 'Hàng rào gỗ pastel đặt tự do, bấm Xoay để quây vườn đẹp mắt.', x: 640, y: 540, w: 96, h: 64 },
+  { id: 'deco_flower_bed', label: 'Luống Hoa Pastel', cost: 60, buildSeconds: 15, maxCount: 5, desc: 'Điểm xuyết hoa cúc & tulip ven đường đất.', x: 604, y: 492, w: 96, h: 72 },
+  { id: 'deco_wooden_bench', label: 'Ghế Gỗ Công Viên', cost: 85, buildSeconds: 15, maxCount: 5, desc: 'Góc nghỉ chân ấm áp bên hồ nước nhỏ.', x: 1002, y: 492, w: 86, h: 76 },
+  { id: 'deco_street_lamp', label: 'Đèn Lồng Cổ Tích', cost: 110, buildSeconds: 15, maxCount: 5, desc: 'Đèn vàng ấm soi sáng quảng trường thị trấn.', x: 836, y: 392, w: 56, h: 86 },
+  { id: 'deco_pond', label: 'Hồ Nước Nhỏ', cost: 120, buildSeconds: 20, maxCount: 5, desc: 'Hồ nước hoa súng đặt tự do trong thị trấn.', x: 920, y: 520, w: 154, h: 112 },
+  { id: 'deco_fountain', label: 'Đài Phun Nước Đá', cost: 160, buildSeconds: 20, maxCount: 5, desc: 'Biểu tượng trung tâm quảng trường EssayTown.', x: 1088, y: 392, w: 98, h: 72 },
+  { id: 'deco_windmill', label: 'Cối Xoay Gió Gỗ', cost: 195, buildSeconds: 25, maxCount: 5, desc: 'Cối xay gió pastel quay đều trên đồi cỏ.', x: 722, y: 78, w: 128, h: 165 },
+  { id: 'deco_picnic_gazebo', label: 'Chòi Trà Chiều', cost: 220, buildSeconds: 25, maxCount: 5, desc: 'Chòi gỗ mái ngói đỏ nơi cư dân tụ họp.', x: 1255, y: 505, w: 132, h: 132 }
 ];
 
 export const ESSAY_TOWN_PLOT_ITEM = {
@@ -1882,50 +1889,67 @@ export const ESSAY_TOWN_ESSAYS = [
 
 export const ESSAY_TOWN_GUIDED_TUTORIAL = [
   {
-    id: 'click_factory',
+    id: 'tut_plant',
     step: 1,
-    total: 5,
-    title: 'Bước 1: Mở Nhà Chính Nông Trại',
+    total: 7,
+    title: 'Bước 1: Gieo hạt Cà chua',
     speaker: 'Mèo Milo (Hướng dẫn)',
-    message: 'Chào bạn mới! Mình là Milo. Nhấn vào Nhà Chính Nông Trại đang phát sáng vàng trên bản đồ để mở Bài luận đầu tiên nhé!',
-    ctaLabel: 'Mở Bài luận đầu tiên'
-  },
-  {
-    id: 'translate_first',
-    step: 2,
-    total: 5,
-    title: 'Bước 2: Dịch câu đầu tiên',
-    speaker: 'Mèo Milo (Hướng dẫn)',
-    message: 'Ở khung bên phải, hãy dịch Câu 1 sang tiếng Anh rồi bấm "Chấm câu" (tự gõ để nhận Xu & +1 Hạt giống!).',
-    starterHint: 'Gợi ý: "Whether governments should cover full university tuition fees for students remains a widely debated issue."',
+    message: 'Chào bạn! Hãy bấm vào Ô đất trống đang phát sáng trên bản đồ rồi chọn "Hạt Cà chua" để gieo trồng. Riêng hướng dẫn chỉ mất 2 giây!',
     ctaLabel: null
   },
   {
-    id: 'explain_phases',
+    id: 'tut_harvest',
+    step: 2,
+    total: 7,
+    title: 'Bước 2: Đợi 2 giây & Thu hoạch',
+    speaker: 'Mèo Milo (Hướng dẫn)',
+    message: 'Cây đang lớn siêu nhanh (2 giây). Khi bóng vàng "Thu hoạch!" hiện lên trên ô đất, bấm vào để thu +3 Cà chua tươi vào kho!',
+    ctaLabel: null
+  },
+  {
+    id: 'tut_sell',
     step: 3,
-    total: 5,
-    title: 'Bước 3: Hiểu 3 giai đoạn bài luận',
+    total: 7,
+    title: 'Bước 3: Bán Cà chua kiếm Xu',
     speaker: 'Mèo Milo (Hướng dẫn)',
-    message: 'Mỗi bài luận gồm 8 câu: Câu 1-2 (Mở bài) giúp gieo hạt & tưới cây; Câu 3-6 (Thân bài) chế biến nông sản vào kho; Câu 7-8 (Kết bài) đóng gói giao hàng để lên Level & khánh thành công trình!',
-    ctaLabel: 'Đã hiểu, tiếp tục!'
+    message: 'Mở Cửa Hàng -> tab "Bán Nông Sản" và bán 1 quả Cà chua để kiếm thêm Xu (chừa 2 quả lát nữa bỏ vào nhà máy ép nhé!).',
+    ctaLabel: 'Mở Cửa Hàng'
   },
   {
-    id: 'open_shop',
+    id: 'tut_buy_factory',
     step: 4,
-    total: 5,
-    title: 'Bước 4: Ghé Cửa Hàng Nông Trại',
+    total: 7,
+    title: 'Bước 4: Mua Nhà máy Nước ép (25 Xu)',
     speaker: 'Mèo Milo (Hướng dẫn)',
-    message: 'Bấm vào nút "Cửa Hàng" đang nhấp nháy ở góc trên để biết nơi bán nông sản kiếm thêm Xu, mua hạt giống, thú nuôi và đồ trang trí.',
-    ctaLabel: 'Mở Cửa Hàng ngay'
+    message: 'Vào tab "Xây Dựng & Công Trình" trong Cửa Hàng rồi bấm Mua "Nhà máy Nước ép" (25 Xu). Nhà máy sẽ vào Túi Xây!',
+    ctaLabel: 'Mở tab Xây Dựng'
   },
   {
-    id: 'finish_guide',
+    id: 'tut_place_factory',
     step: 5,
-    total: 5,
-    title: 'Bước 5: Chinh phục 3 Vùng đất!',
+    total: 7,
+    title: 'Bước 5: Đặt Nhà máy lên bản đồ',
     speaker: 'Mèo Milo (Hướng dẫn)',
-    message: 'Không có tiền tự động! Hoàn thành 12/12 bài Vùng 1 & tích lũy 1.800 Xu (viết lại câu điểm thấp lên 7-10 Xu) để mở Vùng 2 (Đồi Xanh) và Vùng 3 (Bến Cảng). Chúc bạn xây thị trấn thật đẹp!',
-    ctaLabel: 'Bắt đầu chơi ngay!'
+    message: 'Mở Túi Xây -> bấm "Đặt lên bản đồ" (có thể bấm Xoay hoặc phím R), chọn chỗ khung xanh để xây. Trong hướng dẫn xây chỉ 2 giây!',
+    ctaLabel: 'Mở Túi Xây'
+  },
+  {
+    id: 'tut_craft_collect',
+    step: 6,
+    total: 7,
+    title: 'Bước 6: Bỏ nguyên liệu & Chế biến',
+    speaker: 'Mèo Milo (Hướng dẫn)',
+    message: 'Bấm vào Nhà máy Nước ép vừa xây -> bỏ 2 Cà chua tươi vào chế biến. Chờ 2 giây rồi bấm "Thu hoạch!" lấy Chai Nước ép!',
+    ctaLabel: null
+  },
+  {
+    id: 'tut_upgrade_essay',
+    step: 7,
+    total: 7,
+    title: 'Bước 7: Nâng cấp nhà máy bằng Bài Luận!',
+    speaker: 'Mèo Milo (Hướng dẫn)',
+    message: 'Mỗi nhà máy có 3 Level (Lv.1 -> x1, Lv.2 -> x2, Lv.3 -> x3 sản lượng). Muốn nâng cấp lên Lv.2/Lv.3, hãy bấm vào nhà máy -> "Làm Bài Luận để Nâng Cấp"!',
+    ctaLabel: 'Hoàn tất & Mở Bài Luận'
   }
 ];
 

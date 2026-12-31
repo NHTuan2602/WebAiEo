@@ -276,28 +276,52 @@ export default function EssayTownShopPanel({
           </div>
 
           <div className="space-y-2">
-            <h4 className="font-extrabold text-sm">Nhà Máy &amp; Cư Dân (mở khóa bằng Bài Luận IELTS - 1 Level = 1 Bài)</h4>
+            <h4 className="font-extrabold text-sm">Nhà Máy (mua đặt từ Túi Xây · nâng cấp Lv.1-&gt;3 bằng Bài Luận)</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {ESSAY_TOWN_BUILDINGS.map(b => {
                 const built = unlockedFactories.has(b.id);
+                const inBag = Number(buildBag[b.id] || 0) > 0;
+                const zoneOpen = (profile?.unlockedZones || ['zone_1']).includes(b.zoneId);
+                const curLv = Number(profile?.factoryLevels?.[b.id] || 1);
+                const cost = Number(b.shopCost || 50);
+                const inLabel = ESSAY_TOWN_PRODUCTS[b.inputProductId]?.label || b.inputProductId;
                 return (
                   <div key={b.id} className="p-2.5 rounded-xl bg-[#fffdf7] border-2 border-[#4e342e]/20 flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <SpriteThumb src={BUILDING_THUMB[b.id]} alt={b.label} size={52} />
                       <div className="min-w-0">
-                        <p className="font-extrabold truncate">{b.label} (Lv.{b.level})</p>
-                        <p className="text-[#6d4c41]">{built ? 'Đã xây trên bản đồ' : `Hoàn thành Bài ${b.level} để xây`}</p>
+                        <p className="font-extrabold truncate">{b.label}</p>
+                        <p className="text-[#6d4c41]">
+                          {built
+                            ? `Đã xây · Lv.${curLv}/3`
+                            : `Cần ${b.inputQty || 1}x ${inLabel} · Xây ${b.buildSeconds || 15}s`}
+                        </p>
                       </div>
                     </div>
                     {built ? (
-                      <span className="px-2.5 py-1 rounded-xl bg-emerald-100 border border-emerald-400 text-emerald-800 font-extrabold shrink-0">Đã xây</span>
-                    ) : (
                       <button
                         type="button"
                         onClick={() => onOpenEssay?.(b.essayId)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fde047] hover:bg-yellow-300 border border-[#4e342e] text-[#4e342e] font-extrabold shrink-0"
+                        className="px-2.5 py-1.5 rounded-xl bg-emerald-100 hover:bg-emerald-200 border border-emerald-500 text-emerald-900 font-extrabold shrink-0"
                       >
-                        <BookOpen className="w-3 h-3" /> Mở bài
+                        Lv.{curLv}/3
+                      </button>
+                    ) : inBag ? (
+                      <button
+                        type="button"
+                        onClick={() => onPlaceFromShop?.(b.id)}
+                        className="px-3 py-1.5 rounded-xl bg-[#0284c7] hover:bg-[#0369a1] text-white font-extrabold shrink-0"
+                      >
+                        Đặt ngay
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busy || !zoneOpen || coins < cost}
+                        onClick={() => onBuyItem?.('factory', b.id, 1)}
+                        className="px-3 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-40 text-white font-extrabold border border-[#14532d] shrink-0"
+                      >
+                        {!zoneOpen ? 'Khóa vùng' : `Mua (${cost} Xu)`}
                       </button>
                     )}
                   </div>
@@ -337,20 +361,21 @@ export default function EssayTownShopPanel({
       {tab === 'deco' && (
         <div className="space-y-3">
           <div className="p-2.5 rounded-xl bg-[#e0f2fe] border border-[#0369a1]/40 text-[#0c4a6e] font-semibold">
-            Mỗi loại trang trí đặt tối đa <strong>5 cái</strong>. Mua xong bấm <strong>Đặt ngay</strong> hoặc vào <strong>Túi Xây</strong> để chọn vị trí (có kiểm tra chống đè nhau &amp; lấn biên!).
+            Có bán <strong>Hàng Rào Gỗ</strong> (tối đa 20 đoạn, xoay được bằng nút Xoay / phím R). Mua xong bấm <strong>Đặt ngay</strong> hoặc vào <strong>Túi Xây</strong>!
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {ESSAY_TOWN_DECORATIONS.map(d => {
+              const cap = Number(d.maxCount || 5);
               const placedCount = placedItems.filter(it => it.itemId === d.id).length;
               const inBag = Number(buildBag[d.id] || 0);
               const totalCount = placedCount + inBag;
-              const maxed = totalCount >= 5;
+              const maxed = totalCount >= cap;
               return (
                 <div key={d.id} className="p-2.5 rounded-xl bg-[#fffdf7] border-2 border-[#4e342e]/20 flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <SpriteThumb src={ESSAY_TOWN_SPRITES[d.id]} alt={d.label} size={56} />
                     <div className="min-w-0">
-                      <p className="font-extrabold">{d.label} ({totalCount}/5)</p>
+                      <p className="font-extrabold">{d.label} ({totalCount}/{cap})</p>
                       <p className="text-[#6d4c41]">{d.desc} · Xây {d.buildSeconds || 15}s</p>
                       {inBag > 0 && (
                         <p className="text-[11px] font-extrabold text-[#0369a1] mt-0.5">Trong Túi Xây: {inBag}</p>

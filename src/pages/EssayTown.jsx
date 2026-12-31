@@ -22,6 +22,7 @@ import {
   Zap
 } from 'lucide-react';
 import {
+  ESSAY_TOWN_BUILDINGS,
   ESSAY_TOWN_DECORATIONS,
   ESSAY_TOWN_GUIDED_TUTORIAL,
   ESSAY_TOWN_PLOT_ITEM,
@@ -171,6 +172,8 @@ export default function EssayTown({
     if (plotActive) return true;
     const jobActive = Object.values(profile.factoryJobs || {}).some(j => Number(j?.readyAtMs || 0) > t);
     if (jobActive) return true;
+    const fBuildActive = Object.values(profile.factoryBuildReadyAt || {}).some(ms => Number(ms || 0) > t);
+    if (fBuildActive) return true;
     return (profile.placedItems || []).some(it => Number(it.readyBuildAtMs || 0) > t);
   }, [profile, nowMs]);
 
@@ -186,10 +189,15 @@ export default function EssayTown({
       .filter(([, qty]) => Number(qty) > 0)
       .map(([itemId, qty]) => {
         if (itemId === ESSAY_TOWN_PLOT_ITEM.id) {
-          return { itemId, qty: Number(qty), label: ESSAY_TOWN_PLOT_ITEM.label, desc: ESSAY_TOWN_PLOT_ITEM.desc, buildSeconds: ESSAY_TOWN_PLOT_ITEM.buildSeconds };
+          return { itemId, qty: Number(qty), label: ESSAY_TOWN_PLOT_ITEM.label, desc: ESSAY_TOWN_PLOT_ITEM.desc, buildSeconds: ESSAY_TOWN_PLOT_ITEM.buildSeconds, thumb: ESSAY_TOWN_SPRITES.plot_soil_empty };
+        }
+        const fac = ESSAY_TOWN_BUILDINGS.find(b => b.id === itemId);
+        if (fac) {
+          const thumbKey = fac.id.startsWith('zone2_') || fac.id.startsWith('zone3_') ? fac.id : `factory_${fac.id.replace('_factory', '')}`;
+          return { itemId, qty: Number(qty), label: fac.label, desc: 'Nhà máy sản xuất (đặt lên bản đồ rồi nâng cấp bằng Bài Luận)', buildSeconds: !profile?.tutorialDone ? 2 : (fac.buildSeconds || 15), thumb: ESSAY_TOWN_SPRITES[thumbKey] };
         }
         const deco = ESSAY_TOWN_DECORATIONS.find(d => d.id === itemId);
-        return { itemId, qty: Number(qty), label: deco?.label || itemId, desc: deco?.desc || '', buildSeconds: deco?.buildSeconds || 15 };
+        return { itemId, qty: Number(qty), label: deco?.label || itemId, desc: deco?.desc || '', buildSeconds: deco?.buildSeconds || 15, thumb: ESSAY_TOWN_SPRITES[itemId] };
       });
   }, [profile]);
   const totalBagCount = useMemo(() => buildBagEntries.reduce((s, x) => s + x.qty, 0), [buildBagEntries]);
@@ -211,9 +219,13 @@ export default function EssayTown({
   const activeProg = activeEssay?.progress || { scoredCount: 0, total: 8, allDone: false, delivered: false };
   const canDeliverActive = Boolean(activeEssay?.unlocked && activeProg.allDone && !activeProg.delivered);
   const activeTutStep = tutorialStep !== null && !visitingTown ? ESSAY_TOWN_GUIDED_TUTORIAL[tutorialStep] : null;
-  const tutorialTarget = activeTutStep?.id === 'click_factory' ? 'starter_house_z1' : null;
-  const dockElevated = activeTutStep?.id === 'translate_first' || activeTutStep?.id === 'explain_phases';
-  const shopElevated = activeTutStep?.id === 'open_shop';
+  const tutorialTarget = activeTutStep?.id === 'tut_plant' || activeTutStep?.id === 'tut_harvest'
+    ? (profile?.plots?.[0]?.id || 'plot_1')
+    : (activeTutStep?.id === 'tut_craft_collect' || activeTutStep?.id === 'tut_upgrade_essay')
+      ? 'juice_factory'
+      : null;
+  const dockElevated = false;
+  const shopElevated = activeTutStep?.id === 'tut_sell' || activeTutStep?.id === 'tut_buy_factory';
 
   const focusEssayInDock = useCallback((essayId, sentenceId = '') => {
     setSelectedEssayId(essayId);
@@ -447,7 +459,11 @@ export default function EssayTown({
       return;
     }
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
-    if (data.addedToBag) {
+    if (itemType === 'factory' && itemId === 'juice_factory' && activeTutStep?.id === 'tut_buy_factory') {
+      setTutorialStep(4);
+      setActiveModal('bag');
+      notify('Đã mua Nhà máy Nước ép vào Túi Xây! Bấm "Đặt lên bản đồ" nhé.');
+    } else if (data.addedToBag) {
       notify('Đã mua vào Túi Xây! Bấm "Túi Xây" để chọn vị trí đặt lên bản đồ.');
     } else {
       notify('Mua thành công!');
@@ -467,6 +483,7 @@ export default function EssayTown({
     }
     setNowMs(Date.now());
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    if (activeTutStep?.id === 'tut_plant') setTutorialStep(1);
     notify(`Đã gieo hạt! Đợi ${data.growSeconds || 30}s rồi bấm thu hoạch.`);
   };
 
@@ -484,6 +501,7 @@ export default function EssayTown({
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
     const label = ESSAY_TOWN_PRODUCTS[data.harvestedProductId]?.label || data.harvestedProductId;
     triggerActionFx({ type: 'plant', x: fxX, y: fxY, label: `+${data.harvestedQty} ${label}` });
+    if (activeTutStep?.id === 'tut_harvest') setTutorialStep(2);
     notify(`Thu hoạch xong: +${data.harvestedQty} ${label} vào kho (0 Xu tự động).`);
   };
 
@@ -500,7 +518,7 @@ export default function EssayTown({
     }
     setNowMs(Date.now());
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
-    notify(`Đã bắt đầu chế biến! Đợi ${data.craftSeconds || 40}s rồi bấm thu hoạch thành phẩm.`);
+    notify(`Đã bỏ ${data.inputQty || 1} nguyên liệu vào chế biến! Đợi ${data.craftSeconds || 40}s.`);
   };
 
   const handleCollectFactory = async (buildingId, fxX, fxY) => {
@@ -517,7 +535,23 @@ export default function EssayTown({
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
     const label = ESSAY_TOWN_PRODUCTS[data.collectedProductId]?.label || data.collectedProductId;
     triggerActionFx({ type: 'process', x: fxX, y: fxY, label: `+${data.collectedQty} ${label}` });
+    if (activeTutStep?.id === 'tut_craft_collect') setTutorialStep(6);
     notify(`Thu hoạch thành phẩm: +${data.collectedQty} ${label} vào kho! Ra Xe tải để bán.`);
+  };
+
+  const handleUpgradeFactory = async (buildingId) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/factories/upgrade', {
+      method: 'POST',
+      body: JSON.stringify({ buildingId })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Chưa đủ điều kiện nâng cấp nhà máy.', 'error');
+      return;
+    }
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    notify(`Chúc mừng! Nhà máy đã nâng cấp lên Lv.${data.newLevel}!`);
   };
 
   const handlePlaceItem = async (itemId, zoneId, x, y, flip = false) => {
@@ -534,7 +568,10 @@ export default function EssayTown({
     setPlacingItemId(null);
     setNowMs(Date.now());
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
-    notify('Đã bắt đầu xây dựng! Chờ đếm ngược hoàn tất nhé.');
+    if (data.placedType === 'factory' && itemId === 'juice_factory' && activeTutStep?.id === 'tut_place_factory') {
+      setTutorialStep(5);
+    }
+    notify(`Đã bắt đầu xây (${data.buildSeconds || 15}s)! Chờ đếm ngược hoàn tất nhé.`);
   };
 
   const handleMoveLayout = async (kind, id, x, y) => {
@@ -588,6 +625,10 @@ export default function EssayTown({
       return;
     }
     setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    if (activeTutStep?.id === 'tut_sell') {
+      setTutorialStep(3);
+      setShopTab('build');
+    }
     notify(`Đã bán hàng: +${data.earned} Xu!`);
   };
 
@@ -815,6 +856,7 @@ export default function EssayTown({
           onStoreLayout={handleStoreLayout}
           onToggleMoveMode={() => { setPlacingItemId(null); setMoveMode(m => !m); }}
           onUnlockZone={handleUnlockZone}
+          onUpgradeFactory={handleUpgradeFactory}
         />
       </div>
 
@@ -1122,15 +1164,19 @@ export default function EssayTown({
         )
       )}
 
-      {/* GUIDED NPC TUTORIAL (MÈO MILO) */}
+      {/* GUIDED NPC TUTORIAL (MÈO MILO - NON-BLOCKING 7 STEPS) */}
       {tutorialStep !== null && !visitingTown && profile.onboardingDone && !activeModal && (
         <EssayTownTutorialOverlay
           stepIndex={tutorialStep}
-          onOpenJuiceFactory={() => focusEssayInDock('z1_e01_education')}
-          onClickShopCta={() => setTutorialStep(4)}
+          onOpenShop={(t) => { setShopTab(t || 'market'); setActiveModal('shop'); }}
+          onOpenBag={() => setActiveModal('bag')}
           onAdvance={() => {
-            if (tutorialStep >= ESSAY_TOWN_GUIDED_TUTORIAL.length - 1) finishGuidedTutorial();
-            else setTutorialStep(prev => (prev ?? 0) + 1);
+            if (tutorialStep >= ESSAY_TOWN_GUIDED_TUTORIAL.length - 1) {
+              finishGuidedTutorial();
+              setDockOpen(true);
+            } else {
+              setTutorialStep(prev => (prev ?? 0) + 1);
+            }
           }}
           onSkip={finishGuidedTutorial}
         />
@@ -1251,9 +1297,7 @@ export default function EssayTown({
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {buildBagEntries.map(entry => {
-                      const thumb = entry.itemId === ESSAY_TOWN_PLOT_ITEM.id
-                        ? ESSAY_TOWN_SPRITES.plot_soil_empty
-                        : ESSAY_TOWN_SPRITES[entry.itemId];
+                      const thumb = entry.thumb;
                       return (
                         <div key={entry.itemId} className="p-3 rounded-xl bg-white border-2 border-[#4e342e]/25 flex items-center justify-between gap-2.5">
                           <div className="flex items-center gap-2.5 min-w-0">
