@@ -505,10 +505,17 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.ok(mapSrc.includes('world_map_v2_bg'), 'EssayTownIsoMap.jsx must render watercolor backdrop');
   assert.ok(mapSrc.includes('IsoSpriteOrFallback'), 'EssayTownIsoMap.jsx must render watercolor .webp sprites');
   assert.ok(mapSrc.includes('etArchSignPath'), 'EssayTownIsoMap.jsx must curve ESSAYTOWN text along wooden plank');
-  assert.ok(mapSrc.includes('animateMotion'), 'EssayTownIsoMap.jsx must animate pond duck/butterflies');
+  assert.ok(mapSrc.includes('animateMotion'), 'EssayTownIsoMap.jsx must animate pond duck/seagulls');
   assert.ok(mapSrc.includes('type="scale"'), 'EssayTownIsoMap.jsx must horizontally flip duck on return leg');
-  assert.ok(mapSrc.includes('EmptyFencedLot'), 'EssayTownIsoMap.jsx must render empty fenced lots for unbuilt areas');
+  assert.equal(mapSrc.includes('EmptyFencedLot'), false, 'Empty wooden fences must be completely removed');
+  assert.equal(mapSrc.includes('<Butterfly'), false, 'Distracting butterflies must be removed');
+  assert.ok(mapSrc.includes('ESSAY_TOWN_STARTER_HOUSES'), 'Map must render 1 pre-built Starter House per zone');
+  assert.ok(mapSrc.includes('validateEssayTownPlacement'), 'Map must run live collision & bounds validation');
   assert.ok(mapSrc.includes('clampCam'), 'EssayTownIsoMap.jsx must clamp camera pan/zoom to prevent green void borders');
+
+  const shopSrc = fs.readFileSync(path.resolve('src/components/essaytown/EssayTownShopPanel.jsx'), 'utf8');
+  assert.equal(shopSrc.includes('dark:bg-[#09090B]'), false, 'Shop cards must stay warm cream without dark mode overrides');
+  assert.ok(shopSrc.includes('ESSAY_TOWN_SPRITES'), 'Shop must show illustrated .webp thumbnails');
   assert.ok(mapSrc.includes('CropWateringActionFx'), 'EssayTownIsoMap.jsx must animate farmer watering crops');
   assert.ok(mapSrc.includes('EggCollectActionFx'), 'EssayTownIsoMap.jsx must animate egg collection');
   assert.equal(mapSrc.includes('SmallDecorationSvg'), false, 'Primitive SVG decorations must be replaced with real .webp');
@@ -647,33 +654,51 @@ test('EssayTown v2 sequential Zone 3 unlock, plot harvest, factory craft, build 
     assert.equal(buyPond.json.addedToBag, 'deco_pond');
     assert.equal(buyPond.json.profile.buildBag.deco_pond, 1);
 
+    const placeOverlap = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/place', {
+      method: 'POST', cookie: c, body: { itemId: 'plot_extra', zoneId: 'zone_1', x: 188, y: 558 }
+    });
+    assert.equal(placeOverlap.status, 400, 'Overlapping placement directly on plot_1 must fail');
+    assert.equal(placeOverlap.json.code, 'INVALID_PLACEMENT');
+
+    const placeOutOfBounds = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/place', {
+      method: 'POST', cookie: c, body: { itemId: 'plot_extra', zoneId: 'zone_1', x: 50, y: 50 }
+    });
+    assert.equal(placeOutOfBounds.status, 400, 'Out-of-bounds placement must fail');
+    assert.equal(placeOutOfBounds.json.code, 'INVALID_PLACEMENT');
+
+    // Fence-free plot placed tightly adjacent to plot_1 (188+128=316) succeeds!
     const placePlot = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/place', {
-      method: 'POST', cookie: c, body: { itemId: 'plot_extra', zoneId: 'zone_1', x: 750, y: 500 }
+      method: 'POST', cookie: c, body: { itemId: 'plot_extra', zoneId: 'zone_1', x: 316, y: 558 }
     });
     assert.equal(placePlot.status, 200);
     assert.equal(placePlot.json.profile.buildBag.plot_extra, undefined);
     assert.ok(placePlot.json.placed.readyBuildAtMs > Date.now());
 
     const placePond = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/place', {
-      method: 'POST', cookie: c, body: { itemId: 'deco_pond', zoneId: 'zone_2', x: 800, y: 520 }
+      method: 'POST', cookie: c, body: { itemId: 'deco_pond', zoneId: 'zone_2', x: 550, y: 660 }
     });
     assert.equal(placePond.status, 200);
     assert.equal(placePond.json.profile.buildBag.deco_pond, undefined);
     assert.ok(placePond.json.placed.readyBuildAtMs > Date.now());
 
+    const moveOverlap = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/move', {
+      method: 'POST', cookie: c, body: { kind: 'building', id: 'juice_factory', x: 745, y: 315 }
+    });
+    assert.equal(moveOverlap.status, 400, 'Moving factory onto Starter House must fail');
+
     const moveRes = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/move', {
-      method: 'POST', cookie: c, body: { kind: 'building', id: 'juice_factory', x: 520, y: 310 }
+      method: 'POST', cookie: c, body: { kind: 'building', id: 'juice_factory', x: 480, y: 200 }
     });
     assert.equal(moveRes.status, 200);
-    assert.deepEqual(moveRes.json.profile.customPositions.juice_factory, { x: 520, y: 310 });
+    assert.deepEqual(moveRes.json.profile.customPositions.juice_factory, { x: 480, y: 200 });
 
     const movePlaced = await httpJson(srv.baseUrl, '/api/sync/essaytown/layout/move', {
-      method: 'POST', cookie: c, body: { kind: 'placed', id: placePond.json.placed.uid, x: 950, y: 600 }
+      method: 'POST', cookie: c, body: { kind: 'placed', id: placePond.json.placed.uid, x: 1050, y: 680 }
     });
     assert.equal(movePlaced.status, 200);
     const movedPond = movePlaced.json.profile.placedItems.find(it => it.uid === placePond.json.placed.uid);
-    assert.equal(movedPond.x, 950);
-    assert.equal(movedPond.y, 600);
+    assert.equal(movedPond.x, 1050);
+    assert.equal(movedPond.y, 680);
   } finally {
     await srv.cleanup();
   }

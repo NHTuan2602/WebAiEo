@@ -63,7 +63,18 @@ export const ESSAY_TOWN_SPRITES = {
   pasture_cow: '/assets/essaytown/pasture_cow.webp',
   pasture_sheep: '/assets/essaytown/pasture_sheep.webp',
 
-  // Crop plots (reusing crisp existing sprites + new wheat/potato plots)
+  // Fence-free tileable crop plots (snap tightly side-by-side)
+  plot_soil_empty: '/assets/essaytown/plot_soil_empty.webp',
+  plot_soil_growing: '/assets/essaytown/plot_soil_growing.webp',
+  plot_soil_tomato: '/assets/essaytown/plot_soil_tomato.webp',
+  plot_soil_wheat: '/assets/essaytown/plot_soil_wheat.webp',
+
+  // Starter pre-built houses (1 per themed zone)
+  starter_house_z1: '/assets/essaytown/starter_house_z1.webp',
+  starter_house_z2: '/assets/essaytown/starter_house_z2.webp',
+  starter_house_z3: '/assets/essaytown/starter_house_z3.webp',
+
+  // Crop plots (legacy)
   plot_weeds: '/assets/essaytown/plot_weeds.webp',
   plot_tomato_growing: '/assets/essaytown/plot_tomato_growing.webp',
   plot_tomato_ready: '/assets/essaytown/plot_tomato_ready.webp',

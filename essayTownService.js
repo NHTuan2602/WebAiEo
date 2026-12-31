@@ -15,6 +15,7 @@ import crypto from 'node:crypto';
 import {
   ESSAY_TOWN_BUILDINGS,
   ESSAY_TOWN_DECORATIONS,
+  ESSAY_TOWN_DEFAULT_LAYOUT_RECTS,
   ESSAY_TOWN_DEFAULT_PLOTS,
   ESSAY_TOWN_ESSAYS,
   ESSAY_TOWN_HINT_COSTS,
@@ -29,13 +30,17 @@ import {
   ESSAY_TOWN_RESIDENTS,
   ESSAY_TOWN_SCHEMA_VERSION,
   ESSAY_TOWN_SEEDS,
+  ESSAY_TOWN_STARTER_HOUSES,
   ESSAY_TOWN_TOURNAMENT_MIN_AVG,
   ESSAY_TOWN_TUTORIAL_STEPS,
   ESSAY_TOWN_WARDROBE,
+  ESSAY_TOWN_WORLD_BOUNDS,
   ESSAY_TOWN_ZONES,
   ESSAY_TOWN_ZONE_STARTER_PLOTS,
   findEssayById,
-  getDefaultEssayTownAvatar
+  getDefaultEssayTownAvatar,
+  getEssayTownItemFootprint,
+  validateEssayTownPlacement
 } from './src/constants/essayTownData.js';
 
 const MAX_GRADE_CACHE_SIZE = 800;
@@ -1220,10 +1225,10 @@ export async function handleEssayTownRequest({
         ensureZoneStarterPlots(profile, 'zone_2');
         ensureZoneStarterPlots(profile, 'zone_3');
         const extraTestPlots = [
-          { id: 'plot_2', zoneId: 'zone_1', x: 186, y: 678, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-          { id: 'plot_3', zoneId: 'zone_1', x: 342, y: 648, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-          { id: 'z2_plot_2', zoneId: 'zone_2', x: 1285, y: 645, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-          { id: 'z3_plot_2', zoneId: 'zone_3', x: 1435, y: 695, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+          { id: 'plot_2', zoneId: 'zone_1', x: 192, y: 672, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+          { id: 'plot_3', zoneId: 'zone_1', x: 320, y: 672, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+          { id: 'z2_plot_2', zoneId: 'zone_2', x: 1280, y: 672, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+          { id: 'z3_plot_2', zoneId: 'zone_3', x: 1408, y: 672, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
         ];
         const existingPlotIds = new Set(profile.plots.map(p => p.id));
         for (const tp of extraTestPlots) {
@@ -1952,7 +1957,7 @@ export async function handleEssayTownRequest({
       return true;
     }
 
-    // 13f. POST /essaytown/layout/place (place item from buildBag onto map with build timer)
+    // 13f. POST /essaytown/layout/place (place item from buildBag with bounds + overlap check)
     if (req.method === 'POST' && reqUrl === '/essaytown/layout/place') {
       const body = await readJsonBody(req);
       const itemId = String(body?.itemId || '').trim();
@@ -1966,11 +1971,28 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 400, { ok: false, error: 'Không thể đặt vật phẩm lên vùng đất chưa mở khóa.' });
         return true;
       }
-      const x = clampCoord(body?.x, 100, 1700, 900);
-      const y = clampCoord(body?.y, 110, 940, 520);
+      const isPlot = itemId === ESSAY_TOWN_PLOT_ITEM.id;
+      const fp = getEssayTownItemFootprint(isPlot ? 'plot' : 'placed', itemId);
+      const b = ESSAY_TOWN_WORLD_BOUNDS;
+      const x = clampCoord(body?.x, b.minX - 20, b.maxX, 900);
+      const y = clampCoord(body?.y, b.minY - 20, b.maxY, 520);
+      const check = validateEssayTownPlacement({
+        zoneId,
+        kind: isPlot ? 'plot' : 'placed',
+        id: itemId,
+        x,
+        y,
+        w: fp.w,
+        h: fp.h,
+        profile
+      });
+      if (!check.ok) {
+        sendJsonResponse(res, 400, { ok: false, code: 'INVALID_PLACEMENT', error: check.reason });
+        return true;
+      }
       const now = Date.now();
 
-      if (itemId === ESSAY_TOWN_PLOT_ITEM.id) {
+      if (isPlot) {
         if ((profile.plots || []).length >= 15) {
           sendJsonResponse(res, 400, { ok: false, error: 'Đã đạt giới hạn 15 thửa ruộng trên bản đồ.' });
           return true;
@@ -2019,7 +2041,7 @@ export async function handleEssayTownRequest({
       return true;
     }
 
-    // 13g. POST /essaytown/layout/move (drag-and-drop rearrange plot, placed item, building, resident, pasture)
+    // 13g. POST /essaytown/layout/move (drag-and-drop with bounds + overlap check)
     if (req.method === 'POST' && reqUrl === '/essaytown/layout/move') {
       const body = await readJsonBody(req);
       const kind = String(body?.kind || '').trim();
@@ -2028,12 +2050,19 @@ export async function handleEssayTownRequest({
         sendJsonResponse(res, 400, { ok: false, error: 'Thiếu mã vật thể cần di chuyển.' });
         return true;
       }
-      const x = clampCoord(body?.x, 100, 1700, 900);
-      const y = clampCoord(body?.y, 110, 940, 520);
+      const b = ESSAY_TOWN_WORLD_BOUNDS;
+      const x = clampCoord(body?.x, b.minX - 20, b.maxX, 900);
+      const y = clampCoord(body?.y, b.minY - 20, b.maxY, 520);
       if (kind === 'plot') {
         const pl = (profile.plots || []).find(p => p.id === id);
         if (!pl) {
           sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy thửa ruộng.' });
+          return true;
+        }
+        const fp = getEssayTownItemFootprint('plot', ESSAY_TOWN_PLOT_ITEM.id);
+        const check = validateEssayTownPlacement({ zoneId: pl.zoneId || 'zone_1', kind: 'plot', id: ESSAY_TOWN_PLOT_ITEM.id, x, y, w: fp.w, h: fp.h, profile, excludeKey: id });
+        if (!check.ok) {
+          sendJsonResponse(res, 400, { ok: false, code: 'INVALID_PLACEMENT', error: check.reason });
           return true;
         }
         pl.x = x;
@@ -2044,9 +2073,24 @@ export async function handleEssayTownRequest({
           sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy vật phẩm trang trí.' });
           return true;
         }
+        const fp = getEssayTownItemFootprint('placed', it.itemId);
+        const check = validateEssayTownPlacement({ zoneId: it.zoneId || 'zone_1', kind: 'placed', id: it.itemId, x, y, w: fp.w, h: fp.h, profile, excludeKey: id });
+        if (!check.ok) {
+          sendJsonResponse(res, 400, { ok: false, code: 'INVALID_PLACEMENT', error: check.reason });
+          return true;
+        }
         it.x = x;
         it.y = y;
-      } else if (['building', 'resident', 'pasture', 'deco'].includes(kind)) {
+      } else if (['starter', 'building', 'resident', 'pasture', 'deco'].includes(kind)) {
+        const starter = Object.values(ESSAY_TOWN_STARTER_HOUSES).find(h => h.id === id);
+        const defRect = starter || ESSAY_TOWN_DEFAULT_LAYOUT_RECTS[id];
+        const zoneId = defRect?.zoneId || 'zone_1';
+        const fp = getEssayTownItemFootprint(kind, id);
+        const check = validateEssayTownPlacement({ zoneId, kind, id, x, y, w: fp.w, h: fp.h, profile, excludeKey: id });
+        if (!check.ok) {
+          sendJsonResponse(res, 400, { ok: false, code: 'INVALID_PLACEMENT', error: check.reason });
+          return true;
+        }
         if (!profile.customPositions || typeof profile.customPositions !== 'object') {
           profile.customPositions = {};
         }

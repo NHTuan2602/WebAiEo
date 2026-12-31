@@ -148,25 +148,218 @@ export const ESSAY_TOWN_PLOT_ITEM = {
   label: 'Thửa Ruộng Mới',
   cost: 40,
   buildSeconds: 15,
-  maxExtraPlots: 10,
-  desc: 'Mua vào Túi Xây rồi đặt xuống bất kỳ vùng đất nào đã mở.',
-  sprite: 'plot_weeds',
-  w: 148,
-  h: 104
+  maxExtraPlots: 11,
+  desc: 'Ô đất không hàng rào, đặt sát cạnh nhau được (tối đa 12 ô).',
+  sprite: 'plot_soil_empty',
+  w: 128,
+  h: 80
 };
 
 export const ESSAY_TOWN_DEFAULT_PLOTS = [
-  { id: 'plot_1', zoneId: 'zone_1', x: 188, y: 558, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+  { id: 'plot_1', zoneId: 'zone_1', x: 256, y: 576, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
 ];
 
 export const ESSAY_TOWN_ZONE_STARTER_PLOTS = {
   zone_2: [
-    { id: 'z2_plot_1', zoneId: 'zone_2', x: 215, y: 615, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+    { id: 'z2_plot_1', zoneId: 'zone_2', x: 256, y: 608, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
   ],
   zone_3: [
-    { id: 'z3_plot_1', zoneId: 'zone_3', x: 210, y: 695, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+    { id: 'z3_plot_1', zoneId: 'zone_3', x: 256, y: 672, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
   ]
 };
+
+export const ESSAY_TOWN_STARTER_HOUSES = {
+  zone_1: { id: 'starter_house_z1', zoneId: 'zone_1', label: 'Nhà Chính Nông Trại', desc: 'Ngôi nhà khởi đầu của Vùng 1. Bấm để mở bài luận hiện tại.', sprite: 'starter_house_z1', x: 745, y: 315, w: 175, h: 170 },
+  zone_2: { id: 'starter_house_z2', zoneId: 'zone_2', label: 'Nhà Gỗ Đồi Thu', desc: 'Ngôi nhà khởi đầu của Vùng 2. Bấm để mở bài luận Đồi Thu.', sprite: 'starter_house_z2', x: 790, y: 330, w: 178, h: 172 },
+  zone_3: { id: 'starter_house_z3', zoneId: 'zone_3', label: 'Nhà Cảng Biển', desc: 'Ngôi nhà khởi đầu của Vùng 3. Bấm để mở bài luận Bến Cảng.', sprite: 'starter_house_z3', x: 820, y: 370, w: 178, h: 172 }
+};
+
+// Shared placement bounds, canonical rects & collision validation (Client + Server match 100%)
+export const ESSAY_TOWN_WORLD_BOUNDS = {
+  minX: 110,
+  maxX: 1690,
+  minY: 120,
+  maxY: 910
+};
+
+export const ESSAY_TOWN_RESERVED_OBSTACLES = {
+  zone_1: [
+    { id: 'z1_pond', x: 1020, y: 530, w: 280, h: 175 },
+    { id: 'z1_gate_truck', x: 815, y: 815, w: 280, h: 195 }
+  ],
+  zone_2: [
+    { id: 'z2_truck', x: 805, y: 792, w: 145, h: 130 }
+  ],
+  zone_3: [
+    { id: 'z3_ocean_top', x: 100, y: 80, w: 1600, h: 120 },
+    { id: 'z3_truck', x: 710, y: 775, w: 145, h: 130 }
+  ]
+};
+
+export const ESSAY_TOWN_DEFAULT_LAYOUT_RECTS = {
+  // Zone 1 factories
+  juice_factory: { zoneId: 'zone_1', x: 452, y: 248, w: 192, h: 191 },
+  can_factory: { zoneId: 'zone_1', x: 660, y: 288, w: 190, h: 186 },
+  bakery_factory: { zoneId: 'zone_1', x: 422, y: 432, w: 185, h: 186 },
+  dairy_factory: { zoneId: 'zone_1', x: 1190, y: 268, w: 185, h: 184 },
+  fries_factory: { zoneId: 'zone_1', x: 652, y: 638, w: 184, h: 174 },
+  candy_factory: { zoneId: 'zone_1', x: 1228, y: 695, w: 178, h: 168 },
+  tailor_factory: { zoneId: 'zone_1', x: 1408, y: 472, w: 176, h: 171 },
+  // Zone 2 & 3 landmarks
+  zone2_tea_house: { zoneId: 'zone_2', x: 350, y: 315, w: 295, h: 276 },
+  zone2_jam_house: { zoneId: 'zone_2', x: 1055, y: 365, w: 295, h: 275 },
+  zone3_cargo_ship: { zoneId: 'zone_3', x: 490, y: 155, w: 320, h: 335 },
+  zone3_harbor_market: { zoneId: 'zone_3', x: 1090, y: 475, w: 296, h: 290 },
+  // Residents (zone_1)
+  res_milo: { zoneId: 'zone_1', x: 525, y: 808, w: 152, h: 169 },
+  res_pip: { zoneId: 'zone_1', x: 1088, y: 742, w: 148, h: 141 },
+  res_bina: { zoneId: 'zone_1', x: 1412, y: 642, w: 146, h: 157 },
+  res_barnaby: { zoneId: 'zone_1', x: 1574, y: 602, w: 142, h: 139 },
+  res_flora: { zoneId: 'zone_1', x: 1405, y: 782, w: 140, h: 144 },
+  // Pastures (zone_1)
+  pasture_chicken: { zoneId: 'zone_1', x: 952, y: 96, w: 150, h: 109 },
+  pasture_cow: { zoneId: 'zone_1', x: 1122, y: 138, w: 162, h: 108 },
+  pasture_sheep: { zoneId: 'zone_1', x: 1032, y: 248, w: 150, h: 102 }
+};
+
+export function getEssayTownItemFootprint(kind, id) {
+  if (kind === 'plot' || id === ESSAY_TOWN_PLOT_ITEM.id) {
+    return { w: ESSAY_TOWN_PLOT_ITEM.w, h: ESSAY_TOWN_PLOT_ITEM.h, padX: 14, padY: 12 };
+  }
+  if (kind === 'starter') {
+    const sh = Object.values(ESSAY_TOWN_STARTER_HOUSES).find(h => h.id === id) || ESSAY_TOWN_STARTER_HOUSES.zone_1;
+    return { w: sh.w, h: sh.h, padX: 18, padY: 20 };
+  }
+  if (ESSAY_TOWN_DEFAULT_LAYOUT_RECTS[id]) {
+    const r = ESSAY_TOWN_DEFAULT_LAYOUT_RECTS[id];
+    return { w: r.w, h: r.h, padX: 22, padY: 24 };
+  }
+  const deco = ESSAY_TOWN_DECORATIONS.find(d => d.id === id);
+  if (deco) {
+    return { w: deco.w || 100, h: deco.h || 90, padX: 12, padY: 14 };
+  }
+  return { w: 110, h: 90, padX: 12, padY: 12 };
+}
+
+export function snapEssayTownCoord(x, y, isPlot = false) {
+  if (isPlot) {
+    return {
+      x: Math.round(Number(x) / 64) * 64,
+      y: Math.round(Number(y) / 32) * 32
+    };
+  }
+  return {
+    x: Math.round(Number(x) / 20) * 20,
+    y: Math.round(Number(y) / 20) * 20
+  };
+}
+
+function rectsOverlap(a, b) {
+  return a.x1 < b.x2 && a.x2 > b.x1 && a.y1 < b.y2 && a.y2 > b.y1;
+}
+
+function toInnerBox(x, y, w, h, padX, padY) {
+  return { x1: x + padX, y1: y + padY, x2: x + w - padX, y2: y + h - padY };
+}
+
+export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed', id = '', x, y, w, h, profile = null, excludeKey = '' }) {
+  const numX = Number(x);
+  const numY = Number(y);
+  const numW = Number(w) || 120;
+  const numH = Number(h) || 90;
+  if (!Number.isFinite(numX) || !Number.isFinite(numY)) {
+    return { ok: false, reason: 'Tọa độ không hợp lệ.' };
+  }
+  const b = ESSAY_TOWN_WORLD_BOUNDS;
+  if (numX < b.minX || numY < b.minY || numX + numW > b.maxX || numY + numH > b.maxY) {
+    return { ok: false, reason: 'Không được đặt lấn ra ngoài ranh giới bản đồ!' };
+  }
+  const fp = getEssayTownItemFootprint(kind, id);
+  const box = toInnerBox(numX, numY, numW, numH, fp.padX, fp.padY);
+
+  // Check reserved obstacles (pond, archway/truck, ocean)
+  const obstacles = ESSAY_TOWN_RESERVED_OBSTACLES[zoneId] || [];
+  for (const obs of obstacles) {
+    if (rectsOverlap(box, toInnerBox(obs.x, obs.y, obs.w, obs.h, 8, 8))) {
+      return { ok: false, reason: 'Vị trí bị vướng hồ nước, cổng thị trấn hoặc biển!' };
+    }
+  }
+
+  if (!profile) return { ok: true };
+  const customPos = profile.customPositions || {};
+  const ex = String(excludeKey || '');
+
+  // Starter house of this zone
+  const starter = ESSAY_TOWN_STARTER_HOUSES[zoneId];
+  if (starter && starter.id !== ex) {
+    const pos = customPos[starter.id] || { x: starter.x, y: starter.y };
+    const sfp = getEssayTownItemFootprint('starter', starter.id);
+    if (rectsOverlap(box, toInnerBox(pos.x, pos.y, starter.w, starter.h, sfp.padX, sfp.padY))) {
+      return { ok: false, reason: `Trùng vị trí với ${starter.label}!` };
+    }
+  }
+
+  // Interactive plots in this zone
+  for (const pl of (profile.plots || [])) {
+    if ((pl.zoneId || 'zone_1') !== zoneId || pl.id === ex) continue;
+    const pfp = getEssayTownItemFootprint('plot', ESSAY_TOWN_PLOT_ITEM.id);
+    if (rectsOverlap(box, toInnerBox(pl.x, pl.y, pfp.w, pfp.h, pfp.padX, pfp.padY))) {
+      return { ok: false, reason: 'Bị chồng lên một thửa ruộng khác!' };
+    }
+  }
+
+  // User placed decorations in this zone
+  for (const it of (profile.placedItems || [])) {
+    if ((it.zoneId || 'zone_1') !== zoneId || it.uid === ex) continue;
+    const dfp = getEssayTownItemFootprint('placed', it.itemId);
+    if (rectsOverlap(box, toInnerBox(it.x, it.y, dfp.w, dfp.h, dfp.padX, dfp.padY))) {
+      return { ok: false, reason: 'Bị chồng lên vật trang trí khác!' };
+    }
+  }
+
+  // Built factories
+  for (const fid of (profile.unlockedFactories || [])) {
+    if (fid === ex) continue;
+    const def = ESSAY_TOWN_DEFAULT_LAYOUT_RECTS[fid];
+    if (!def || def.zoneId !== zoneId) continue;
+    const pos = customPos[fid] || { x: def.x, y: def.y };
+    const ffp = getEssayTownItemFootprint('building', fid);
+    if (rectsOverlap(box, toInnerBox(pos.x, pos.y, def.w, def.h, ffp.padX, ffp.padY))) {
+      return { ok: false, reason: 'Bị chồng lên nhà máy đã xây!' };
+    }
+  }
+
+  // Joined residents
+  for (const rid of (profile.unlockedResidents || [])) {
+    if (rid === ex) continue;
+    const def = ESSAY_TOWN_DEFAULT_LAYOUT_RECTS[rid];
+    if (!def || def.zoneId !== zoneId) continue;
+    const pos = customPos[rid] || { x: def.x, y: def.y };
+    const rfp = getEssayTownItemFootprint('resident', rid);
+    if (rectsOverlap(box, toInnerBox(pos.x, pos.y, def.w, def.h, rfp.padX, rfp.padY))) {
+      return { ok: false, reason: 'Bị chồng lên nhà cư dân!' };
+    }
+  }
+
+  // Owned pastures (zone_1)
+  if (zoneId === 'zone_1') {
+    const liv = profile.livestock || {};
+    for (const animalKey of ['chicken', 'cow', 'sheep']) {
+      if (Number(liv[animalKey] || 0) <= 0) continue;
+      const pk = `pasture_${animalKey}`;
+      if (pk === ex) continue;
+      const def = ESSAY_TOWN_DEFAULT_LAYOUT_RECTS[pk];
+      if (!def) continue;
+      const pos = customPos[pk] || { x: def.x, y: def.y };
+      const afp = getEssayTownItemFootprint('pasture', pk);
+      if (rectsOverlap(box, toInnerBox(pos.x, pos.y, def.w, def.h, afp.padX, afp.padY))) {
+        return { ok: false, reason: 'Bị chồng lên chuồng vật nuôi!' };
+      }
+    }
+  }
+
+  return { ok: true };
+}
 
 export const ESSAY_TOWN_WARDROBE = {
   skins: [
@@ -1684,10 +1877,10 @@ export const ESSAY_TOWN_GUIDED_TUTORIAL = [
     id: 'click_factory',
     step: 1,
     total: 5,
-    title: 'Bước 1: Mở Nhà máy Nước ép',
+    title: 'Bước 1: Mở Nhà Chính Nông Trại',
     speaker: 'Mèo Milo (Hướng dẫn)',
-    message: 'Chào bạn mới! Mình là Milo. Nhấn vào Nhà máy Nước ép đang phát sáng vàng trên bản đồ để mở Bài luận đầu tiên nhé!',
-    ctaLabel: 'Mở Nhà máy Nước ép'
+    message: 'Chào bạn mới! Mình là Milo. Nhấn vào Nhà Chính Nông Trại đang phát sáng vàng trên bản đồ để mở Bài luận đầu tiên nhé!',
+    ctaLabel: 'Mở Bài luận đầu tiên'
   },
   {
     id: 'translate_first',

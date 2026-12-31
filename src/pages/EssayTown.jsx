@@ -29,6 +29,7 @@ import {
 } from '../constants/essayTownData';
 import EssayTownIsoMap, { ChibiAvatarSvg } from '../components/essaytown/EssayTownIsoMap';
 import EssayTownShopPanel from '../components/essaytown/EssayTownShopPanel';
+import { ESSAY_TOWN_SPRITES } from '../components/essaytown/essayTownSprites';
 import EssayTownTranslationPanel from '../components/essaytown/EssayTownTranslationPanel';
 import EssayTownTutorialOverlay from '../components/essaytown/EssayTownTutorialOverlay';
 import {
@@ -209,7 +210,7 @@ export default function EssayTown({
   const activeProg = activeEssay?.progress || { scoredCount: 0, total: 8, allDone: false, delivered: false };
   const canDeliverActive = Boolean(activeEssay?.unlocked && activeProg.allDone && !activeProg.delivered);
   const activeTutStep = tutorialStep !== null && !visitingTown ? ESSAY_TOWN_GUIDED_TUTORIAL[tutorialStep] : null;
-  const tutorialTarget = activeTutStep?.id === 'click_factory' ? 'juice_factory' : null;
+  const tutorialTarget = activeTutStep?.id === 'click_factory' ? 'starter_house_z1' : null;
   const dockElevated = activeTutStep?.id === 'translate_first' || activeTutStep?.id === 'explain_phases';
   const shopElevated = activeTutStep?.id === 'open_shop';
 
@@ -764,12 +765,19 @@ export default function EssayTown({
           onCancelPlace={() => setPlacingItemId(null)}
           onCollectFactory={handleCollectFactory}
           onHarvestPlot={handleHarvestPlot}
+          onInvalidPlacement={(msg) => notify(msg, 'error')}
           onMoveLayout={handleMoveLayout}
           onPlaceItem={handlePlaceItem}
           onPlantPlot={handlePlantPlot}
           onSelectBuilding={(b) => focusEssayInDock(b.essayId)}
           onSelectResident={(r) => focusEssayInDock(r.essayId)}
           onSelectShop={(t) => openShopHandler(t || 'seeds')}
+          onSelectStarterHouse={(zoneId) => {
+            const target = essays.find(e => e.zoneId === zoneId && e.unlocked && !e.delivered)
+              || essays.find(e => e.zoneId === zoneId)
+              || essays[0];
+            if (target) focusEssayInDock(target.id);
+          }}
           onSelectTruck={() => {
             if (canDeliverActive) handleDeliverOrder(activeEssay.id);
             else openShopHandler('market');
@@ -780,10 +788,10 @@ export default function EssayTown({
         />
       </div>
 
-      {/* BOTTOM FLOATING ZONE SWITCHER (V1 Nông Trại / V2 Đồi Thu / V3 Bến Cảng / V4 Anh Đào) */}
+      {/* TOP-LEFT ZONE SWITCHER (never overlaps archway, truck, or bottom dock pill!) */}
       <div
         data-testid="essaytown-zone-switcher"
-        className={`absolute ${!dockOpen && !visitingTown ? 'bottom-[62px]' : 'bottom-3'} ${dockOpen && !visitingTown ? 'md:left-[calc(50%-210px)] max-md:left-1/2' : 'left-1/2'} -translate-x-1/2 z-20 flex items-center gap-1 p-1 rounded-2xl bg-[#fff9ec] border-2 border-[#4e342e] shadow-[0_4px_0_rgba(78,52,46,0.28)] max-w-[96vw] overflow-x-auto`}
+        className="absolute top-[56px] left-3 z-20 flex items-center gap-1 p-1 rounded-2xl bg-[#fff9ec] border-2 border-[#4e342e] shadow-[0_3px_0_rgba(78,52,46,0.24)] max-w-[calc(100vw-24px)] overflow-x-auto"
         style={{ backgroundColor: 'rgba(255, 249, 236, 0.96)' }}
       >
         {ESSAY_TOWN_ZONES.map(z => {
@@ -1165,6 +1173,17 @@ export default function EssayTown({
                 profile={profile}
                 onBuyItem={handleBuyShopItem}
                 onOpenBag={() => setActiveModal('bag')}
+                onOpenEssay={(essayId) => {
+                  setActiveModal(null);
+                  focusEssayInDock(essayId);
+                }}
+                onPlaceFromShop={(itemId) => {
+                  setActiveModal(null);
+                  setMoveMode(false);
+                  setPlacingItemId(itemId);
+                  setDockOpen(false);
+                  notify('Chạm vào vị trí hợp lệ (khung xanh) trên bản đồ để đặt.');
+                }}
                 onSellProduct={handleSellProduct}
               />
             )}
@@ -1176,7 +1195,7 @@ export default function EssayTown({
                     <p className="text-[#795548]">Mua thêm Thửa Ruộng Mới, Hồ Nước Nhỏ hoặc Trang Trí trong Cửa Hàng để tự đặt lên bản đồ.</p>
                     <button
                       type="button"
-                      onClick={() => { setShopTab('deco'); setActiveModal('shop'); }}
+                      onClick={() => { setShopTab('build'); setActiveModal('shop'); }}
                       className="px-4 py-2 rounded-xl bg-[#fde047] border-2 border-[#4e342e] font-extrabold"
                     >
                       Mở Cửa Hàng Xây Dựng
@@ -1184,27 +1203,37 @@ export default function EssayTown({
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {buildBagEntries.map(entry => (
-                      <div key={entry.itemId} className="p-3 rounded-xl bg-white border-2 border-[#4e342e]/25 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="font-extrabold text-sm">{entry.label} <span className="text-[#0369a1]">x{entry.qty}</span></p>
-                          <p className="text-[#6d4c41]">{entry.desc} · Xây {entry.buildSeconds}s</p>
+                    {buildBagEntries.map(entry => {
+                      const thumb = entry.itemId === ESSAY_TOWN_PLOT_ITEM.id
+                        ? ESSAY_TOWN_SPRITES.plot_soil_empty
+                        : ESSAY_TOWN_SPRITES[entry.itemId];
+                      return (
+                        <div key={entry.itemId} className="p-3 rounded-xl bg-white border-2 border-[#4e342e]/25 flex items-center justify-between gap-2.5">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-[52px] h-[52px] shrink-0 rounded-xl bg-[#fef6e4] border border-[#4e342e]/20 flex items-center justify-center p-1 overflow-hidden">
+                              {thumb && <img src={thumb} alt={entry.label} className="w-full h-full object-contain" />}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-extrabold text-sm">{entry.label} <span className="text-[#0369a1]">x{entry.qty}</span></p>
+                              <p className="text-[#6d4c41]">{entry.desc} · Xây {entry.buildSeconds}s</p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveModal(null);
+                              setMoveMode(false);
+                              setPlacingItemId(entry.itemId);
+                              setDockOpen(false);
+                              notify(`Chạm vị trí hợp lệ (khung xanh) trên bản đồ để đặt ${entry.label}.`);
+                            }}
+                            className="shrink-0 px-3 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] border-2 border-[#14532d] text-white font-extrabold"
+                          >
+                            Đặt lên bản đồ
+                          </button>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveModal(null);
-                            setMoveMode(false);
-                            setPlacingItemId(entry.itemId);
-                            setDockOpen(false);
-                            notify(`Chạm vào vị trí bất kỳ trên bản đồ để đặt ${entry.label}.`);
-                          }}
-                          className="shrink-0 px-3 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] border-2 border-[#14532d] text-white font-extrabold"
-                        >
-                          Đặt lên bản đồ
-                        </button>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
