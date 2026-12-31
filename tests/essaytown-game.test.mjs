@@ -237,6 +237,7 @@ test('EssayTown v2 LIVE RBAC lock, super-admin toggle & reset-test', async () =>
     assert.equal(aUnlockAll.json.profile.unlockedZones.length, 3);
     assert.equal(aUnlockAll.json.profile.completedEssays.length, 16);
     assert.equal(aUnlockAll.json.profile.tutorialDone, true);
+    assert.ok(aUnlockAll.json.profile.placedItems.length >= 10, 'Test Full should showcase curated decorations');
     assert.ok(aUnlockAll.json.profile.coins >= 9999);
 
     const aResetBack = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/reset-test', {
@@ -246,6 +247,11 @@ test('EssayTown v2 LIVE RBAC lock, super-admin toggle & reset-test', async () =>
     assert.equal(aResetBack.status, 200);
     assert.equal(aResetBack.json.profile.townLevel, 1);
     assert.equal(aResetBack.json.profile.tutorialDone, false);
+    assert.equal(aResetBack.json.profile.plots.length, 1, 'Reset Lv.1 should keep only 1 starter empty plot');
+    assert.equal(aResetBack.json.profile.placedItems.length, 0, 'Reset Lv.1 should clear all placed decorations');
+    assert.equal(aResetBack.json.profile.unlockedFactories.length, 0, 'Reset Lv.1 should clear all factories');
+    assert.equal(aResetBack.json.profile.unlockedResidents.length, 0, 'Reset Lv.1 should clear all residents');
+    assert.equal(aResetBack.json.profile.decorations.length, 0, 'Reset Lv.1 should clear decorations');
 
     // Guided tutorial completion persists cleanly
     const tutDone = await httpJson(srv.baseUrl, '/api/sync/essaytown/tutorial/complete', {
@@ -501,6 +507,7 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.ok(mapSrc.includes('etArchSignPath'), 'EssayTownIsoMap.jsx must curve ESSAYTOWN text along wooden plank');
   assert.ok(mapSrc.includes('animateMotion'), 'EssayTownIsoMap.jsx must animate pond duck/butterflies');
   assert.ok(mapSrc.includes('type="scale"'), 'EssayTownIsoMap.jsx must horizontally flip duck on return leg');
+  assert.ok(mapSrc.includes('EmptyFencedLot'), 'EssayTownIsoMap.jsx must render empty fenced lots for unbuilt areas');
   assert.ok(mapSrc.includes('clampCam'), 'EssayTownIsoMap.jsx must clamp camera pan/zoom to prevent green void borders');
   assert.ok(mapSrc.includes('CropWateringActionFx'), 'EssayTownIsoMap.jsx must animate farmer watering crops');
   assert.ok(mapSrc.includes('EggCollectActionFx'), 'EssayTownIsoMap.jsx must animate egg collection');

@@ -1219,6 +1219,35 @@ export async function handleEssayTownRequest({
         }
         ensureZoneStarterPlots(profile, 'zone_2');
         ensureZoneStarterPlots(profile, 'zone_3');
+        const extraTestPlots = [
+          { id: 'plot_2', zoneId: 'zone_1', x: 186, y: 678, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+          { id: 'plot_3', zoneId: 'zone_1', x: 342, y: 648, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+          { id: 'z2_plot_2', zoneId: 'zone_2', x: 1285, y: 645, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+          { id: 'z3_plot_2', zoneId: 'zone_3', x: 1435, y: 695, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+        ];
+        const existingPlotIds = new Set(profile.plots.map(p => p.id));
+        for (const tp of extraTestPlots) {
+          if (!existingPlotIds.has(tp.id) && profile.plots.length < 15) {
+            profile.plots.push({ ...tp });
+          }
+        }
+        if (!Array.isArray(profile.placedItems) || profile.placedItems.length === 0) {
+          profile.placedItems = [
+            { uid: 'qa_z1_wind', itemId: 'deco_windmill', zoneId: 'zone_1', x: 722, y: 78, readyBuildAtMs: 0 },
+            { uid: 'qa_z1_fount', itemId: 'deco_fountain', zoneId: 'zone_1', x: 1088, y: 392, readyBuildAtMs: 0 },
+            { uid: 'qa_z1_flow', itemId: 'deco_flower_bed', zoneId: 'zone_1', x: 604, y: 492, readyBuildAtMs: 0 },
+            { uid: 'qa_z1_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_1', x: 1002, y: 492, readyBuildAtMs: 0 },
+            { uid: 'qa_z2_wind', itemId: 'deco_windmill', zoneId: 'zone_2', x: 815, y: 135, readyBuildAtMs: 0 },
+            { uid: 'qa_z2_gaz', itemId: 'deco_picnic_gazebo', zoneId: 'zone_2', x: 665, y: 595, readyBuildAtMs: 0 },
+            { uid: 'qa_z2_flow', itemId: 'deco_flower_bed', zoneId: 'zone_2', x: 540, y: 672, readyBuildAtMs: 0 },
+            { uid: 'qa_z2_lamp', itemId: 'deco_street_lamp', zoneId: 'zone_2', x: 838, y: 548, readyBuildAtMs: 0 },
+            { uid: 'qa_z2_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_2', x: 918, y: 668, readyBuildAtMs: 0 },
+            { uid: 'qa_z3_fount', itemId: 'deco_fountain', zoneId: 'zone_3', x: 765, y: 558, readyBuildAtMs: 0 },
+            { uid: 'qa_z3_gaz', itemId: 'deco_picnic_gazebo', zoneId: 'zone_3', x: 365, y: 585, readyBuildAtMs: 0 },
+            { uid: 'qa_z3_lamp', itemId: 'deco_street_lamp', zoneId: 'zone_3', x: 928, y: 502, readyBuildAtMs: 0 },
+            { uid: 'qa_z3_pond', itemId: 'deco_pond', zoneId: 'zone_3', x: 1255, y: 745, readyBuildAtMs: 0 }
+          ];
+        }
         const now = Date.now();
         for (const pl of profile.plots) pl.readyBuildAtMs = 0;
         for (const it of profile.placedItems) it.readyBuildAtMs = 0;

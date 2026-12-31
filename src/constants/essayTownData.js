@@ -148,7 +148,7 @@ export const ESSAY_TOWN_PLOT_ITEM = {
   label: 'Thửa Ruộng Mới',
   cost: 40,
   buildSeconds: 15,
-  maxExtraPlots: 8,
+  maxExtraPlots: 10,
   desc: 'Mua vào Túi Xây rồi đặt xuống bất kỳ vùng đất nào đã mở.',
   sprite: 'plot_weeds',
   w: 148,
@@ -156,19 +156,15 @@ export const ESSAY_TOWN_PLOT_ITEM = {
 };
 
 export const ESSAY_TOWN_DEFAULT_PLOTS = [
-  { id: 'plot_1', zoneId: 'zone_1', x: 188, y: 558, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-  { id: 'plot_2', zoneId: 'zone_1', x: 186, y: 678, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-  { id: 'plot_3', zoneId: 'zone_1', x: 342, y: 648, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+  { id: 'plot_1', zoneId: 'zone_1', x: 188, y: 558, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
 ];
 
 export const ESSAY_TOWN_ZONE_STARTER_PLOTS = {
   zone_2: [
-    { id: 'z2_plot_1', zoneId: 'zone_2', x: 215, y: 615, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-    { id: 'z2_plot_2', zoneId: 'zone_2', x: 1285, y: 645, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+    { id: 'z2_plot_1', zoneId: 'zone_2', x: 215, y: 615, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
   ],
   zone_3: [
-    { id: 'z3_plot_1', zoneId: 'zone_3', x: 210, y: 695, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-    { id: 'z3_plot_2', zoneId: 'zone_3', x: 1435, y: 695, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+    { id: 'z3_plot_1', zoneId: 'zone_3', x: 210, y: 695, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
   ]
 };
 

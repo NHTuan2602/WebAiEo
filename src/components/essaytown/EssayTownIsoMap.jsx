@@ -257,6 +257,88 @@ function TimerPill({ cx, cy, label, color = '#1e293b' }) {
   );
 }
 
+// Clean cleared construction/pasture plot with wooden fence posts & corner sign
+function EmptyFencedLot({ x, y, w, h, level = null, highlight = false, kind = 'factory' }) {
+  const cx = x + w / 2;
+  const cy = y + h * 0.62;
+  const rx = w * 0.41;
+  const ry = Math.min(48, h * 0.25);
+  const top = { x: cx, y: cy - ry };
+  const right = { x: cx + rx, y: cy };
+  const bottom = { x: cx, y: cy + ry };
+  const left = { x: cx - rx, y: cy };
+  const postH = 15;
+  const gateL = { x: cx - rx * 0.24, y: cy + ry * 0.76 };
+  const gateR = { x: cx + rx * 0.24, y: cy + ry * 0.76 };
+  const posts = [
+    top,
+    { x: (top.x + right.x) / 2, y: (top.y + right.y) / 2 },
+    right,
+    { x: (right.x + bottom.x) / 2, y: (right.y + bottom.y) / 2 },
+    gateR,
+    gateL,
+    { x: (left.x + bottom.x) / 2, y: (left.y + bottom.y) / 2 },
+    left,
+    { x: (top.x + left.x) / 2, y: (top.y + left.y) / 2 }
+  ];
+  const signText = kind === 'pasture' ? '+' : (level ? `Lv.${level}` : '+');
+  const patchFill = highlight
+    ? 'rgba(250, 224, 130, 0.56)'
+    : kind === 'pasture'
+      ? 'rgba(196, 214, 146, 0.45)'
+      : 'rgba(222, 206, 152, 0.56)';
+  return (
+    <g>
+      <polygon
+        points={`${top.x},${top.y} ${right.x},${right.y} ${bottom.x},${bottom.y} ${left.x},${left.y}`}
+        fill={patchFill}
+        stroke={highlight ? '#d97706' : '#8d6e63'}
+        strokeWidth={highlight ? 2.6 : 1.8}
+        strokeDasharray="6 5"
+      />
+      {/* Back wooden rails */}
+      <path
+        d={`M${left.x},${left.y - 5} L${top.x},${top.y - 5} L${right.x},${right.y - 5} M${left.x},${left.y - 10} L${top.x},${top.y - 10} L${right.x},${right.y - 10}`}
+        fill="none"
+        stroke={P.fenceWood}
+        strokeWidth="3.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d={`M${left.x},${left.y - 10} L${top.x},${top.y - 10} L${right.x},${right.y - 10}`}
+        fill="none"
+        stroke={P.outline}
+        strokeWidth="1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        opacity="0.55"
+      />
+      {/* Front side rails with open gate gap */}
+      <path
+        d={`M${left.x},${left.y - 5} L${gateL.x},${gateL.y - 5} M${left.x},${left.y - 10} L${gateL.x},${gateL.y - 10} M${gateR.x},${gateR.y - 5} L${right.x},${right.y - 5} M${gateR.x},${gateR.y - 10} L${right.x},${right.y - 10}`}
+        fill="none"
+        stroke={P.fenceWood}
+        strokeWidth="3.2"
+        strokeLinecap="round"
+      />
+      {/* Wooden fence posts */}
+      {posts.map((pt, i) => (
+        <g key={i}>
+          <rect x={pt.x - 2.6} y={pt.y - postH} width="5.2" height={postH + 2} rx="1.4" fill="#c89460" stroke={P.outline} strokeWidth="1.2" />
+          <line x1={pt.x - 2} y1={pt.y - postH + 2} x2={pt.x + 2} y2={pt.y - postH + 2} stroke="#f3d5a5" strokeWidth="1.1" />
+        </g>
+      ))}
+      {/* Corner wooden lot signpost */}
+      <g transform={`translate(${gateR.x + 14}, ${gateR.y - 12})`} style={{ pointerEvents: 'none' }}>
+        <rect x="-2" y="0" width="4" height="14" rx="1" fill="#8d6e63" stroke={P.outline} strokeWidth="1.1" />
+        <rect x="-18" y="-14" width="36" height="17" rx="4" fill={highlight ? '#fef08a' : '#fff3d8'} stroke={P.outline} strokeWidth="1.5" />
+        <text x="0" y="-2" textAnchor="middle" fontSize="9.5" fontWeight="900" fill={P.outline}>{signText}</text>
+      </g>
+    </g>
+  );
+}
+
 function FactoryCogwheel({ cx, cy }) {
   return (
     <g transform={`translate(${cx}, ${cy})`} style={{ pointerEvents: 'none' }}>
@@ -731,16 +813,26 @@ export default function EssayTownIsoMap({
             className={isTutorialSpotlight ? 'et-pulse-ring' : ''}
           />
         )}
-        <g className={lay.isBoat ? 'et-boat-bob' : (isBuilt ? 'et-factory-work' : '')}>
-          <IsoSpriteOrFallback
-            spriteKey={lay.sprite}
-            x={lay.x}
-            y={lay.y}
-            width={lay.w}
-            height={lay.h}
-            opacity={isBuilt ? 1 : (isActiveTarget || isTutorialSpotlight ? 0.94 : 0.72)}
-            style={{ filter: isBuilt ? 'none' : (isActiveTarget || isTutorialSpotlight ? 'none' : 'grayscale(0.42)') }}
-          />
+        <g className={isBuilt ? (lay.isBoat ? 'et-boat-bob' : 'et-factory-work') : ''}>
+          {isBuilt ? (
+            <IsoSpriteOrFallback
+              spriteKey={lay.sprite}
+              x={lay.x}
+              y={lay.y}
+              width={lay.w}
+              height={lay.h}
+            />
+          ) : (
+            <EmptyFencedLot
+              x={lay.x}
+              y={lay.y}
+              w={lay.w}
+              h={lay.h}
+              level={b.level}
+              highlight={isActiveTarget || isTutorialSpotlight}
+              kind="factory"
+            />
+          )}
         </g>
         {isBuilt && (
           <g style={{ pointerEvents: 'none' }}>
@@ -969,32 +1061,24 @@ export default function EssayTownIsoMap({
               </g>
             </g>
 
-            {/* Fixed landmark decorations (draggable in Move Mode) */}
-            {['deco_windmill', 'deco_fountain'].map(decoId => {
+            {/* Fallback decorations when visiting NPC demo towns with decorationsOwned */}
+            {isVisitMode && placedItems.length === 0 && (town?.decorationsOwned || []).map(decoId => {
               const d = ESSAY_TOWN_DECORATIONS.find(x => x.id === decoId);
               if (!d) return null;
-              const pos = getItemPos(d.id, d.x, d.y);
               return (
-                <g
-                  key={d.id}
-                  className={moveMode ? 'cursor-move' : 'cursor-pointer'}
-                  onPointerDown={e => startMovingEntity(e, 'deco', d.id, d.w || 100, d.h || 100, pos.x, pos.y)}
-                  onClick={handleSpriteClick(() => !isVisitMode && onSelectShop?.('deco'))}
-                  onMouseEnter={e => showTip(d.label, 'Mở Cửa Hàng Xây Dựng & Trang Trí', e)}
-                  onMouseLeave={hideTip}
-                >
-                  <IsoSpriteOrFallback spriteKey={d.id} x={pos.x} y={pos.y} width={d.w || 100} height={d.h || 100} />
-                </g>
+                <IsoSpriteOrFallback key={`npc_${d.id}`} spriteKey={d.id} x={d.x} y={d.y} width={d.w || 100} height={d.h || 100} />
               );
             })}
 
             {/* Interactive Zone 1 Plots */}
             {zonePlots.map(renderInteractivePlot)}
 
-            {/* Ambient farmer watering next to first plot */}
-            <CropWateringActionFx x={288} y={608} />
+            {/* Ambient farmer watering only when a plot is planted or a factory exists */}
+            {(zonePlots.some(p => Boolean(p.seedId)) || unlockedFactories.size > 0) && (
+              <CropWateringActionFx x={288} y={608} />
+            )}
 
-            {/* Pastures */}
+            {/* Pastures: empty wooden fence until player buys animals */}
             {PASTURE_LAYOUT.map(pt => {
               const count = Number(livestock[pt.id] || 0);
               const pos = getItemPos(`pasture_${pt.id}`, pt.x, pt.y);
@@ -1002,14 +1086,16 @@ export default function EssayTownIsoMap({
                 <g
                   key={pt.id}
                   className={moveMode ? 'cursor-move' : 'cursor-pointer'}
-                  opacity={count > 0 ? 1 : 0.72}
-                  style={{ filter: count > 0 ? 'none' : 'grayscale(0.28)' }}
                   onPointerDown={e => startMovingEntity(e, 'pasture', `pasture_${pt.id}`, pt.w, pt.h, pos.x, pos.y)}
                   onClick={handleSpriteClick(() => !isVisitMode && onSelectShop?.('seeds'))}
-                  onMouseEnter={e => showTip(pt.label, isVisitMode ? `Số lượng: ${count}` : `Hiện nuôi: ${count} con (bấm mua thêm)`, e)}
+                  onMouseEnter={e => showTip(pt.label, count > 0 ? (isVisitMode ? `Số lượng: ${count}` : `Hiện nuôi: ${count} con (bấm mua thêm)`) : 'Bãi trống (bấm mua vật nuôi)', e)}
                   onMouseLeave={hideTip}
                 >
-                  <IsoSpriteOrFallback spriteKey={pt.sprite} x={pos.x} y={pos.y} width={pt.w} height={pt.h} />
+                  {count > 0 ? (
+                    <IsoSpriteOrFallback spriteKey={pt.sprite} x={pos.x} y={pos.y} width={pt.w} height={pt.h} />
+                  ) : (
+                    <EmptyFencedLot x={pos.x} y={pos.y} w={pt.w} h={pt.h} kind="pasture" />
+                  )}
                 </g>
               );
             })}
@@ -1061,15 +1147,25 @@ export default function EssayTownIsoMap({
                     />
                   )}
                   <g className={isJoined ? 'et-bob-slow' : ''}>
-                    <IsoSpriteOrFallback
-                      spriteKey={lay.sprite}
-                      x={lay.x}
-                      y={lay.y}
-                      width={lay.w}
-                      height={lay.h}
-                      opacity={isJoined ? 1 : (isActiveTarget ? 0.9 : 0.65)}
-                      style={{ filter: isJoined ? 'none' : (isActiveTarget ? 'saturate(0.88)' : 'grayscale(0.42)') }}
-                    />
+                    {isJoined ? (
+                      <IsoSpriteOrFallback
+                        spriteKey={lay.sprite}
+                        x={lay.x}
+                        y={lay.y}
+                        width={lay.w}
+                        height={lay.h}
+                      />
+                    ) : (
+                      <EmptyFencedLot
+                        x={lay.x}
+                        y={lay.y}
+                        w={lay.w}
+                        h={lay.h}
+                        level={r.level}
+                        highlight={isActiveTarget}
+                        kind="resident"
+                      />
+                    )}
                   </g>
                   <StatusBubble cx={lay.x + lay.w / 2} cy={lay.y - 6} variant={badge} />
                 </g>
@@ -1110,14 +1206,12 @@ export default function EssayTownIsoMap({
         {/* ========== ZONE 2: THUNG LŨNG ĐỒI CHÈ & NHO (MÙA THU) ========== */}
         {viewedZoneId === 'zone_2' && (
           <>
-            <IsoSpriteOrFallback spriteKey="deco_windmill" x={815} y={135} width={150} height={192} />
-            <IsoSpriteOrFallback spriteKey="pasture_sheep" x={1125} y={195} width={158} height={108} />
-            <WoolCollectActionFx x={1212} y={214} />
-            <IsoSpriteOrFallback spriteKey="deco_picnic_gazebo" x={665} y={595} width={142} height={142} />
-            <IsoSpriteOrFallback spriteKey="deco_flower_bed" x={540} y={672} width={104} height={78} />
-            <IsoSpriteOrFallback spriteKey="deco_street_lamp" x={838} y={548} width={60} height={92} />
-            <IsoSpriteOrFallback spriteKey="deco_wooden_bench" x={918} y={668} width={96} height={92} />
-            <IsoSpriteOrFallback spriteKey="deco_flower_bed" x={1025} y={718} width={104} height={78} />
+            {Number(livestock.sheep || 0) > 0 && (
+              <>
+                <IsoSpriteOrFallback spriteKey="pasture_sheep" x={1125} y={195} width={158} height={108} />
+                <WoolCollectActionFx x={1212} y={214} />
+              </>
+            )}
             <g
               className="cursor-pointer et-truck-idle"
               onClick={handleSpriteClick(() => !isVisitMode && onSelectShop?.('market'))}
@@ -1127,7 +1221,7 @@ export default function EssayTownIsoMap({
               <IsoSpriteOrFallback spriteKey="delivery_truck" x={805} y={792} width={140} height={134} />
             </g>
             {zonePlots.map(renderInteractivePlot)}
-            <CropWateringActionFx x={340} y={655} />
+            {zonePlots.some(p => Boolean(p.seedId)) && <CropWateringActionFx x={340} y={655} />}
             {zonePlacedItems.map(renderPlacedDecoration)}
             {ESSAY_TOWN_BUILDINGS.filter(b => b.zoneId === 'zone_2').map(b => renderFactoryGroup(b, ZONE2_LANDMARKS[b.id]))}
             <FallingParticles kind="autumn" />
@@ -1139,12 +1233,6 @@ export default function EssayTownIsoMap({
           <>
             <ellipse cx="640" cy="435" rx="95" ry="26" fill="none" stroke="#ffffff" strokeWidth="2.5" className="et-ripple" style={{ pointerEvents: 'none' }} />
             <ellipse cx="725" cy="465" rx="75" ry="20" fill="none" stroke="#e0f2fe" strokeWidth="2" className="et-ripple-delay" style={{ pointerEvents: 'none' }} />
-            <IsoSpriteOrFallback spriteKey="deco_fountain" x={765} y={558} width={112} height={82} />
-            <IsoSpriteOrFallback spriteKey="deco_picnic_gazebo" x={365} y={585} width={138} height={138} />
-            <IsoSpriteOrFallback spriteKey="deco_flower_bed" x={548} y={685} width={104} height={78} />
-            <IsoSpriteOrFallback spriteKey="deco_street_lamp" x={928} y={502} width={60} height={92} />
-            <IsoSpriteOrFallback spriteKey="deco_wooden_bench" x={968} y={645} width={96} height={92} />
-            <IsoSpriteOrFallback spriteKey="deco_flower_bed" x={1275} y={770} width={104} height={78} />
             <g
               className="cursor-pointer et-truck-idle"
               onClick={handleSpriteClick(() => !isVisitMode && onSelectShop?.('market'))}
@@ -1154,7 +1242,9 @@ export default function EssayTownIsoMap({
               <IsoSpriteOrFallback spriteKey="delivery_truck" x={710} y={775} width={140} height={134} />
             </g>
             {zonePlots.map(renderInteractivePlot)}
-            <EggCollectActionFx x={905} y={615} />
+            {(unlockedFactories.has('zone3_harbor_market') || Number(livestock.chicken || 0) > 0) && (
+              <EggCollectActionFx x={905} y={615} />
+            )}
             {zonePlacedItems.map(renderPlacedDecoration)}
             {ESSAY_TOWN_BUILDINGS.filter(b => b.zoneId === 'zone_3').map(b => renderFactoryGroup(b, ZONE3_LANDMARKS[b.id]))}
             <Seagull path={AMBIENT_PATHS.seagullA} dur="18s" />
