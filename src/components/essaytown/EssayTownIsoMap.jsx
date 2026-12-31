@@ -23,13 +23,17 @@ import {
   ESSAY_TOWN_DECORATIONS,
   ESSAY_TOWN_DEFAULT_PLOTS,
   ESSAY_TOWN_FACTORY_LEVELS,
+  ESSAY_TOWN_LIBRARY_LANDMARK,
+  ESSAY_TOWN_MAP_NODES,
   ESSAY_TOWN_PLOT_ITEM,
   ESSAY_TOWN_PRODUCTS,
   ESSAY_TOWN_RESIDENTS,
+  ESSAY_TOWN_RESOURCES,
   ESSAY_TOWN_SEEDS,
   ESSAY_TOWN_STARTER_HOUSES,
   ESSAY_TOWN_WARDROBE,
   ESSAY_TOWN_ZONES,
+  formatGrowDuration,
   snapEssayTownCoord,
   validateEssayTownPlacement
 } from '../../constants/essayTownData';
@@ -186,7 +190,10 @@ const ZONE1_FACTORIES = {
   dairy_factory: { x: 1190, y: 268, w: 185, h: 184, sprite: 'factory_dairy', worker: 'worker_basket', wx: 144, wy: 116 },
   fries_factory: { x: 652, y: 638, w: 184, h: 174, sprite: 'factory_fries', worker: 'worker_chef', wx: 142, wy: 112 },
   candy_factory: { x: 1228, y: 695, w: 178, h: 168, sprite: 'factory_candy', worker: 'worker_basket', wx: 138, wy: 108 },
-  tailor_factory: { x: 1408, y: 472, w: 176, h: 171, sprite: 'factory_tailor', worker: 'worker_engineer', wx: 136, wy: 110 }
+  tailor_factory: { x: 1408, y: 472, w: 176, h: 171, sprite: 'factory_tailor', worker: 'worker_engineer', wx: 136, wy: 110 },
+  wind_mill_factory: { x: 268, y: 315, w: 160, h: 186, sprite: 'factory_windmill_mill', worker: 'worker_farmer', wx: 118, wy: 118 },
+  roastery_factory: { x: 1388, y: 240, w: 158, h: 168, sprite: 'factory_roastery', worker: 'worker_chef', wx: 122, wy: 108 },
+  grand_station_factory: { x: 842, y: 585, w: 174, h: 162, sprite: 'factory_station', worker: 'worker_engineer', wx: 130, wy: 102 }
 };
 
 const ZONE2_LANDMARKS = {
@@ -435,6 +442,38 @@ function WorkshopWorkingFx({ buildingId, x, y, w, h }) {
         <circle cx={x + w * 0.44} cy={y + h * 0.54} r="5" fill="#fffdf7" className="et-smoke-1" />
         <text x={x + w * 0.36} y={y + h * 0.48} fontSize="13" fill="#fde047" stroke={P.outline} strokeWidth="0.7" className="et-sprout-pop">✦</text>
         <text x={x + w * 0.52} y={y + h * 0.50} fontSize="11" fill="#fb7185" stroke={P.outline} strokeWidth="0.6" className="et-sprout-pop" style={{ animationDelay: '0.5s' }}>✦</text>
+      </g>
+    );
+  }
+  if (buildingId === 'wind_mill_factory') {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        <g transform={`translate(${Math.round(x + w * 0.5)}, ${Math.round(y + h * 0.36)})`}>
+          <g className="et-spin-slow">
+            <line x1="-22" y1="0" x2="22" y2="0" stroke={P.outline} strokeWidth="2.5" strokeLinecap="round" />
+            <line x1="0" y1="-22" x2="0" y2="22" stroke={P.outline} strokeWidth="2.5" strokeLinecap="round" />
+            <circle cx="0" cy="0" r="4" fill="#fde047" stroke={P.outline} strokeWidth="1.5" />
+          </g>
+        </g>
+      </g>
+    );
+  }
+  if (buildingId === 'roastery_factory') {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        <circle cx={x + w * 0.48} cy={y + h * 0.24} r="5.5" fill="#fffdf7" className="et-smoke-1" />
+        <circle cx={x + w * 0.54} cy={y + h * 0.18} r="4.5" fill="#fde68a" className="et-smoke-2" />
+      </g>
+    );
+  }
+  if (buildingId === 'grand_station_factory') {
+    return (
+      <g style={{ pointerEvents: 'none' }}>
+        <g transform={`translate(${Math.round(x + w * 0.5)}, ${Math.round(y + h * 0.28)})`}>
+          <g className="et-pulse-ring">
+            <circle cx="0" cy="0" r="7" fill="#fde047" opacity="0.65" />
+          </g>
+        </g>
       </g>
     );
   }
@@ -693,6 +732,7 @@ function ActionBurst({ actionFx, activeZoneId }) {
 export default function EssayTownIsoMap({
   actionFx = null,
   canDeliverActive = false,
+  canTravelNewLand = false,
   dockOpen = false,
   essays = [],
   isVisitMode = false,
@@ -700,10 +740,13 @@ export default function EssayTownIsoMap({
   nowMs = 0,
   onCancelPlace = null,
   onCollectFactory = null,
+  onFertilizePlot = null,
+  onGatherNode = null,
   onHarvestPlot = null,
   onInvalidPlacement = null,
   onMoveLayout = null,
   onOpenFishing = null,
+  onOpenLibrary = null,
   onPlaceItem = null,
   onPlantPlot = null,
   onRotateLayout = null,
@@ -715,6 +758,7 @@ export default function EssayTownIsoMap({
   onStartFactoryCraft = null,
   onStoreLayout = null,
   onToggleMoveMode = null,
+  onTravelNewLand = null,
   onUnlockZone = null,
   onUpgradeFactory = null,
   placingItemId = null,
@@ -1031,6 +1075,9 @@ export default function EssayTownIsoMap({
     if (plot.seedId) {
       if (Number(plot.readyAtMs || 0) <= effectiveNow) {
         onHarvestPlot?.(plot.id, plot.x + ESSAY_TOWN_PLOT_ITEM.w / 2, plot.y - 6);
+      } else {
+        setFactoryMenu(null);
+        setSeedPickerPlot(plot);
       }
       return;
     }
@@ -1214,6 +1261,10 @@ export default function EssayTownIsoMap({
     const isBuilding = Number(plot.readyBuildAtMs || 0) > effectiveNow;
     const isGrowing = Boolean(plot.seedId && Number(plot.readyAtMs || 0) > effectiveNow);
     const isReady = Boolean(plot.seedId && Number(plot.readyAtMs || 0) <= effectiveNow);
+    const totalGrowMs = Math.max(2000, Number(plot.readyAtMs || 0) - Number(plot.plantedAtMs || 0));
+    const elapsedGrowMs = Math.max(0, effectiveNow - Number(plot.plantedAtMs || 0));
+    const growPct = isGrowing ? Math.min(0.99, elapsedGrowMs / totalGrowMs) : (isReady ? 1 : 0);
+    const isMidFlowering = isGrowing && growPct >= 0.55;
     const sprite = isBuilding || !plot.seedId
       ? 'plot_soil_empty'
       : isReady
@@ -1221,19 +1272,19 @@ export default function EssayTownIsoMap({
         : 'plot_soil_growing';
     const seedMeta = plot.seedId ? ESSAY_TOWN_SEEDS[plot.seedId] : null;
     const tipTitle = isBuilding
-      ? 'Ô đất đang làm phẳng'
+      ? 'Preparing soil plot'
       : isReady
-        ? `${seedMeta?.label || 'Cây trồng'} đã chín!`
+        ? `${seedMeta?.label || 'Crop'} is ripe!`
         : isGrowing
-          ? `Đang trồng ${seedMeta?.label || 'cây'}`
-          : 'Ô đất trống';
+          ? `Growing ${seedMeta?.label || 'crop'} (${Math.round(growPct * 100)}%)`
+          : 'Empty Farm Plot';
     const tipSub = isBuilding
-      ? `Hoàn thiện sau ${formatTimer(plot.readyBuildAtMs, effectiveNow)}`
+      ? `Ready in ${formatTimer(plot.readyBuildAtMs, effectiveNow)}`
       : isReady
-        ? 'Bấm để thu hoạch (+2 nông sản, 0 Xu tự động)'
+        ? 'Click to harvest (+2 crops, +XP)'
         : isGrowing
-          ? `Còn ${formatTimer(plot.readyAtMs, effectiveNow)} nữa chín`
-          : (isVisitMode ? 'Chưa gieo hạt' : 'Bấm để chọn hạt giống gieo');
+          ? `${formatTimer(plot.readyAtMs, effectiveNow)} left · Click for Speed Fertilizer`
+          : (isVisitMode ? 'Empty plot' : 'Click to plant seeds');
 
     return (
       <g
@@ -1275,9 +1326,23 @@ export default function EssayTownIsoMap({
         <FlipWrap flipped={Boolean(plot.flip)} cx={px + pw / 2}>
           <IsoSpriteOrFallback spriteKey={sprite} x={px} y={py} width={pw} height={ph} opacity={isBuilding ? 0.65 : 1} />
         </FlipWrap>
+        {isMidFlowering && (
+          <g transform={`translate(${px + pw / 2}, ${py + ph / 2 - 4})`} style={{ pointerEvents: 'none' }}>
+            <circle cx="-18" cy="2" r="4" fill="#fde047" stroke={P.outline} strokeWidth="1.2" />
+            <circle cx="0" cy="-6" r="4.2" fill="#f9a8d4" stroke={P.outline} strokeWidth="1.2" />
+            <circle cx="18" cy="3" r="4" fill="#fde047" stroke={P.outline} strokeWidth="1.2" />
+          </g>
+        )}
+        {isReady && (
+          <g transform={`translate(${px + pw - 22}, ${py + 18})`} style={{ pointerEvents: 'none' }}>
+            <g className="et-pulse-ring">
+              <circle cx="0" cy="0" r="6" fill="#fef08a" opacity="0.85" />
+            </g>
+          </g>
+        )}
         {isBuilding && <ConstructionSiteFx x={px} y={py} w={pw} h={ph} />}
-        {isBuilding && <TimerPill cx={px + pw / 2} cy={py + 6} label={`🔨 ${formatTimer(plot.readyBuildAtMs, effectiveNow)}`} color="#7c2d12" />}
-        {isGrowing && <TimerPill cx={px + pw / 2} cy={py + 6} label={`⏱ ${formatTimer(plot.readyAtMs, effectiveNow)}`} color="#166534" />}
+        {isBuilding && <TimerPill cx={px + pw / 2} cy={py + 6} label={`BUILD ${formatTimer(plot.readyBuildAtMs, effectiveNow)}`} color="#7c2d12" />}
+        {isGrowing && <TimerPill cx={px + pw / 2} cy={py + 6} label={`${formatTimer(plot.readyAtMs, effectiveNow)}`} color="#166534" />}
         {isReady && <StatusBubble cx={px + pw / 2} cy={py - 2} variant="collect" />}
         {!isBuilding && !plot.seedId && !isVisitMode && !moveMode && (
           <g transform={`translate(${px + pw / 2}, ${py + ph / 2})`} style={{ pointerEvents: 'none' }}>
@@ -1477,6 +1542,64 @@ export default function EssayTownIsoMap({
             {/* Zone 1 Starter House (always built!) */}
             {renderStarterHouse('zone_1')}
 
+            {/* Central Town Library (always built in Town 1, opens Essay Archive & Stats) */}
+            {!isVisitMode && (
+              <g
+                data-testid="essaytown-library-building"
+                className="cursor-pointer"
+                onClick={handleSpriteClick(() => onOpenLibrary?.())}
+                onMouseEnter={e => showTip(ESSAY_TOWN_LIBRARY_LANDMARK.label, ESSAY_TOWN_LIBRARY_LANDMARK.desc, e)}
+                onMouseLeave={hideTip}
+              >
+                <IsoSpriteOrFallback
+                  spriteKey={ESSAY_TOWN_LIBRARY_LANDMARK.sprite}
+                  x={ESSAY_TOWN_LIBRARY_LANDMARK.x}
+                  y={ESSAY_TOWN_LIBRARY_LANDMARK.y}
+                  width={ESSAY_TOWN_LIBRARY_LANDMARK.w}
+                  height={ESSAY_TOWN_LIBRARY_LANDMARK.h}
+                />
+                <g transform={`translate(${ESSAY_TOWN_LIBRARY_LANDMARK.x + ESSAY_TOWN_LIBRARY_LANDMARK.w / 2}, ${ESSAY_TOWN_LIBRARY_LANDMARK.y - 6})`} style={{ pointerEvents: 'none' }}>
+                  <g className="et-bubble-bounce">
+                    <rect x="-34" y="-12" width="68" height="22" rx="11" fill="#fde047" stroke={P.outline} strokeWidth="2.2" />
+                    <text x="0" y="3" textAnchor="middle" fontSize="10" fontWeight="900" fill={P.outline}>LIBRARY</text>
+                  </g>
+                </g>
+              </g>
+            )}
+
+            {/* Regenerating Resource Nodes (Wood / Stone / Grass) */}
+            {!isVisitMode && ESSAY_TOWN_MAP_NODES.filter(n => n.zoneId === 'zone_1').map(node => {
+              const resMeta = ESSAY_TOWN_RESOURCES[node.resourceId];
+              if (!resMeta) return null;
+              const respawnAt = Number(town?.nodeRespawnAt?.[node.id] || 0);
+              const cooling = respawnAt > effectiveNow;
+              const labelVerb = node.resourceId === 'wood' ? 'Chop' : node.resourceId === 'stone' ? 'Mine' : 'Cut';
+              return (
+                <g
+                  key={node.id}
+                  data-node-id={node.id}
+                  className={cooling ? 'opacity-45 cursor-default' : 'cursor-pointer'}
+                  onClick={handleSpriteClick(() => { if (!cooling) onGatherNode?.(node.id, node.x + node.w / 2, node.y + 18); })}
+                  onMouseEnter={e => showTip(
+                    `${labelVerb} ${resMeta.label}`,
+                    cooling ? `Regrowing (${formatTimer(respawnAt, effectiveNow)})` : `Cost: -${resMeta.energyCost} Energy · +${resMeta.yieldQty} ${resMeta.label} · +${resMeta.xpReward} XP`,
+                    e
+                  )}
+                  onMouseLeave={hideTip}
+                >
+                  <IsoSpriteOrFallback spriteKey={resMeta.nodeSprite} x={node.x} y={node.y} width={node.w} height={node.h} />
+                  {cooling ? (
+                    <TimerPill cx={node.x + node.w / 2} cy={node.y + 8} label={formatTimer(respawnAt, effectiveNow)} color="#475569" />
+                  ) : (
+                    <g transform={`translate(${node.x + node.w / 2}, ${node.y + node.h - 4})`} style={{ pointerEvents: 'none' }}>
+                      <rect x="-24" y="-10" width="48" height="17" rx="8.5" fill="#fff9ec" stroke={P.outline} strokeWidth="1.8" />
+                      <text x="0" y="2" textAnchor="middle" fontSize="9.5" fontWeight="900" fill={resMeta.color}>-{resMeta.energyCost}E</text>
+                    </g>
+                  )}
+                </g>
+              );
+            })}
+
             {/* Fence-free interactive Zone 1 plots */}
             {zonePlots.map(renderInteractivePlot)}
 
@@ -1553,28 +1676,41 @@ export default function EssayTownIsoMap({
               );
             })}
 
-            {/* Town Archway & Delivery Truck */}
+            {/* Town Archway & Delivery Truck / Highway Gate to Town 2 */}
             <g
               className="cursor-pointer"
-              onClick={handleSpriteClick(() => !isVisitMode && onSelectTruck?.())}
+              onClick={handleSpriteClick(() => {
+                if (isVisitMode) return;
+                if (canTravelNewLand) onTravelNewLand?.();
+                else onSelectTruck?.();
+              })}
               onMouseEnter={e => showTip(
-                'Cổng Thị Trấn & Xe Giao Hàng',
-                canDeliverActive ? 'Sẵn sàng giao đơn hàng & lên Level!' : 'Bấm mở Cửa hàng / Bán nông sản',
+                canTravelNewLand ? 'Sunvale Highway Gate (READY!)' : 'Town Gate & Delivery Truck',
+                canTravelNewLand ? '15/15 Essays complete! Click to ride to Town 2: Harbor Bay!' : (canDeliverActive ? 'Ready to deliver order & Level Up!' : 'Click to open Shop / Sell goods'),
                 e
               )}
               onMouseLeave={hideTip}
             >
               <IsoSpriteOrFallback spriteKey="town_archway" x={820} y={818} width={196} height={195} />
               <text fontSize="9.8" fontWeight="900" fill="#4e342e" stroke="#f6e2b8" strokeWidth="1.8" paintOrder="stroke" letterSpacing="0.55" style={{ pointerEvents: 'none' }}>
-                <textPath href="#etArchSignPath" startOffset="50%" textAnchor="middle">ESSAYTOWN</textPath>
+                <textPath href="#etArchSignPath" startOffset="50%" textAnchor="middle">SUNVALE</textPath>
               </text>
               <g className={canDeliverActive || unlockedFactories.size > 0 ? 'et-truck-idle' : ''}>
-                <IsoSpriteOrFallback spriteKey="delivery_truck" x={958} y={862} width={132} height={128} />
-                {(canDeliverActive || unlockedFactories.size > 0) && (
+                <IsoSpriteOrFallback spriteKey={canTravelNewLand ? 'roadtrip_bus' : 'delivery_truck'} x={958} y={862} width={132} height={128} />
+                {(canDeliverActive || unlockedFactories.size > 0 || canTravelNewLand) && (
                   <circle cx="972" cy="965" r="5" fill="#f8fafc" className="et-smoke-1" style={{ pointerEvents: 'none' }} />
                 )}
               </g>
-              {canDeliverActive && !isVisitMode && <StatusBubble cx={1024} cy={852} variant="deliver" />}
+              {canTravelNewLand && !isVisitMode ? (
+                <g transform="translate(920, 810)" style={{ pointerEvents: 'none' }}>
+                  <g className="et-bubble-bounce">
+                    <rect x="-72" y="-14" width="144" height="26" rx="13" fill="#22c55e" stroke={P.outline} strokeWidth="2.5" />
+                    <text x="0" y="3.5" textAnchor="middle" fontSize="10.5" fontWeight="900" fill="#ffffff">TRAVEL TO TOWN 2!</text>
+                  </g>
+                </g>
+              ) : (
+                canDeliverActive && !isVisitMode && <StatusBubble cx={1024} cy={852} variant="deliver" />
+              )}
             </g>
           </>
         )}
@@ -1779,51 +1915,71 @@ export default function EssayTownIsoMap({
         </div>
       )}
 
-      {/* Inline Seed Picker Popover for Empty Plot */}
+      {/* Inline Seed Picker Popover (100% English + Speed Fertilizer) */}
       {seedPickerPlot && !isVisitMode && !moveMode && !placingItemId && (
         <div
-          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-30 w-[310px] max-w-[92vw] rounded-2xl border-2 border-[#4e342e] bg-[#fff9ec] p-4 space-y-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.35)] text-[#4e342e]"
+          className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-30 w-[330px] max-w-[92vw] rounded-2xl border-2 border-[#4e342e] bg-[#fff9ec] p-4 space-y-2.5 shadow-[0_12px_32px_rgba(0,0,0,0.35)] text-[#4e342e]"
           style={{ backgroundColor: 'rgba(255, 249, 236, 0.98)' }}
           onPointerDown={e => e.stopPropagation()}
         >
           <div className="flex items-center justify-between gap-2">
-            <h3 className="text-sm font-extrabold flex items-center gap-1.5"><Sprout className="w-4 h-4 text-[#16a34a]" /> Chọn hạt gieo trồng</h3>
+            <h3 className="text-sm font-extrabold flex items-center gap-1.5"><Sprout className="w-4 h-4 text-[#16a34a]" /> Choose Seeds to Plant</h3>
             <button type="button" onClick={() => setSeedPickerPlot(null)} className="p-1 rounded-lg hover:bg-[#fef0ca]"><X className="w-4 h-4" /></button>
           </div>
-          <div className="space-y-1.5">
-            {Object.values(ESSAY_TOWN_SEEDS).map(s => {
-              const qty = Number(town?.seeds?.[s.id] || 0);
-              const tutPlantMode = tutorialStepId === 'tut_plant';
-              const isTutSeed = tutPlantMode && s.id === 'tomato';
-              const isTutSeedBlocked = tutPlantMode && s.id !== 'tomato';
-              return (
+          {seedPickerPlot.seedId && Number(seedPickerPlot.readyAtMs || 0) > effectiveNow ? (
+            <div className="space-y-2">
+              <p className="text-xs font-bold text-[#6d4c41]">
+                Growing {ESSAY_TOWN_SEEDS[seedPickerPlot.seedId]?.label || 'crop'} - ready in <strong>{formatTimer(seedPickerPlot.readyAtMs, effectiveNow)}</strong>
+              </p>
+              {onFertilizePlot && (
                 <button
-                  key={s.id}
                   type="button"
-                  disabled={qty < 1 || isTutSeedBlocked}
                   onClick={() => {
-                    onPlantPlot?.(seedPickerPlot.id, s.id);
+                    onFertilizePlot(seedPickerPlot.id);
                     setSeedPickerPlot(null);
                   }}
-                  className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border-2 text-xs font-bold ${
-                    isTutSeed
-                      ? 'border-[#ca8a04] bg-[#fef9c3] ring-4 ring-[#fde047] animate-pulse'
-                      : 'border-[#4e342e]/25 bg-white hover:bg-[#dcfce7] disabled:opacity-40'
-                  }`}
+                  className="w-full py-2 rounded-xl bg-[#22c55e] hover:bg-[#16a34a] border-2 border-[#14532d] text-white text-xs font-extrabold"
                 >
-                  <span>{s.label} ({!town?.tutorialDone ? 2 : s.growSeconds}s) {isTutSeed ? '· Gieo ngay!' : ''}</span>
-                  <span className="px-2 py-0.5 rounded-full bg-[#fef0ca] border border-[#4e342e]/30 tabular-nums">Có: {qty}</span>
+                  Use Speed Fertilizer ({Number(town?.consumables?.speed_fertilizer || 0) > 0 ? `${town.consumables.speed_fertilizer} in Barn` : '30 Coins'})
                 </button>
-              );
-            })}
-          </div>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+              {Object.values(ESSAY_TOWN_SEEDS).map(s => {
+                const qty = Number(town?.seeds?.[s.id] || 0);
+                const tutPlantMode = tutorialStepId === 'tut_plant';
+                const isTutSeed = tutPlantMode && s.id === 'tomato';
+                const isTutSeedBlocked = tutPlantMode && s.id !== 'tomato';
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    disabled={qty < 1 || isTutSeedBlocked}
+                    onClick={() => {
+                      onPlantPlot?.(seedPickerPlot.id, s.id);
+                      setSeedPickerPlot(null);
+                    }}
+                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl border-2 text-xs font-bold ${
+                      isTutSeed
+                        ? 'border-[#ca8a04] bg-[#fef9c3] ring-4 ring-[#fde047] animate-pulse'
+                        : 'border-[#4e342e]/25 bg-white hover:bg-[#dcfce7] disabled:opacity-40'
+                    }`}
+                  >
+                    <span>{s.label} ({!town?.tutorialDone && s.id === 'tomato' ? '2s' : formatGrowDuration(s.growSeconds)}) {isTutSeed ? '· Plant now!' : ''}</span>
+                    <span className="px-2 py-0.5 rounded-full bg-[#fef0ca] border border-[#4e342e]/30 tabular-nums">x{qty}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <button
             type="button"
             disabled={tutorialStepId === 'tut_plant'}
             onClick={() => { setSeedPickerPlot(null); onSelectShop?.('seeds'); }}
             className="w-full py-1.5 rounded-xl bg-[#fde047] disabled:opacity-40 border-2 border-[#4e342e] text-xs font-extrabold"
           >
-            Mua thêm hạt giống
+            Buy More Seeds
           </button>
         </div>
       )}
@@ -1856,18 +2012,18 @@ export default function EssayTownIsoMap({
               <div>
                 <h3 className="text-sm font-extrabold">{b.label} · Lv.{facLv}/3</h3>
                 <p className="text-[11px] font-bold text-[#92400e]">
-                  Sản lượng: x{tier.outputQty} · Tốc độ: {Math.round((1 / tier.speedMult) * 100)}%
+                  Output: x{tier.outputQty} · Speed: {Math.round((1 / tier.speedMult) * 100)}%
                 </p>
               </div>
               <button type="button" onClick={() => setFactoryMenu(null)} className="p-1 rounded-lg hover:bg-[#fef0ca]"><X className="w-4 h-4" /></button>
             </div>
             <div className="p-2.5 rounded-xl bg-[#fef3c7] border border-[#d97706]/40 text-xs font-semibold space-y-0.5">
-              <p>Nguyên liệu cần: <strong>{inputQty}x {inProd?.label || b.inputProductId}</strong> (Kho: {haveIn})</p>
-              <p>Thành phẩm: <strong>{tier.outputQty}x {outProd?.label || b.productId}</strong> · Thời gian: {estSeconds}s</p>
+              <p>Input needed: <strong>{inputQty}x {inProd?.label || b.inputProductId}</strong> (Barn: {haveIn})</p>
+              <p>Produces: <strong>{tier.outputQty}x {outProd?.label || b.productId}</strong> · Time: {estSeconds}s</p>
             </div>
             {isCrafting ? (
               <div className="py-2 rounded-xl bg-[#e0f2fe] border border-[#0369a1] text-center text-xs font-extrabold text-[#0c4a6e]">
-                Đang chế biến... còn {formatTimer(job.readyAtMs, effectiveNow)}
+                Crafting... {formatTimer(job.readyAtMs, effectiveNow)} remaining
               </div>
             ) : (
               <button
@@ -1884,21 +2040,21 @@ export default function EssayTownIsoMap({
                 }`}
               >
                 {haveIn < inputQty
-                  ? `Cần ${inputQty} ${inProd?.label || 'nguyên liệu'} (thiếu ${inputQty - haveIn})`
-                  : `Bỏ ${inputQty} ${inProd?.label} vào chế biến (${estSeconds}s)`}
+                  ? `Need ${inputQty} ${inProd?.label || 'items'} (short ${inputQty - haveIn})`
+                  : `Craft with ${inputQty} ${inProd?.label} (${estSeconds}s)`}
               </button>
             )}
 
             {/* 3-Level Factory Upgrade Section (gated by Essay!) */}
             <div className="p-2.5 rounded-xl bg-white border-2 border-[#4e342e]/20 space-y-1.5 text-xs">
               <div className="flex items-center justify-between font-extrabold">
-                <span>Nâng cấp nhà máy (Lv.{facLv}/3)</span>
-                <span className="text-[#0369a1] tabular-nums">{essayProg.scoredCount}/{essayProg.total || 8} câu</span>
+                <span>Upgrade Factory (Lv.{facLv}/3)</span>
+                <span className="text-[#0369a1] tabular-nums">{essayProg.scoredCount}/{essayProg.total || 8} sentences</span>
               </div>
               {nextTier ? (
                 <>
                   <p className="text-[11px] font-semibold text-[#5d4037]">
-                    Lên <strong>Lv.{nextTier.level}</strong> (x{nextTier.outputQty} thành phẩm, nhanh hơn): {nextTier.reqDesc}
+                    Reach <strong>Lv.{nextTier.level}</strong> (x{nextTier.outputQty} output, faster): {nextTier.reqDesc}
                   </p>
                   {canUpgrade ? (
                     <button
@@ -1909,7 +2065,7 @@ export default function EssayTownIsoMap({
                       }}
                       className="w-full py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] border-2 border-[#14532d] text-white font-extrabold"
                     >
-                      Nâng cấp lên Lv.{nextTier.level} ngay!
+                      Upgrade to Lv.{nextTier.level} Now!
                     </button>
                   ) : (
                     <button
@@ -1921,12 +2077,12 @@ export default function EssayTownIsoMap({
                       }}
                       className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-[#fde047] hover:bg-yellow-300 disabled:opacity-40 border-2 border-[#4e342e] font-extrabold"
                     >
-                      <BookOpen className="w-3.5 h-3.5" /> Làm Bài Luận để Nâng Cấp
+                      <BookOpen className="w-3.5 h-3.5" /> Write Linked Essay to Upgrade
                     </button>
                   )}
                 </>
               ) : (
-                <p className="text-[11px] font-extrabold text-[#166534]">Đã đạt cấp tối đa Lv.3 (x3 sản lượng)!</p>
+                <p className="text-[11px] font-extrabold text-[#166534]">Max level Lv.3 reached (x3 output)!</p>
               )}
             </div>
           </div>

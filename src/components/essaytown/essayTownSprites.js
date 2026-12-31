@@ -109,6 +109,16 @@ export const ESSAY_TOWN_SPRITES = {
   // Dedicated NPC dialogue portrait
   milo_portrait: '/assets/essaytown/milo_portrait.webp',
 
+  // EssayTown v3 Township Motion additions
+  building_library: '/assets/essaytown/building_library.webp',
+  factory_windmill_mill: '/assets/essaytown/factory_windmill_mill.webp',
+  factory_roastery: '/assets/essaytown/factory_roastery.webp',
+  factory_station: '/assets/essaytown/factory_station.webp',
+  node_wood: '/assets/essaytown/node_wood.webp',
+  node_stone: '/assets/essaytown/node_stone.webp',
+  node_grass: '/assets/essaytown/node_grass.webp',
+  roadtrip_bus: '/assets/essaytown/roadtrip_bus.webp',
+
   // Chibi workers (reusing crisp existing watercolor sprites)
   worker_farmer: '/assets/essaytown/worker_farmer.webp',
   worker_chef: '/assets/essaytown/worker_chef.webp',

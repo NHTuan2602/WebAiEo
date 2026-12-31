@@ -1,15 +1,95 @@
 // ==========================================
-// ESSAYTOWN v2 SHARED DATA & CURRICULUM
-// Township Single-Map Gameplay + Animal Crossing Aesthetic
+// ESSAYTOWN v3 SHARED DATA & CURRICULUM
+// Township Motion Edition + 100% English UI
 // - Zero passive / AFK auto-income
-// - 1 Level = 1 Completed & Delivered Essay
-// - Zone 1: 12 IELTS Essays (7 Factories + 5 Villager Residents)
-// - Zone 2 & Zone 3 visible on the same map, unlocked with essays + high Xu
+// - 1 Factory = 1 Essay + Wood/Stone/Grass gathering
+// - Town 1 (Sunvale Valley): 15 Complete IELTS Essays -> Road Trip to Town 2 (Harbor Bay)
+// - 50 Energy system (regen +1 / 1 min via server timestamps) + Cafe & Stamina Shop
+// - Tiered Township crop timers: 30s -> 1m -> 3m -> 5m -> 15m -> 30m -> 60m
 // - Seed-only friend gifting (max 1/friend/day, 5/day) & zero essay exposure
 // Zero em-dash policy in all strings.
 // ==========================================
 
-export const ESSAY_TOWN_SCHEMA_VERSION = 2;
+export const ESSAY_TOWN_SCHEMA_VERSION = 3;
+export const ESSAY_TOWN_ENERGY_MAX = 50;
+export const ESSAY_TOWN_ENERGY_REGEN_MS = 60_000;
+export const ESSAY_TOWN_TOWN1_ESSAY_TARGET = 15;
+export const ESSAY_TOWN_HIGH_SCORE_SPEEDUP_MS = 60_000;
+
+export const ESSAY_TOWN_ENERGY_COSTS = {
+  grass: 3,
+  wood: 5,
+  stone: 7
+};
+
+export const ESSAY_TOWN_ENERGY_ITEMS = {
+  berry_snack: { id: 'berry_snack', label: 'Berry Snack', energyGain: 10, fullRefill: false, cost: 25, type: 'energy', desc: 'Restores +10 Energy instantly.' },
+  fruit_smoothie: { id: 'fruit_smoothie', label: 'Fruit Smoothie', energyGain: 20, fullRefill: false, cost: 45, type: 'energy', desc: 'Restores +20 Energy instantly.' },
+  energy_drink: { id: 'energy_drink', label: 'Energy Drink', energyGain: 35, fullRefill: false, cost: 75, type: 'energy', desc: 'Restores +35 Energy instantly.' },
+  power_bento: { id: 'power_bento', label: 'Power Bento', energyGain: 50, fullRefill: true, cost: 110, type: 'energy', desc: 'Refills Energy to full 50/50.' },
+  speed_fertilizer: { id: 'speed_fertilizer', label: 'Speed Fertilizer', energyGain: 0, fullRefill: false, cost: 30, type: 'fertilizer', desc: 'Finishes any growing crop immediately.' }
+};
+
+export const ESSAY_TOWN_RESOURCES = {
+  grass: { id: 'grass', label: 'Grass Fiber', energyCost: 3, yieldQty: 2, xpReward: 8, respawnSeconds: 60, sellPrice: 4, color: '#65a30d', nodeSprite: 'node_grass' },
+  wood: { id: 'wood', label: 'Oak Wood', energyCost: 5, yieldQty: 2, xpReward: 12, respawnSeconds: 90, sellPrice: 6, color: '#92400e', nodeSprite: 'node_wood' },
+  stone: { id: 'stone', label: 'Quarry Stone', energyCost: 7, yieldQty: 2, xpReward: 15, respawnSeconds: 120, sellPrice: 8, color: '#64748b', nodeSprite: 'node_stone' }
+};
+
+export const ESSAY_TOWN_MAP_NODES = [
+  // Town 1 (Sunvale Valley) regenerating perimeter nodes (non-overlapping with buildings/roads)
+  { id: 'z1_wood_1', zoneId: 'zone_1', resourceId: 'wood', x: 145, y: 205, w: 108, h: 118 },
+  { id: 'z1_wood_2', zoneId: 'zone_1', resourceId: 'wood', x: 165, y: 405, w: 108, h: 118 },
+  { id: 'z1_wood_3', zoneId: 'zone_1', resourceId: 'wood', x: 1555, y: 185, w: 108, h: 118 },
+  { id: 'z1_wood_4', zoneId: 'zone_1', resourceId: 'wood', x: 1550, y: 365, w: 108, h: 118 },
+  { id: 'z1_stone_1', zoneId: 'zone_1', resourceId: 'stone', x: 290, y: 160, w: 106, h: 86 },
+  { id: 'z1_stone_2', zoneId: 'zone_1', resourceId: 'stone', x: 1380, y: 135, w: 106, h: 86 },
+  { id: 'z1_stone_3', zoneId: 'zone_1', resourceId: 'stone', x: 160, y: 805, w: 106, h: 86 },
+  { id: 'z1_grass_1', zoneId: 'zone_1', resourceId: 'grass', x: 145, y: 605, w: 94, h: 80 },
+  { id: 'z1_grass_2', zoneId: 'zone_1', resourceId: 'grass', x: 300, y: 825, w: 94, h: 80 },
+  { id: 'z1_grass_3', zoneId: 'zone_1', resourceId: 'grass', x: 1565, y: 815, w: 94, h: 80 },
+  { id: 'z1_grass_4', zoneId: 'zone_1', resourceId: 'grass', x: 585, y: 125, w: 94, h: 80 },
+  // Town 2 (Harbor Bay - New Land)
+  { id: 'z2_wood_1', zoneId: 'zone_2', resourceId: 'wood', x: 135, y: 455, w: 108, h: 118 },
+  { id: 'z2_stone_1', zoneId: 'zone_2', resourceId: 'stone', x: 1510, y: 505, w: 106, h: 86 },
+  { id: 'z2_grass_1', zoneId: 'zone_2', resourceId: 'grass', x: 215, y: 765, w: 94, h: 80 },
+  // Town 3 (Autumn Orchard)
+  { id: 'z3_wood_1', zoneId: 'zone_3', resourceId: 'wood', x: 185, y: 595, w: 108, h: 118 },
+  { id: 'z3_stone_1', zoneId: 'zone_3', resourceId: 'stone', x: 1485, y: 410, w: 106, h: 86 },
+  { id: 'z3_grass_1', zoneId: 'zone_3', resourceId: 'grass', x: 325, y: 720, w: 94, h: 80 }
+];
+
+export const ESSAY_TOWN_LIBRARY_LANDMARK = {
+  id: 'town_library',
+  zoneId: 'zone_1',
+  label: 'Town Library',
+  desc: 'Review completed essays, writing stats, and polish sentences.',
+  sprite: 'building_library',
+  x: 912,
+  y: 355,
+  w: 162,
+  h: 154
+};
+
+export function getXpForLevel(level) {
+  const lv = Math.max(1, Math.floor(Number(level) || 1));
+  return Math.round(60 + (lv - 1) * 45);
+}
+
+export function getXpProgress(xp) {
+  let rem = Math.max(0, Math.floor(Number(xp) || 0));
+  let level = 1;
+  while (level < 60) {
+    const need = getXpForLevel(level);
+    if (rem < need) {
+      return { level, xp: Math.max(0, Math.floor(Number(xp) || 0)), current: rem, nextLevelXp: need, pct: Math.round((rem / need) * 100) };
+    }
+    rem -= need;
+    level += 1;
+  }
+  return { level: 60, xp: Math.max(0, Math.floor(Number(xp) || 0)), current: 0, nextLevelXp: 100, pct: 100 };
+}
+
 export const ESSAY_TOWN_HINT_COSTS = {
   vocab: 15,
   frame: 30,
@@ -22,163 +102,193 @@ export const ESSAY_TOWN_MAX_FISH_PER_DAY = 30;
 export const ESSAY_TOWN_TOURNAMENT_MIN_AVG = 7.0;
 
 export const ESSAY_TOWN_FISH_TYPES = {
-  fish_mackerel: { id: 'fish_mackerel', label: 'Cá Thu Tươi', rarity: 'common', rarityLabel: 'Phổ thông', difficultyLabel: 'Dễ', sellPrice: 14, color: '#38bdf8', weight: 50, zoneWidth: 0.34, speed: 0.72, hitsNeeded: 2, maxMisses: 2 },
-  fish_salmon: { id: 'fish_salmon', label: 'Cá Hồi Đại Dương', rarity: 'uncommon', rarityLabel: 'Tươi ngon', difficultyLabel: 'Trung bình', sellPrice: 24, color: '#fb7185', weight: 32, zoneWidth: 0.27, speed: 1.05, hitsNeeded: 3, maxMisses: 2 },
-  fish_tuna: { id: 'fish_tuna', label: 'Cá Ngừ Vây Xanh', rarity: 'rare', rarityLabel: 'Quý hiếm', difficultyLabel: 'Khó', sellPrice: 40, color: '#2563eb', weight: 14, zoneWidth: 0.21, speed: 1.42, hitsNeeded: 4, maxMisses: 1 },
-  fish_lobster: { id: 'fish_lobster', label: 'Tôm Hùm Hoàng Kim', rarity: 'epic', rarityLabel: 'Cực phẩm', difficultyLabel: 'Rất khó', sellPrice: 65, color: '#ea580c', weight: 4, zoneWidth: 0.16, speed: 1.72, hitsNeeded: 5, maxMisses: 1 }
+  fish_mackerel: { id: 'fish_mackerel', label: 'Fresh Mackerel', rarity: 'common', rarityLabel: 'Common', difficultyLabel: 'Easy', sellPrice: 14, color: '#38bdf8', weight: 50, zoneWidth: 0.34, speed: 0.72, hitsNeeded: 2, maxMisses: 2 },
+  fish_salmon: { id: 'fish_salmon', label: 'Ocean Salmon', rarity: 'uncommon', rarityLabel: 'Uncommon', difficultyLabel: 'Medium', sellPrice: 24, color: '#fb7185', weight: 32, zoneWidth: 0.27, speed: 1.05, hitsNeeded: 3, maxMisses: 2 },
+  fish_tuna: { id: 'fish_tuna', label: 'Bluefin Tuna', rarity: 'rare', rarityLabel: 'Rare', difficultyLabel: 'Hard', sellPrice: 40, color: '#2563eb', weight: 14, zoneWidth: 0.21, speed: 1.42, hitsNeeded: 4, maxMisses: 1 },
+  fish_lobster: { id: 'fish_lobster', label: 'Golden Lobster', rarity: 'epic', rarityLabel: 'Epic', difficultyLabel: 'Expert', sellPrice: 65, color: '#ea580c', weight: 4, zoneWidth: 0.16, speed: 1.72, hitsNeeded: 5, maxMisses: 1 }
 };
 export const ESSAY_TOWN_QUALITY_BONUS_COINS = 40;
 export const ESSAY_TOWN_QUALITY_BONUS_MIN_AVG = 8.0;
 
 export function formatBuildDuration(seconds) {
   const s = Math.max(0, Math.round(Number(seconds || 0)));
-  if (s < 60) return `${s} giây`;
+  if (s < 60) return `${s}s`;
   const m = Math.floor(s / 60);
   const r = s % 60;
-  return r > 0 ? `${m} phút ${r} giây` : `${m} phút`;
+  return r > 0 ? `${m}m ${r}s` : `${m}m`;
+}
+
+export function formatGrowDuration(seconds) {
+  const s = Math.max(0, Math.round(Number(seconds || 0)));
+  if (s < 60) return `${s}s`;
+  if (s < 3600) {
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return r > 0 ? `${m}m ${r}s` : `${m}m`;
+  }
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
 export const ESSAY_TOWN_ZONES = [
   {
     id: 'zone_1',
     order: 1,
-    name: 'Vùng 1: Thị Trấn EssayTown',
-    shortName: 'V1: Nông Trại',
-    desc: 'Trung tâm nông trại với 5 thửa ruộng, 3 chuồng thú, 7 nhà máy cắt mái và 5 cư dân Animal Crossing.',
+    name: 'Town 1: Sunvale Valley',
+    shortName: 'Town 1: Sunvale',
+    desc: 'Sunny farming valley with the central Library, 10 factories, 5 villager cottages, and regenerating resource groves.',
     requiredEssays: 0,
     requiredZoneId: null,
     unlockCost: 0,
-    totalEssays: 12
+    totalEssays: 15
   },
   {
     id: 'zone_2',
     order: 2,
-    name: 'Vùng 2: Thung Lũng Đồi Chè & Nho',
-    shortName: 'V2: Đồi Thu',
-    desc: 'Thung lũng mùa thu lá vàng với Nhà Kính Trà Xanh (Lv.13) và Xưởng Mứt Nho Đồi Xanh (Lv.14).',
-    requiredEssays: 12,
+    name: 'Town 2: Harbor Bay - New Land',
+    shortName: 'Town 2: Harbor Bay',
+    desc: 'Unlocked after finishing 15/15 essays in Sunvale Valley! Features Tea House (Lv.16) and Berry Jam Mill (Lv.17).',
+    requiredEssays: 15,
     requiredZoneId: 'zone_1',
-    unlockCost: 1800,
+    unlockCost: 0,
     totalEssays: 2
   },
   {
     id: 'zone_3',
     order: 3,
-    name: 'Vùng 3: Bến Cảng Hải Âu',
-    shortName: 'V3: Bến Cảng',
-    desc: 'Khu câu cá cầu cảng rực nắng với Tàu Hàng Xuất Khẩu (Lv.15) và Quán Sushi & Hải Sản (Lv.16).',
+    name: 'Town 3: Seagull Pier',
+    shortName: 'Town 3: Pier',
+    desc: 'Coastal fishing pier with Cargo Ship (Lv.18) and Sushi & Seafood Bistro (Lv.19).',
     requiredEssays: 2,
     requiredZoneId: 'zone_2',
-    unlockCost: 5000,
+    unlockCost: 2400,
     totalEssays: 2
   },
   {
     id: 'zone_4',
     order: 4,
-    name: 'Vùng 4: Làng Hoa Anh Đào',
-    shortName: 'V4: Anh Đào',
-    desc: 'Ngôi làng hoa anh đào mộng mơ bên cầu gỗ đỏ và suối trong (Coming Soon - Mùa cập nhật tới).',
-    requiredEssays: 16,
+    name: 'Town 4: Sakura Springs',
+    shortName: 'Town 4: Sakura',
+    desc: 'Dreamy cherry blossom valley across the red bridge (Coming Soon).',
+    requiredEssays: 19,
     requiredZoneId: 'zone_3',
-    unlockCost: 9000,
+    unlockCost: 5000,
     totalEssays: 0,
     comingSoon: true
   }
 ];
 
 export const ESSAY_TOWN_SEEDS = {
-  tomato: { id: 'tomato', label: 'Hạt Cà chua', cropProductId: 'tomato', cost: 10, growSeconds: 25, unlockedAtLevel: 1, color: '#ef4444' },
-  wheat: { id: 'wheat', label: 'Hạt Lúa mì', cropProductId: 'wheat', cost: 16, growSeconds: 40, unlockedAtLevel: 3, color: '#eab308' },
-  potato: { id: 'potato', label: 'Củ giống Khoai tây', cropProductId: 'potato', cost: 24, growSeconds: 60, unlockedAtLevel: 5, color: '#c2884a' },
-  sugarcane: { id: 'sugarcane', label: 'Hom Mía ngọt', cropProductId: 'sugarcane', cost: 32, growSeconds: 80, unlockedAtLevel: 6, color: '#65a30d' },
-  cotton: { id: 'cotton', label: 'Hạt Bông vải', cropProductId: 'cotton', cost: 42, growSeconds: 100, unlockedAtLevel: 7, color: '#f1f5f9' }
+  wheat: { id: 'wheat', label: 'Wheat Seeds', cropProductId: 'wheat', cost: 6, growSeconds: 30, unlockedAtLevel: 1, color: '#eab308' },
+  corn: { id: 'corn', label: 'Corn Seeds', cropProductId: 'corn', cost: 10, growSeconds: 60, unlockedAtLevel: 1, color: '#facc15' },
+  tomato: { id: 'tomato', label: 'Tomato Seeds', cropProductId: 'tomato', cost: 14, growSeconds: 180, unlockedAtLevel: 1, color: '#ef4444' },
+  carrot: { id: 'carrot', label: 'Carrot Seeds', cropProductId: 'carrot', cost: 18, growSeconds: 300, unlockedAtLevel: 2, color: '#f97316' },
+  sugarcane: { id: 'sugarcane', label: 'Sugarcane Stalk', cropProductId: 'sugarcane', cost: 28, growSeconds: 900, unlockedAtLevel: 4, color: '#65a30d' },
+  potato: { id: 'potato', label: 'Potato Tubers', cropProductId: 'potato', cost: 36, growSeconds: 1800, unlockedAtLevel: 5, color: '#c2884a' },
+  cacao: { id: 'cacao', label: 'Cacao Beans', cropProductId: 'cacao', cost: 48, growSeconds: 3600, unlockedAtLevel: 7, color: '#78350f' },
+  cotton: { id: 'cotton', label: 'Cotton Seeds', cropProductId: 'cotton', cost: 48, growSeconds: 3600, unlockedAtLevel: 7, color: '#cbd5e1' }
 };
 
 export const ESSAY_TOWN_LIVESTOCK = {
-  chicken: { id: 'chicken', label: 'Gà Mái Tơ', cost: 45, maxCount: 6, productId: 'egg', feedSeed: 'wheat', color: '#fef08a', unlockedAtLevel: 1 },
-  cow: { id: 'cow', label: 'Bò Sữa Đốm', cost: 90, maxCount: 4, productId: 'milk', feedSeed: 'wheat', color: '#ffffff', unlockedAtLevel: 4 },
-  sheep: { id: 'sheep', label: 'Cừu Bông Trắng', cost: 140, maxCount: 4, productId: 'wool', feedSeed: 'cotton', color: '#e2e8f0', unlockedAtLevel: 7 }
+  chicken: { id: 'chicken', label: 'Coop Hen', cost: 45, maxCount: 6, productId: 'egg', feedSeed: 'wheat', color: '#fef08a', unlockedAtLevel: 1 },
+  cow: { id: 'cow', label: 'Dairy Cow', cost: 90, maxCount: 4, productId: 'milk', feedSeed: 'wheat', color: '#ffffff', unlockedAtLevel: 4 },
+  sheep: { id: 'sheep', label: 'Fluffy Sheep', cost: 140, maxCount: 4, productId: 'wool', feedSeed: 'cotton', color: '#e2e8f0', unlockedAtLevel: 7 }
 };
 
 export const ESSAY_TOWN_PRODUCTS = {
-  // Raw crops & livestock goods
-  tomato: { id: 'tomato', label: 'Cà chua tươi', sellPrice: 6, category: 'crop', color: '#ef4444' },
-  wheat: { id: 'wheat', label: 'Lúa mì vàng', sellPrice: 9, category: 'crop', color: '#eab308' },
-  potato: { id: 'potato', label: 'Khoai tây nâu', sellPrice: 12, category: 'crop', color: '#c2884a' },
-  sugarcane: { id: 'sugarcane', label: 'Mía đường tươi', sellPrice: 15, category: 'crop', color: '#65a30d' },
-  cotton: { id: 'cotton', label: 'Bông vải mịn', sellPrice: 18, category: 'crop', color: '#cbd5e1' },
-  egg: { id: 'egg', label: 'Trứng gà sạch', sellPrice: 10, category: 'livestock', color: '#fde68a' },
-  milk: { id: 'milk', label: 'Sữa bò tươi', sellPrice: 16, category: 'livestock', color: '#f8fafc' },
-  wool: { id: 'wool', label: 'Len cừu mềm', sellPrice: 22, category: 'livestock', color: '#e2e8f0' },
-  // 7 Factory crafted goods
-  tomato_juice: { id: 'tomato_juice', label: 'Chai Nước ép Cà chua', sellPrice: 14, category: 'factory', factoryId: 'juice_factory', color: '#dc2626' },
-  canned_tomato: { id: 'canned_tomato', label: 'Lon Cà chua Đóng hộp', sellPrice: 18, category: 'factory', factoryId: 'can_factory', color: '#b91c1c' },
-  bread: { id: 'bread', label: 'Ổ Bánh mì Nướng', sellPrice: 22, category: 'factory', factoryId: 'bakery_factory', color: '#d97706' },
-  cheese: { id: 'cheese', label: 'Bánh Phô mai Béo', sellPrice: 28, category: 'factory', factoryId: 'dairy_factory', color: '#facc15' },
-  fries: { id: 'fries', label: 'Hộp Khoai tây Chiên', sellPrice: 32, category: 'factory', factoryId: 'fries_factory', color: '#f59e0b' },
-  candy: { id: 'candy', label: 'Lọ Kẹo ngọt Đường mía', sellPrice: 38, category: 'factory', factoryId: 'candy_factory', color: '#ec4899' },
-  outfit_cloth: { id: 'outfit_cloth', label: 'Cuộn Vải & Áo len', sellPrice: 46, category: 'factory', factoryId: 'tailor_factory', color: '#8b5cf6' },
+  // Raw crops
+  wheat: { id: 'wheat', label: 'Golden Wheat', sellPrice: 8, category: 'crop', color: '#eab308' },
+  corn: { id: 'corn', label: 'Sweet Corn', sellPrice: 11, category: 'crop', color: '#facc15' },
+  tomato: { id: 'tomato', label: 'Fresh Tomato', sellPrice: 14, category: 'crop', color: '#ef4444' },
+  carrot: { id: 'carrot', label: 'Crisp Carrot', sellPrice: 18, category: 'crop', color: '#f97316' },
+  sugarcane: { id: 'sugarcane', label: 'Sugarcane', sellPrice: 24, category: 'crop', color: '#65a30d' },
+  potato: { id: 'potato', label: 'Russet Potato', sellPrice: 30, category: 'crop', color: '#c2884a' },
+  cacao: { id: 'cacao', label: 'Cacao Pod', sellPrice: 38, category: 'crop', color: '#78350f' },
+  cotton: { id: 'cotton', label: 'Soft Cotton', sellPrice: 38, category: 'crop', color: '#cbd5e1' },
+  // Gathering resources (from Chop / Mine / Cut nodes)
+  grass: { id: 'grass', label: 'Grass Fiber', sellPrice: 4, category: 'resource', color: '#65a30d' },
+  wood: { id: 'wood', label: 'Oak Wood', sellPrice: 6, category: 'resource', color: '#92400e' },
+  stone: { id: 'stone', label: 'Quarry Stone', sellPrice: 8, category: 'resource', color: '#64748b' },
+  // Livestock goods
+  egg: { id: 'egg', label: 'Farm Egg', sellPrice: 12, category: 'livestock', color: '#fde68a' },
+  milk: { id: 'milk', label: 'Fresh Milk', sellPrice: 18, category: 'livestock', color: '#f8fafc' },
+  wool: { id: 'wool', label: 'Soft Wool', sellPrice: 24, category: 'livestock', color: '#e2e8f0' },
+  // Town 1 Factory crafted goods
+  tomato_juice: { id: 'tomato_juice', label: 'Tomato Juice', sellPrice: 22, category: 'factory', factoryId: 'juice_factory', color: '#dc2626' },
+  canned_tomato: { id: 'canned_tomato', label: 'Canned Tomato', sellPrice: 28, category: 'factory', factoryId: 'can_factory', color: '#b91c1c' },
+  bread: { id: 'bread', label: 'Warm Bread', sellPrice: 26, category: 'factory', factoryId: 'bakery_factory', color: '#d97706' },
+  cheese: { id: 'cheese', label: 'Cream Cheese', sellPrice: 34, category: 'factory', factoryId: 'dairy_factory', color: '#facc15' },
+  fries: { id: 'fries', label: 'Crispy Fries', sellPrice: 44, category: 'factory', factoryId: 'fries_factory', color: '#f59e0b' },
+  candy: { id: 'candy', label: 'Sugar Candy', sellPrice: 48, category: 'factory', factoryId: 'candy_factory', color: '#ec4899' },
+  outfit_cloth: { id: 'outfit_cloth', label: 'Wool Sweater', sellPrice: 56, category: 'factory', factoryId: 'tailor_factory', color: '#8b5cf6' },
+  flour_bag: { id: 'flour_bag', label: 'Artisan Flour', sellPrice: 60, category: 'factory', factoryId: 'wind_mill_factory', color: '#d97706' },
+  roast_coffee: { id: 'roast_coffee', label: 'Roasted Cacao', sellPrice: 68, category: 'factory', factoryId: 'roastery_factory', color: '#78350f' },
+  express_crate: { id: 'express_crate', label: 'Express Parcel', sellPrice: 78, category: 'factory', factoryId: 'grand_station_factory', color: '#0284c7' },
   // Zone 3 fresh seafood catches (Pier Fishing Minigame)
-  fish_mackerel: { id: 'fish_mackerel', label: 'Cá Thu Tươi', sellPrice: 14, category: 'fish', color: '#38bdf8' },
-  fish_salmon: { id: 'fish_salmon', label: 'Cá Hồi Đại Dương', sellPrice: 24, category: 'fish', color: '#fb7185' },
-  fish_tuna: { id: 'fish_tuna', label: 'Cá Ngừ Vây Xanh', sellPrice: 40, category: 'fish', color: '#2563eb' },
-  fish_lobster: { id: 'fish_lobster', label: 'Tôm Hùm Hoàng Kim', sellPrice: 65, category: 'fish', color: '#ea580c' },
+  fish_mackerel: { id: 'fish_mackerel', label: 'Fresh Mackerel', sellPrice: 14, category: 'fish', color: '#38bdf8' },
+  fish_salmon: { id: 'fish_salmon', label: 'Ocean Salmon', sellPrice: 24, category: 'fish', color: '#fb7185' },
+  fish_tuna: { id: 'fish_tuna', label: 'Bluefin Tuna', sellPrice: 40, category: 'fish', color: '#2563eb' },
+  fish_lobster: { id: 'fish_lobster', label: 'Golden Lobster', sellPrice: 65, category: 'fish', color: '#ea580c' },
   // Zone 2 & Zone 3 specialty crafted goods
-  matcha_tea: { id: 'matcha_tea', label: 'Ấm Trà Xanh Đồi Cao', sellPrice: 54, category: 'factory', factoryId: 'zone2_tea_house', color: '#16a34a' },
-  berry_jam: { id: 'berry_jam', label: 'Hũ Mứt Nho Rừng', sellPrice: 62, category: 'factory', factoryId: 'zone2_jam_house', color: '#9333ea' },
-  export_crate: { id: 'export_crate', label: 'Thùng Cá Xuất Khẩu', sellPrice: 72, category: 'factory', factoryId: 'zone3_cargo_ship', color: '#0284c7' },
-  sushi_platter: { id: 'sushi_platter', label: 'Khay Sushi Cá Hồi', sellPrice: 88, category: 'factory', factoryId: 'zone3_harbor_market', color: '#f43f5e' },
-  seafood_platter: { id: 'seafood_platter', label: 'Giỏ Hải Sản Bến Cảng', sellPrice: 84, category: 'factory', factoryId: 'zone3_harbor_market', color: '#0d9488' }
+  matcha_tea: { id: 'matcha_tea', label: 'Matcha Tea', sellPrice: 58, category: 'factory', factoryId: 'zone2_tea_house', color: '#16a34a' },
+  berry_jam: { id: 'berry_jam', label: 'Berry Jam', sellPrice: 66, category: 'factory', factoryId: 'zone2_jam_house', color: '#9333ea' },
+  export_crate: { id: 'export_crate', label: 'Export Crate', sellPrice: 74, category: 'factory', factoryId: 'zone3_cargo_ship', color: '#0284c7' },
+  sushi_platter: { id: 'sushi_platter', label: 'Sushi Platter', sellPrice: 90, category: 'factory', factoryId: 'zone3_harbor_market', color: '#f43f5e' },
+  seafood_platter: { id: 'seafood_platter', label: 'Seafood Basket', sellPrice: 86, category: 'factory', factoryId: 'zone3_harbor_market', color: '#0d9488' }
 };
 
 export const ESSAY_TOWN_FACTORY_LEVELS = {
-  1: { level: 1, label: 'Lv.1 Cơ bản', speedMult: 1.0, outputQty: 1, reqDesc: 'Mua & đặt từ Cửa Hàng' },
-  2: { level: 2, label: 'Lv.2 Nâng cấp', speedMult: 0.75, outputQty: 2, requiredSentences: 4, reqDesc: 'Dịch tối thiểu 4/8 câu bài luận của nhà máy' },
-  3: { level: 3, label: 'Lv.3 Tối đa', speedMult: 0.55, outputQty: 3, requiredSentences: 8, minAvgScore: 7.0, reqDesc: 'Hoàn thành đủ 8/8 câu bài luận (TB >= 7.0/10)' }
+  1: { level: 1, label: 'Lv.1 Basic', speedMult: 1.0, outputQty: 1, reqDesc: 'Build with Essay + Materials' },
+  2: { level: 2, label: 'Lv.2 Upgraded', speedMult: 0.75, outputQty: 2, requiredSentences: 4, reqDesc: 'Translate 4/8 sentences of linked essay' },
+  3: { level: 3, label: 'Lv.3 Master', speedMult: 0.55, outputQty: 3, requiredSentences: 8, minAvgScore: 7.0, reqDesc: 'Complete 8/8 sentences (avg >= 7.0/10)' }
 };
 
 export const ESSAY_TOWN_BUILDINGS = [
-  { id: 'juice_factory', zoneId: 'zone_1', type: 'factory', level: 1, shopCost: 25, buildSeconds: 45, label: 'Nhà máy Nước ép', inputProductId: 'tomato', inputQty: 2, craftSeconds: 30, productId: 'tomato_juice', essayId: 'z1_e01_education', color: '#e15f41' },
-  { id: 'can_factory', zoneId: 'zone_1', type: 'factory', level: 2, shopCost: 80, buildSeconds: 60, label: 'Xưởng Lon Cà chua', inputProductId: 'tomato', inputQty: 3, craftSeconds: 40, productId: 'canned_tomato', essayId: 'z1_e02_health', color: '#d96b52' },
-  { id: 'bakery_factory', zoneId: 'zone_1', type: 'factory', level: 3, shopCost: 140, buildSeconds: 90, label: 'Tiệm Bánh Mì', inputProductId: 'wheat', inputQty: 2, craftSeconds: 45, productId: 'bread', essayId: 'z1_e03_environment', color: '#d99a4e' },
-  { id: 'dairy_factory', zoneId: 'zone_1', type: 'factory', level: 4, shopCost: 220, buildSeconds: 120, label: 'Xưởng Bơ Sữa & Phô mai', inputProductId: 'milk', inputQty: 2, craftSeconds: 55, productId: 'cheese', essayId: 'z1_e04_technology', color: '#5c9ead' },
-  { id: 'fries_factory', zoneId: 'zone_1', type: 'factory', level: 5, shopCost: 300, buildSeconds: 150, label: 'Tiệm Khoai Tây Chiên', inputProductId: 'potato', inputQty: 2, craftSeconds: 50, productId: 'fries', essayId: 'z1_e05_work', color: '#e6a23c' },
-  { id: 'candy_factory', zoneId: 'zone_1', type: 'factory', level: 6, shopCost: 380, buildSeconds: 180, label: 'Xưởng Đường & Kẹo Ngọt', inputProductId: 'sugarcane', inputQty: 2, craftSeconds: 60, productId: 'candy', essayId: 'z1_e06_society', color: '#e07a9a' },
-  { id: 'tailor_factory', zoneId: 'zone_1', type: 'factory', level: 7, shopCost: 460, buildSeconds: 210, label: 'Xưởng Dệt May & Trang Phục', inputProductId: 'wool', inputQty: 2, craftSeconds: 70, productId: 'outfit_cloth', essayId: 'z1_e07_culture', color: '#8b72be' },
+  { id: 'juice_factory', zoneId: 'zone_1', type: 'factory', level: 1, shopCost: 25, buildSeconds: 45, label: 'Tomato Juice Mill', inputProductId: 'tomato', inputQty: 2, craftSeconds: 30, productId: 'tomato_juice', essayId: 'z1_e01_education', buildMaterials: { wood: 2, stone: 0, grass: 2 }, color: '#e15f41' },
+  { id: 'can_factory', zoneId: 'zone_1', type: 'factory', level: 2, shopCost: 80, buildSeconds: 60, label: 'Canning Plant', inputProductId: 'tomato', inputQty: 3, craftSeconds: 40, productId: 'canned_tomato', essayId: 'z1_e02_health', buildMaterials: { wood: 2, stone: 2, grass: 2 }, color: '#d96b52' },
+  { id: 'bakery_factory', zoneId: 'zone_1', type: 'factory', level: 3, shopCost: 140, buildSeconds: 90, label: 'Artisan Bakery', inputProductId: 'wheat', inputQty: 2, craftSeconds: 45, productId: 'bread', essayId: 'z1_e03_environment', buildMaterials: { wood: 4, stone: 2, grass: 2 }, color: '#d99a4e' },
+  { id: 'dairy_factory', zoneId: 'zone_1', type: 'factory', level: 4, shopCost: 220, buildSeconds: 120, label: 'Dairy Factory', inputProductId: 'milk', inputQty: 2, craftSeconds: 55, productId: 'cheese', essayId: 'z1_e04_technology', buildMaterials: { wood: 4, stone: 4, grass: 2 }, color: '#5c9ead' },
+  { id: 'fries_factory', zoneId: 'zone_1', type: 'factory', level: 5, shopCost: 300, buildSeconds: 150, label: 'Fries Kitchen', inputProductId: 'potato', inputQty: 2, craftSeconds: 50, productId: 'fries', essayId: 'z1_e05_work', buildMaterials: { wood: 4, stone: 4, grass: 4 }, color: '#e6a23c' },
+  { id: 'candy_factory', zoneId: 'zone_1', type: 'factory', level: 6, shopCost: 380, buildSeconds: 180, label: 'Candy Shop', inputProductId: 'sugarcane', inputQty: 2, craftSeconds: 60, productId: 'candy', essayId: 'z1_e06_society', buildMaterials: { wood: 6, stone: 4, grass: 4 }, color: '#e07a9a' },
+  { id: 'tailor_factory', zoneId: 'zone_1', type: 'factory', level: 7, shopCost: 460, buildSeconds: 210, label: 'Tailor Studio', inputProductId: 'wool', inputQty: 2, craftSeconds: 70, productId: 'outfit_cloth', essayId: 'z1_e07_culture', buildMaterials: { wood: 6, stone: 4, grass: 6 }, color: '#8b72be' },
+  { id: 'wind_mill_factory', zoneId: 'zone_1', type: 'factory', level: 13, shopCost: 520, buildSeconds: 180, label: 'Wind Flour Mill', inputProductId: 'wheat', inputQty: 2, craftSeconds: 45, productId: 'flour_bag', essayId: 'z1_e13_renewable_energy', buildMaterials: { wood: 8, stone: 4, grass: 6 }, color: '#d97706' },
+  { id: 'roastery_factory', zoneId: 'zone_1', type: 'factory', level: 14, shopCost: 600, buildSeconds: 210, label: 'Cacao Roastery', inputProductId: 'cacao', inputQty: 2, craftSeconds: 60, productId: 'roast_coffee', essayId: 'z1_e14_digital_privacy', buildMaterials: { wood: 8, stone: 6, grass: 6 }, color: '#78350f' },
+  { id: 'grand_station_factory', zoneId: 'zone_1', type: 'factory', level: 15, shopCost: 700, buildSeconds: 240, label: 'Express Station', inputProductId: 'corn', inputQty: 2, craftSeconds: 50, productId: 'express_crate', essayId: 'z1_e15_sustainable_cities', buildMaterials: { wood: 10, stone: 8, grass: 6 }, color: '#0284c7' },
   // Zone 2 playable landmarks
-  { id: 'zone2_tea_house', zoneId: 'zone_2', type: 'factory', level: 13, shopCost: 550, buildSeconds: 240, label: 'Nhà Kính Trà Xanh', inputProductId: 'sugarcane', inputQty: 2, craftSeconds: 60, productId: 'matcha_tea', essayId: 'z2_e01_tea_house', color: '#22c55e' },
-  { id: 'zone2_jam_house', zoneId: 'zone_2', type: 'factory', level: 14, shopCost: 650, buildSeconds: 270, label: 'Xưởng Mứt Nho Đồi Xanh', inputProductId: 'cotton', inputQty: 2, craftSeconds: 65, productId: 'berry_jam', essayId: 'z2_e02_vineyard_winery', color: '#a855f7' },
+  { id: 'zone2_tea_house', zoneId: 'zone_2', type: 'factory', level: 16, shopCost: 550, buildSeconds: 240, label: 'Green Tea House', inputProductId: 'sugarcane', inputQty: 2, craftSeconds: 60, productId: 'matcha_tea', essayId: 'z2_e01_tea_house', buildMaterials: { wood: 6, stone: 4, grass: 6 }, color: '#22c55e' },
+  { id: 'zone2_jam_house', zoneId: 'zone_2', type: 'factory', level: 17, shopCost: 650, buildSeconds: 270, label: 'Berry Jam Mill', inputProductId: 'cacao', inputQty: 2, craftSeconds: 65, productId: 'berry_jam', essayId: 'z2_e02_vineyard_winery', buildMaterials: { wood: 8, stone: 6, grass: 6 }, color: '#a855f7' },
   // Zone 3 playable landmarks (fed by Pier Fishing Minigame)
-  { id: 'zone3_cargo_ship', zoneId: 'zone_3', type: 'factory', level: 15, shopCost: 800, buildSeconds: 300, label: 'Tàu Hàng Xuất Khẩu', inputProductId: 'fish_mackerel', inputQty: 2, craftSeconds: 65, productId: 'export_crate', essayId: 'z3_e01_cargo_ship', color: '#0284c7' },
-  { id: 'zone3_harbor_market', zoneId: 'zone_3', type: 'factory', level: 16, shopCost: 950, buildSeconds: 330, label: 'Quán Sushi & Hải Sản', inputProductId: 'fish_salmon', inputQty: 2, craftSeconds: 60, productId: 'sushi_platter', essayId: 'z3_e02_seafood_bistro', color: '#f43f5e' }
+  { id: 'zone3_cargo_ship', zoneId: 'zone_3', type: 'factory', level: 18, shopCost: 800, buildSeconds: 300, label: 'Cargo Ship', inputProductId: 'fish_mackerel', inputQty: 2, craftSeconds: 65, productId: 'export_crate', essayId: 'z3_e01_cargo_ship', buildMaterials: { wood: 10, stone: 6, grass: 4 }, color: '#0284c7' },
+  { id: 'zone3_harbor_market', zoneId: 'zone_3', type: 'factory', level: 19, shopCost: 950, buildSeconds: 330, label: 'Sushi Bistro', inputProductId: 'fish_salmon', inputQty: 2, craftSeconds: 60, productId: 'sushi_platter', essayId: 'z3_e02_seafood_bistro', buildMaterials: { wood: 10, stone: 8, grass: 6 }, color: '#f43f5e' }
 ];
 
 export const ESSAY_TOWN_RESIDENTS = [
-  { id: 'res_milo', level: 8, name: 'Milo', role: 'Chú Mèo Đưa Thư', desc: 'Chuyên chạy giao đơn hàng nhanh khắp thị trấn.', furColor: '#f5b971', accentColor: '#3b82f6', species: 'cat', essayId: 'z1_e08_transport', roofColor: '#5b9bd5' },
-  { id: 'res_pip', level: 9, name: 'Chef Pip', role: 'Bếp Trưởng Cà Chua', desc: 'Quản lý khu ẩm thực và thực đơn nông trại.', furColor: '#f9e2c4', accentColor: '#ef4444', species: 'bear', essayId: 'z1_e09_tourism', roofColor: '#e15f41' },
-  { id: 'res_bina', level: 10, name: 'Bina', role: 'Cô Thợ Bánh Ngọt', desc: 'Mở rộng thêm tiểu cảnh và lễ hội quảng trường.', furColor: '#f7d8b5', accentColor: '#ec4899', species: 'bunny', essayId: 'z1_e10_urbanization', roofColor: '#e07a9a' },
-  { id: 'res_barnaby', level: 11, name: 'Barnaby', role: 'Bác Nông Dân Khéo Tay', desc: 'Chăm lo các tiểu cảnh gỗ và cây xanh nông trại.', furColor: '#b5845c', accentColor: '#16a34a', species: 'dog', essayId: 'z1_e11_globalisation', roofColor: '#6ab04c' },
-  { id: 'res_flora', level: 12, name: 'Flora', role: 'Cô Chủ Tiệm Hoa', desc: 'Hoàn tất Vùng 1, thắp sáng cổng mở khóa Vùng 2.', furColor: '#fbe4d8', accentColor: '#a855f7', species: 'fox', essayId: 'z1_e12_art_science', roofColor: '#9b72cf' }
+  { id: 'res_milo', level: 8, name: 'Milo', role: 'Postman Cat', desc: 'Speeds deliveries across Sunvale Valley.', furColor: '#f5b971', accentColor: '#3b82f6', species: 'cat', essayId: 'z1_e08_transport', roofColor: '#5b9bd5' },
+  { id: 'res_pip', level: 9, name: 'Chef Pip', role: 'Tomato Chef', desc: 'Curates cozy kitchen recipes and feasts.', furColor: '#f9e2c4', accentColor: '#ef4444', species: 'bear', essayId: 'z1_e09_tourism', roofColor: '#e15f41' },
+  { id: 'res_bina', level: 10, name: 'Bina', role: 'Pastry Baker', desc: 'Hosts square festivals and baking nights.', furColor: '#f7d8b5', accentColor: '#ec4899', species: 'bunny', essayId: 'z1_e10_urbanization', roofColor: '#e07a9a' },
+  { id: 'res_barnaby', level: 11, name: 'Barnaby', role: 'Woodcrafter', desc: 'Maintains timber fences and village groves.', furColor: '#b5845c', accentColor: '#16a34a', species: 'dog', essayId: 'z1_e11_globalisation', roofColor: '#6ab04c' },
+  { id: 'res_flora', level: 12, name: 'Flora', role: 'Florist Fox', desc: 'Tends wildflower gardens near the town gate.', furColor: '#fbe4d8', accentColor: '#a855f7', species: 'fox', essayId: 'z1_e12_art_science', roofColor: '#9b72cf' }
 ];
 
 export const ESSAY_TOWN_DECORATIONS = [
-  { id: 'deco_fence', label: 'Hàng Rào Gỗ', cost: 15, buildSeconds: 3, maxCount: 20, desc: 'Hàng rào gỗ quây vườn.', x: 640, y: 540, w: 96, h: 64 },
-  { id: 'deco_flower_bed', label: 'Luống Hoa Pastel', cost: 60, buildSeconds: 5, maxCount: 5, desc: 'Hoa cúc & tulip ven đường.', x: 604, y: 492, w: 96, h: 72 },
-  { id: 'deco_wooden_bench', label: 'Ghế Gỗ Công Viên', cost: 85, buildSeconds: 8, maxCount: 5, desc: 'Ghế nghỉ chân công viên.', x: 1002, y: 492, w: 86, h: 76 },
-  { id: 'deco_street_lamp', label: 'Đèn Lồng Cổ Tích', cost: 110, buildSeconds: 8, maxCount: 5, desc: 'Đèn lồng vàng cổ tích.', x: 836, y: 392, w: 56, h: 86 },
-  { id: 'deco_pond', label: 'Hồ Nước Nhỏ', cost: 120, buildSeconds: 15, maxCount: 5, desc: 'Hồ nước hoa súng nhỏ.', x: 920, y: 520, w: 154, h: 112 },
-  { id: 'deco_fountain', label: 'Đài Phun Nước Đá', cost: 160, buildSeconds: 20, maxCount: 5, desc: 'Đài phun nước quảng trường.', x: 1088, y: 392, w: 98, h: 72 },
-  { id: 'deco_windmill', label: 'Cối Xoay Gió Gỗ', cost: 195, buildSeconds: 30, maxCount: 5, desc: 'Cối xoay gió gỗ trên đồi.', x: 722, y: 78, w: 128, h: 165 },
-  { id: 'deco_picnic_gazebo', label: 'Chòi Trà Chiều', cost: 220, buildSeconds: 30, maxCount: 5, desc: 'Chòi gỗ mái ngói đỏ.', x: 1255, y: 505, w: 132, h: 132 }
+  { id: 'deco_fence', label: 'Wooden Fence', cost: 15, buildSeconds: 3, maxCount: 20, desc: 'Cozy timber fence segment.', x: 640, y: 540, w: 96, h: 64 },
+  { id: 'deco_flower_bed', label: 'Pastel Flower Bed', cost: 60, buildSeconds: 5, maxCount: 5, desc: 'Daisies and tulips for paths.', x: 604, y: 492, w: 96, h: 72 },
+  { id: 'deco_wooden_bench', label: 'Park Bench', cost: 85, buildSeconds: 8, maxCount: 5, desc: 'Warm timber rest bench.', x: 1002, y: 492, w: 86, h: 76 },
+  { id: 'deco_street_lamp', label: 'Fairy Lamp', cost: 110, buildSeconds: 8, maxCount: 5, desc: 'Golden lantern post.', x: 836, y: 392, w: 56, h: 86 },
+  { id: 'deco_pond', label: 'Lily Pond', cost: 120, buildSeconds: 15, maxCount: 5, desc: 'Mini koi & lily pond.', x: 920, y: 520, w: 154, h: 112 },
+  { id: 'deco_fountain', label: 'Stone Fountain', cost: 160, buildSeconds: 20, maxCount: 5, desc: 'Town square water fountain.', x: 1088, y: 392, w: 98, h: 72 },
+  { id: 'deco_windmill', label: 'Garden Windmill', cost: 195, buildSeconds: 30, maxCount: 5, desc: 'Spinning hilltop windmill.', x: 722, y: 78, w: 128, h: 165 },
+  { id: 'deco_picnic_gazebo', label: 'Tea Gazebo', cost: 220, buildSeconds: 30, maxCount: 5, desc: 'Red-roof afternoon pavilion.', x: 1255, y: 505, w: 132, h: 132 }
 ];
 
 export const ESSAY_TOWN_PLOT_ITEM = {
   id: 'plot_extra',
-  label: 'Thửa Ruộng Mới',
+  label: 'Farm Plot',
   cost: 40,
   buildSeconds: 5,
   maxExtraPlots: 11,
-  desc: 'Mở rộng diện tích trồng cây.',
+  desc: 'Expand your farmland soil.',
   sprite: 'plot_soil_empty',
   w: 128,
   h: 80
@@ -195,9 +305,9 @@ export const ESSAY_TOWN_ZONE_STARTER_PLOTS = {
 };
 
 export const ESSAY_TOWN_STARTER_HOUSES = {
-  zone_1: { id: 'starter_house_z1', zoneId: 'zone_1', label: 'Nhà Chính Nông Trại', desc: 'Ngôi nhà khởi đầu của Vùng 1. Bấm để mở bài luận hiện tại.', sprite: 'starter_house_z1', x: 745, y: 125, w: 175, h: 170 },
-  zone_2: { id: 'starter_house_z2', zoneId: 'zone_2', label: 'Nhà Gỗ Đồi Thu', desc: 'Ngôi nhà khởi đầu của Vùng 2. Bấm để mở bài luận Đồi Thu.', sprite: 'starter_house_z2', x: 200, y: 210, w: 178, h: 172 },
-  zone_3: { id: 'starter_house_z3', zoneId: 'zone_3', label: 'Nhà Cảng Biển', desc: 'Ngôi nhà khởi đầu của Vùng 3. Bấm để mở bài luận Bến Cảng.', sprite: 'starter_house_z3', x: 1410, y: 655, w: 178, h: 172 }
+  zone_1: { id: 'starter_house_z1', zoneId: 'zone_1', label: 'Town Hall Cottage', desc: 'Your Sunvale starter home. Click to open your active essay.', sprite: 'starter_house_z1', x: 745, y: 125, w: 175, h: 170 },
+  zone_2: { id: 'starter_house_z2', zoneId: 'zone_2', label: 'Harbor Lodge', desc: 'Your Harbor Bay starter home.', sprite: 'starter_house_z2', x: 200, y: 210, w: 178, h: 172 },
+  zone_3: { id: 'starter_house_z3', zoneId: 'zone_3', label: 'Pier Boathouse', desc: 'Your Seagull Pier starter home.', sprite: 'starter_house_z3', x: 1410, y: 655, w: 178, h: 172 }
 };
 
 // Shared placement bounds, canonical rects & collision validation (Client + Server match 100%)
@@ -225,7 +335,7 @@ export const ESSAY_TOWN_RESERVED_OBSTACLES = {
 };
 
 export const ESSAY_TOWN_DEFAULT_LAYOUT_RECTS = {
-  // Zone 1 factories
+  // Zone 1 factories (10 total)
   juice_factory: { zoneId: 'zone_1', x: 452, y: 248, w: 192, h: 191 },
   can_factory: { zoneId: 'zone_1', x: 660, y: 288, w: 190, h: 186 },
   bakery_factory: { zoneId: 'zone_1', x: 422, y: 432, w: 185, h: 186 },
@@ -233,6 +343,9 @@ export const ESSAY_TOWN_DEFAULT_LAYOUT_RECTS = {
   fries_factory: { zoneId: 'zone_1', x: 652, y: 638, w: 184, h: 174 },
   candy_factory: { zoneId: 'zone_1', x: 1228, y: 695, w: 178, h: 168 },
   tailor_factory: { zoneId: 'zone_1', x: 1408, y: 472, w: 176, h: 171 },
+  wind_mill_factory: { zoneId: 'zone_1', x: 268, y: 315, w: 160, h: 186 },
+  roastery_factory: { zoneId: 'zone_1', x: 1388, y: 240, w: 158, h: 168 },
+  grand_station_factory: { zoneId: 'zone_1', x: 842, y: 585, w: 174, h: 162 },
   // Zone 2 & 3 landmarks
   zone2_tea_house: { zoneId: 'zone_2', x: 350, y: 315, w: 295, h: 276 },
   zone2_jam_house: { zoneId: 'zone_2', x: 1165, y: 335, w: 295, h: 275 },
@@ -296,14 +409,14 @@ export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed',
   const numW = Number(w) || 120;
   const numH = Number(h) || 90;
   if (!Number.isFinite(numX) || !Number.isFinite(numY)) {
-    return { ok: false, reason: 'Tọa độ không hợp lệ.' };
+    return { ok: false, reason: 'Invalid coordinates.' };
   }
   if (zoneId === 'zone_3' && kind === 'plot') {
-    return { ok: false, reason: 'Bến Cảng là khu câu cá! Hãy bấm Cầu Cảng Câu Cá thay vì đặt ruộng đất.' };
+    return { ok: false, reason: 'Seagull Pier is a fishing dock. Click the Pier to fish instead of placing soil plots.' };
   }
   const b = ESSAY_TOWN_WORLD_BOUNDS;
   if (numX < b.minX || numY < b.minY || numX + numW > b.maxX || numY + numH > b.maxY) {
-    return { ok: false, reason: 'Không được đặt lấn ra ngoài ranh giới bản đồ!' };
+    return { ok: false, reason: 'Cannot place outside map boundaries!' };
   }
   const fp = getEssayTownItemFootprint(kind, id);
   const box = toInnerBox(numX, numY, numW, numH, fp.padX, fp.padY);
@@ -313,7 +426,7 @@ export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed',
   for (const obs of obstacles) {
     if (obs.id === 'z3_ocean_top' && id === 'zone3_cargo_ship') continue;
     if (rectsOverlap(box, toInnerBox(obs.x, obs.y, obs.w, obs.h, 8, 8))) {
-      return { ok: false, reason: 'Vị trí bị vướng sông, cầu đá, hồ nước hoặc cổng thị trấn!' };
+      return { ok: false, reason: 'Blocked by river, bridge, pond, or town gate!' };
     }
   }
 
@@ -327,7 +440,15 @@ export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed',
     const pos = customPos[starter.id] || { x: starter.x, y: starter.y };
     const sfp = getEssayTownItemFootprint('starter', starter.id);
     if (rectsOverlap(box, toInnerBox(pos.x, pos.y, starter.w, starter.h, sfp.padX, sfp.padY))) {
-      return { ok: false, reason: `Trùng vị trí với ${starter.label}!` };
+      return { ok: false, reason: `Overlaps with ${starter.label}!` };
+    }
+  }
+
+  // Central Library (zone_1)
+  if (zoneId === 'zone_1' && ESSAY_TOWN_LIBRARY_LANDMARK.id !== ex) {
+    const lib = ESSAY_TOWN_LIBRARY_LANDMARK;
+    if (rectsOverlap(box, toInnerBox(lib.x, lib.y, lib.w, lib.h, 18, 18))) {
+      return { ok: false, reason: `Overlaps with ${lib.label}!` };
     }
   }
 
@@ -341,10 +462,10 @@ export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed',
       const cx2 = pl.x + pfp.w / 2;
       const cy2 = pl.y + pfp.h / 2;
       if (Math.abs(cx1 - cx2) / 60 + Math.abs(cy1 - cy2) / 37 < 1.85) {
-        return { ok: false, reason: 'Bị chồng lên một thửa ruộng khác!' };
+        return { ok: false, reason: 'Overlaps with another farm plot!' };
       }
     } else if (rectsOverlap(box, toInnerBox(pl.x, pl.y, pfp.w, pfp.h, pfp.padX, pfp.padY))) {
-      return { ok: false, reason: 'Bị chồng lên một thửa ruộng khác!' };
+      return { ok: false, reason: 'Overlaps with another farm plot!' };
     }
   }
 
@@ -353,7 +474,7 @@ export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed',
     if ((it.zoneId || 'zone_1') !== zoneId || it.uid === ex) continue;
     const dfp = getEssayTownItemFootprint('placed', it.itemId);
     if (rectsOverlap(box, toInnerBox(it.x, it.y, dfp.w, dfp.h, dfp.padX, dfp.padY))) {
-      return { ok: false, reason: 'Bị chồng lên vật trang trí khác!' };
+      return { ok: false, reason: 'Overlaps with another decoration!' };
     }
   }
 
@@ -365,7 +486,7 @@ export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed',
     const pos = customPos[fid] || { x: def.x, y: def.y };
     const ffp = getEssayTownItemFootprint('building', fid);
     if (rectsOverlap(box, toInnerBox(pos.x, pos.y, def.w, def.h, ffp.padX, ffp.padY))) {
-      return { ok: false, reason: 'Bị chồng lên nhà máy đã xây!' };
+      return { ok: false, reason: 'Overlaps with an existing factory!' };
     }
   }
 
@@ -377,7 +498,7 @@ export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed',
     const pos = customPos[rid] || { x: def.x, y: def.y };
     const rfp = getEssayTownItemFootprint('resident', rid);
     if (rectsOverlap(box, toInnerBox(pos.x, pos.y, def.w, def.h, rfp.padX, rfp.padY))) {
-      return { ok: false, reason: 'Bị chồng lên nhà cư dân!' };
+      return { ok: false, reason: 'Overlaps with a villager cottage!' };
     }
   }
 
@@ -393,7 +514,7 @@ export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed',
       const pos = customPos[pk] || { x: def.x, y: def.y };
       const afp = getEssayTownItemFootprint('pasture', pk);
       if (rectsOverlap(box, toInnerBox(pos.x, pos.y, def.w, def.h, afp.padX, afp.padY))) {
-        return { ok: false, reason: 'Bị chồng lên chuồng vật nuôi!' };
+        return { ok: false, reason: 'Overlaps with a livestock pasture!' };
       }
     }
   }
@@ -403,36 +524,36 @@ export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed',
 
 export const ESSAY_TOWN_WARDROBE = {
   skins: [
-    { id: 'light', label: 'Da sáng', hex: '#fde0c8', cost: 0 },
-    { id: 'warm', label: 'Da ấm', hex: '#f3c69f', cost: 0 },
-    { id: 'tan', label: 'Da rám nắng', hex: '#d89b6a', cost: 0 },
-    { id: 'deep', label: 'Da nâu', hex: '#9e6840', cost: 0 }
+    { id: 'light', label: 'Fair', hex: '#fde0c8', cost: 0 },
+    { id: 'warm', label: 'Warm', hex: '#f3c69f', cost: 0 },
+    { id: 'tan', label: 'Sun-kissed', hex: '#d89b6a', cost: 0 },
+    { id: 'deep', label: 'Deep', hex: '#9e6840', cost: 0 }
   ],
   hairStyles: [
-    { id: 'bob', label: 'Tóc ngắn', cost: 0 },
-    { id: 'spiky', label: 'Tóc năng động', cost: 0 },
-    { id: 'bun', label: 'Tóc búi gọn', cost: 35 },
-    { id: 'wavy', label: 'Tóc uốn nhẹ', cost: 45 }
+    { id: 'bob', label: 'Short Bob', cost: 0 },
+    { id: 'spiky', label: 'Spiky', cost: 0 },
+    { id: 'bun', label: 'Tidy Bun', cost: 35 },
+    { id: 'wavy', label: 'Wavy', cost: 45 }
   ],
   hairColors: [
-    { id: 'brown', label: 'Nâu hạt dẻ', hex: '#5d4037', cost: 0 },
-    { id: 'black', label: 'Đen tuyền', hex: '#27272a', cost: 0 },
-    { id: 'honey', label: 'Vàng mật ong', hex: '#d99a26', cost: 30 },
-    { id: 'berry', label: 'Đỏ dâu', hex: '#c0395b', cost: 40 }
+    { id: 'brown', label: 'Chestnut', hex: '#5d4037', cost: 0 },
+    { id: 'black', label: 'Espresso', hex: '#27272a', cost: 0 },
+    { id: 'honey', label: 'Honey Gold', hex: '#d99a26', cost: 30 },
+    { id: 'berry', label: 'Berry Red', hex: '#c0395b', cost: 40 }
   ],
   outfits: [
-    { id: 'farmer', label: 'Yếm nông dân', color: '#4f7cac', cost: 0 },
-    { id: 'apron', label: 'Tạp dề pastel', color: '#52b788', cost: 0 },
-    { id: 'chef', label: 'Đầu bếp thị trấn', color: '#f8fafc', cost: 90 },
-    { id: 'owner', label: 'Chủ xưởng thời trang', color: '#7c3aed', cost: 140 },
-    { id: 'mayor', label: 'Áo choàng Thị trưởng', color: '#d97706', cost: 220 }
+    { id: 'farmer', label: 'Farmer Overalls', color: '#4f7cac', cost: 0 },
+    { id: 'apron', label: 'Pastel Apron', color: '#52b788', cost: 0 },
+    { id: 'chef', label: 'Town Chef', color: '#f8fafc', cost: 90 },
+    { id: 'owner', label: 'Atelier Owner', color: '#7c3aed', cost: 140 },
+    { id: 'mayor', label: 'Mayor Coat', color: '#d97706', cost: 220 }
   ],
   accessories: [
-    { id: 'none', label: 'Không', cost: 0 },
-    { id: 'straw_hat', label: 'Mũ rơm', cost: 40 },
-    { id: 'glasses', label: 'Kính tròn', cost: 55 },
-    { id: 'flower_pin', label: 'Kẹp hoa cúc', cost: 65 },
-    { id: 'chef_hat', label: 'Nón đầu bếp', cost: 85 }
+    { id: 'none', label: 'None', cost: 0 },
+    { id: 'straw_hat', label: 'Straw Hat', cost: 40 },
+    { id: 'glasses', label: 'Round Glasses', cost: 55 },
+    { id: 'flower_pin', label: 'Daisy Pin', cost: 65 },
+    { id: 'chef_hat', label: 'Chef Hat', cost: 85 }
   ]
 };
 
@@ -1547,15 +1668,288 @@ export const ESSAY_TOWN_ESSAYS = [
     ]
   },
 
-  // ---------- ZONE 2, LEVEL 13: Wellbeing & Mindfulness -> zone2_tea_house ----------
+  // ---------- TOWN 1, LEVEL 13: Renewable Energy -> wind_mill_factory ----------
+  {
+    id: 'z1_e13_renewable_energy',
+    zoneId: 'zone_1',
+    level: 13,
+    order: 13,
+    topic: 'Renewable Energy',
+    title: 'Essay 13: Renewable Energy & Wind Power (Wind Flour Mill)',
+    shortTitle: 'Lv.13 · Energy',
+    unlockCost: 420,
+    rewardType: 'factory',
+    buildingId: 'wind_mill_factory',
+    seedId: 'wheat',
+    productReward: 'flour_bag',
+    deliverRewardCoins: 280,
+    sentences: [
+      {
+        id: 'e17_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Prepare wheat sacks',
+        productReward: 'wheat',
+        vi: 'Việc chuyển đổi từ nhiên liệu hóa thạch sang năng lượng tái tạo đang trở thành ưu tiên cấp bách của nhiều quốc gia.',
+        modelEn: 'Shifting from fossil fuels to renewable energy has become an urgent priority for many nations worldwide.',
+        vocabHint: 'fossil fuels, renewable energy, urgent priority',
+        frameHint: 'Shifting from [A] to [B] has become ...',
+        keywords: ['fossil', 'fuels', 'renewable', 'energy', 'urgent', 'priority', 'nations']
+      },
+      {
+        id: 'e17_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Check windmill sails',
+        productReward: 'wheat',
+        vi: 'Tôi tin rằng điện gió và điện mặt trời vừa bảo vệ khí hậu vừa tạo thêm việc làm xanh bền vững.',
+        modelEn: 'I believe that wind and solar power safeguard our climate while creating sustainable green employment.',
+        vocabHint: 'safeguard our climate, sustainable green employment',
+        frameHint: 'I believe that [A] and [B] safeguard ... while creating ...',
+        keywords: ['wind', 'solar', 'power', 'climate', 'sustainable', 'green', 'jobs']
+      },
+      {
+        id: 'e17_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Mill golden grain',
+        productReward: 'flour_bag',
+        vi: 'Thứ nhất, năng lượng sạch cắt giảm mạnh lượng khí nhà kính thải ra từ các nhà máy điện truyền thống.',
+        modelEn: 'Firstly, clean energy dramatically lowers greenhouse gas emissions generated by traditional power stations.',
+        vocabHint: 'greenhouse gas emissions, traditional power stations',
+        frameHint: 'Firstly, clean energy dramatically lowers ...',
+        keywords: ['firstly', 'clean', 'energy', 'greenhouse', 'emissions', 'power', 'stations']
+      },
+      {
+        id: 'e17_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Fill flour barrels',
+        productReward: 'flour_bag',
+        vi: 'Nhờ đó, chất lượng không khí ở các khu đô thị được cải thiện rõ rệt và bảo vệ sức khỏe người dân.',
+        modelEn: 'As a result, urban air quality improves markedly and protects the respiratory health of residents.',
+        vocabHint: 'urban air quality, respiratory health',
+        frameHint: 'As a result, ... improves markedly and protects ...',
+        keywords: ['urban', 'air', 'quality', 'improves', 'protects', 'health', 'residents']
+      },
+      {
+        id: 'e17_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Sift artisan flour',
+        productReward: 'flour_bag',
+        vi: 'Thứ hai, chi phí lắp đặt tuabin gió và tấm pin mặt trời đang giảm nhanh nhờ tiến bộ công nghệ.',
+        modelEn: 'Secondly, the cost of installing wind turbines and solar panels has fallen rapidly through innovation.',
+        vocabHint: 'wind turbines, solar panels, fallen rapidly',
+        frameHint: 'Secondly, the cost of ... has fallen rapidly through ...',
+        keywords: ['secondly', 'cost', 'wind', 'turbines', 'solar', 'panels', 'innovation']
+      },
+      {
+        id: 'e17_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Seal flour bags',
+        productReward: 'flour_bag',
+        vi: 'Đầu tư sớm vào hạ tầng xanh giúp quốc gia giảm phụ thuộc vào nguồn năng lượng nhập khẩu đắt đỏ.',
+        modelEn: 'Early investment in green grids reduces national dependence on expensive imported fuel supplies.',
+        vocabHint: 'green grids, national dependence, imported fuel',
+        frameHint: 'Early investment in ... reduces ... on ...',
+        keywords: ['investment', 'green', 'dependence', 'imported', 'fuel', 'energy', 'reduces']
+      },
+      {
+        id: 'e17_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Load flour onto cart',
+        productReward: 'flour_bag',
+        vi: 'Tóm lại, năng lượng tái tạo mang lại lợi ích lâu dài cho cả môi trường lẫn nền kinh tế hiện đại.',
+        modelEn: 'In conclusion, renewable energy delivers lasting benefits for both the environment and modern economies.',
+        vocabHint: 'lasting benefits, modern economies',
+        frameHint: 'In conclusion, ... delivers lasting benefits for ...',
+        keywords: ['conclusion', 'renewable', 'energy', 'benefits', 'environment', 'modern', 'economies']
+      },
+      {
+        id: 'e17_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Wind Flour Mill',
+        productReward: 'flour_bag',
+        vi: 'Chính phủ cần khuyến khích doanh nghiệp và hộ gia đình cùng chung tay chuyển sang điện sạch.',
+        modelEn: 'Governments should encourage both businesses and households to transition smoothly toward clean electricity.',
+        vocabHint: 'transition smoothly, clean electricity',
+        frameHint: 'Governments should encourage ... to transition toward ...',
+        keywords: ['governments', 'encourage', 'businesses', 'households', 'transition', 'clean', 'electricity']
+      }
+    ]
+  },
+
+  // ---------- TOWN 1, LEVEL 14: Digital Privacy -> roastery_factory ----------
+  {
+    id: 'z1_e14_digital_privacy',
+    zoneId: 'zone_1',
+    level: 14,
+    order: 14,
+    topic: 'Digital Privacy',
+    title: 'Essay 14: Digital Privacy & Online Safety (Cacao Roastery)',
+    shortTitle: 'Lv.14 · Privacy',
+    unlockCost: 480,
+    rewardType: 'factory',
+    buildingId: 'roastery_factory',
+    seedId: 'cacao',
+    productReward: 'roast_coffee',
+    deliverRewardCoins: 310,
+    sentences: [
+      {
+        id: 'e18_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Sort cacao pods',
+        productReward: 'cacao',
+        vi: 'Khi cuộc sống gắn liền với ứng dụng số, quyền riêng tư dữ liệu cá nhân đang đối mặt nhiều rủi ro.',
+        modelEn: 'As daily life revolves around digital apps, personal data privacy faces growing security risks.',
+        vocabHint: 'revolves around, data privacy, security risks',
+        frameHint: 'As daily life revolves around ..., ... faces ...',
+        keywords: ['daily', 'life', 'digital', 'personal', 'data', 'privacy', 'risks']
+      },
+      {
+        id: 'e18_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Dry cacao beans',
+        productReward: 'cacao',
+        vi: 'Tôi cho rằng luật bảo vệ dữ liệu nghiêm minh kết hợp giáo dục kỹ năng số là hướng đi cần thiết.',
+        modelEn: 'I argue that strict data protection laws paired with digital literacy education are essential.',
+        vocabHint: 'data protection laws, digital literacy education',
+        frameHint: 'I argue that [A] paired with [B] are essential.',
+        keywords: ['strict', 'data', 'protection', 'laws', 'digital', 'literacy', 'essential']
+      },
+      {
+        id: 'e18_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Heat copper roaster',
+        productReward: 'roast_coffee',
+        vi: 'Thứ nhất, nhiều công ty thu thập hành vi người dùng quá mức để bán quảng cáo nhắm mục tiêu.',
+        modelEn: 'Firstly, numerous companies collect excessive user data solely to sell targeted online advertisements.',
+        vocabHint: 'excessive user data, targeted online advertisements',
+        frameHint: 'Firstly, ... collect excessive ... solely to ...',
+        keywords: ['firstly', 'companies', 'collect', 'excessive', 'data', 'targeted', 'advertisements']
+      },
+      {
+        id: 'e18_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Roast cacao nibs',
+        productReward: 'roast_coffee',
+        vi: 'Nếu thông tin bị rò rỉ, nạn nhân có thể chịu thiệt hại tài chính và mất niềm tin trực tuyến.',
+        modelEn: 'Whenever personal records leak, victims may suffer financial losses and lose trust online.',
+        vocabHint: 'personal records leak, financial losses, lose trust',
+        frameHint: 'Whenever ..., victims may suffer ... and ...',
+        keywords: ['personal', 'leak', 'victims', 'financial', 'losses', 'trust', 'online']
+      },
+      {
+        id: 'e18_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Cool roasted aroma',
+        productReward: 'roast_coffee',
+        vi: 'Thứ hai, người dùng cần được dạy cách tạo mật khẩu mạnh và kiểm soát quyền chia sẻ ứng dụng.',
+        modelEn: 'Secondly, citizens should learn to use strong passwords and manage application privacy permissions.',
+        vocabHint: 'strong passwords, privacy permissions',
+        frameHint: 'Secondly, citizens should learn to ... and ...',
+        keywords: ['secondly', 'citizens', 'learn', 'strong', 'passwords', 'privacy', 'permissions']
+      },
+      {
+        id: 'e18_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Pack cacao tins',
+        productReward: 'roast_coffee',
+        vi: 'Khi doanh nghiệp minh bạch và người dân cảnh giác, không gian mạng sẽ an toàn hơn rất nhiều.',
+        modelEn: 'When platforms stay transparent and users remain cautious, the digital world grows far safer.',
+        vocabHint: 'stay transparent, remain cautious, digital world',
+        frameHint: 'When platforms ..., the digital world grows ...',
+        keywords: ['platforms', 'transparent', 'users', 'cautious', 'digital', 'world', 'safer']
+      },
+      {
+        id: 'e18_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Prepare gift boxes',
+        productReward: 'roast_coffee',
+        vi: 'Tóm lại, bảo vệ quyền riêng tư đòi hỏi trách nhiệm chung của nhà nước, doanh nghiệp và cá nhân.',
+        modelEn: 'In conclusion, safeguarding online privacy demands shared responsibility from regulators, firms, and individuals.',
+        vocabHint: 'safeguarding online privacy, shared responsibility',
+        frameHint: 'In conclusion, safeguarding ... demands ...',
+        keywords: ['conclusion', 'safeguarding', 'privacy', 'shared', 'responsibility', 'firms', 'individuals']
+      },
+      {
+        id: 'e18_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Open Cacao Roastery',
+        productReward: 'roast_coffee',
+        vi: 'Chỉ khi niềm tin số được giữ vững, công nghệ mới thật sự phục vụ lợi ích cộng đồng.',
+        modelEn: 'Only when digital trust is preserved can technology genuinely serve the broader public good.',
+        vocabHint: 'digital trust, genuinely serve, public good',
+        frameHint: 'Only when ... is preserved can technology ...',
+        keywords: ['digital', 'trust', 'preserved', 'technology', 'serve', 'public', 'good']
+      }
+    ]
+  },
+
+  // ---------- TOWN 1, LEVEL 15: Sustainable Cities -> grand_station_factory ----------
+  {
+    id: 'z1_e15_sustainable_cities',
+    zoneId: 'zone_1',
+    level: 15,
+    order: 15,
+    topic: 'Sustainable Cities',
+    title: 'Essay 15: Sustainable Cities & Express Gate (Sunvale Station)',
+    shortTitle: 'Lv.15 · Station',
+    unlockCost: 540,
+    rewardType: 'factory',
+    buildingId: 'grand_station_factory',
+    seedId: 'corn',
+    productReward: 'express_crate',
+    deliverRewardCoins: 400,
+    sentences: [
+      {
+        id: 'e19_s1', order: 1, section: 'Introduction', phase: 'plant', actionLabel: 'Harvest sweet corn',
+        productReward: 'corn',
+        vi: 'Các thành phố hiện đại đang phát triển nhanh chóng nhưng cũng đối mặt với ô nhiễm và kẹt xe kéo dài.',
+        modelEn: 'Modern cities are expanding rapidly yet face worsening air pollution and chronic traffic congestion.',
+        vocabHint: 'expanding rapidly, chronic traffic congestion',
+        frameHint: 'Modern cities are ... yet face ...',
+        keywords: ['modern', 'cities', 'expanding', 'pollution', 'traffic', 'congestion', 'rapidly']
+      },
+      {
+        id: 'e19_s2', order: 2, section: 'Introduction', phase: 'plant', actionLabel: 'Inspect station archway',
+        productReward: 'corn',
+        vi: 'Quy hoạch đô thị xanh và giao thông công cộng thuận tiện là chìa khóa cho tương lai bền vững.',
+        modelEn: 'Green urban planning and convenient public transit hold the key to a sustainable future.',
+        vocabHint: 'green urban planning, convenient public transit',
+        frameHint: '[A] and [B] hold the key to ...',
+        keywords: ['green', 'urban', 'planning', 'public', 'transit', 'sustainable', 'future']
+      },
+      {
+        id: 'e19_s3', order: 3, section: 'Body 1', phase: 'process', actionLabel: 'Stamp express tickets',
+        productReward: 'express_crate',
+        vi: 'Thứ nhất, hệ thống xe buýt điện và tàu nhanh giúp giảm đáng kể số lượng xe cá nhân trên đường.',
+        modelEn: 'Firstly, electric bus networks and express trains sharply cut private car volumes on city roads.',
+        vocabHint: 'electric bus networks, private car volumes',
+        frameHint: 'Firstly, ... sharply cut ... on city roads.',
+        keywords: ['firstly', 'electric', 'bus', 'express', 'trains', 'private', 'roads']
+      },
+      {
+        id: 'e19_s4', order: 4, section: 'Body 1', phase: 'process', actionLabel: 'Sort travel parcels',
+        productReward: 'express_crate',
+        vi: 'Người dân tiết kiệm được thời gian đi lại mỗi ngày và bớt căng thẳng khi di chuyển giờ cao điểm.',
+        modelEn: 'Commuters save valuable daily travel time and endure less stress during busy rush hours.',
+        vocabHint: 'commuters, travel time, rush hours',
+        frameHint: 'Commuters save ... and endure less stress during ...',
+        keywords: ['commuters', 'save', 'travel', 'time', 'stress', 'rush', 'hours']
+      },
+      {
+        id: 'e19_s5', order: 5, section: 'Body 2', phase: 'process', actionLabel: 'Load town luggage',
+        productReward: 'express_crate',
+        vi: 'Thứ hai, trồng nhiều cây xanh và mở rộng làn xe đạp giúp thành phố mát mẻ và đáng sống hơn.',
+        modelEn: 'Secondly, planting urban trees and widening cycling lanes make cities cooler and more liveable.',
+        vocabHint: 'urban trees, cycling lanes, more liveable',
+        frameHint: 'Secondly, planting ... and widening ... make cities ...',
+        keywords: ['secondly', 'trees', 'cycling', 'lanes', 'cities', 'cooler', 'liveable']
+      },
+      {
+        id: 'e19_s6', order: 6, section: 'Body 2', phase: 'process', actionLabel: 'Ring departure bell',
+        productReward: 'express_crate',
+        vi: 'Những không gian công cộng thân thiện còn kết nối hàng xóm và nuôi dưỡng tinh thần cộng đồng.',
+        modelEn: 'Welcoming public spaces also bring neighbours together and strengthen a vibrant sense of community.',
+        vocabHint: 'welcoming public spaces, sense of community',
+        frameHint: 'Welcoming public spaces bring ... and strengthen ...',
+        keywords: ['public', 'spaces', 'neighbours', 'strengthen', 'sense', 'community']
+      },
+      {
+        id: 'e19_s7', order: 7, section: 'Conclusion', phase: 'deliver', actionLabel: 'Board tour bus',
+        productReward: 'express_crate',
+        vi: 'Tóm lại, đầu tư vào giao thông xanh và công viên là nền tảng xây dựng đô thị thịnh vượng.',
+        modelEn: 'In conclusion, investing in green transit and parks lays the foundation for thriving modern cities.',
+        vocabHint: 'green transit, lays the foundation, thriving cities',
+        frameHint: 'In conclusion, investing in ... lays the foundation for ...',
+        keywords: ['conclusion', 'investing', 'green', 'transit', 'parks', 'foundation', 'cities']
+      },
+      {
+        id: 'e19_s8', order: 8, section: 'Conclusion', phase: 'deliver', actionLabel: 'Unlock Road Trip Gate!',
+        productReward: 'express_crate',
+        vi: 'Hãy cùng lên chuyến xe mới để mở rộng hành trình học tập tại vùng đất tiếp theo.',
+        modelEn: 'Every step toward sustainable design opens bright new destinations for communities around the world.',
+        vocabHint: 'sustainable design, bright new destinations',
+        frameHint: 'Every step toward ... opens ... for ...',
+        keywords: ['step', 'sustainable', 'design', 'opens', 'destinations', 'communities', 'world']
+      }
+    ]
+  },
+
+  // ---------- ZONE 2, LEVEL 16: Wellbeing & Mindfulness -> zone2_tea_house ----------
   {
     id: 'z2_e01_tea_house',
     zoneId: 'zone_2',
-    level: 13,
-    order: 13,
+    level: 16,
+    order: 16,
     topic: 'Wellbeing',
-    title: 'Vùng 2 · Bài 13: Cân bằng Tinh thần & Nghỉ ngơi (Nhà Kính Trà Xanh)',
-    shortTitle: 'Lv.13 · Trà Xanh',
+    title: 'Town 2 · Essay 16: Wellbeing & Mindfulness (Green Tea House)',
+    shortTitle: 'Lv.16 · Tea',
     unlockCost: 0,
     rewardType: 'factory',
     buildingId: 'zone2_tea_house',
@@ -1642,11 +2036,11 @@ export const ESSAY_TOWN_ESSAYS = [
   {
     id: 'z2_e02_vineyard_winery',
     zoneId: 'zone_2',
-    level: 14,
-    order: 14,
+    level: 17,
+    order: 17,
     topic: 'Local Agriculture',
-    title: 'Vùng 2 · Bài 14: Nông sản Địa phương & Thực phẩm Sạch (Xưởng Mứt Nho)',
-    shortTitle: 'Lv.14 · Mứt Nho',
+    title: 'Town 2 · Essay 17: Local Agriculture (Berry Jam Mill)',
+    shortTitle: 'Lv.17 · Jam',
     unlockCost: 340,
     rewardType: 'factory',
     buildingId: 'zone2_jam_house',
@@ -1733,11 +2127,11 @@ export const ESSAY_TOWN_ESSAYS = [
   {
     id: 'z3_e01_cargo_ship',
     zoneId: 'zone_3',
-    level: 15,
-    order: 15,
+    level: 18,
+    order: 18,
     topic: 'International Trade',
-    title: 'Vùng 3 · Bài 15: Giao thương Hàng hải & Xuất khẩu (Tàu Hàng Xuất Khẩu)',
-    shortTitle: 'Lv.15 · Tàu Hàng',
+    title: 'Town 3 · Essay 18: Maritime Trade (Cargo Ship)',
+    shortTitle: 'Lv.18 · Ship',
     unlockCost: 0,
     rewardType: 'factory',
     buildingId: 'zone3_cargo_ship',
@@ -1824,11 +2218,11 @@ export const ESSAY_TOWN_ESSAYS = [
   {
     id: 'z3_e02_seafood_bistro',
     zoneId: 'zone_3',
-    level: 16,
-    order: 16,
+    level: 19,
+    order: 19,
     topic: 'Ocean Conservation',
-    title: 'Vùng 3 · Bài 16: Bảo tồn Đại dương & Đánh bắt Bền vững (Chợ Hải Sản)',
-    shortTitle: 'Lv.16 · Chợ Cảng',
+    title: 'Town 3 · Essay 19: Ocean Conservation (Sushi Bistro)',
+    shortTitle: 'Lv.19 · Bistro',
     unlockCost: 480,
     rewardType: 'factory',
     buildingId: 'zone3_harbor_market',
@@ -1917,64 +2311,64 @@ export const ESSAY_TOWN_GUIDED_TUTORIAL = [
     id: 'tut_plant',
     step: 1,
     total: 7,
-    title: 'Bước 1: Gieo hạt Cà chua',
-    speaker: 'Mèo Milo (Hướng dẫn)',
-    message: 'Chào bạn! Hãy bấm vào Ô đất trống đang phát sáng trên bản đồ rồi chọn "Hạt Cà chua" để gieo trồng. Riêng hướng dẫn chỉ mất 2 giây!',
+    title: 'Step 1: Plant Tomato Seeds',
+    speaker: 'Milo (Guide Cat)',
+    message: 'Welcome to Sunvale Valley! Click the glowing empty plot on the map and plant Tomato Seeds (just 2 seconds during this tutorial).',
     ctaLabel: null
   },
   {
     id: 'tut_harvest',
     step: 2,
     total: 7,
-    title: 'Bước 2: Đợi 2 giây & Thu hoạch',
-    speaker: 'Mèo Milo (Hướng dẫn)',
-    message: 'Cây đang lớn siêu nhanh (2 giây). Khi bóng vàng "Thu hoạch!" hiện lên trên ô đất, bấm vào để thu +3 Cà chua tươi vào kho!',
+    title: 'Step 2: Wait 2s & Harvest',
+    speaker: 'Milo (Guide Cat)',
+    message: 'Your crop is sprouting fast (2s)! When the golden bubble appears above the plot, click it to harvest +3 Fresh Tomatoes into your Barn.',
     ctaLabel: null
   },
   {
     id: 'tut_sell',
     step: 3,
     total: 7,
-    title: 'Bước 3: Bán Cà chua kiếm Xu',
-    speaker: 'Mèo Milo (Hướng dẫn)',
-    message: 'Mở Cửa Hàng -> tab "Bán Nông Sản" và bán 1 quả Cà chua để kiếm thêm Xu (chừa 2 quả lát nữa bỏ vào nhà máy ép nhé!).',
-    ctaLabel: 'Mở Cửa Hàng'
+    title: 'Step 3: Sell 1 Tomato for Coins',
+    speaker: 'Milo (Guide Cat)',
+    message: 'Open Shop -> Sell tab and sell 1 Fresh Tomato for Coins. Keep 2 tomatoes for the Juice Mill!',
+    ctaLabel: 'Open Shop'
   },
   {
     id: 'tut_buy_factory',
     step: 4,
     total: 7,
-    title: 'Bước 4: Mua Nhà máy Nước ép (25 Xu)',
-    speaker: 'Mèo Milo (Hướng dẫn)',
-    message: 'Vào tab "Xây Dựng & Công Trình" trong Cửa Hàng rồi bấm Mua "Nhà máy Nước ép" (25 Xu). Nhà máy sẽ vào Túi Xây!',
-    ctaLabel: 'Mở tab Xây Dựng'
+    title: 'Step 4: Buy Juice Mill (25 Coins)',
+    speaker: 'Milo (Guide Cat)',
+    message: 'Switch to the Build & Factories tab in Shop and purchase the Tomato Juice Mill (25 Coins). It goes into your Build Bag!',
+    ctaLabel: 'Open Build Tab'
   },
   {
     id: 'tut_place_factory',
     step: 5,
     total: 7,
-    title: 'Bước 5: Đặt Nhà máy lên bản đồ',
-    speaker: 'Mèo Milo (Hướng dẫn)',
-    message: 'Mở Túi Xây -> bấm "Đặt lên bản đồ" (có thể bấm Xoay hoặc phím R), chọn chỗ khung xanh để xây. Trong hướng dẫn xây chỉ 2 giây!',
-    ctaLabel: 'Mở Túi Xây'
+    title: 'Step 5: Place Mill on Map',
+    speaker: 'Milo (Guide Cat)',
+    message: 'Open your Build Bag, choose Place on Map (press R to flip), and click a green highlight spot. Tutorial build takes just 2 seconds!',
+    ctaLabel: 'Open Build Bag'
   },
   {
     id: 'tut_craft_collect',
     step: 6,
     total: 7,
-    title: 'Bước 6: Bỏ nguyên liệu & Chế biến',
-    speaker: 'Mèo Milo (Hướng dẫn)',
-    message: 'Bấm vào Nhà máy Nước ép vừa xây -> bỏ 2 Cà chua tươi vào chế biến. Chờ 2 giây rồi bấm "Thu hoạch!" lấy Chai Nước ép!',
+    title: 'Step 6: Craft & Collect Juice',
+    speaker: 'Milo (Guide Cat)',
+    message: 'Click your new Tomato Juice Mill to load 2 Fresh Tomatoes. Wait 2 seconds, then click Collect to get Tomato Juice!',
     ctaLabel: null
   },
   {
     id: 'tut_upgrade_essay',
     step: 7,
     total: 7,
-    title: 'Bước 7: Nâng cấp nhà máy bằng Bài Luận!',
-    speaker: 'Mèo Milo (Hướng dẫn)',
-    message: 'Mỗi nhà máy có 3 Level (Lv.1 -> x1, Lv.2 -> x2, Lv.3 -> x3 sản lượng). Muốn nâng cấp lên Lv.2/Lv.3, hãy bấm vào nhà máy -> "Làm Bài Luận để Nâng Cấp"!',
-    ctaLabel: 'Hoàn tất & Mở Bài Luận'
+    title: 'Step 7: Write Essays, Gather & Explore!',
+    speaker: 'Milo (Guide Cat)',
+    message: 'Complete 15 Essays to open the Highway Gate to Harbor Bay! Click trees, rocks & grass to gather Wood/Stone/Grass using Energy, and check your stats in the Library!',
+    ctaLabel: 'Finish & Start Writing'
   }
 ];
 
@@ -1984,30 +2378,30 @@ export const ESSAY_TOWN_CHAINS = ESSAY_TOWN_ESSAYS;
 export const ESSAY_TOWN_TUTORIAL_STEPS = [
   {
     id: 'step_essay',
-    badge: 'Bước 1',
-    title: 'Chọn Bài luận (1 Level = 1 Bài)',
-    desc: 'Mỗi Level thị trấn tương ứng 1 bài luận IELTS hoàn chỉnh (8 câu). Bắt đầu ngay từ Bài 1 để khánh thành Nhà máy Nước ép Cà chua!',
+    badge: 'Step 1',
+    title: '1 Factory = 1 IELTS Essay',
+    desc: 'Every milestone unlocks with a full 8-sentence IELTS essay plus gathered Wood, Stone, and Grass.',
     targetZone: 'translation'
   },
   {
     id: 'step_translate',
-    badge: 'Bước 2',
-    title: 'Dịch câu Việt sang Anh',
-    desc: 'Mở bài giúp gieo hạt & tưới cây, Thân bài đưa nông sản vào nhà máy chạy băng chuyền, Kết bài đóng gói lên xe giao hàng.',
+    badge: 'Step 2',
+    title: 'Earn Coins & XP',
+    desc: 'Translate Vietnamese prompts into Band 8-9 English to earn Coins (max 10/sentence), XP, and speed up crops.',
     targetZone: 'translation'
   },
   {
     id: 'step_deliver',
-    badge: 'Bước 3',
-    title: 'Giao Đơn Hàng & Lên Level',
-    desc: 'Hoàn thành đủ 8/8 câu rồi bấm "Giao Đơn Hàng & Khánh Thành" để nhận Xu thưởng, dựng công trình hoặc đón cư dân Animal Crossing mới!',
+    badge: 'Step 3',
+    title: 'Gather with 50 Energy',
+    desc: 'Chop wood, mine stone, and cut grass using Energy (+1 every minute). Writing essays costs 0 Energy!',
     targetZone: 'truck'
   },
   {
     id: 'step_rewrite',
-    badge: 'Bước 4',
-    title: 'Viết lại câu để đủ Xu mở Vùng 2',
-    desc: 'Không có tiền tự động! Mỗi câu chỉ trả tối đa 10 Xu trọn đời (viết lại từ 3 lên 9 nhận thêm +6 Xu). Hoàn thành 12/12 bài & đủ 1.800 Xu để mở Vùng 2.',
+    badge: 'Step 4',
+    title: '15/15 Essays -> New Land!',
+    desc: 'Visit the Town Library anytime to read full essays and polish scores. Finish 15/15 to ride the bus to Harbor Bay!',
     targetZone: 'book'
   }
 ];
@@ -2017,12 +2411,12 @@ export const ESSAY_TOWN_NPC_TOWNS = {
   'ET-DEMO1': {
     friendCode: 'ET-DEMO1',
     username: '__npc_demo_1__',
-    displayName: 'Nông trại Sơ cấp (NPC)',
+    displayName: 'Starter Farm (NPC)',
     isNpc: true,
     townLevel: 2,
     totalCoins: 240,
     completedEssaysCount: 2,
-    totalEssaysInZone1: 12,
+    totalEssaysInZone1: 15,
     unlockedZones: ['zone_1'],
     unlockedFactories: ['juice_factory', 'can_factory'],
     unlockedResidents: [],
@@ -2034,14 +2428,14 @@ export const ESSAY_TOWN_NPC_TOWNS = {
   'ET-DEMO2': {
     friendCode: 'ET-DEMO2',
     username: '__npc_demo_2__',
-    displayName: 'Thị trấn Band 9.0 (NPC)',
+    displayName: 'Sunvale Band 9.0 (NPC)',
     isNpc: true,
-    townLevel: 12,
+    townLevel: 15,
     totalCoins: 4250,
-    completedEssaysCount: 12,
-    totalEssaysInZone1: 12,
+    completedEssaysCount: 15,
+    totalEssaysInZone1: 15,
     unlockedZones: ['zone_1', 'zone_2'],
-    unlockedFactories: ['juice_factory', 'can_factory', 'bakery_factory', 'dairy_factory', 'fries_factory', 'candy_factory', 'tailor_factory'],
+    unlockedFactories: ['juice_factory', 'can_factory', 'bakery_factory', 'dairy_factory', 'fries_factory', 'candy_factory', 'tailor_factory', 'wind_mill_factory', 'roastery_factory', 'grand_station_factory'],
     unlockedResidents: ['res_milo', 'res_pip', 'res_bina', 'res_barnaby', 'res_flora'],
     livestockOwned: { chicken: 4, cow: 3, sheep: 3 },
     decorationsOwned: ['deco_flower_bed', 'deco_wooden_bench', 'deco_street_lamp', 'deco_fountain', 'deco_windmill', 'deco_picnic_gazebo'],

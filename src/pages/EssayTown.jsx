@@ -9,10 +9,12 @@ import {
   Maximize2,
   Minimize2,
   Move,
+  Package,
   RotateCcw,
   ShieldCheck,
   Shirt,
   ShoppingBag,
+  Sparkles,
   Sprout,
   Star,
   Trophy,
@@ -24,14 +26,19 @@ import {
 import {
   ESSAY_TOWN_BUILDINGS,
   ESSAY_TOWN_DECORATIONS,
+  ESSAY_TOWN_ENERGY_MAX,
   ESSAY_TOWN_GUIDED_TUTORIAL,
   ESSAY_TOWN_PLOT_ITEM,
   ESSAY_TOWN_PRODUCTS,
+  ESSAY_TOWN_TOWN1_ESSAY_TARGET,
   ESSAY_TOWN_ZONES,
   formatBuildDuration
 } from '../constants/essayTownData';
+import EssayTownBarnModal from '../components/essaytown/EssayTownBarnModal';
 import EssayTownIsoMap, { ChibiAvatarSvg } from '../components/essaytown/EssayTownIsoMap';
 import EssayTownFishingModal from '../components/essaytown/EssayTownFishingModal';
+import EssayTownLibraryModal from '../components/essaytown/EssayTownLibraryModal';
+import EssayTownRoadTripCutscene from '../components/essaytown/EssayTownRoadTripCutscene';
 import EssayTownShopPanel from '../components/essaytown/EssayTownShopPanel';
 import { ESSAY_TOWN_SPRITES } from '../components/essaytown/essayTownSprites';
 import EssayTownTranslationPanel from '../components/essaytown/EssayTownTranslationPanel';
@@ -68,7 +75,9 @@ export default function EssayTown({
   const [viewedZoneId, setViewedZoneId] = useState('zone_1');
   const [tutorialStep, setTutorialStep] = useState(null); // null | 0..4
   const [actionFx, setActionFx] = useState(null); // { type, buildingId, label, id }
-  const [activeModal, setActiveModal] = useState(null); // null | 'book' | 'shop' | 'bag' | 'wardrobe' | 'friends' | 'event' | 'zone'
+  const [activeModal, setActiveModal] = useState(null); // null | 'barn' | 'library' | 'book' | 'shop' | 'bag' | 'wardrobe' | 'friends' | 'event' | 'zone'
+  const [cutsceneMode, setCutsceneMode] = useState(null); // null | 'preview' | 'travel'
+  const [energyAnchor, setEnergyAnchor] = useState(() => ({ current: ESSAY_TOWN_ENERGY_MAX, nextRegenInMs: 0, atMs: Date.now() }));
   const [shopTab, setShopTab] = useState('market');
   const [zoneModalId] = useState('zone_2');
   const [selectedEssayId, setSelectedEssayId] = useState('z1_e01_education');
@@ -137,6 +146,9 @@ export default function EssayTown({
     setLockedForUser(false);
     setNowMs(Date.now() + clockOffsetRef.current);
     setState(data);
+    if (data?.energyInfo) {
+      setEnergyAnchor({ current: data.energyInfo.current, nextRegenInMs: data.energyInfo.nextRegenInMs, atMs: Date.now() + clockOffsetRef.current });
+    }
     if (typeof data?.config?.studentAccess === 'boolean') {
       onStudentAccessChangedRef.current?.(data.config.studentAccess);
     }
@@ -176,14 +188,155 @@ export default function EssayTown({
   const hasActiveTimer = useMemo(() => {
     if (!profile) return false;
     const t = nowMs;
+    if (Number(energyAnchor.current ?? ESSAY_TOWN_ENERGY_MAX) < ESSAY_TOWN_ENERGY_MAX) return true;
     const plotActive = (profile.plots || []).some(p => Number(p.readyAtMs || 0) > t || Number(p.readyBuildAtMs || 0) > t);
     if (plotActive) return true;
+    const nodeActive = Object.values(profile.nodeRespawnAt || {}).some(ms => Number(ms || 0) > t);
+    if (nodeActive) return true;
     const jobActive = Object.values(profile.factoryJobs || {}).some(j => Number(j?.readyAtMs || 0) > t);
     if (jobActive) return true;
     const fBuildActive = Object.values(profile.factoryBuildReadyAt || {}).some(ms => Number(ms || 0) > t);
     if (fBuildActive) return true;
     return (profile.placedItems || []).some(it => Number(it.readyBuildAtMs || 0) > t);
-  }, [profile, nowMs]);
+  }, [profile, nowMs, energyAnchor]);
+
+  const liveEnergy = useMemo(() => {
+    const max = ESSAY_TOWN_ENERGY_MAX;
+    const interval = 60_000;
+    const base = Math.max(0, Math.min(max, Number(energyAnchor.current ?? max)));
+    if (base >= max) return { current: max, max, regenLabel: '' };
+    const elapsed = Math.max(0, nowMs - energyAnchor.atMs);
+    const firstRemain = Math.max(0, Number(energyAnchor.nextRegenInMs || interval));
+    let current = base;
+    let remMs = 0;
+    if (elapsed < firstRemain) {
+      remMs = firstRemain - elapsed;
+    } else {
+      const afterFirst = elapsed - firstRemain;
+      const gained = 1 + Math.floor(afterFirst / interval);
+      current = Math.min(max, base + gained);
+      remMs = current >= max ? 0 : interval - (afterFirst % interval);
+    }
+    const sec = Math.max(0, Math.ceil(remMs / 1000));
+    return { current, max, regenLabel: current >= max ? '' : `+1 in 00:${String(sec % 60).padStart(2, '0')}` };
+  }, [energyAnchor, nowMs]);
+
+  const canTravelNewLand = Boolean((stats.completedZone1EssaysCount || 0) >= ESSAY_TOWN_TOWN1_ESSAY_TARGET && !visitingTown);
+
+  const syncEnergyFromResp = useCallback((data) => {
+    if (data?.energyInfo) {
+      setEnergyAnchor({
+        current: data.energyInfo.current,
+        nextRegenInMs: data.energyInfo.nextRegenInMs,
+        atMs: Date.now() + clockOffsetRef.current
+      });
+    }
+  }, []);
+
+  const handleGatherNode = async (nodeId) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/gather', {
+      method: 'POST',
+      body: JSON.stringify({ nodeId })
+    });
+    setBusy(false);
+    if (!ok) {
+      if (data?.energyInfo) syncEnergyFromResp(data);
+      notify(data?.error || 'Could not gather resource.', 'error');
+      return;
+    }
+    syncEnergyFromResp(data);
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    const g = data.gathered;
+    if (g) {
+      triggerActionFx({ type: 'process', label: `+${g.qty} ${g.label} · -${g.energySpent}E · +${g.xpGain} XP` });
+      notify(`+${g.qty} ${g.label} (-${g.energySpent} Energy, +${g.xpGain} XP)`);
+    }
+  };
+
+  const handleUseEnergyItem = async (itemId, buyIfMissing = false) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/energy/use', {
+      method: 'POST',
+      body: JSON.stringify({ itemId, buyIfMissing })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Could not restore energy.', 'error');
+      return;
+    }
+    syncEnergyFromResp(data);
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    notify(`+${data.energyAdded} Energy restored!`);
+  };
+
+  const handleFertilizePlot = async (plotId) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/plots/fertilize', {
+      method: 'POST',
+      body: JSON.stringify({ plotId, buyIfMissing: true })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Could not fertilize crop.', 'error');
+      return;
+    }
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats }));
+    notify('Crop finished instantly with Speed Fertilizer!');
+  };
+
+  const handleBuildFactoryWithMaterials = async (buildingId) => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/factories/build', {
+      method: 'POST',
+      body: JSON.stringify({ buildingId })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Cannot build factory yet.', 'error');
+      return;
+    }
+    setState(prev => ({ ...prev, profile: data.profile, stats: data.stats || prev.stats, essays: data.essays || prev.essays }));
+    notify(`Factory built! +${data.xpGain || 60} XP`);
+  };
+
+  const handleTravelNewLand = async () => {
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/travel', {
+      method: 'POST',
+      body: JSON.stringify({ targetZoneId: 'zone_2' })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'Finish all 15 essays in Town 1 first!', 'error');
+      return;
+    }
+    setState(data);
+    syncEnergyFromResp(data);
+    setCutsceneMode('travel');
+  };
+
+  const handleAdminQaAction = async (action) => {
+    if (!isStaff) return;
+    if (action === 'preview_cutscene') {
+      setCutsceneMode('preview');
+      return;
+    }
+    setBusy(true);
+    const { ok, data } = await fetchJson('/api/sync/essaytown/admin/qa', {
+      method: 'POST',
+      body: JSON.stringify({ action })
+    });
+    setBusy(false);
+    if (!ok) {
+      notify(data?.error || 'QA action failed.', 'error');
+      return;
+    }
+    setNowMs(Date.now() + clockOffsetRef.current);
+    syncEnergyFromResp(data);
+    setState(data);
+    notify(`QA: ${action.replace(/_/g, ' ')} done.`);
+  };
 
   useEffect(() => {
     if (!hasActiveTimer) return undefined;
@@ -824,7 +977,7 @@ export default function EssayTown({
     return (
       <div className="fixed inset-0 z-40 h-[100dvh] bg-[#a9d674] flex items-center justify-center p-8">
         <div className="px-6 py-4 rounded-2xl bg-[#fff9ec] border-2 border-[#4e342e] text-sm font-extrabold text-[#4e342e] shadow-[0_4px_0_#4e342e]">
-          Đang tải Thị trấn EssayTown v2...
+          Loading EssayTown v3...
         </div>
       </div>
     );
@@ -837,14 +990,14 @@ export default function EssayTown({
           <Lock className="w-10 h-10 mx-auto text-[#d97706]" />
           <h1 className="text-2xl font-extrabold text-[#4e342e]">EssayTown - Coming Soon</h1>
           <p className="text-xs sm:text-sm text-[#6d4c41]">
-            Thị trấn đang được Admin &amp; Giáo viên kiểm thử nội bộ trước khi mở cho học sinh.
+            EssayTown is currently in private preview for Admins &amp; Teachers before opening to students.
           </p>
           <button
             type="button"
             onClick={onBack}
             className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0369A1] text-white text-xs font-extrabold border-2 border-[#4e342e]"
           >
-            <ChevronLeft className="w-4 h-4" /> Quay lại
+            <ChevronLeft className="w-4 h-4" /> Back
           </button>
         </div>
       </div>
@@ -880,6 +1033,7 @@ export default function EssayTown({
           essays={essays}
           activeEssayId={activeEssay?.id || ''}
           canDeliverActive={canDeliverActive}
+          canTravelNewLand={canTravelNewLand}
           dockOpen={dockOpen && !visitingTown}
           isVisitMode={Boolean(visitingTown)}
           moveMode={moveMode}
@@ -890,10 +1044,13 @@ export default function EssayTown({
           viewedZoneId={viewedZoneId}
           onCancelPlace={() => setPlacingItemId(null)}
           onCollectFactory={handleCollectFactory}
+          onFertilizePlot={handleFertilizePlot}
+          onGatherNode={handleGatherNode}
           onHarvestPlot={handleHarvestPlot}
           onInvalidPlacement={(msg) => notify(msg, 'error')}
           onMoveLayout={handleMoveLayout}
           onOpenFishing={() => setActiveModal('fishing')}
+          onOpenLibrary={() => setActiveModal('library')}
           onPlaceItem={handlePlaceItem}
           onPlantPlot={handlePlantPlot}
           onSelectBuilding={(b) => focusEssayInDock(b.essayId)}
@@ -913,6 +1070,7 @@ export default function EssayTown({
           onRotateLayout={handleRotateLayout}
           onStoreLayout={handleStoreLayout}
           onToggleMoveMode={() => { setPlacingItemId(null); setMoveMode(m => !m); }}
+          onTravelNewLand={handleTravelNewLand}
           onUnlockZone={handleUnlockZone}
           onUpgradeFactory={handleUpgradeFactory}
         />
@@ -957,61 +1115,79 @@ export default function EssayTown({
         })}
       </div>
 
-      {/* FLOATING TOP COZY HUD */}
+      {/* FLOATING TOP COZY HUD (100% ENGLISH + 50 ENERGY BAR) */}
       <div className={`absolute top-2.5 left-3 right-3 ${shopElevated ? 'z-40' : 'z-20'} pointer-events-none flex flex-wrap items-start justify-between gap-2`}>
         <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
           <button type="button" onClick={onBack} className={pillCls}>
-            <ChevronLeft className="w-3.5 h-3.5" /> Thoát
+            <ChevronLeft className="w-3.5 h-3.5" /> Exit
           </button>
           <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fef0ca]/95 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e] tabular-nums">
             <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" /> Lv.{stats.townLevel}
+            <span className="text-[10px] text-[#92400e] hidden sm:inline">({stats.xpInfo?.current ?? 0}/{stats.xpInfo?.nextLevelXp ?? 60} XP)</span>
           </span>
           <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fef0ca]/95 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e] tabular-nums">
-            <Coins className="w-3.5 h-3.5 text-amber-600" /> {stats.totalCoins} Xu
+            <Coins className="w-3.5 h-3.5 text-amber-600" /> {stats.totalCoins}
           </span>
+          <button
+            type="button"
+            onClick={() => openShopHandler('energy')}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#e0f2fe]/95 hover:bg-sky-200 border-2 border-[#0369a1] text-[11px] sm:text-xs font-extrabold text-[#0c4a6e] shadow-[0_2px_0_#0c4a6e] tabular-nums"
+            title="Open Cafe & Energy Shop"
+          >
+            <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-400" />
+            <span>{liveEnergy.current}/{liveEnergy.max}</span>
+            {liveEnergy.regenLabel && (
+              <span className="text-[10px] text-[#0369a1] hidden sm:inline">({liveEnergy.regenLabel})</span>
+            )}
+          </button>
           <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#dcfce7]/95 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#166534] shadow-[0_2px_0_#4e342e] tabular-nums">
-            <Sprout className="w-3.5 h-3.5" /> {stats.totalSeeds}
-          </span>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#e0f2fe]/95 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#075985] shadow-[0_2px_0_#4e342e] tabular-nums">
-            <BookOpen className="w-3.5 h-3.5" /> {stats.completedEssaysCount}/{stats.totalEssaysAll || 16} bài
+            <BookOpen className="w-3.5 h-3.5" /> {stats.completedZone1EssaysCount ?? stats.completedEssaysCount}/{ESSAY_TOWN_TOWN1_ESSAY_TARGET}
           </span>
         </div>
 
         <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
           <button
             type="button"
-            disabled={busy}
-            onClick={handleStartGuidedTutorial}
+            onClick={() => setActiveModal('barn')}
             className={pillCls}
-            title="Chạy lại hướng dẫn 7 bước (tốc độ 2 giây)"
+            title="Open Town Barn (Image-Only Storage)"
           >
-            <HelpCircle className="w-3.5 h-3.5 text-[#0284c7]" /> Hướng dẫn
+            <Package className="w-3.5 h-3.5 text-[#b45309]" /> Barn
           </button>
           <button
             type="button"
             disabled={Boolean(activeTutStep)}
-            onClick={() => setActiveModal('book')}
+            onClick={() => setActiveModal('library')}
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fde047] hover:bg-yellow-300 disabled:opacity-45 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]"
+            title="Open Town Library (Essay Stats & Archive)"
           >
-            <BookOpen className="w-3.5 h-3.5" /> Sổ Bài Luận
+            <BookOpen className="w-3.5 h-3.5" /> Library
           </button>
           <button
             type="button"
-            onClick={() => openShopHandler(activeTutStep?.id === 'tut_buy_factory' ? 'build' : 'market')}
+            onClick={() => openShopHandler(activeTutStep?.id === 'tut_buy_factory' ? 'build' : 'seeds')}
             className={`${pillCls} ${shopElevated ? 'ring-4 ring-[#fde047] scale-105 animate-pulse bg-[#fef08a]' : ''}`}
           >
-            <ShoppingBag className="w-3.5 h-3.5" /> Cửa Hàng
+            <ShoppingBag className="w-3.5 h-3.5" /> Shop
           </button>
           <button
             type="button"
             onClick={() => setActiveModal('bag')}
             className={`${pillCls} ${activeTutStep?.id === 'tut_place_factory' ? 'ring-4 ring-[#fde047] scale-105 animate-pulse bg-[#fef08a]' : ''}`}
-            title="Túi Xây: đặt thửa ruộng, hồ nước và trang trí lên bản đồ"
           >
-            <Hammer className="w-3.5 h-3.5 text-[#b45309]" /> Túi Xây
+            <Hammer className="w-3.5 h-3.5 text-[#b45309]" /> Build
             {totalBagCount > 0 && (
               <span className="px-1.5 rounded-full bg-[#f59e0b] text-white text-[10px] tabular-nums">{totalBagCount}</span>
             )}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleStartGuidedTutorial}
+            className={pillCls}
+            title="Replay 7-step Milo tutorial"
+          >
+            <HelpCircle className="w-3.5 h-3.5 text-[#0284c7]" /> Guide
           </button>
           {!visitingTown && (
             <button
@@ -1026,57 +1202,63 @@ export default function EssayTown({
                   ? 'bg-[#38bdf8] border-[#0c4a6e] text-white'
                   : 'bg-[#e0f2fe] hover:bg-[#bae6fd] border-[#4e342e] text-[#0c4a6e]'
               }`}
-              title="Kéo thả, chỉnh mũi tên 4 hướng hoặc cất ruộng/đồ trang trí vào Túi Xây"
             >
-              <Move className="w-3.5 h-3.5" /> {moveMode ? 'Đang sửa' : 'Sửa bố cục'}
+              <Move className="w-3.5 h-3.5" /> {moveMode ? 'Editing' : 'Edit'}
             </button>
           )}
           <button type="button" disabled={Boolean(activeTutStep)} onClick={() => setActiveModal('wardrobe')} className={`${pillCls} disabled:opacity-45`}>
-            <Shirt className="w-3.5 h-3.5" /> Tủ Đồ
+            <Shirt className="w-3.5 h-3.5" />
           </button>
           <button type="button" disabled={Boolean(activeTutStep)} onClick={() => setActiveModal('friends')} className={`${pillCls} disabled:opacity-45`}>
-            <Users className="w-3.5 h-3.5" /> Bạn Bè
+            <Users className="w-3.5 h-3.5" /> Friends
           </button>
           <button type="button" disabled={Boolean(activeTutStep)} onClick={() => setActiveModal('event')} className={`${pillCls} disabled:opacity-45`}>
-            <Trophy className="w-3.5 h-3.5 text-amber-500" /> Đấu Giải
+            <Trophy className="w-3.5 h-3.5 text-amber-500" /> Events
           </button>
-          {isSuperAdmin && (
+          {canTravelNewLand && (
             <button
               type="button"
-              disabled={busy}
-              onClick={handleUnlockAllSandbox}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#e0e7ff] hover:bg-indigo-200 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#312e81] shadow-[0_2px_0_#4e342e]"
-              title="Mở toàn bộ Lv.16 (3 vùng, 11 công trình, 5 cư dân) để kiểm thử"
+              onClick={handleTravelNewLand}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] border-2 border-[#14532d] text-white text-[11px] sm:text-xs font-extrabold shadow-[0_2px_0_#14532d] animate-pulse"
             >
-              <Zap className="w-3.5 h-3.5 text-[#4338ca]" /> Test Full
-            </button>
-          )}
-          {isStaff && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleResetTestTown}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#ffe4e6]/95 hover:bg-rose-200 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#9f1239] shadow-[0_2px_0_#4e342e]"
-              title="Reset thị trấn test về Lv.1"
-            >
-              <RotateCcw className="w-3.5 h-3.5" /> Reset Lv.1
-            </button>
-          )}
-          {isSuperAdmin && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleToggleStudentAccess}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold shadow-[0_2px_0_#4e342e] ${
-                studentAccess ? 'bg-[#dcfce7] text-[#166534]' : 'bg-[#fef3c7] text-[#92400e]'
-              }`}
-            >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              {studentAccess ? 'HS: MỞ' : 'HS: KHÓA'}
+              <Sparkles className="w-3.5 h-3.5" /> Travel to New Land
             </button>
           )}
         </div>
       </div>
+
+      {/* COMPACT ADMIN QA TOOLS BAR (STAFF ONLY - HIDDEN 100% FROM STUDENTS) */}
+      {isStaff && !visitingTown && (
+        <div
+          data-testid="essaytown-admin-qa-bar"
+          className="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-[#1e1b4b]/90 border-2 border-[#818cf8] text-[10px] sm:text-[11px] font-extrabold text-white shadow-lg"
+        >
+          <span className="text-[#c7d2fe] px-1">QA:</span>
+          <button type="button" disabled={busy} onClick={handleResetTestTown} className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500">
+            <RotateCcw className="w-3 h-3 inline mr-0.5" /> Reset Lv.1
+          </button>
+          <button type="button" disabled={busy} onClick={() => handleAdminQaAction('instant_harvest')} className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500">
+            Instant Harvest All
+          </button>
+          <button type="button" disabled={busy} onClick={() => handleAdminQaAction(liveEnergy.current > 0 ? 'drain_energy' : 'refill_energy')} className="px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500">
+            {liveEnergy.current > 0 ? 'Drain Energy' : 'Refill Energy'}
+          </button>
+          <button type="button" onClick={() => handleAdminQaAction('preview_cutscene')} className="px-2 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-[#1e1b4b]">
+            Preview Town 2 Cutscene
+          </button>
+          {isSuperAdmin && (
+            <>
+              <button type="button" disabled={busy} onClick={handleUnlockAllSandbox} className="px-2 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400">
+                Unlock All
+              </button>
+              <button type="button" disabled={busy} onClick={handleToggleStudentAccess} className={`px-2 py-1 rounded-lg ${studentAccess ? 'bg-emerald-500' : 'bg-amber-600'}`}>
+                <ShieldCheck className="w-3 h-3 inline mr-0.5" />
+                {studentAccess ? 'Students: OPEN' : 'Students: LOCKED'}
+              </button>
+            </>
+          )}
+        </div>
+      )}
 
       {/* FRIEND VISIT READ-ONLY BANNER */}
       {visitingTown && (
@@ -1088,10 +1270,10 @@ export default function EssayTown({
             <ChibiAvatarSvg avatar={visitingTown.avatar} size={38} />
             <div className="min-w-0">
               <p className="font-extrabold text-[#075985] truncate">
-                Đang thăm: {visitingTown.displayName} ({visitingTown.friendCode})
+                Visiting: {visitingTown.displayName} ({visitingTown.friendCode})
               </p>
               <p className="text-[11px] font-semibold text-[#6d4c41]">
-                Lv.{visitingTown.townLevel} · {visitingTown.completedEssaysCount}/16 bài · {(visitingTown.unlockedFactories || []).length} công trình · {(visitingTown.unlockedResidents || []).length} cư dân (ẩn bài viết)
+                Lv.{visitingTown.townLevel} · {visitingTown.completedEssaysCount}/{ESSAY_TOWN_TOWN1_ESSAY_TARGET} essays · {(visitingTown.unlockedFactories || []).length} factories · {(visitingTown.unlockedResidents || []).length} villagers (Library hidden)
               </p>
             </div>
           </div>
@@ -1103,14 +1285,14 @@ export default function EssayTown({
               className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-45 border-2 border-[#14532d] text-white font-extrabold"
             >
               <Sprout className="w-3.5 h-3.5" />
-              {visitMeta?.alreadyGiftedToday ? 'Đã tặng hôm nay' : 'Tặng Hạt giống (+1)'}
+              {visitMeta?.alreadyGiftedToday ? 'Gifted Today' : 'Gift Seeds (+1)'}
             </button>
             <button
               type="button"
               onClick={() => { setVisitingTown(null); setVisitMeta(null); }}
               className="px-2.5 py-1.5 rounded-xl bg-white border-2 border-[#4e342e]/40 text-[#4e342e] font-extrabold"
             >
-              Về nhà
+              Home
             </button>
           </div>
         </div>
@@ -1127,7 +1309,7 @@ export default function EssayTown({
             <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2.5 bg-[#fef0ca] border-b-2 border-[#4e342e]/25">
               <div className="min-w-0">
                 <p className="text-[11px] font-extrabold text-[#92400e] uppercase tracking-wide">
-                  {activeEssay.shortTitle} · {activeProg.scoredCount}/{activeProg.total} câu
+                  {activeEssay.shortTitle} · {activeProg.scoredCount}/{activeProg.total} sentences
                 </p>
                 <p className="text-xs font-extrabold text-[#4e342e] truncate">{activeEssay.title}</p>
               </div>
@@ -1137,7 +1319,7 @@ export default function EssayTown({
                   onClick={() => setActiveModal('book')}
                   className="px-2 py-1 rounded-lg bg-white hover:bg-[#fff8e7] border border-[#4e342e]/35 text-[11px] font-extrabold text-[#4e342e]"
                 >
-                  Đổi bài
+                  Essays
                 </button>
                 <button
                   type="button"
@@ -1145,7 +1327,7 @@ export default function EssayTown({
                   className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-[#fff8e7] border border-[#4e342e]/35 text-[11px] font-extrabold text-[#4e342e]"
                 >
                   <Minimize2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Thu gọn</span>
+                  <span className="hidden sm:inline">Hide</span>
                 </button>
               </div>
             </div>
@@ -1153,7 +1335,7 @@ export default function EssayTown({
             {canDeliverActive && (
               <div className="shrink-0 px-3.5 py-2 bg-[#dcfce7] border-b-2 border-[#16a34a]/40 flex items-center justify-between gap-2">
                 <span className="text-[11px] font-extrabold text-[#166534]">
-                  Đủ 8/8 câu! Sẵn sàng khánh thành &amp; +{activeEssay.deliverRewardCoins} Xu
+                  All {activeProg.total} sentences done! Deliver for +{activeEssay.deliverRewardCoins} Coins
                 </span>
                 <button
                   type="button"
@@ -1161,7 +1343,7 @@ export default function EssayTown({
                   onClick={() => handleDeliverOrder(activeEssay.id)}
                   className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-[11px] font-extrabold border border-[#14532d]"
                 >
-                  <Truck className="w-3.5 h-3.5" /> Giao ngay
+                  <Truck className="w-3.5 h-3.5" /> Deliver
                 </button>
               </div>
             )}
@@ -1202,7 +1384,7 @@ export default function EssayTown({
         ) : tutorialStep === null ? (
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-2 rounded-2xl bg-[#fff9ec]/95 border-2 border-[#4e342e] shadow-[0_4px_0_rgba(78,52,46,0.28)]">
             <span className="text-xs font-extrabold text-[#4e342e] whitespace-nowrap">
-              {activeEssay.shortTitle} · {activeProg.scoredCount}/{activeProg.total} câu
+              {activeEssay.shortTitle} · {activeProg.scoredCount}/{activeProg.total}
             </span>
             {canDeliverActive && (
               <button
@@ -1211,7 +1393,7 @@ export default function EssayTown({
                 onClick={() => handleDeliverOrder(activeEssay.id)}
                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#16a34a] text-white text-xs font-extrabold border border-[#14532d]"
               >
-                <Truck className="w-3.5 h-3.5" /> Giao đơn
+                <Truck className="w-3.5 h-3.5" /> Deliver
               </button>
             )}
             <button
@@ -1219,7 +1401,7 @@ export default function EssayTown({
               onClick={() => setDockOpen(true)}
               className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-[#fde047] hover:bg-yellow-300 border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e]"
             >
-              <Maximize2 className="w-3.5 h-3.5" /> Mở khung dịch
+              <Maximize2 className="w-3.5 h-3.5" /> Open Essay
             </button>
           </div>
         ) : null
@@ -1248,9 +1430,9 @@ export default function EssayTown({
       {!profile.onboardingDone && !visitingTown && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="max-w-md w-full rounded-2xl border-2 border-[#4e342e] bg-[#fff9ec] p-6 space-y-4 text-center shadow-2xl">
-            <h2 className="text-xl font-extrabold text-[#4e342e]">Chào mừng đến EssayTown v2!</h2>
+            <h2 className="text-xl font-extrabold text-[#4e342e]">Welcome to EssayTown v3!</h2>
             <p className="text-xs text-[#6d4c41]">
-              <strong>1 Level = 1 Bài luận IELTS</strong>. Chọn nhân vật để Mèo Milo dẫn bạn đi từng bước xây dựng thị trấn 3 vùng đất!
+              <strong>1 Factory = 1 IELTS Essay + Gathered Materials.</strong> Pick your avatar and Milo will guide you through Sunvale Valley!
             </p>
             <div className="flex justify-center">
               <ChibiAvatarSvg avatar={onboardingAvatar} size={108} />
@@ -1267,7 +1449,7 @@ export default function EssayTown({
                       : 'bg-white border-[#4e342e]/25 text-[#6d4c41]'
                   }`}
                 >
-                  {g === 'female' ? 'Nhân vật Nữ' : 'Nhân vật Nam'}
+                  {g === 'female' ? 'Girl' : 'Boy'}
                 </button>
               ))}
             </div>
@@ -1277,14 +1459,50 @@ export default function EssayTown({
               onClick={handleCompleteOnboarding}
               className="w-full py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] border-2 border-[#14532d] text-white text-sm font-extrabold shadow-[0_3px_0_#14532d]"
             >
-              Bắt đầu xây dựng thị trấn!
+              Start Building Sunvale!
             </button>
           </div>
         </div>
       )}
 
+      {/* TOWN BARN (IMAGE-ONLY STORAGE MODAL) */}
+      {activeModal === 'barn' && (
+        <EssayTownBarnModal
+          busy={busy}
+          profile={profile}
+          onClose={() => setActiveModal(null)}
+          onSellProduct={handleSellProduct}
+          onUseEnergyItem={handleUseEnergyItem}
+        />
+      )}
+
+      {/* TOWN LIBRARY (STATS & FULL ESSAY ARCHIVE) */}
+      {activeModal === 'library' && (
+        <EssayTownLibraryModal
+          onClose={() => setActiveModal(null)}
+          onPolishSentence={(essayId, sentenceId) => {
+            setActiveModal(null);
+            focusEssayInDock(essayId, sentenceId);
+          }}
+        />
+      )}
+
+      {/* ROAD TRIP CUTSCENE TO TOWN 2: HARBOR BAY */}
+      {cutsceneMode && (
+        <EssayTownRoadTripCutscene
+          avatar={profile.avatar}
+          isPreview={cutsceneMode === 'preview'}
+          onArrive={() => {
+            setCutsceneMode(null);
+            setViewedZoneId('zone_2');
+            notify('Welcome to Town 2: Harbor Bay!');
+          }}
+          onClose={() => setCutsceneMode(null)}
+        />
+      )}
+
       {/* GENERIC MODAL SHELL */}
-      {activeModal && (
+      {activeModal && activeModal !== 'barn' && activeModal !== 'library' && (
         <div
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
           onClick={() => setActiveModal(null)}
@@ -1295,13 +1513,13 @@ export default function EssayTown({
           >
             <div className="flex items-center justify-between gap-2 pb-2 border-b-2 border-[#4e342e]/15">
               <h2 className="text-base sm:text-lg font-extrabold text-[#4e342e]">
-                {activeModal === 'book' && 'Sổ Bài Luận (16 Bài · 3 Vùng đất)'}
-                {activeModal === 'shop' && 'Cửa Hàng Nông Trại'}
-                {activeModal === 'bag' && `Túi Xây (${totalBagCount} món chưa đặt)`}
-                {activeModal === 'wardrobe' && 'Tủ Đồ Nhân Vật'}
-                {activeModal === 'friends' && 'Bạn Bè & Đi Thăm (Tặng Hạt Giống)'}
-                {activeModal === 'event' && 'Đấu Giải Thị Trấn EssayTown'}
-                {activeModal === 'fishing' && 'Câu Cá Cầu Cảng (Vùng 3)'}
+                {activeModal === 'book' && 'Essay Book (19 Essays · 3 Lands)'}
+                {activeModal === 'shop' && 'Town Shop & Cafe'}
+                {activeModal === 'bag' && `Build Bag (${totalBagCount} ready)`}
+                {activeModal === 'wardrobe' && 'Wardrobe & Avatar'}
+                {activeModal === 'friends' && 'Friends & Visits (Gift Seeds)'}
+                {activeModal === 'event' && 'EssayTown Tournaments'}
+                {activeModal === 'fishing' && 'Pier Fishing (Town 3)'}
                 {activeModal === 'zone' && zoneModalMeta.name}
               </h2>
               <button type="button" onClick={() => setActiveModal(null)} className="p-1.5 rounded-lg hover:bg-[#fef0ca]">
@@ -1325,9 +1543,11 @@ export default function EssayTown({
             {activeModal === 'shop' && (
               <EssayTownShopPanel
                 busy={busy}
+                essays={essays}
                 initialTab={shopTab}
                 profile={profile}
                 tutorialStepId={activeTutStep?.id || null}
+                onBuildFactoryWithMaterials={handleBuildFactoryWithMaterials}
                 onBuyItem={handleBuyShopItem}
                 onOpenBag={() => setActiveModal('bag')}
                 onOpenEssay={(essayId) => {
@@ -1339,9 +1559,10 @@ export default function EssayTown({
                   setMoveMode(false);
                   setPlacingItemId(itemId);
                   setDockOpen(false);
-                  notify('Chạm vào vị trí hợp lệ (khung xanh) trên bản đồ để đặt.');
+                  notify('Tap a valid green spot on the map to place.');
                 }}
                 onSellProduct={handleSellProduct}
+                onUseEnergyItem={handleUseEnergyItem}
               />
             )}
             {activeModal === 'bag' && (

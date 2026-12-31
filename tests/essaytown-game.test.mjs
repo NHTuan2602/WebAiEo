@@ -122,12 +122,12 @@ async function createTestServer({ studentAccess = false, extraStore = {} } = {})
   };
 }
 
-test('EssayTown v2 data structure: 16 essays across 3 zones (11 landmarks + 5 residents)', () => {
-  assert.equal(ESSAY_TOWN_ESSAYS.length, 16);
-  assert.equal(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_1').length, 12);
+test('EssayTown v3 data structure: 19 essays across 3 zones (14 factories + 5 residents)', () => {
+  assert.equal(ESSAY_TOWN_ESSAYS.length, 19);
+  assert.equal(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_1').length, 15);
   assert.equal(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_2').length, 2);
   assert.equal(ESSAY_TOWN_ESSAYS.filter(e => e.zoneId === 'zone_3').length, 2);
-  assert.equal(ESSAY_TOWN_BUILDINGS.length, 11);
+  assert.equal(ESSAY_TOWN_BUILDINGS.length, 14);
   assert.equal(ESSAY_TOWN_RESIDENTS.length, 5);
   assert.equal(ESSAY_TOWN_ZONES.length, 4);
   assert.equal(ESSAY_TOWN_ZONES.find(z => z.id === 'zone_4')?.comingSoon, true);
@@ -174,7 +174,8 @@ test('EssayTown v2 v1->v2 migration strips passive helpers and keeps compact < 2
     ownedItems: ['outfit:chef']
   };
   const migrated = normalizeEssayTownProfile(legacyV1, 'ET-FALL');
-  assert.equal(migrated.schemaVersion, 2);
+  assert.equal(migrated.schemaVersion, 3);
+  assert.equal(migrated.energy, 50);
   assert.equal(migrated.friendCode, 'ET-OLD1');
   assert.equal(migrated.helpers, undefined);
   assert.equal(migrated.regions, undefined);
@@ -204,7 +205,7 @@ test('EssayTown v2 LIVE RBAC lock, super-admin toggle & reset-test', async () =>
     // Teacher allowed to play & reset own test town, BLOCKED from toggling studentAccess
     const tState = await httpJson(srv.baseUrl, '/api/sync/essaytown/state', { cookie: teacherCookie });
     assert.equal(tState.status, 200);
-    assert.equal(tState.json.profile.schemaVersion, 2);
+    assert.equal(tState.json.profile.schemaVersion, 3);
     const tToggle = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/config', {
       method: 'POST',
       cookie: teacherCookie,
@@ -236,11 +237,11 @@ test('EssayTown v2 LIVE RBAC lock, super-admin toggle & reset-test', async () =>
       body: { action: 'unlock_all' }
     });
     assert.equal(aUnlockAll.status, 200);
-    assert.equal(aUnlockAll.json.profile.townLevel, 16);
-    assert.equal(aUnlockAll.json.profile.unlockedFactories.length, 11);
+    assert.equal(aUnlockAll.json.profile.townLevel, 19);
+    assert.equal(aUnlockAll.json.profile.unlockedFactories.length, 14);
     assert.equal(aUnlockAll.json.profile.unlockedResidents.length, 5);
     assert.equal(aUnlockAll.json.profile.unlockedZones.length, 3);
-    assert.equal(aUnlockAll.json.profile.completedEssays.length, 16);
+    assert.equal(aUnlockAll.json.profile.completedEssays.length, 19);
     assert.equal(aUnlockAll.json.profile.tutorialDone, true);
     assert.ok(aUnlockAll.json.profile.placedItems.length >= 10, 'Test Full should showcase curated decorations');
     assert.ok(aUnlockAll.json.profile.coins >= 9999);
@@ -436,7 +437,7 @@ test('EssayTown v2 friend visit privacy (zero essay text) & seed-only gifting (0
     // Visit NPC ET-DEMO2 -> privacy-safe full town
     const npc2 = await httpJson(srv.baseUrl, '/api/sync/essaytown/visit/ET-DEMO2', { cookie: c1 });
     assert.equal(npc2.status, 200);
-    assert.equal(npc2.json.town.unlockedFactories.length, 7);
+    assert.equal(npc2.json.town.unlockedFactories.length, 10);
     assert.equal(npc2.json.town.unlockedResidents.length, 5);
     assert.equal(npc2.json.town.sentenceTexts, undefined);
   } finally {
@@ -566,9 +567,9 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.ok(ESSAY_TOWN_PLOT_ITEM.buildSeconds <= 10, 'Plots must build quickly (<= 10s)');
   assert.ok(ESSAY_TOWN_BUILDINGS[0].buildSeconds >= 30, 'Factories must take longer to build (>= 30s)');
   assert.ok(ESSAY_TOWN_DECORATIONS.every(d => d.buildSeconds >= 3 && d.buildSeconds <= 30), 'Decorations build times must be 3s-30s');
-  assert.equal(formatBuildDuration(5), '5 giây');
-  assert.equal(formatBuildDuration(60), '1 phút');
-  assert.equal(formatBuildDuration(90), '1 phút 30 giây');
+  assert.equal(formatBuildDuration(5), '5s');
+  assert.equal(formatBuildDuration(60), '1m');
+  assert.equal(formatBuildDuration(90), '1m 30s');
   assert.ok(mapSrc.includes('CropWateringActionFx'), 'EssayTownIsoMap.jsx must animate farmer watering crops');
   assert.ok(mapSrc.includes('EggCollectActionFx'), 'EssayTownIsoMap.jsx must animate egg collection');
   assert.equal(mapSrc.includes('SmallDecorationSvg'), false, 'Primitive SVG decorations must be replaced with real .webp');
@@ -906,7 +907,7 @@ test('EssayTown v2 wooden fence, 2s interactive tutorial flow & 3-level essay-ga
       method: 'POST', cookie: c, body: { productId: 'tomato', qty: 1 }
     });
     assert.equal(sell.status, 200);
-    assert.equal(sell.json.profile.coins, 26);
+    assert.equal(sell.json.profile.coins, 34);
 
     // 3. Buy juice_factory (25 Xu) into buildBag & place (2s build timer)
     const buyFac = await httpJson(srv.baseUrl, '/api/sync/essaytown/shop/buy', {
@@ -1055,6 +1056,138 @@ test('EssayTown v2 Zone 3 pier fishing minigame -> sushi crafting chain (0 passi
       method: 'POST', cookie: c2
     });
     assert.equal(lockedCast.status, 403);
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test('EssayTown v3: 50 Energy regen, gathering, Cafe items, tiered crop timers, Speed Fertilizer, Library, Travel 15/15 & Admin QA', async () => {
+  const pastMs = Date.now() - 125_000;
+  const srv = await createTestServer({
+    studentAccess: false,
+    extraStore: {
+      essayTownProfiles: {
+        teacher1: normalizeEssayTownProfile({
+          schemaVersion: 3,
+          friendCode: 'ET-V3QA',
+          onboardingDone: true,
+          tutorialDone: true,
+          coins: 500,
+          totalCoinsEarned: 500,
+          energy: 40,
+          lastEnergyUpdatedAtMs: pastMs,
+          seeds: { wheat: 2, corn: 1, cacao: 1 },
+          plots: [{ id: 'plot_1', zoneId: 'zone_1', x: 256, y: 620, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }]
+        }, 'ET-V3QA')
+      }
+    }
+  });
+  try {
+    const stuCookie = await loginAs(srv.baseUrl, 'student1', 'studentpass123');
+    const staffCookie = await loginAs(srv.baseUrl, 'teacher1', 'teacherpass123');
+
+    for (const [m, p, b] of [
+      ['POST', '/api/sync/essaytown/gather', { nodeId: 'z1_wood_1' }],
+      ['POST', '/api/sync/essaytown/energy/use', { itemId: 'berry_snack', buyIfMissing: true }],
+      ['POST', '/api/sync/essaytown/plots/fertilize', { plotId: 'plot_1', buyIfMissing: true }],
+      ['POST', '/api/sync/essaytown/factories/build', { buildingId: 'juice_factory' }],
+      ['GET', '/api/sync/essaytown/library', null],
+      ['POST', '/api/sync/essaytown/travel', { targetZoneId: 'zone_2' }],
+      ['POST', '/api/sync/essaytown/admin/qa', { action: 'instant_harvest' }]
+    ]) {
+      const r = await httpJson(srv.baseUrl, p, { method: m, cookie: stuCookie, body: b });
+      assert.equal(r.status, 403, `Expected 403 for student on ${m} ${p}, got ${r.status}`);
+    }
+
+    const st = await httpJson(srv.baseUrl, '/api/sync/essaytown/state', { cookie: staffCookie });
+    assert.equal(st.status, 200);
+    assert.equal(st.json.energyInfo.max, 50);
+    assert.ok(st.json.energyInfo.current >= 42 && st.json.energyInfo.current <= 43);
+
+    const gWood = await httpJson(srv.baseUrl, '/api/sync/essaytown/gather', {
+      method: 'POST', cookie: staffCookie, body: { nodeId: 'z1_wood_1' }
+    });
+    assert.equal(gWood.status, 200);
+    assert.equal(gWood.json.gathered.energySpent, 5);
+    assert.equal(gWood.json.profile.inventory.wood, 2);
+    assert.ok(gWood.json.gathered.xpGain > 0);
+
+    const gAgain = await httpJson(srv.baseUrl, '/api/sync/essaytown/gather', {
+      method: 'POST', cookie: staffCookie, body: { nodeId: 'z1_wood_1' }
+    });
+    assert.equal(gAgain.status, 400);
+
+    const buyEd = await httpJson(srv.baseUrl, '/api/sync/essaytown/shop/buy', {
+      method: 'POST', cookie: staffCookie, body: { itemType: 'consumable', itemId: 'energy_drink', qty: 1 }
+    });
+    assert.equal(buyEd.status, 200);
+    assert.equal(buyEd.json.profile.consumables.energy_drink, 1);
+
+    const useEd = await httpJson(srv.baseUrl, '/api/sync/essaytown/energy/use', {
+      method: 'POST', cookie: staffCookie, body: { itemId: 'energy_drink', buyIfMissing: false }
+    });
+    assert.equal(useEd.status, 200);
+    assert.equal(useEd.json.energyInfo.current, 50);
+
+    const plWheat = await httpJson(srv.baseUrl, '/api/sync/essaytown/plots/plant', {
+      method: 'POST', cookie: staffCookie, body: { plotId: 'plot_1', seedId: 'wheat' }
+    });
+    assert.equal(plWheat.status, 200);
+    assert.equal(plWheat.json.growSeconds, 30);
+
+    const fert = await httpJson(srv.baseUrl, '/api/sync/essaytown/plots/fertilize', {
+      method: 'POST', cookie: staffCookie, body: { plotId: 'plot_1', buyIfMissing: true }
+    });
+    assert.equal(fert.status, 200);
+
+    const harv = await httpJson(srv.baseUrl, '/api/sync/essaytown/plots/harvest', {
+      method: 'POST', cookie: staffCookie, body: { plotId: 'plot_1' }
+    });
+    assert.equal(harv.status, 200);
+    assert.equal(harv.json.coinsAdded, 0);
+    assert.ok(harv.json.xpGain > 0);
+
+    const grade = await httpJson(srv.baseUrl, '/api/sync/essaytown/grade-sentence', {
+      method: 'POST', cookie: staffCookie,
+      body: { sentenceId: 'e01_s1', text: ESSAY_TOWN_ESSAYS[0].sentences[0].modelEn }
+    });
+    assert.equal(grade.status, 200);
+    assert.ok(grade.json.xpGain > 0);
+
+    const lib = await httpJson(srv.baseUrl, '/api/sync/essaytown/library', { cookie: staffCookie });
+    assert.equal(lib.status, 200);
+    assert.equal(lib.json.stats.totalTown1Essays, 15);
+    assert.ok(lib.json.stats.translatedSentencesCount >= 1);
+    assert.ok(lib.json.stats.totalWordsWritten > 5);
+
+    const travelBlocked = await httpJson(srv.baseUrl, '/api/sync/essaytown/travel', {
+      method: 'POST', cookie: staffCookie, body: { targetZoneId: 'zone_2' }
+    });
+    assert.equal(travelBlocked.status, 400);
+
+    const drain = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/qa', {
+      method: 'POST', cookie: staffCookie, body: { action: 'drain_energy' }
+    });
+    assert.equal(drain.status, 200);
+    assert.equal(drain.json.energyInfo.current, 0);
+
+    const refill = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/qa', {
+      method: 'POST', cookie: staffCookie, body: { action: 'refill_energy' }
+    });
+    assert.equal(refill.status, 200);
+    assert.equal(refill.json.energyInfo.current, 50);
+
+    const root = process.cwd();
+    const barnSrc = fs.readFileSync(path.join(root, 'src/components/essaytown/EssayTownBarnModal.jsx'), 'utf8');
+    assert.equal(barnSrc.includes('data-testid="essaytown-barn-grid"'), true);
+    const pageSrc = fs.readFileSync(path.join(root, 'src/pages/EssayTown.jsx'), 'utf8');
+    assert.equal(pageSrc.includes('setInterval'), false);
+    assert.equal(pageSrc.includes('EssayTownLibraryModal'), true);
+    assert.equal(pageSrc.includes('EssayTownRoadTripCutscene'), true);
+    assert.equal(pageSrc.includes('essaytown-admin-qa-bar'), true);
+    for (const f of ['src/pages/EssayTown.jsx', 'src/components/essaytown/EssayTownBarnModal.jsx', 'src/components/essaytown/EssayTownLibraryModal.jsx', 'src/components/essaytown/EssayTownRoadTripCutscene.jsx']) {
+      assert.equal(fs.readFileSync(path.join(root, f), 'utf8').includes('\u2014'), false, `Em-dash found in ${f}`);
+    }
   } finally {
     await srv.cleanup();
   }

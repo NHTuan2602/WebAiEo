@@ -1,13 +1,16 @@
 // ==========================================
-// ESSAYTOWN v2 SERVER SERVICE
-// - Township Single-Map Gameplay + Animal Crossing Aesthetic
+// ESSAYTOWN v3 SERVER SERVICE
+// - Township Motion Edition + 100% English UI
 // - Strict LIVE lock: 403 ESSAYTOWN_LOCKED for students/guests when studentAccess === false
 // - Super-admin only toggle for studentAccess (403 SUPER_ADMIN_ONLY for plain teachers)
-// - Safe v1 -> v2 profile migration (< 2.5 KB/user), excluded from SSE scope=live
-// - ZERO passive / AFK auto-income; 1 Level = 1 Completed & Delivered Essay
-// - Tightened rubric: 0 / 1-3 / 4-6 / 7-10 Xu with lifetime 10 Xu delta cap per sentence
-// - Friend visit STRICT PRIVACY: zero essay texts / sentence scores leaked
-// - Seed-only friend gifting (+1 seed both sides, 0 coins, max 1/friend/day, 5/day)
+// - Safe v1/v2 -> v3 profile migration (< 3 KB/user), excluded from SSE scope=live
+// - ZERO passive / AFK auto-income; 1 Factory = 1 Essay + Wood/Stone/Grass gathering
+// - Server-authoritative 50 Energy system (regen +1 / 60s via timestamps) + Cafe Shop
+// - Tiered Township crop timers (30s -> 60m) + Speed Fertilizer + 9-10 score speedup
+// - Town Library stats & full assembled essay archive (strictly private per user)
+// - 15/15 Town 1 essays unlock Road Trip Travel to Town 2 (Harbor Bay - New Land)
+// - Tightened rubric: 0 / 1-3 / 4-6 / 7-10 Coins with lifetime 10 Coins delta cap
+// - Friend visit STRICT PRIVACY: zero essay texts / sentence scores / Library leaked
 // - Server-authoritative Tournaments & idempotent prize payout
 // ==========================================
 
@@ -17,11 +20,16 @@ import {
   ESSAY_TOWN_DECORATIONS,
   ESSAY_TOWN_DEFAULT_LAYOUT_RECTS,
   ESSAY_TOWN_DEFAULT_PLOTS,
+  ESSAY_TOWN_ENERGY_ITEMS,
+  ESSAY_TOWN_ENERGY_MAX,
+  ESSAY_TOWN_ENERGY_REGEN_MS,
   ESSAY_TOWN_ESSAYS,
   ESSAY_TOWN_FACTORY_LEVELS,
   ESSAY_TOWN_FISH_TYPES,
+  ESSAY_TOWN_HIGH_SCORE_SPEEDUP_MS,
   ESSAY_TOWN_HINT_COSTS,
   ESSAY_TOWN_LIVESTOCK,
+  ESSAY_TOWN_MAP_NODES,
   ESSAY_TOWN_MAX_FISH_PER_DAY,
   ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY,
   ESSAY_TOWN_NPC_TOWNS,
@@ -31,10 +39,12 @@ import {
   ESSAY_TOWN_QUALITY_BONUS_MIN_AVG,
   ESSAY_TOWN_RESCUE_FAIL_THRESHOLD,
   ESSAY_TOWN_RESIDENTS,
+  ESSAY_TOWN_RESOURCES,
   ESSAY_TOWN_SCHEMA_VERSION,
   ESSAY_TOWN_SEEDS,
   ESSAY_TOWN_STARTER_HOUSES,
   ESSAY_TOWN_TOURNAMENT_MIN_AVG,
+  ESSAY_TOWN_TOWN1_ESSAY_TARGET,
   ESSAY_TOWN_TUTORIAL_STEPS,
   ESSAY_TOWN_WARDROBE,
   ESSAY_TOWN_WORLD_BOUNDS,
@@ -43,6 +53,7 @@ import {
   findEssayById,
   getDefaultEssayTownAvatar,
   getEssayTownItemFootprint,
+  getXpProgress,
   validateEssayTownPlacement
 } from './src/constants/essayTownData.js';
 
@@ -277,7 +288,35 @@ function ensureZoneStarterPlots(profile, zoneId) {
   }
 }
 
+function syncProfileEnergy(profile, nowMs = Date.now()) {
+  const max = ESSAY_TOWN_ENERGY_MAX;
+  const interval = ESSAY_TOWN_ENERGY_REGEN_MS;
+  let current = Math.max(0, Math.min(max, Math.floor(Number(profile.energy ?? max))));
+  let lastTs = Math.max(0, Math.floor(Number(profile.lastEnergyUpdatedAtMs) || nowMs));
+  if (lastTs > nowMs) lastTs = nowMs;
+  if (current < max) {
+    const elapsed = nowMs - lastTs;
+    const gained = Math.floor(elapsed / interval);
+    if (gained > 0) {
+      current = Math.min(max, current + gained);
+      lastTs = current >= max ? nowMs : lastTs + gained * interval;
+    }
+  } else {
+    lastTs = nowMs;
+  }
+  profile.energy = current;
+  profile.lastEnergyUpdatedAtMs = lastTs;
+  const nextRegenInMs = current >= max ? 0 : Math.max(0, interval - (nowMs - lastTs));
+  return {
+    current,
+    max,
+    nextRegenInMs,
+    regenIntervalMs: interval
+  };
+}
+
 function createFreshV2Profile(friendCode) {
+  const now = Date.now();
   return {
     schemaVersion: ESSAY_TOWN_SCHEMA_VERSION,
     friendCode,
@@ -287,16 +326,21 @@ function createFreshV2Profile(friendCode) {
     ownedItems: [],
     coins: 20,
     totalCoinsEarned: 20,
+    xp: 0,
+    energy: ESSAY_TOWN_ENERGY_MAX,
+    lastEnergyUpdatedAtMs: now,
     townLevel: 1,
     unlockedZones: ['zone_1'],
     unlockedEssays: ['z1_e01_education'],
     completedEssays: [],
     unlockedFactories: [],
     unlockedResidents: [],
-    seeds: { tomato: 2 },
+    seeds: { wheat: 2, tomato: 2 },
     livestock: { chicken: 0, cow: 0, sheep: 0 },
     decorations: [],
     inventory: {},
+    consumables: {},
+    nodeRespawnAt: {},
     plots: cloneDefaultPlots(),
     factoryJobs: {},
     factoryLevels: {},
@@ -306,10 +350,12 @@ function createFreshV2Profile(friendCode) {
     customPositions: {},
     sentenceScores: {},
     sentenceTexts: {},
+    sentenceMistakes: {},
     phaseRewarded: {},
     qualityBonusPaid: {},
     hintsUnlocked: {},
     failCounts: {},
+    traveledToNewLand: false,
     friends: ['ET-DEMO1', 'ET-DEMO2'],
     giftLog: { date: '', count: 0, targets: [] },
     fishingLog: { date: '', count: 0 },
@@ -318,9 +364,9 @@ function createFreshV2Profile(friendCode) {
 }
 
 /**
- * Safe v1 -> v2 profile migration.
- * Preserves friendCode, avatar, friends, ownedItems, coins (clamped to sane range).
- * Strips ALL legacy v1 passive helpers / timers / plot autos so ZERO auto-income remains.
+ * Safe v1/v2 -> v3 profile migration.
+ * Preserves friendCode, avatar, friends, ownedItems, coins, essays, factories, plots, inventory.
+ * Initializes v3 Energy (50/50), XP, consumables, nodeRespawnAt, sentenceMistakes.
  */
 export function normalizeEssayTownProfile(raw, friendCodeFallback) {
   const validEssayIds = new Set(ESSAY_TOWN_ESSAYS.map(e => e.id));
@@ -337,8 +383,45 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
     ? raw.friendCode
     : friendCodeFallback;
 
-  const isV2 = Number(raw.schemaVersion) === ESSAY_TOWN_SCHEMA_VERSION;
+  const isV2 = Number(raw.schemaVersion) >= 2;
   const fresh = createFreshV2Profile(friendCode);
+  fresh.xp = Math.max(0, Math.min(9999999, Math.floor(Number(raw.xp) || 0)));
+  fresh.energy = raw.energy !== undefined
+    ? Math.max(0, Math.min(ESSAY_TOWN_ENERGY_MAX, Math.floor(Number(raw.energy) || 0)))
+    : ESSAY_TOWN_ENERGY_MAX;
+  fresh.lastEnergyUpdatedAtMs = Math.max(0, Math.floor(Number(raw.lastEnergyUpdatedAtMs) || Date.now()));
+  fresh.traveledToNewLand = Boolean(raw.traveledToNewLand);
+  if (raw.consumables && typeof raw.consumables === 'object') {
+    const cleanCons = {};
+    for (const [k, v] of Object.entries(raw.consumables)) {
+      if (ESSAY_TOWN_ENERGY_ITEMS[k]) {
+        const qty = Math.max(0, Math.min(99, Math.floor(Number(v) || 0)));
+        if (qty > 0) cleanCons[k] = qty;
+      }
+    }
+    fresh.consumables = cleanCons;
+  }
+  if (raw.nodeRespawnAt && typeof raw.nodeRespawnAt === 'object') {
+    const validNodes = new Set(ESSAY_TOWN_MAP_NODES.map(n => n.id));
+    const cleanNodes = {};
+    const now = Date.now();
+    for (const [k, v] of Object.entries(raw.nodeRespawnAt)) {
+      if (validNodes.has(k)) {
+        const ts = Math.max(0, Math.floor(Number(v) || 0));
+        if (ts > now) cleanNodes[k] = ts;
+      }
+    }
+    fresh.nodeRespawnAt = cleanNodes;
+  }
+  if (raw.sentenceMistakes && typeof raw.sentenceMistakes === 'object') {
+    const cleanMis = {};
+    for (const [k, v] of Object.entries(raw.sentenceMistakes)) {
+      if (Array.isArray(v) && v.length > 0) {
+        cleanMis[k] = Array.from(new Set(v.map(x => String(x).slice(0, 48)))).slice(0, 4);
+      }
+    }
+    fresh.sentenceMistakes = cleanMis;
+  }
 
   fresh.onboardingDone = Boolean(raw.onboardingDone);
   fresh.tutorialDone = Boolean(raw.tutorialDone);
@@ -611,17 +694,141 @@ function computeProfileStats(profile) {
     ? profile.completedEssays.filter(id => zone1Ids.has(id)).length
     : 0;
   const totalSeeds = Object.values(profile?.seeds || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+  const xpInfo = getXpProgress(profile?.xp || 0);
+  const townLevel = Math.max(1, Number(profile?.townLevel) || 1, xpInfo.level);
+  const canTravel = completedZone1EssaysCount >= ESSAY_TOWN_TOWN1_ESSAY_TARGET;
   return {
-    townLevel: Math.max(1, Number(profile?.townLevel) || 1),
+    townLevel,
+    xp: xpInfo.xp,
+    xpInfo,
     totalCoins: Math.max(0, Number(profile?.coins) || 0),
     avgScore,
     completedEssaysCount,
     completedZone1EssaysCount,
-    totalEssaysInZone1: 12,
+    totalEssaysInZone1: ESSAY_TOWN_TOWN1_ESSAY_TARGET,
     totalEssaysAll: ESSAY_TOWN_ESSAYS.length,
+    canTravelToTown2: canTravel,
+    traveledToNewLand: Boolean(profile?.traveledToNewLand),
     factoriesCount: Array.isArray(profile?.unlockedFactories) ? profile.unlockedFactories.length : 0,
     residentsCount: Array.isArray(profile?.unlockedResidents) ? profile.unlockedResidents.length : 0,
     totalSeeds
+  };
+}
+
+function classifySentenceMistakeTags(errors = []) {
+  const tags = [];
+  for (const e of errors) {
+    const s = String(e || '').toLowerCase();
+    if (s.includes('chính tả') || s.includes('spelling') || s.includes('typo') || s.includes('viết sai')) tags.push('Spelling');
+    else if (s.includes('ngữ pháp') || s.includes('số nhiều') || s.includes('hòa hợp') || s.includes('grammar') || s.includes('should')) tags.push('Grammar');
+    else if (s.includes('ngắn') || s.includes('short') || s.includes('đủ ý') || s.includes('meaning')) tags.push('Content & Length');
+    else if (s.includes('học thuật') || s.includes('viết tắt') || s.includes('formal') || s.includes('do not')) tags.push('Academic Tone');
+    else if (s.includes('giống hệt')) continue;
+    else tags.push('Vocabulary');
+  }
+  return Array.from(new Set(tags)).slice(0, 3);
+}
+
+function buildLibraryPayload(essays, profile) {
+  let translatedSentencesCount = 0;
+  let totalWordsWritten = 0;
+  let scoreSum = 0;
+  let highBandCount = 0;
+  const errorCounts = {};
+  const completedSet = new Set(profile?.completedEssays || []);
+  const unlockedSet = new Set(profile?.unlockedEssays || ['z1_e01_education']);
+
+  const essayItems = essays.map(essay => {
+    const sectionsMap = new Map();
+    let scoredCount = 0;
+    let essayScoreSum = 0;
+    let essayWords = 0;
+    const sentenceRows = (essay.sentences || []).map(s => {
+      const score = Number(profile?.sentenceScores?.[s.id] || 0);
+      const studentText = String(profile?.sentenceTexts?.[s.id] || '').trim();
+      const words = studentText ? studentText.split(/\s+/).filter(Boolean).length : 0;
+      if (score > 0) {
+        scoredCount += 1;
+        essayScoreSum += score;
+        translatedSentencesCount += 1;
+        scoreSum += score;
+        if (score >= 9) highBandCount += 1;
+      }
+      if (words > 0) {
+        totalWordsWritten += words;
+        essayWords += words;
+      }
+      const tags = Array.isArray(profile?.sentenceMistakes?.[s.id]) ? profile.sentenceMistakes[s.id] : [];
+      for (const tg of tags) {
+        errorCounts[tg] = (errorCounts[tg] || 0) + 1;
+      }
+      const secKey = s.section || 'Body';
+      if (!sectionsMap.has(secKey)) sectionsMap.set(secKey, []);
+      sectionsMap.get(secKey).push({
+        id: s.id,
+        order: s.order,
+        score,
+        studentText,
+        modelEn: s.modelEn,
+        vi: s.vi
+      });
+      return {
+        id: s.id,
+        order: s.order,
+        section: secKey,
+        vi: s.vi,
+        studentText,
+        modelEn: s.modelEn,
+        score,
+        canPolish: score < 10
+      };
+    });
+
+    const paragraphs = Array.from(sectionsMap.entries()).map(([section, items]) => ({
+      section,
+      studentText: items.map(it => it.studentText).filter(Boolean).join(' '),
+      modelText: items.map(it => it.modelEn).filter(Boolean).join(' ')
+    }));
+
+    return {
+      id: essay.id,
+      zoneId: essay.zoneId,
+      level: essay.level,
+      topic: essay.topic,
+      title: essay.title,
+      shortTitle: essay.shortTitle,
+      unlocked: unlockedSet.has(essay.id),
+      completed: completedSet.has(essay.id) || (sentenceRows.length > 0 && scoredCount === sentenceRows.length),
+      scoredCount,
+      totalSentences: sentenceRows.length,
+      avgScore: scoredCount > 0 ? Number((essayScoreSum / scoredCount).toFixed(1)) : 0,
+      wordCount: essayWords,
+      paragraphs,
+      sentences: sentenceRows
+    };
+  });
+
+  const zone1Completed = essayItems.filter(e => e.zoneId === 'zone_1' && e.completed).length;
+  const commonErrors = Object.entries(errorCounts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([category, count]) => ({ category, count }));
+
+  return {
+    ok: true,
+    serverNowMs: Date.now(),
+    stats: {
+      completedEssaysCount: essayItems.filter(e => e.completed).length,
+      zone1CompletedCount: zone1Completed,
+      totalTown1Essays: ESSAY_TOWN_TOWN1_ESSAY_TARGET,
+      totalEssaysAll: essayItems.length,
+      translatedSentencesCount,
+      totalWordsWritten,
+      avgScore: translatedSentencesCount > 0 ? Number((scoreSum / translatedSentencesCount).toFixed(1)) : 0,
+      highBandCount,
+      commonErrors
+    },
+    essays: essayItems
   };
 }
 
@@ -641,7 +848,7 @@ function buildCompactFriendCard(entry) {
     townLevel: st.townLevel,
     totalCoins: st.totalCoins,
     completedEssaysCount: st.completedEssaysCount,
-    totalEssaysInZone1: 12,
+    totalEssaysInZone1: ESSAY_TOWN_TOWN1_ESSAY_TARGET,
     factoriesCount: st.factoriesCount,
     residentsCount: st.residentsCount,
     avgScore: st.avgScore,
@@ -703,7 +910,7 @@ function buildPrivacySafeVisitTown(target) {
       townLevel: npc.townLevel,
       totalCoins: npc.totalCoins,
       completedEssaysCount: npc.completedEssaysCount,
-      totalEssaysInZone1: 12,
+      totalEssaysInZone1: ESSAY_TOWN_TOWN1_ESSAY_TARGET,
       unlockedZones: [...npc.unlockedZones],
       unlockedFactories: [...npc.unlockedFactories],
       unlockedResidents: [...npc.unlockedResidents],
@@ -722,7 +929,7 @@ function buildPrivacySafeVisitTown(target) {
     townLevel: st.townLevel,
     totalCoins: st.totalCoins,
     completedEssaysCount: st.completedEssaysCount,
-    totalEssaysInZone1: 12,
+    totalEssaysInZone1: ESSAY_TOWN_TOWN1_ESSAY_TARGET,
     unlockedZones: [...(p.unlockedZones || ['zone_1'])],
     unlockedFactories: [...(p.unlockedFactories || [])],
     unlockedResidents: [...(p.unlockedResidents || [])],
@@ -1076,6 +1283,8 @@ function buildTournamentPublicView(t, viewerUsername, users = {}) {
 }
 
 function buildStatePayload({ store, viewer, profile }) {
+  const nowMs = Date.now();
+  const energyInfo = syncProfileEnergy(profile, nowMs);
   const isStaff = isStaffViewer(viewer);
   const isSuperAdmin = isSuperAdminViewer(viewer);
   const essays = getActiveEssays(store);
@@ -1094,7 +1303,7 @@ function buildStatePayload({ store, viewer, profile }) {
   return {
     ok: true,
     schemaVersion: ESSAY_TOWN_SCHEMA_VERSION,
-    serverNowMs: Date.now(),
+    serverNowMs: nowMs,
     viewer: {
       username: viewer.username,
       displayName: viewer.displayName || viewer.username,
@@ -1109,6 +1318,13 @@ function buildStatePayload({ store, viewer, profile }) {
       graderMode: typeof store._geminiKey === 'string' && store._geminiKey ? 'gemini' : 'deterministic'
     },
     profile,
+    energyInfo,
+    xpInfo: stats.xpInfo,
+    town1Progress: {
+      completed: stats.completedZone1EssaysCount,
+      total: ESSAY_TOWN_TOWN1_ESSAY_TARGET,
+      canTravel: stats.canTravelToTown2
+    },
     stats,
     zones: ESSAY_TOWN_ZONES,
     essays: buildPublicEssayList(essays, profile),
@@ -1249,7 +1465,7 @@ export async function handleEssayTownRequest({
         profile.tutorialDone = true;
         profile.coins = Math.max(profile.coins, 9999);
         profile.totalCoinsEarned = Math.max(profile.totalCoinsEarned, 9999);
-        profile.townLevel = 16;
+        profile.townLevel = 19;
         profile.unlockedZones = ESSAY_TOWN_ZONES.filter(z => !z.comingSoon).map(z => z.id);
         profile.unlockedEssays = activeEssays.map(e => e.id);
         profile.completedEssays = activeEssays.map(e => e.id);
@@ -1552,8 +1768,11 @@ export async function handleEssayTownRequest({
       });
 
       let coinDelta = 0;
+      let xpGain = 0;
       let bonusSeed = null;
       let bonusProduct = null;
+      let cropSpeedupSeconds = 0;
+      const now = Date.now();
       if (graded.passed && graded.score > 0) {
         const clampedScore = Math.min(10, Math.max(0, Math.floor(graded.score)));
         if (clampedScore > prevBest) {
@@ -1562,10 +1781,33 @@ export async function handleEssayTownRequest({
           profile.totalCoinsEarned += coinDelta;
           profile.sentenceScores[sentenceId] = clampedScore;
           profile.sentenceTexts[sentenceId] = userText.slice(0, 320);
+          xpGain = prevBest === 0 ? (15 + clampedScore * 2) : (coinDelta * 2);
+          profile.xp = Math.max(0, Math.floor(Number(profile.xp || 0)) + xpGain);
         } else if (!profile.sentenceTexts[sentenceId]) {
           profile.sentenceTexts[sentenceId] = userText.slice(0, 320);
         }
         profile.failCounts[sentenceId] = 0;
+
+        // Store compact error tags for Town Library stats
+        const mistakeTags = classifySentenceMistakeTags(graded.errors);
+        if (mistakeTags.length > 0) {
+          profile.sentenceMistakes = profile.sentenceMistakes || {};
+          profile.sentenceMistakes[sentenceId] = mistakeTags;
+        } else if (profile.sentenceMistakes?.[sentenceId]) {
+          delete profile.sentenceMistakes[sentenceId];
+        }
+
+        // High-score bonus: 9-10 Coins speeds up all active growing crops by 60s
+        if (clampedScore >= 9 && clampedScore > prevBest) {
+          let spedAny = false;
+          for (const p of (profile.plots || [])) {
+            if (p.seedId && Number(p.readyAtMs || 0) > now) {
+              p.readyAtMs = Math.max(now, p.readyAtMs - ESSAY_TOWN_HIGH_SCORE_SPEEDUP_MS);
+              spedAny = true;
+            }
+          }
+          if (spedAny) cropSpeedupSeconds = Math.round(ESSAY_TOWN_HIGH_SCORE_SPEEDUP_MS / 1000);
+        }
 
         // One-time Township phase reward per sentence (no infinite farming)
         if (!profile.phaseRewarded[sentenceId]) {
@@ -1587,17 +1829,22 @@ export async function handleEssayTownRequest({
         profile.failCounts[sentenceId] = (Number(profile.failCounts[sentenceId] || 0)) + 1;
       }
 
+      const energyInfo = syncProfileEnergy(profile, now);
       save();
       const parentEssay = activeEssays.find(e => e.id === sentence.essayId);
       sendJsonResponse(res, 200, {
         ok: true,
+        serverNowMs: now,
         grade: graded,
         coinDelta,
+        xpGain,
+        cropSpeedupSeconds,
         bonusSeed,
         bonusProduct,
         prevBest,
         newBest: Number(profile.sentenceScores[sentenceId] || 0),
         failCount: Number(profile.failCounts[sentenceId] || 0),
+        energyInfo,
         essayProgress: parentEssay ? getEssayProgress(profile, parentEssay) : null,
         profile,
         stats: computeProfileStats(profile),
@@ -1698,6 +1945,7 @@ export async function handleEssayTownRequest({
       const totalAdded = rewardCoins + qualityBonus;
       profile.coins += totalAdded;
       profile.totalCoinsEarned += totalAdded;
+      profile.xp = Math.max(0, Math.floor(Number(profile.xp || 0)) + 120);
 
       if (essay.rewardType === 'factory' && essay.buildingId && !profile.unlockedFactories.includes(essay.buildingId)) {
         profile.unlockedFactories.push(essay.buildingId);
@@ -1709,8 +1957,8 @@ export async function handleEssayTownRequest({
         profile.factoryLevels[essay.buildingId] = Math.max(1, Number(profile.factoryLevels[essay.buildingId] || 1));
       }
 
-      // 1 Level = 1 Completed Essay (12 Zone 1 + 2 Zone 2 + 2 Zone 3 -> Lv.16)
-      profile.townLevel = Math.max(profile.townLevel, Math.min(16, profile.completedEssays.length));
+      // 1 Level = 1 Completed Essay (15 Town 1 + 2 Town 2 + 2 Town 3 -> Lv.19)
+      profile.townLevel = Math.max(profile.townLevel, Math.min(19, profile.completedEssays.length));
 
       save();
       sendJsonResponse(res, 200, {
@@ -1807,6 +2055,34 @@ export async function handleEssayTownRequest({
           ok: false,
           code: 'TUTORIAL_BUY_JUICE_FIRST',
           error: 'Đang hướng dẫn: hãy mua Nhà máy Nước ép (25 Xu) trước nhé!'
+        });
+        return true;
+      }
+
+      if (itemType === 'consumable') {
+        const item = ESSAY_TOWN_ENERGY_ITEMS[itemId];
+        if (!item) {
+          sendJsonResponse(res, 404, { ok: false, error: 'Consumable item not found.' });
+          return true;
+        }
+        const totalCost = item.cost * qty;
+        if (profile.coins < totalCost) {
+          sendJsonResponse(res, 400, { ok: false, error: `Not enough Coins (need ${totalCost}, have ${profile.coins}).` });
+          return true;
+        }
+        profile.coins -= totalCost;
+        profile.consumables = profile.consumables || {};
+        profile.consumables[itemId] = Math.min(99, Number(profile.consumables[itemId] || 0) + qty);
+        save();
+        sendJsonResponse(res, 200, {
+          ok: true,
+          serverNowMs: Date.now(),
+          spent: totalCost,
+          addedConsumable: itemId,
+          qty,
+          energyInfo: syncProfileEnergy(profile),
+          profile,
+          stats: computeProfileStats(profile)
         });
         return true;
       }
@@ -1955,7 +2231,8 @@ export async function handleEssayTownRequest({
       }
       profile.seeds[seedId] = haveSeeds - 1;
       if (profile.seeds[seedId] <= 0) delete profile.seeds[seedId];
-      const growSeconds = !profile.tutorialDone ? 2 : (seed.growSeconds || 30);
+      const isTutorialFastPlant = !profile.tutorialDone && seedId === 'tomato' && plot.id === 'plot_1';
+      const growSeconds = isTutorialFastPlant ? 2 : (seed.growSeconds || 30);
       plot.seedId = seedId;
       plot.plantedAtMs = now;
       plot.readyAtMs = now + growSeconds * 1000;
@@ -1970,31 +2247,35 @@ export async function handleEssayTownRequest({
       const plotId = String(body?.plotId || '').trim();
       const plot = (profile.plots || []).find(p => p.id === plotId);
       if (!plot) {
-        sendJsonResponse(res, 404, { ok: false, error: 'Không tìm thấy thửa ruộng.' });
+        sendJsonResponse(res, 404, { ok: false, error: 'Plot not found.' });
         return true;
       }
       if (!plot.seedId) {
-        sendJsonResponse(res, 400, { ok: false, error: 'Thửa ruộng này chưa gieo hạt.' });
+        sendJsonResponse(res, 400, { ok: false, error: 'This plot is empty.' });
         return true;
       }
       const now = Date.now();
       if (Number(plot.readyAtMs || 0) > now) {
         const remain = Math.ceil((plot.readyAtMs - now) / 1000);
-        sendJsonResponse(res, 400, { ok: false, error: `Cây chưa chín! Đợi thêm ${remain} giây nữa để thu hoạch.` });
+        sendJsonResponse(res, 400, { ok: false, error: `Crop not ripe yet! Wait ${remain}s more.` });
         return true;
       }
       const seed = ESSAY_TOWN_SEEDS[plot.seedId] || ESSAY_TOWN_SEEDS.tomato;
       const prodId = seed.cropProductId || 'tomato';
       const harvestedQty = !profile.tutorialDone ? 3 : 2;
+      const xpGain = Math.max(10, Math.min(45, Math.round((seed.growSeconds || 30) / 60) * 5 + 10));
       profile.inventory[prodId] = Math.min(999, Number(profile.inventory[prodId] || 0) + harvestedQty);
+      profile.xp = Math.max(0, Math.floor(Number(profile.xp || 0)) + xpGain);
       plot.seedId = null;
       plot.plantedAtMs = 0;
       plot.readyAtMs = 0;
       save();
       sendJsonResponse(res, 200, {
         ok: true,
+        serverNowMs: now,
         harvestedProductId: prodId,
         harvestedQty,
+        xpGain,
         coinsAdded: 0,
         profile,
         stats: computeProfileStats(profile)
@@ -2891,6 +3172,7 @@ export async function handleEssayTownRequest({
       save();
       sendJsonResponse(res, 200, {
         ok: true,
+        serverNowMs: now,
         caught: true,
         hitQuality,
         caughtQty,
@@ -2904,7 +3186,380 @@ export async function handleEssayTownRequest({
       return true;
     }
 
-    sendJsonResponse(res, 404, { ok: false, error: 'EssayTown endpoint không tồn tại.' });
+    // 19. POST /essaytown/gather (Chop Wood / Mine Stone / Cut Grass using 50 Energy system)
+    if (req.method === 'POST' && reqUrl === '/essaytown/gather') {
+      const body = await readJsonBody(req);
+      const nodeId = String(body?.nodeId || '').trim();
+      const node = ESSAY_TOWN_MAP_NODES.find(n => n.id === nodeId);
+      if (!node) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Resource node not found.' });
+        return true;
+      }
+      if (!profile.unlockedZones.includes(node.zoneId)) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Unlock this land before gathering here.' });
+        return true;
+      }
+      const resMeta = ESSAY_TOWN_RESOURCES[node.resourceId];
+      if (!resMeta) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Unknown resource type.' });
+        return true;
+      }
+      const now = Date.now();
+      const respawnAt = Number(profile.nodeRespawnAt?.[nodeId] || 0);
+      if (respawnAt > now) {
+        const remain = Math.ceil((respawnAt - now) / 1000);
+        sendJsonResponse(res, 400, { ok: false, code: 'NODE_RESPAWNING', error: `Regrowing! Ready in ${remain}s.` });
+        return true;
+      }
+      const energyInfoBefore = syncProfileEnergy(profile, now);
+      if (energyInfoBefore.current < resMeta.energyCost) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'NOT_ENOUGH_ENERGY',
+          error: `Need ${resMeta.energyCost} Energy (you have ${energyInfoBefore.current}). Visit Energy Shop or wait for regen!`,
+          energyInfo: energyInfoBefore
+        });
+        return true;
+      }
+      if (profile.energy >= ESSAY_TOWN_ENERGY_MAX) {
+        profile.lastEnergyUpdatedAtMs = now;
+      }
+      profile.energy = Math.max(0, profile.energy - resMeta.energyCost);
+      profile.inventory[resMeta.id] = Math.min(999, Number(profile.inventory[resMeta.id] || 0) + resMeta.yieldQty);
+      profile.xp = Math.max(0, Math.floor(Number(profile.xp || 0)) + resMeta.xpReward);
+      profile.nodeRespawnAt = profile.nodeRespawnAt || {};
+      profile.nodeRespawnAt[nodeId] = now + resMeta.respawnSeconds * 1000;
+      const energyInfo = syncProfileEnergy(profile, now);
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        serverNowMs: now,
+        gathered: {
+          nodeId,
+          resourceId: resMeta.id,
+          label: resMeta.label,
+          qty: resMeta.yieldQty,
+          energySpent: resMeta.energyCost,
+          xpGain: resMeta.xpReward,
+          respawnAtMs: profile.nodeRespawnAt[nodeId]
+        },
+        energyInfo,
+        profile,
+        stats: computeProfileStats(profile)
+      });
+      return true;
+    }
+
+    // 20. POST /essaytown/energy/use (consume from Barn or buy-and-use stamina item)
+    if (req.method === 'POST' && reqUrl === '/essaytown/energy/use') {
+      const body = await readJsonBody(req);
+      const itemId = String(body?.itemId || '').trim();
+      const buyIfMissing = Boolean(body?.buyIfMissing);
+      const item = ESSAY_TOWN_ENERGY_ITEMS[itemId];
+      if (!item || item.type !== 'energy') {
+        sendJsonResponse(res, 404, { ok: false, error: 'Energy item not found.' });
+        return true;
+      }
+      const now = Date.now();
+      const curEnergy = syncProfileEnergy(profile, now);
+      if (curEnergy.current >= ESSAY_TOWN_ENERGY_MAX) {
+        sendJsonResponse(res, 400, { ok: false, error: 'Your Energy is already full (50/50)!' });
+        return true;
+      }
+      profile.consumables = profile.consumables || {};
+      const owned = Number(profile.consumables[itemId] || 0);
+      let spent = 0;
+      if (owned > 0) {
+        profile.consumables[itemId] = owned - 1;
+        if (profile.consumables[itemId] <= 0) delete profile.consumables[itemId];
+      } else if (buyIfMissing) {
+        if (profile.coins < item.cost) {
+          sendJsonResponse(res, 400, { ok: false, error: `Not enough Coins (need ${item.cost}, have ${profile.coins}).` });
+          return true;
+        }
+        profile.coins -= item.cost;
+        spent = item.cost;
+      } else {
+        sendJsonResponse(res, 400, { ok: false, error: `No ${item.label} in your Barn. Buy it in the Energy Shop!` });
+        return true;
+      }
+      const before = profile.energy;
+      profile.energy = item.fullRefill
+        ? ESSAY_TOWN_ENERGY_MAX
+        : Math.min(ESSAY_TOWN_ENERGY_MAX, profile.energy + item.energyGain);
+      if (profile.energy >= ESSAY_TOWN_ENERGY_MAX) {
+        profile.lastEnergyUpdatedAtMs = now;
+      }
+      const energyInfo = syncProfileEnergy(profile, now);
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        serverNowMs: now,
+        usedItem: itemId,
+        energyAdded: profile.energy - before,
+        spent,
+        energyInfo,
+        profile,
+        stats: computeProfileStats(profile)
+      });
+      return true;
+    }
+
+    // 21. POST /essaytown/plots/fertilize (instant finish growing crop via Speed Fertilizer)
+    if (req.method === 'POST' && reqUrl === '/essaytown/plots/fertilize') {
+      const body = await readJsonBody(req);
+      const plotId = String(body?.plotId || '').trim();
+      const buyIfMissing = Boolean(body?.buyIfMissing);
+      const plot = (profile.plots || []).find(p => p.id === plotId);
+      if (!plot || !plot.seedId) {
+        sendJsonResponse(res, 404, { ok: false, error: 'No growing crop found on this plot.' });
+        return true;
+      }
+      const now = Date.now();
+      if (Number(plot.readyAtMs || 0) <= now) {
+        sendJsonResponse(res, 400, { ok: false, error: 'This crop is already ripe!' });
+        return true;
+      }
+      const fert = ESSAY_TOWN_ENERGY_ITEMS.speed_fertilizer;
+      profile.consumables = profile.consumables || {};
+      const owned = Number(profile.consumables.speed_fertilizer || 0);
+      let spent = 0;
+      if (owned > 0) {
+        profile.consumables.speed_fertilizer = owned - 1;
+        if (profile.consumables.speed_fertilizer <= 0) delete profile.consumables.speed_fertilizer;
+      } else if (buyIfMissing) {
+        if (profile.coins < fert.cost) {
+          sendJsonResponse(res, 400, { ok: false, error: `Not enough Coins for Speed Fertilizer (${fert.cost} Coins).` });
+          return true;
+        }
+        profile.coins -= fert.cost;
+        spent = fert.cost;
+      } else {
+        sendJsonResponse(res, 400, { ok: false, error: 'No Speed Fertilizer in Barn.' });
+        return true;
+      }
+      plot.readyAtMs = now;
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        serverNowMs: now,
+        plotId,
+        spent,
+        profile,
+        stats: computeProfileStats(profile)
+      });
+      return true;
+    }
+
+    // 22. POST /essaytown/factories/build (1 Factory = 1 Essay completed + Wood/Stone/Grass materials)
+    if (req.method === 'POST' && reqUrl === '/essaytown/factories/build') {
+      const body = await readJsonBody(req);
+      const buildingId = String(body?.buildingId || '').trim();
+      const building = ESSAY_TOWN_BUILDINGS.find(b => b.id === buildingId);
+      if (!building) {
+        sendJsonResponse(res, 404, { ok: false, error: 'Factory not found.' });
+        return true;
+      }
+      if (profile.unlockedFactories.includes(buildingId) || Number(profile.buildBag?.[buildingId] || 0) > 0) {
+        sendJsonResponse(res, 400, { ok: false, error: `${building.label} is already built or in your Build Bag.` });
+        return true;
+      }
+      const linkedEssay = activeEssays.find(e => e.id === building.essayId);
+      if (linkedEssay) {
+        const prog = getEssayProgress(profile, linkedEssay);
+        if (!prog.allDone) {
+          sendJsonResponse(res, 400, {
+            ok: false,
+            code: 'ESSAY_REQUIRED',
+            error: `Complete all ${prog.total} sentences of "${linkedEssay.shortTitle}" first (${prog.scoredCount}/${prog.total}).`
+          });
+          return true;
+        }
+      }
+      const mats = building.buildMaterials || { wood: 0, stone: 0, grass: 0 };
+      const missing = [];
+      for (const [matId, need] of Object.entries(mats)) {
+        const n = Number(need || 0);
+        if (n <= 0) continue;
+        const have = Number(profile.inventory?.[matId] || 0);
+        if (have < n) {
+          missing.push(`${n - have} ${ESSAY_TOWN_RESOURCES[matId]?.label || matId}`);
+        }
+      }
+      if (missing.length > 0) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'MATERIALS_REQUIRED',
+          error: `Missing materials: ${missing.join(', ')}. Chop trees, mine rocks, or cut grass!`
+        });
+        return true;
+      }
+      for (const [matId, need] of Object.entries(mats)) {
+        const n = Number(need || 0);
+        if (n <= 0) continue;
+        profile.inventory[matId] = Math.max(0, Number(profile.inventory[matId] || 0) - n);
+        if (profile.inventory[matId] <= 0) delete profile.inventory[matId];
+      }
+      if (!profile.unlockedFactories.includes(buildingId)) {
+        profile.unlockedFactories.push(buildingId);
+      }
+      const now = Date.now();
+      profile.factoryLevels = profile.factoryLevels || {};
+      profile.factoryLevels[buildingId] = Math.max(1, Number(profile.factoryLevels[buildingId] || 1));
+      profile.factoryBuildReadyAt = profile.factoryBuildReadyAt || {};
+      profile.factoryBuildReadyAt[buildingId] = now + Math.max(2, Number(building.buildSeconds || 45)) * 1000;
+      profile.xp = Math.max(0, Math.floor(Number(profile.xp || 0)) + 60);
+      save();
+      sendJsonResponse(res, 200, {
+        ok: true,
+        serverNowMs: now,
+        builtFactoryId: buildingId,
+        xpGain: 60,
+        profile,
+        stats: computeProfileStats(profile),
+        essays: buildPublicEssayList(activeEssays, profile)
+      });
+      return true;
+    }
+
+    // 23. GET /essaytown/library (strictly viewer's own essay archive & writing stats)
+    if (req.method === 'GET' && reqUrl === '/essaytown/library') {
+      sendJsonResponse(res, 200, buildLibraryPayload(activeEssays, profile));
+      return true;
+    }
+
+    // 24. POST /essaytown/travel (requires 15/15 Town 1 essays -> unlock Town 2 Harbor Bay + cutscene)
+    if (req.method === 'POST' && reqUrl === '/essaytown/travel') {
+      const body = await readJsonBody(req);
+      const targetZoneId = String(body?.targetZoneId || 'zone_2').trim();
+      const statsNow = computeProfileStats(profile);
+      if (targetZoneId !== 'zone_2') {
+        sendJsonResponse(res, 400, { ok: false, error: 'Only Town 2 (Harbor Bay) is unlocked via the Sunvale Highway Gate.' });
+        return true;
+      }
+      if (statsNow.completedZone1EssaysCount < ESSAY_TOWN_TOWN1_ESSAY_TARGET) {
+        sendJsonResponse(res, 400, {
+          ok: false,
+          code: 'TOWN1_ESSAYS_INCOMPLETE',
+          error: `Complete all ${ESSAY_TOWN_TOWN1_ESSAY_TARGET} essays in Town 1 first (${statsNow.completedZone1EssaysCount}/${ESSAY_TOWN_TOWN1_ESSAY_TARGET}).`
+        });
+        return true;
+      }
+      if (!profile.unlockedZones.includes('zone_2')) {
+        profile.unlockedZones.push('zone_2');
+      }
+      if (!profile.unlockedEssays.includes('z2_e01_tea_house')) {
+        profile.unlockedEssays.push('z2_e01_tea_house');
+      }
+      ensureZoneStarterPlots(profile, 'zone_2');
+      const firstTrip = !profile.traveledToNewLand;
+      profile.traveledToNewLand = true;
+      if (firstTrip) {
+        profile.xp = Math.max(0, Math.floor(Number(profile.xp || 0)) + 250);
+      }
+      save();
+      sendJsonResponse(res, 200, {
+        ...buildStatePayload({ store, viewer, profile }),
+        cutscene: true,
+        targetZoneId: 'zone_2',
+        xpGain: firstTrip ? 250 : 0
+      });
+      return true;
+    }
+
+    // 25. POST /essaytown/admin/qa (Staff QA Tools: instant_harvest | drain_energy | refill_energy | unlock_all | reset)
+    if (req.method === 'POST' && reqUrl === '/essaytown/admin/qa') {
+      if (!isStaff) {
+        sendJsonResponse(res, 403, { ok: false, error: 'Staff access required for QA tools.' });
+        return true;
+      }
+      const body = await readJsonBody(req);
+      const action = String(body?.action || '').trim();
+      const now = Date.now();
+      if (action === 'instant_harvest') {
+        for (const p of (profile.plots || [])) {
+          if (p.seedId) p.readyAtMs = now;
+          if (Number(p.readyBuildAtMs || 0) > now) p.readyBuildAtMs = now;
+        }
+        for (const job of Object.values(profile.factoryJobs || {})) {
+          if (job && Number(job.readyAtMs || 0) > now) job.readyAtMs = now;
+        }
+        for (const k of Object.keys(profile.factoryBuildReadyAt || {})) {
+          profile.factoryBuildReadyAt[k] = now;
+        }
+        profile.nodeRespawnAt = {};
+        save();
+        sendJsonResponse(res, 200, { ...buildStatePayload({ store, viewer, profile }), qaAction: 'instant_harvest' });
+        return true;
+      }
+      if (action === 'drain_energy') {
+        profile.energy = 0;
+        profile.lastEnergyUpdatedAtMs = now;
+        save();
+        sendJsonResponse(res, 200, { ...buildStatePayload({ store, viewer, profile }), qaAction: 'drain_energy' });
+        return true;
+      }
+      if (action === 'refill_energy') {
+        profile.energy = ESSAY_TOWN_ENERGY_MAX;
+        profile.lastEnergyUpdatedAtMs = now;
+        save();
+        sendJsonResponse(res, 200, { ...buildStatePayload({ store, viewer, profile }), qaAction: 'refill_energy' });
+        return true;
+      }
+      if (action === 'reset') {
+        const keepCode = profile.friendCode;
+        const keepAvatar = profile.avatar;
+        const keepFriends = profile.friends;
+        const fresh = createFreshV2Profile(keepCode);
+        fresh.avatar = keepAvatar;
+        fresh.friends = keepFriends;
+        fresh.onboardingDone = true;
+        store.essayTownProfiles[viewer.username] = fresh;
+        save();
+        sendJsonResponse(res, 200, { ...buildStatePayload({ store, viewer, profile: fresh }), qaAction: 'reset' });
+        return true;
+      }
+      if (action === 'unlock_all') {
+        if (!isSuperAdmin) {
+          sendJsonResponse(res, 403, { ok: false, code: 'SUPER_ADMIN_ONLY', error: 'Super Admin required for Unlock All.' });
+          return true;
+        }
+        profile.unlockedZones = ['zone_1', 'zone_2', 'zone_3'];
+        profile.unlockedEssays = activeEssays.map(e => e.id);
+        profile.completedEssays = activeEssays.map(e => e.id);
+        profile.unlockedFactories = ESSAY_TOWN_BUILDINGS.map(b => b.id);
+        profile.unlockedResidents = ESSAY_TOWN_RESIDENTS.map(r => r.id);
+        profile.coins = Math.max(profile.coins, 9999);
+        profile.townLevel = Math.max(profile.townLevel, 19);
+        profile.xp = Math.max(profile.xp || 0, 4000);
+        profile.energy = ESSAY_TOWN_ENERGY_MAX;
+        profile.lastEnergyUpdatedAtMs = now;
+        profile.inventory.wood = Math.max(Number(profile.inventory.wood || 0), 30);
+        profile.inventory.stone = Math.max(Number(profile.inventory.stone || 0), 30);
+        profile.inventory.grass = Math.max(Number(profile.inventory.grass || 0), 30);
+        profile.inventory.tomato = Math.max(Number(profile.inventory.tomato || 0), 20);
+        profile.inventory.wheat = Math.max(Number(profile.inventory.wheat || 0), 20);
+        profile.inventory.corn = Math.max(Number(profile.inventory.corn || 0), 20);
+        profile.inventory.cacao = Math.max(Number(profile.inventory.cacao || 0), 20);
+        profile.consumables = { ...(profile.consumables || {}), energy_drink: 3, berry_snack: 3, speed_fertilizer: 5 };
+        for (const b of ESSAY_TOWN_BUILDINGS) {
+          profile.factoryLevels = profile.factoryLevels || {};
+          profile.factoryLevels[b.id] = 3;
+          profile.factoryBuildReadyAt = profile.factoryBuildReadyAt || {};
+          profile.factoryBuildReadyAt[b.id] = 0;
+        }
+        profile.tutorialDone = true;
+        profile.onboardingDone = true;
+        ensureZoneStarterPlots(profile, 'zone_2');
+        save();
+        sendJsonResponse(res, 200, { ...buildStatePayload({ store, viewer, profile }), qaAction: 'unlock_all' });
+        return true;
+      }
+      sendJsonResponse(res, 400, { ok: false, error: 'Unknown QA action.' });
+      return true;
+    }
+
+    sendJsonResponse(res, 404, { ok: false, error: 'EssayTown endpoint does not exist.' });
     return true;
   } catch (err) {
     sendJsonResponse(res, 400, { ok: false, error: err?.message || 'Lỗi xử lý EssayTown.' });

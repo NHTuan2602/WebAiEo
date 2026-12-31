@@ -24,9 +24,9 @@ import {
 // ==========================================
 
 const PHASE_META = {
-  plant: { label: 'Gieo hạt & Chăm bón', color: 'bg-[#dcfce7] text-[#166534] border-[#16a34a]/45' },
-  process: { label: 'Thu hoạch & Chế biến', color: 'bg-[#fef3c7] text-[#92400e] border-[#d97706]/45' },
-  deliver: { label: 'Đóng gói & Giao hàng', color: 'bg-[#e0f2fe] text-[#075985] border-[#0284c7]/45' }
+  plant: { label: 'Plant & Tend', color: 'bg-[#dcfce7] text-[#166534] border-[#16a34a]/45' },
+  process: { label: 'Harvest & Craft', color: 'bg-[#fef3c7] text-[#92400e] border-[#d97706]/45' },
+  deliver: { label: 'Pack & Deliver', color: 'bg-[#e0f2fe] text-[#075985] border-[#0284c7]/45' }
 };
 
 export default function EssayTownTranslationPanel({
@@ -102,7 +102,7 @@ export default function EssayTownTranslationPanel({
       <div className="flex flex-wrap items-center justify-between gap-1.5 pb-2 border-b border-[#4e342e]/15">
         <div className="min-w-0 flex flex-wrap items-center gap-1.5">
           <span className="px-2 py-0.5 rounded-lg bg-[#e0f2fe] border border-[#0284c7]/40 text-[#075985] text-[11px] font-extrabold">
-            {activeSentence.section} · Câu {activeSentence.order}/{sentences.length}
+            {activeSentence.section} · Sentence {activeSentence.order}/{sentences.length}
           </span>
           {!isTournamentMode && (
             <span className={`px-2 py-0.5 rounded-lg border text-[11px] font-extrabold ${phaseInfo.color}`}>
@@ -116,7 +116,7 @@ export default function EssayTownTranslationPanel({
           )}
         </div>
         <span className="px-2 py-0.5 rounded-lg bg-[#fde68a] border border-[#4e342e]/35 text-[11px] font-extrabold text-[#4e342e] tabular-nums shrink-0">
-          {curScore}/10 Xu
+          {curScore}/10 Coins
         </span>
       </div>
 
@@ -128,10 +128,11 @@ export default function EssayTownTranslationPanel({
 
       {/* Compact Rubric Strip */}
       <div className="flex flex-wrap items-center gap-1 text-[10px] font-extrabold">
-        <span className="px-1.5 py-0.5 rounded-md bg-[#ffe4e6] text-[#9f1239] border border-[#f43f5e]/35">0 Xu: Chưa đạt</span>
-        <span className="px-1.5 py-0.5 rounded-md bg-[#fef3c7] text-[#92400e] border border-[#d97706]/35">1-3: Cơ bản</span>
-        <span className="px-1.5 py-0.5 rounded-md bg-[#e0f2fe] text-[#075985] border border-[#0284c7]/35">4-6: Khá</span>
+        <span className="px-1.5 py-0.5 rounded-md bg-[#ffe4e6] text-[#9f1239] border border-[#f43f5e]/35">0: Retry</span>
+        <span className="px-1.5 py-0.5 rounded-md bg-[#fef3c7] text-[#92400e] border border-[#d97706]/35">1-3: Basic</span>
+        <span className="px-1.5 py-0.5 rounded-md bg-[#e0f2fe] text-[#075985] border border-[#0284c7]/35">4-6: Good</span>
         <span className="px-1.5 py-0.5 rounded-md bg-[#dcfce7] text-[#166534] border border-[#16a34a]/35">7-10: Band 8-9</span>
+        <span className="px-1.5 py-0.5 rounded-md bg-[#f3e8ff] text-[#6b21a8] border border-[#9333ea]/30">0 Energy</span>
       </div>
 
       {/* Quick Sentence Selector Pills inside in-game dock */}
@@ -154,7 +155,7 @@ export default function EssayTownTranslationPanel({
                     ? 'bg-[#fef3c7] border-[#d97706]/50 text-[#92400e]'
                     : 'bg-white border-[#4e342e]/20 text-[#6d4c41] hover:border-[#4e342e]/50'
                 }`}
-                title={`Câu ${s.order}: ${sc}/10 Xu`}
+                title={`Sentence ${s.order}: ${sc}/10 Coins`}
               >
                 {s.order}
               </button>
@@ -167,7 +168,7 @@ export default function EssayTownTranslationPanel({
       {priorSentences.length > 0 && (
         <div className={`p-2.5 rounded-xl bg-[#f7edd6] border border-[#4e342e]/15 space-y-1 overflow-y-auto ${compactInGame ? 'max-h-24' : 'max-h-36'}`}>
           <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#7a5030]">
-            Mạch bài luận (bấm để viết lại cộng bù Xu):
+            Essay Flow (click any sentence to polish):
           </p>
           <div className="space-y-1 text-[11px] leading-snug">
             {priorSentences.map(ps => {
@@ -181,7 +182,7 @@ export default function EssayTownTranslationPanel({
                   className="w-full text-left flex items-start justify-between gap-2 px-1.5 py-0.5 rounded hover:bg-[#fff9ec]"
                 >
                   <span className={text ? 'text-[#4e342e] font-medium' : 'italic text-[#8d6e63]'}>
-                    {ps.order}. {text || '(Chưa dịch)'}
+                    {ps.order}. {text || '(Not translated)'}
                   </span>
                   <span className={`shrink-0 px-1 py-0.2 rounded text-[10px] font-extrabold tabular-nums border ${
                     sc >= 7 ? 'bg-[#dcfce7] text-[#166534] border-[#16a34a]/40' : sc >= 4 ? 'bg-[#e0f2fe] text-[#075985] border-[#0284c7]/40' : 'bg-[#fef3c7] text-[#92400e] border-[#d97706]/40'
@@ -195,10 +196,10 @@ export default function EssayTownTranslationPanel({
         </div>
       )}
 
-      {/* Vietnamese prompt */}
+      {/* Vietnamese prompt (kept in Vietnamese for IELTS learning) */}
       <div className="p-3 rounded-xl bg-[#fef3c7] border-2 border-[#d97706]/45 space-y-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]">
         <p className="text-[10px] font-extrabold uppercase tracking-wide text-[#92400e]">
-          {activeSentence.actionLabel ? `${activeSentence.actionLabel} · ` : ''}Dịch sang tiếng Anh IELTS:
+          {activeSentence.actionLabel ? `${activeSentence.actionLabel} · ` : ''}Translate to IELTS English:
         </p>
         <p className="text-[13px] font-extrabold text-[#4e342e] leading-snug">
           {activeSentence.vi}
@@ -215,7 +216,7 @@ export default function EssayTownTranslationPanel({
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border-2 border-[#4e342e]/25 text-[11px] font-bold bg-white hover:bg-[#fef3c7] text-[#4e342e]"
           >
             <Lightbulb className="w-3 h-3 text-[#d97706]" />
-            <span>{vocabUnlocked ? 'Từ vựng' : `Từ vựng (${ESSAY_TOWN_HINT_COSTS.vocab})`}</span>
+            <span>{vocabUnlocked ? 'Vocab Hint' : `Vocab (${ESSAY_TOWN_HINT_COSTS.vocab})`}</span>
           </button>
           <button
             type="button"
@@ -224,7 +225,7 @@ export default function EssayTownTranslationPanel({
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border-2 border-[#4e342e]/25 text-[11px] font-bold bg-white hover:bg-[#e0f2fe] text-[#4e342e]"
           >
             <HelpCircle className="w-3 h-3 text-[#0284c7]" />
-            <span>{frameUnlocked ? 'Khung câu' : `Khung (${ESSAY_TOWN_HINT_COSTS.frame})`}</span>
+            <span>{frameUnlocked ? 'Frame Hint' : `Frame (${ESSAY_TOWN_HINT_COSTS.frame})`}</span>
           </button>
           <button
             type="button"
@@ -234,7 +235,7 @@ export default function EssayTownTranslationPanel({
           >
             <Lock className="w-3 h-3 text-[#e11d48]" />
             <span>
-              {modelUnlocked ? 'Câu mẫu' : (freeRescueReady ? 'Cứu trợ miễn phí' : `Mẫu (${ESSAY_TOWN_HINT_COSTS.model})`)}
+              {modelUnlocked ? 'Model Hint' : (freeRescueReady ? 'Free Rescue' : `Model (${ESSAY_TOWN_HINT_COSTS.model})`)}
             </span>
           </button>
         </div>
@@ -242,9 +243,9 @@ export default function EssayTownTranslationPanel({
 
       {!isTournamentMode && (vocabUnlocked || frameUnlocked || modelUnlocked) && (
         <div className="p-2.5 rounded-xl bg-[#e0f2fe]/80 border border-[#0284c7]/35 space-y-1 text-[11px] text-[#0c4a6e]">
-          {vocabUnlocked && activeSentence.vocabHint && <p><strong>Từ vựng:</strong> {activeSentence.vocabHint}</p>}
-          {frameUnlocked && activeSentence.frameHint && <p><strong>Khung câu:</strong> {activeSentence.frameHint}</p>}
-          {modelUnlocked && activeSentence.modelEn && <p><strong>Câu mẫu (không dán):</strong> {activeSentence.modelEn}</p>}
+          {vocabUnlocked && activeSentence.vocabHint && <p><strong>Vocabulary:</strong> {activeSentence.vocabHint}</p>}
+          {frameUnlocked && activeSentence.frameHint && <p><strong>Sentence Frame:</strong> {activeSentence.frameHint}</p>}
+          {modelUnlocked && activeSentence.modelEn && <p><strong>Model (no paste):</strong> {activeSentence.modelEn}</p>}
         </div>
       )}
 
@@ -257,17 +258,17 @@ export default function EssayTownTranslationPanel({
           onPaste={e => {
             if (blockPaste) {
               e.preventDefault();
-              setPasteNotice('Đã khóa dán (paste) để đảm bảo tự gõ luyện viết!');
+              setPasteNotice('Paste is disabled so you can practice typing independently!');
             }
           }}
           disabled={isMastered || isGrading}
-          placeholder={isMastered ? 'Câu này đã đạt tối đa 10/10 Xu!' : 'Nhập câu tiếng Anh của bạn tại đây...'}
+          placeholder={isMastered ? 'This sentence already earned the max 10/10 Coins!' : 'Type your English sentence here...'}
           className="w-full p-2.5 rounded-xl border-2 border-[#4e342e]/35 bg-white text-[13px] font-medium text-[#4e342e] placeholder:text-[#a1887f] focus:outline-none focus:border-[#0284c7] focus:ring-2 focus:ring-[#0284c7]/20"
         />
         {pasteNotice && <p className="text-[11px] font-bold text-[#be123c]">{pasteNotice}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[10px] font-bold text-[#7a5030]">
-            {isSameAsPrev ? 'Hãy sửa khác câu lần trước!' : 'Tối đa 10 Xu/câu trọn đời.'}
+            {isSameAsPrev ? 'Edit your sentence to improve score!' : 'Max 10 Coins/sentence lifetime.'}
           </span>
           <div className="flex items-center gap-1.5">
             {nextUnfinished && (
@@ -276,7 +277,7 @@ export default function EssayTownTranslationPanel({
                 onClick={() => onSelectSentence?.(nextUnfinished.id)}
                 className="px-2.5 py-1.5 rounded-xl bg-white hover:bg-[#fef3c7] border-2 border-[#4e342e]/30 text-[11px] font-extrabold text-[#4e342e]"
               >
-                Câu tiếp
+                Next
               </button>
             )}
             <button
@@ -285,13 +286,13 @@ export default function EssayTownTranslationPanel({
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-45 border-2 border-[#14532d] text-white text-[11px] font-extrabold shadow-[0_2px_0_#14532d] active:translate-y-[1px]"
             >
               {isGrading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-              <span>{isGrading ? 'Đang chấm...' : 'Chấm câu'}</span>
+              <span>{isGrading ? 'Grading...' : 'Grade'}</span>
             </button>
           </div>
         </div>
       </form>
 
-      {/* Grade Feedback */}
+      {/* Grade Feedback (AI/deterministic feedback kept in Vietnamese for IELTS learner clarity) */}
       {lastGrade?.grade && (
         <div className={`p-3 rounded-xl border-2 text-[11px] space-y-1 ${
           lastGrade.grade.passed
@@ -305,7 +306,7 @@ export default function EssayTownTranslationPanel({
             </span>
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-[#4e342e]/25 text-[#4e342e] font-extrabold tabular-nums">
               <Coins className="w-3 h-3 text-[#d97706]" />
-              {lastGrade.coinDelta > 0 ? `+${lastGrade.coinDelta} Xu` : '0 Xu'}
+              {lastGrade.coinDelta > 0 ? `+${lastGrade.coinDelta} Coins` : '0 Coins'}
             </span>
           </div>
           {Array.isArray(lastGrade.grade.errors) && lastGrade.grade.errors.length > 0 && (

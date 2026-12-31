@@ -46,12 +46,12 @@ export default function EssayTownTutorialOverlay({
           <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-[#fde68a] border-[3px] border-[#4e342e] overflow-hidden flex items-center justify-center shadow-[0_5px_0_#4e342e] p-1">
             <img
               src={ESSAY_TOWN_SPRITES.milo_portrait}
-              alt="Mèo hướng dẫn Milo"
+              alt="Milo Guide Cat"
               className="w-full h-full object-contain drop-shadow-sm"
             />
           </div>
           <span className="-mt-2.5 px-3 py-0.5 rounded-full bg-[#4e342e] border-2 border-[#fde68a] text-[#fef08a] text-[10px] sm:text-[11px] font-extrabold tracking-wide whitespace-nowrap shadow">
-            Mèo Milo · Hướng dẫn
+            Milo · Town Guide
           </span>
         </div>
 
@@ -59,15 +59,15 @@ export default function EssayTownTutorialOverlay({
         <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fde047] border-2 border-[#4e342e] text-xs sm:text-sm font-extrabold shadow-[0_2px_0_rgba(78,52,46,0.25)]">
-              <Sparkles className="w-3.5 h-3.5" /> Bước {step.step}/{step.total} · {step.title}
+              <Sparkles className="w-3.5 h-3.5" /> Step {step.step}/{step.total} · {step.title}
             </span>
             <button
               type="button"
               onClick={onSkip}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/80 hover:bg-rose-50 border border-[#4e342e]/25 text-xs font-bold text-[#8d6e63] hover:text-[#4e342e]"
-              title="Bỏ qua hướng dẫn"
+              title="Skip tutorial"
             >
-              <X className="w-3.5 h-3.5" /> Bỏ qua
+              <X className="w-3.5 h-3.5" /> Skip
             </button>
           </div>
 
@@ -96,7 +96,7 @@ export default function EssayTownTutorialOverlay({
 
             {modalOpen && (isSellStep || isBuyFactoryStep || isPlaceFactoryStep) ? (
               <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#fef08a] border-2 border-[#ca8a04] text-xs sm:text-sm font-extrabold text-[#4e342e] animate-pulse">
-                Bấm nút đang phát sáng vàng phía trên!
+                Click the glowing button above!
               </span>
             ) : step.ctaLabel ? (
               <button
@@ -113,7 +113,7 @@ export default function EssayTownTutorialOverlay({
               </button>
             ) : (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#fef3c7] border border-[#d97706]/50 text-xs sm:text-sm font-extrabold text-[#92400e]">
-                Thao tác trực tiếp trên bản đồ...
+                Interact directly on the map...
               </span>
             )}
           </div>
