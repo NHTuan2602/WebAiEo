@@ -5983,6 +5983,358 @@ function resolveClassNamesByIds(store, classIds = []) {
     .filter(Boolean);
 }
 
+const DAILY_SCOREBOARD_UNASSIGNED_ID = '__unassigned__';
+
+function isEligibleDailyTeamStudent(user) {
+  if (!user || typeof user !== 'object' || !user.username) return false;
+  if (user.role === 'teacher' || user.isSuperAdmin || user.username === SUPER_ADMIN_USERNAME) return false;
+  if (user.isGuest) return false;
+  if (isUserSuspended(user)) return false;
+  if (user.approved === false || user.active === false) return false;
+  return true;
+}
+
+function parseAttemptTimestampMs(att) {
+  const direct = Number(att?.submittedAtMs);
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  const parsed = Date.parse(String(att?.submittedAt || ''));
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+function compareDailyScoreboardRows(a, b, focusSkill) {
+  const aScored = a.score !== null && a.score !== undefined && Number.isFinite(Number(a.score));
+  const bScored = b.score !== null && b.score !== undefined && Number.isFinite(Number(b.score));
+  if (aScored !== bScored) return aScored ? -1 : 1;
+
+  if (aScored && bScored) {
+    if (focusSkill === 'reading') {
+      if ((b.pct || 0) !== (a.pct || 0)) return (b.pct || 0) - (a.pct || 0);
+      if ((b.correctCount || 0) !== (a.correctCount || 0)) return (b.correctCount || 0) - (a.correctCount || 0);
+    } else {
+      if (Number(b.score) !== Number(a.score)) return Number(b.score) - Number(a.score);
+      if (focusSkill === 'listening' && (b.correctCount || 0) !== (a.correctCount || 0)) {
+        return (b.correctCount || 0) - (a.correctCount || 0);
+      }
+    }
+  }
+
+  const aTs = a.submittedAtMs > 0 ? a.submittedAtMs : Number.MAX_SAFE_INTEGER;
+  const bTs = b.submittedAtMs > 0 ? b.submittedAtMs : Number.MAX_SAFE_INTEGER;
+  if (aTs !== bTs) return aTs - bTs;
+
+  const aDur = a.durationSeconds > 0 ? a.durationSeconds : Number.MAX_SAFE_INTEGER;
+  const bDur = b.durationSeconds > 0 ? b.durationSeconds : Number.MAX_SAFE_INTEGER;
+  if (aDur !== bDur) return aDur - bDur;
+
+  return String(a.displayName || '').localeCompare(String(b.displayName || ''), 'vi');
+}
+
+function isCandidateAttemptBetter(cand, prev, focusSkill) {
+  if (!prev) return true;
+  if (focusSkill === 'writing') {
+    const cGraded = cand.gradingStatus === 'GV đã duyệt' ? 2 : cand.score !== null ? 1 : 0;
+    const pGraded = prev.gradingStatus === 'GV đã duyệt' ? 2 : prev.score !== null ? 1 : 0;
+    if (cGraded !== pGraded) return cGraded > pGraded;
+  }
+  return compareDailyScoreboardRows(cand, prev, focusSkill) < 0;
+}
+
+function buildDailyTeamScoreboardPayload(store, viewer, { testId = '', classId = '' } = {}) {
+  const cleanTestId = String(testId || '').trim();
+  if (!cleanTestId) {
+    return { status: 400, body: { ok: false, error: 'Thiếu tham số testId.' } };
+  }
+  const test = (Array.isArray(store?.tests) ? store.tests : []).find(t => t && t.id === cleanTestId);
+  if (!test) {
+    return { status: 404, body: { ok: false, error: 'Không tìm thấy bài tập Daily.' } };
+  }
+  const testMode = test.testMode === 'single_skill' ? 'single_skill' : 'full_exam';
+  const focusSkill = String(test.focusSkill || '').trim().toLowerCase();
+  if (testMode !== 'single_skill' || !['listening', 'reading', 'writing'].includes(focusSkill)) {
+    return {
+      status: 400,
+      body: { ok: false, error: 'Bảng điểm theo lớp chỉ áp dụng cho bài Daily Listening, Reading và Writing.' }
+    };
+  }
+
+  const isStaff = viewer.role === 'teacher' || Boolean(viewer.isSuperAdmin);
+  if (!isStaff && viewer.isGuest) {
+    return { status: 403, body: { ok: false, error: 'Tài khoản Khách không có quyền xem bảng điểm Daily Zone.' } };
+  }
+
+  const viewerLower = String(viewer.username || '').trim().toLowerCase();
+  const eligibleStudentsByLower = new Map();
+  Object.values(store?.users || {}).forEach(u => {
+    if (!isEligibleDailyTeamStudent(u)) return;
+    const lower = String(u.username).trim().toLowerCase();
+    eligibleStudentsByLower.set(lower, {
+      username: String(u.username).trim(),
+      displayName: String(u.name || u.displayName || u.username).trim()
+    });
+  });
+
+  // Aggregate best valid attempt & attempt count per student for this single Daily test
+  const attemptCounts = new Map();
+  const bestByLower = new Map();
+  const allAttempts = Array.isArray(store?.attempts) ? store.attempts : [];
+  for (const a of allAttempts) {
+    if (!a || a.testId !== test.id) continue;
+    const lower = String(a.studentId || a.studentUsername || '').trim().toLowerCase();
+    if (!lower) continue;
+    const stu = eligibleStudentsByLower.get(lower);
+    if (!stu) continue;
+    attemptCounts.set(lower, (attemptCounts.get(lower) || 0) + 1);
+
+    const submittedAtMs = parseAttemptTimestampMs(a);
+    const durationSeconds = Math.max(0, Math.round(Number(a.durationSeconds) || 0));
+    let row = null;
+
+    if (focusSkill === 'reading') {
+      const raw = Math.max(0, Number(a.scores?.reading?.raw) || 0);
+      const total = Math.max(0, Number(a.scores?.reading?.total) || 0);
+      const clampedRaw = total > 0 ? Math.min(raw, total) : raw;
+      const pct = total > 0 ? Math.round((clampedRaw / total) * 100) : 0;
+      row = {
+        username: stu.username,
+        displayName: stu.displayName,
+        score: total > 0 ? pct : null,
+        band: null,
+        correctCount: clampedRaw,
+        totalQuestions: total,
+        pct,
+        scoreText: total > 0 ? `${clampedRaw}/${total} câu (${pct}%)` : '0/0 câu',
+        gradingStatus: 'Tự động chấm',
+        submittedAt: String(a.submittedAt || ''),
+        submittedAtMs,
+        durationSeconds,
+        isCurrentUser: lower === viewerLower
+      };
+    } else if (focusSkill === 'listening') {
+      const raw = Math.max(0, Number(a.scores?.listening?.raw) || 0);
+      const total = Math.max(0, Number(a.scores?.listening?.total) || 0);
+      const clampedRaw = total > 0 ? Math.min(raw, total) : raw;
+      const rawBand =
+        typeof a.scores?.listening?.band === 'number'
+          ? a.scores.listening.band
+          : typeof a.overallBand === 'number'
+          ? a.overallBand
+          : null;
+      row = {
+        username: stu.username,
+        displayName: stu.displayName,
+        score: rawBand,
+        band: rawBand,
+        correctCount: clampedRaw,
+        totalQuestions: total,
+        pct: total > 0 ? Math.round((clampedRaw / total) * 100) : null,
+        scoreText: rawBand !== null ? `Band ${rawBand}` : '-',
+        gradingStatus: 'Tự động chấm',
+        submittedAt: String(a.submittedAt || ''),
+        submittedAtMs,
+        durationSeconds,
+        isCurrentUser: lower === viewerLower
+      };
+    } else {
+      const rawBand =
+        typeof a.overallBand === 'number'
+          ? a.overallBand
+          : typeof a.scores?.writing?.overallBand === 'number'
+          ? a.scores.writing.overallBand
+          : null;
+      const internalStatus = a.teacherGraded
+        ? 'GV đã duyệt'
+        : a.aiGraded || a.writingAiDetails || rawBand !== null
+        ? 'AI đã chấm'
+        : 'Chờ GV chấm';
+      const hideDraft = !isStaff && !a.teacherGraded;
+      const visibleBand = hideDraft ? null : rawBand;
+      const visibleStatus = hideDraft ? 'Chờ GV chấm' : internalStatus;
+      row = {
+        username: stu.username,
+        displayName: stu.displayName,
+        score: visibleBand,
+        band: visibleBand,
+        correctCount: null,
+        totalQuestions: null,
+        pct: null,
+        scoreText: hideDraft ? 'Chờ GV duyệt' : visibleBand !== null ? `Band ${visibleBand}` : 'Chưa chấm',
+        gradingStatus: visibleStatus,
+        submittedAt: String(a.submittedAt || ''),
+        submittedAtMs,
+        durationSeconds,
+        isCurrentUser: lower === viewerLower
+      };
+    }
+
+    const prev = bestByLower.get(lower);
+    if (isCandidateAttemptBetter(row, prev, focusSkill)) {
+      bestByLower.set(lower, row);
+    }
+  }
+
+  // Finalize attemptCount on winning row per student
+  for (const [lower, row] of bestByLower.entries()) {
+    row.attemptCount = attemptCounts.get(lower) || 1;
+  }
+
+  const assignedClassIdSet = new Set(normalizeClassIdList(test.assignedClassIds));
+  const assignedUserLowers = new Set();
+  const rawClasses = Object.values(store?.classes || {})
+    .filter(c => c && typeof c === 'object' && c.id)
+    .map(cls => {
+      const memberSet = new Set();
+      (Array.isArray(cls.studentUsernames) ? cls.studentUsernames : []).forEach(u => {
+        const lower = String(u || '').trim().toLowerCase();
+        if (lower && eligibleStudentsByLower.has(lower)) {
+          memberSet.add(lower);
+          assignedUserLowers.add(lower);
+        }
+      });
+      return {
+        id: String(cls.id),
+        name: String(cls.name || 'Lớp mới').trim(),
+        color: String(cls.color || 'teal'),
+        isAssigned: assignedClassIdSet.has(String(cls.id)),
+        isUnassigned: false,
+        memberLowers: Array.from(memberSet)
+      };
+    })
+    .sort((a, b) => {
+      if (a.isAssigned !== b.isAssigned) return a.isAssigned ? -1 : 1;
+      return a.name.localeCompare(b.name, 'vi');
+    });
+
+  const unassignedLowers = Array.from(eligibleStudentsByLower.keys()).filter(
+    lower => !assignedUserLowers.has(lower)
+  );
+
+  let availableTeams;
+  if (isStaff) {
+    availableTeams = [...rawClasses];
+    if (unassignedLowers.length > 0) {
+      availableTeams.push({
+        id: DAILY_SCOREBOARD_UNASSIGNED_ID,
+        name: 'Chưa gán lớp',
+        color: 'amber',
+        isAssigned: false,
+        isUnassigned: true,
+        memberLowers: unassignedLowers
+      });
+    }
+  } else {
+    const viewerClassSet = getViewerClassIdSet(store, viewer.username);
+    availableTeams = rawClasses.filter(c => viewerClassSet.has(c.id));
+  }
+
+  const teams = availableTeams.map(t => {
+    let submittedCount = 0;
+    for (const lower of t.memberLowers) {
+      if (bestByLower.has(lower)) submittedCount += 1;
+    }
+    return {
+      id: t.id,
+      name: t.name,
+      color: t.color,
+      isAssigned: t.isAssigned,
+      isUnassigned: t.isUnassigned,
+      totalMembers: t.memberLowers.length,
+      submittedCount,
+      notSubmittedCount: Math.max(0, t.memberLowers.length - submittedCount)
+    };
+  });
+
+  const requestedClassId = String(classId || '').trim();
+  let selectedTeam = availableTeams.find(t => t.id === requestedClassId) || null;
+  if (!selectedTeam) {
+    if (isStaff) {
+      selectedTeam =
+        availableTeams.find(t => t.isAssigned) ||
+        availableTeams.find((_, i) => teams[i]?.submittedCount > 0) ||
+        availableTeams[0] ||
+        null;
+    } else {
+      // STRICT RBAC: students are strictly locked to their own class(es)
+      selectedTeam = availableTeams[0] || null;
+    }
+  }
+
+  const assignRanks = (rows) => {
+    const sorted = [...rows].sort((a, b) => compareDailyScoreboardRows(a, b, focusSkill));
+    let rankCursor = 0;
+    return sorted.map(r => {
+      const hasScore = r.score !== null && r.score !== undefined && Number.isFinite(Number(r.score));
+      if (hasScore) {
+        rankCursor += 1;
+        return { ...r, rank: rankCursor };
+      }
+      return { ...r, rank: null };
+    });
+  };
+
+  let submitted = [];
+  let notSubmitted = [];
+  let notSubmittedCount = 0;
+
+  if (selectedTeam) {
+    const subRows = [];
+    const missRows = [];
+    for (const lower of selectedTeam.memberLowers) {
+      const win = bestByLower.get(lower);
+      if (win) {
+        subRows.push(win);
+      } else {
+        const stu = eligibleStudentsByLower.get(lower);
+        if (stu) missRows.push({ username: stu.username, displayName: stu.displayName });
+      }
+    }
+    submitted = assignRanks(subRows);
+    missRows.sort((a, b) => a.displayName.localeCompare(b.displayName, 'vi'));
+    notSubmittedCount = missRows.length;
+    notSubmitted = isStaff ? missRows : [];
+  }
+
+  // Secondary global Top 10 (eligible non-guest students with a visible numeric score)
+  const globalScored = Array.from(bestByLower.values()).filter(
+    r => r.score !== null && r.score !== undefined && Number.isFinite(Number(r.score))
+  );
+  const globalRanked = assignRanks(globalScored);
+  const myGlobalIdx = globalRanked.findIndex(r => r.isCurrentUser);
+  const globalTop10 = globalRanked.slice(0, 10).map(r => ({
+    rank: r.rank,
+    username: r.username,
+    displayName: r.displayName,
+    score: r.score,
+    band: r.band,
+    correctCount: r.correctCount,
+    totalQuestions: r.totalQuestions,
+    pct: r.pct,
+    scoreText: r.scoreText,
+    gradingStatus: r.gradingStatus,
+    durationSeconds: r.durationSeconds,
+    submittedAt: r.submittedAt,
+    isCurrentUser: r.isCurrentUser
+  }));
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      testId: test.id,
+      testTitle: String(test.title || ''),
+      focusSkill,
+      isStaff,
+      studentHasNoClass: !isStaff && availableTeams.length === 0,
+      teams,
+      selectedTeamId: selectedTeam ? selectedTeam.id : '',
+      submitted,
+      notSubmitted,
+      notSubmittedCount,
+      globalTop10,
+      myGlobalRank: myGlobalIdx >= 0 ? myGlobalIdx + 1 : null
+    }
+  };
+}
+
 function appendStoreNotification(store, notif = {}, viewer = null) {
   const title = String(notif.title || '').trim().slice(0, 140);
   const message = String(notif.message || '').trim().slice(0, 500);
@@ -20297,6 +20649,41 @@ export function attachSyncMiddleware(
       } finally {
         releaseServerAiInFlight(store, speakLockKey);
       }
+      return;
+    }
+
+    if ((req.method === 'GET' || req.method === 'HEAD') && reqUrl === '/daily/team-scoreboard') {
+      if (!viewer) {
+        sendJsonResponse(res, 401, { ok: false, error: 'Vui lòng đăng nhập để xem bảng điểm lớp.' }, req);
+        return;
+      }
+      const urlObj = new URL(req.url || '/daily/team-scoreboard', 'http://localhost');
+      const testId = urlObj.searchParams.get('testId') || '';
+      const classId = urlObj.searchParams.get('classId') || '';
+      const result = buildDailyTeamScoreboardPayload(store, viewer, { testId, classId });
+      if (result.status !== 200) {
+        sendJsonResponse(res, result.status, result.body, req);
+        return;
+      }
+      const contentHash = crypto
+        .createHash('sha1')
+        .update(JSON.stringify(result.body))
+        .digest('hex')
+        .slice(0, 16);
+      const etag = `W/"dts-${contentHash}"`;
+      if (matchesIfNoneMatch(req?.headers?.['if-none-match'], etag)) {
+        res.statusCode = 304;
+        res.setHeader('ETag', etag);
+        res.setHeader('Cache-Control', 'private, no-cache');
+        res.setHeader('Vary', 'Accept-Encoding, Cookie');
+        res.end();
+        return;
+      }
+      sendJsonResponse(res, 200, result.body, req, {
+        ETag: etag,
+        'Cache-Control': 'private, no-cache',
+        Vary: 'Accept-Encoding, Cookie'
+      });
       return;
     }
 

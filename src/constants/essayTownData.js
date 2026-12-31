@@ -89,7 +89,7 @@ export const ESSAY_TOWN_REGIONS_META = {
   coffee_cafe: {
     id: 'coffee_cafe',
     order: 4,
-    shortLabel: 'Vùng 4: Cà phê',
+    shortLabel: 'Vùng 4: Bí ngô',
     title: 'Vùng 4: Bí ngô & Quán Cà phê',
     seedKey: 'pumpkin',
     seedLabel: 'Hạt Bí ngô Cà phê',

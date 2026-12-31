@@ -62,6 +62,7 @@ import {
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import { renderWritingHighlightedTokens } from '../utils/writingHighlight';
 import VerticalPodiumLeaderboard from '../components/common/VerticalPodiumLeaderboard';
+import DailyTeamScoreboard from '../components/common/DailyTeamScoreboard';
 
 const SpeakingAiResultView = lazyWithRetry(
   () => import('../components/SpeakingAiResultView'),
@@ -1028,6 +1029,23 @@ export default function ResultView({
 
         {/* TEST RANKING LEADERBOARD (BXH ĐIỂM SAU KHI HOÀN THÀNH) */}
         {(() => {
+          const isDailyLrwTest = Boolean(
+            targetTest &&
+            targetTestCfg?.testMode === 'single_skill' &&
+            ['listening', 'reading', 'writing'].includes(targetTestCfg?.focusSkill || attempt?.focusSkill || '')
+          );
+          if (isDailyLrwTest) {
+            return (
+              <DailyTeamScoreboard
+                testId={attempt.testId}
+                testTitle={targetTest?.title || attempt.testTitle}
+                focusSkill={targetTestCfg?.focusSkill || attempt.focusSkill}
+                currentUser={currentUser}
+                usersDb={usersDb}
+                refreshKey={`${attempt.id}:${attempt.teacherGraded}:${attempt.overallBand ?? ''}:${attempt.submittedAtMs || ''}`}
+              />
+            );
+          }
           const isRawDailyReadingTest = isDailyReadingRawOnlyAttempt(attempt);
           const sameTestAttempts = attempts.filter(
             a => a && a.testId === attempt.testId && (isTeacher || isRawDailyReadingTest || Boolean(a.teacherGraded))

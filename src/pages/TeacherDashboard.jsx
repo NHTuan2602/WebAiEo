@@ -108,6 +108,7 @@ import VipMemberName from '../components/common/VipMemberName';
 import ClassManagerTab from '../components/teacher/ClassManagerTab';
 import DailyFolderProgressPanel from '../components/teacher/DailyFolderProgressPanel';
 import ClassDeadlineMatrixPanel from '../components/teacher/ClassDeadlineMatrixPanel';
+import DailyTeamScoreboard from '../components/common/DailyTeamScoreboard';
 import ClassItemAnalysisPanel from '../components/teacher/ClassItemAnalysisPanel';
 import AdminSystemMonitorPanel from '../components/teacher/AdminSystemMonitorPanel';
 import AdminFinancePanel from '../components/teacher/AdminFinancePanel';
@@ -217,6 +218,7 @@ export default function TeacherDashboard({
   const [completionModalTestId, setCompletionModalTestId] = useState(null);
   const [completionFilter, setCompletionFilter] = useState('missing');
   const [completionSearch, setCompletionSearch] = useState('');
+  const [dailyScoreboardTest, setDailyScoreboardTest] = useState(null);
   const [renamingTestId, setRenamingTestId] = useState(null);
   const [renameDraft, setRenameDraft] = useState('');
   const [selectedUsernames, setSelectedUsernames] = useState([]);
@@ -692,6 +694,18 @@ export default function TeacherDashboard({
                 </>
               )}
             </button>
+
+            {isExercise && ['listening', 'reading', 'writing'].includes(cfg.focusSkill) && (
+              <button
+                type="button"
+                data-testid={`open-daily-scoreboard-${t.id}`}
+                onClick={() => setDailyScoreboardTest({ id: t.id, title: t.title, focusSkill: cfg.focusSkill })}
+                title="Xem nhanh bảng điểm chi tiết theo từng Team / Lớp"
+                className="min-h-[32px] text-xs font-semibold px-2.5 py-1 rounded-md flex items-center gap-1 transition-colors border bg-[#F0F9FF] dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border-[#BAE6FD] dark:border-sky-800/60 hover:bg-[#0369A1] hover:text-white dark:hover:bg-[#0284C7] dark:hover:text-white"
+              >
+                <Trophy className="w-3 h-3" /> Bảng điểm lớp
+              </button>
+            )}
 
             <button
               type="button"
@@ -4018,6 +4032,47 @@ export default function TeacherDashboard({
         onHostAddStudents={handleHostAddStudentsToRoom}
         onHostInviteStudents={handleHostInviteStudentsToRoom}
       />
+
+      {dailyScoreboardTest && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+          onClick={() => setDailyScoreboardTest(null)}
+        >
+          <div
+            className="bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-[#E2E8F0] dark:border-[#27272A] flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">
+                  Bảng Điểm Theo Team / Lớp · {dailyScoreboardTest.title}
+                </h3>
+                <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA]">
+                  Dữ liệu tải theo yêu cầu với ETag, không làm nặng gói đồng bộ chính.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDailyScoreboardTest(null)}
+                aria-label="Đóng bảng điểm lớp"
+                className="p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-[#27272A] text-[#475569] dark:text-[#A1A1AA] transition-colors shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-3 sm:p-4 overflow-y-auto">
+              <DailyTeamScoreboard
+                testId={dailyScoreboardTest.id}
+                testTitle={dailyScoreboardTest.title}
+                focusSkill={dailyScoreboardTest.focusSkill}
+                currentUser={currentUser}
+                usersDb={usersDb}
+                compact
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

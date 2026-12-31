@@ -498,7 +498,7 @@ const CoffeeInteriorMemo = memo(function CoffeeInteriorMemo({ cLvl, cRun }) {
           <circle cx="496" cy="202" r="4" fill="#fff8e7" className="et-steam" style={{ animationDelay: '-0.9s' }} />
         </>
       )}
-      <MiniFloorWorker x={526} y={268} apronColor="#78350f" hairColor="#4e342e" capColor="#fff8e7" animated={cRun} scale={1.18} tool="paddle" />
+      <MiniFloorWorker x={552} y={268} apronColor="#78350f" hairColor="#4e342e" capColor="#fff8e7" animated={cRun} scale={1.18} tool="paddle" />
       {cLvl >= 2 && (
         <MiniFloorWorker x={560} y={424} apronColor="#15803d" hairColor="#6b4226" animated={cRun} scale={1.22} flip={-1} tool="jar" />
       )}
