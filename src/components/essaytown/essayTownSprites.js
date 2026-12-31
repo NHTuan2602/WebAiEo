@@ -2,8 +2,8 @@ import { createElement, useState } from 'react';
 
 // ==========================================
 // ESSAYTOWN v2 SPRITE-FIRST REGISTRY & ANIMAL CROSSING PALETTE
-// Drop optimized .webp sprites (< 40-60 KB) into /public/assets/essaytown/
-// to override any slot automatically without code changes.
+// Hand-drawn watercolor isometric .webp assets in /public/assets/essaytown/
+// Drop replacement .webp files to override any slot automatically.
 // Zero em-dash policy in all strings.
 // ==========================================
 
@@ -32,27 +32,52 @@ export const ESSAY_TOWN_PALETTE = {
   wallShade: '#ebd8b2',
   hudBg: '#fff8e7',
   hudPill: '#fef0ca',
-  shadow: 'rgba(78, 52, 46, 0.22)'
+  shadow: 'rgba(78, 52, 46, 0.24)'
 };
 
 export const ESSAY_TOWN_SPRITES = {
-  main_hall: '/assets/essaytown/main_hall.webp',
-  delivery_truck: '/assets/essaytown/delivery_truck.webp',
-  factory_juice: '/assets/essaytown/factory_juice_active.webp',
-  factory_can: '/assets/essaytown/factory_can_active.webp',
-  factory_bakery: '/assets/essaytown/zone_bakery_active.webp',
-  factory_dairy: '/assets/essaytown/factory_dairy_active.webp',
-  factory_fries: '/assets/essaytown/factory_fries_active.webp',
-  factory_candy: '/assets/essaytown/factory_candy_active.webp',
-  factory_tailor: '/assets/essaytown/factory_tailor_active.webp',
-  resident_milo: '/assets/essaytown/res_milo.webp',
-  resident_pip: '/assets/essaytown/res_pip.webp',
-  resident_bina: '/assets/essaytown/res_bina.webp',
-  resident_barnaby: '/assets/essaytown/res_barnaby.webp',
-  resident_flora: '/assets/essaytown/res_flora.webp',
+  // Full-bleed sunlit watercolor world map backdrop
+  world_map_v2_bg: '/assets/essaytown/world_map_v2_bg.webp',
+
+  // 7 Open-roof cutaway watercolor factories
+  factory_juice: '/assets/essaytown/factory_juice.webp',
+  factory_can: '/assets/essaytown/factory_can.webp',
+  factory_bakery: '/assets/essaytown/factory_bakery.webp',
+  factory_dairy: '/assets/essaytown/factory_dairy.webp',
+  factory_fries: '/assets/essaytown/factory_fries.webp',
+  factory_candy: '/assets/essaytown/factory_candy.webp',
+  factory_tailor: '/assets/essaytown/factory_tailor.webp',
+
+  // 5 Animal Crossing villager cottages + residents
+  resident_milo: '/assets/essaytown/resident_milo.webp',
+  resident_pip: '/assets/essaytown/resident_pip.webp',
+  resident_bina: '/assets/essaytown/resident_bina.webp',
+  resident_barnaby: '/assets/essaytown/resident_barnaby.webp',
+  resident_flora: '/assets/essaytown/resident_flora.webp',
+
+  // 3 Livestock pastures
+  pasture_chicken: '/assets/essaytown/pasture_chicken.webp',
+  pasture_cow: '/assets/essaytown/pasture_cow.webp',
+  pasture_sheep: '/assets/essaytown/pasture_sheep.webp',
+
+  // Crop plots (reusing crisp existing sprites + new wheat/potato plots)
+  plot_weeds: '/assets/essaytown/plot_weeds.webp',
   plot_tomato_growing: '/assets/essaytown/plot_tomato_growing.webp',
   plot_tomato_ready: '/assets/essaytown/plot_tomato_ready.webp',
-  plot_weeds: '/assets/essaytown/plot_weeds.webp'
+  plot_wheat_ready: '/assets/essaytown/plot_wheat_ready.webp',
+  plot_potato_ready: '/assets/essaytown/plot_potato_ready.webp',
+
+  // Landmarks, truck & decorations
+  town_archway: '/assets/essaytown/town_archway.webp',
+  delivery_truck: '/assets/essaytown/delivery_truck.webp',
+  deco_windmill: '/assets/essaytown/deco_windmill.webp',
+  deco_fountain: '/assets/essaytown/deco_fountain.webp',
+
+  // Chibi workers (reusing crisp existing watercolor sprites)
+  worker_farmer: '/assets/essaytown/worker_farmer.webp',
+  worker_chef: '/assets/essaytown/worker_chef.webp',
+  worker_basket: '/assets/essaytown/worker_basket.webp',
+  worker_engineer: '/assets/essaytown/worker_engineer.webp'
 };
 
 export function IsoSpriteOrFallback({
@@ -63,7 +88,8 @@ export function IsoSpriteOrFallback({
   height = 110,
   fallback = null,
   className = '',
-  opacity = 1
+  opacity = 1,
+  style = undefined
 }) {
   const src = ESSAY_TOWN_SPRITES[spriteKey];
   const [failedSrc, setFailedSrc] = useState(null);
@@ -75,6 +101,7 @@ export function IsoSpriteOrFallback({
     width,
     height,
     opacity,
+    style,
     className,
     preserveAspectRatio: 'xMidYMid meet',
     onError: () => setFailedSrc(src)

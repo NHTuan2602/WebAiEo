@@ -436,6 +436,25 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.equal(pageSrc.includes('setInterval'), false, 'EssayTown.jsx must have ZERO polling intervals');
   assert.equal(pageSrc.includes('autoDeliver'), false, 'EssayTown.jsx must have ZERO auto-deliver');
   assert.equal(pageSrc.includes('runAfkHelpersCatchup'), false, 'EssayTown.jsx must have ZERO AFK helpers');
+  assert.equal(pageSrc.includes('scrollIntoView'), false, 'EssayTown.jsx must NOT scroll the outer page');
+  assert.ok(pageSrc.includes('h-[100dvh]'), 'EssayTown.jsx must use full-viewport 100dvh shell');
+  assert.ok(pageSrc.includes('overflow-hidden'), 'EssayTown.jsx must lock outer overflow');
+
+  const mapSrc = fs.readFileSync(path.resolve('src/components/essaytown/EssayTownIsoMap.jsx'), 'utf8');
+  assert.ok(mapSrc.includes('world_map_v2_bg'), 'EssayTownIsoMap.jsx must render watercolor backdrop');
+  assert.ok(mapSrc.includes('IsoSpriteOrFallback'), 'EssayTownIsoMap.jsx must render watercolor .webp sprites');
+
+  const spritesSrc = fs.readFileSync(path.resolve('src/components/essaytown/essayTownSprites.js'), 'utf8');
+  const spriteMatches = [...spritesSrc.matchAll(/['"]\/assets\/essaytown\/([^'"]+\.webp)['"]/g)];
+  assert.ok(spriteMatches.length >= 25, 'Expected >= 25 registered EssayTown sprites');
+  for (const m of spriteMatches) {
+    assert.ok(fs.existsSync(path.resolve('public/assets/essaytown', m[1])), `Missing sprite file: ${m[1]}`);
+  }
+
   const appSrc = fs.readFileSync(path.resolve('src/App.jsx'), 'utf8');
   assert.ok(appSrc.includes("lazyWithRetry(() => import('./pages/EssayTown')"), 'EssayTown must remain lazy-loaded');
+  assert.ok(appSrc.includes("view !== 'ESSAY_TOWN'"), 'App.jsx must hide global Navbar inside EssayTown');
+
+  const bttSrc = fs.readFileSync(path.resolve('src/components/common/BackToTopButton.jsx'), 'utf8');
+  assert.ok(bttSrc.includes("view === 'ESSAY_TOWN'"), 'BackToTopButton must hide inside EssayTown');
 });

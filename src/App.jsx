@@ -10497,8 +10497,8 @@ export default function App() {
 
   return (
       <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#09090B] font-sans text-[#0F172A] dark:text-[#FAFAFA] antialiased selection:bg-[#007A7A]/20 dark:selection:bg-zinc-700 transition-colors duration-200">
-      {/* Navbar rendered when not on Auth, Full Exam, Speaking Room, or Game Arena */}
-      {view !== 'AUTH' && view !== 'EXAM_MODE' && view !== 'SPEAKING_MODE' && view !== 'GAME_ARENA' && (
+      {/* Navbar rendered when not on Auth, Full Exam, Speaking Room, Game Arena, or EssayTown */}
+      {view !== 'AUTH' && view !== 'EXAM_MODE' && view !== 'SPEAKING_MODE' && view !== 'GAME_ARENA' && view !== 'ESSAY_TOWN' && (
         <Navbar
           currentUser={currentUser}
           dailySpeakingPendingCount={dailySpeakingPendingCount}
@@ -10535,7 +10535,7 @@ export default function App() {
       )}
 
       {/* Route Transition Progress Bar (crisp 2px GPU sweep — zero spinner noise) */}
-      {view !== 'EXAM_MODE' && view !== 'GAME_ARENA' && (
+      {view !== 'EXAM_MODE' && view !== 'GAME_ARENA' && view !== 'ESSAY_TOWN' && (
         <div
           key={`route-loader-${view}-${
             view === 'TEACHER_DASHBOARD'

@@ -4,6 +4,8 @@ import {
   ChevronLeft,
   Coins,
   Lock,
+  Maximize2,
+  Minimize2,
   RotateCcw,
   ShieldCheck,
   Shirt,
@@ -15,9 +17,7 @@ import {
   Users,
   X
 } from 'lucide-react';
-import {
-  ESSAY_TOWN_ZONES
-} from '../constants/essayTownData';
+import { ESSAY_TOWN_ZONES } from '../constants/essayTownData';
 import EssayTownIsoMap, { ChibiAvatarSvg } from '../components/essaytown/EssayTownIsoMap';
 import EssayTownShopPanel from '../components/essaytown/EssayTownShopPanel';
 import EssayTownTranslationPanel from '../components/essaytown/EssayTownTranslationPanel';
@@ -29,8 +29,9 @@ import {
 } from '../components/essaytown/EssayTownSocialAndEvents';
 
 // ==========================================
-// ESSAYTOWN v2 MAIN PAGE
-// Township Single-Map Gameplay + Animal Crossing Cozy Style
+// ESSAYTOWN v2 FULL-VIEWPORT GAME SCREEN (100dvh, ZERO PAGE SCROLL)
+// - Watercolor Animal Crossing + Township single world map fills 100% viewport
+// - Top floating cozy HUD pills + right floating Translation Dock (bottom-sheet on mobile)
 // - ZERO polling / ZERO passive AFK income
 // - 1 Level = 1 Completed & Delivered Essay (12 essays in Zone 1)
 // - Admin / Teacher full test access + Reset test town (Lv.1)
@@ -50,6 +51,7 @@ export default function EssayTown({
   const [lockedForUser, setLockedForUser] = useState(false);
   const [state, setState] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [dockOpen, setDockOpen] = useState(true);
   const [activeModal, setActiveModal] = useState(null); // null | 'book' | 'shop' | 'wardrobe' | 'friends' | 'event' | 'zone'
   const [shopTab, setShopTab] = useState('market');
   const [zoneModalId, setZoneModalId] = useState('zone_2');
@@ -67,7 +69,6 @@ export default function EssayTown({
     accessory: 'none'
   });
 
-  const translationRef = useRef(null);
   const onStudentAccessChangedRef = useRef(onStudentAccessChanged);
   const showToastRef = useRef(showToast);
   useEffect(() => { onStudentAccessChangedRef.current = onStudentAccessChanged; }, [onStudentAccessChanged]);
@@ -117,8 +118,16 @@ export default function EssayTown({
   }, [fetchJson]);
 
   useEffect(() => {
-    loadState();
+    const t = setTimeout(() => { loadState(); }, 0);
+    return () => clearTimeout(t);
   }, [loadState, currentUser?.username]);
+
+  // Prevent outer document body scrollbar while inside full-viewport game
+  useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prevOverflow; };
+  }, []);
 
   const essays = useMemo(() => state?.essays || [], [state]);
   const profile = state?.profile || null;
@@ -142,11 +151,20 @@ export default function EssayTown({
   }, [activeEssay, selectedSentenceId, profile]);
 
   const activeProg = activeEssay?.progress || { scoredCount: 0, total: 8, allDone: false, delivered: false };
-  const canDeliverActive = activeEssay?.unlocked && activeProg.allDone && !activeProg.delivered;
+  const canDeliverActive = Boolean(activeEssay?.unlocked && activeProg.allDone && !activeProg.delivered);
 
-  const scrollToTranslation = useCallback(() => {
-    setTimeout(() => translationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
-  }, []);
+  const focusEssayInDock = useCallback((essayId, sentenceId = '') => {
+    setSelectedEssayId(essayId);
+    setLastGrade(null);
+    if (sentenceId) {
+      setSelectedSentenceId(sentenceId);
+    } else {
+      const eObj = essays.find(e => e.id === essayId);
+      const nextS = (eObj?.sentences || []).find(s => Number(profile?.sentenceScores?.[s.id] || 0) === 0) || eObj?.sentences?.[0];
+      if (nextS) setSelectedSentenceId(nextS.id);
+    }
+    setDockOpen(true);
+  }, [essays, profile]);
 
   const handleCompleteOnboarding = async () => {
     setBusy(true);
@@ -157,6 +175,7 @@ export default function EssayTown({
     setBusy(false);
     if (ok) {
       setState(prev => ({ ...prev, profile: data.profile }));
+      setDockOpen(true);
       notify('Chào mừng bạn đến với Thị trấn EssayTown!');
     }
   };
@@ -193,6 +212,7 @@ export default function EssayTown({
     setSelectedEssayId('z1_e01_education');
     setSelectedSentenceId(data.essays?.[0]?.sentences?.[0]?.id || '');
     setLastGrade(null);
+    setDockOpen(true);
     notify('Đã reset thị trấn test về Lv.1.');
   };
 
@@ -214,8 +234,8 @@ export default function EssayTown({
       essays: data.essays || prev.essays
     }));
     setLastGrade({ grade: data.grade, coinDelta: data.coinDelta || 0 });
-    if (data.bonusSeed) notify(`Gieo hạt thành công: +1 hạt giống!`);
-    else if (data.bonusProduct) notify(`Chế biến xong: +1 nông sản vào kho!`);
+    if (data.bonusSeed) notify('Gieo hạt thành công: +1 hạt giống!');
+    else if (data.bonusProduct) notify('Chế biến xong: +1 nông sản vào kho!');
     else if (data.coinDelta > 0) notify(`+${data.coinDelta} Xu!`);
     return data;
   };
@@ -278,7 +298,7 @@ export default function EssayTown({
     const found = (data.essays || []).find(e => e.id === essayId);
     if (found?.sentences?.[0]) setSelectedSentenceId(found.sentences[0].id);
     setActiveModal(null);
-    scrollToTranslation();
+    setDockOpen(true);
     notify(`Đã mở khóa ${found?.shortTitle || 'bài luận mới'}!`);
   };
 
@@ -399,10 +419,7 @@ export default function EssayTown({
       ...prev,
       profile: data.profile,
       stats: data.stats || prev.stats,
-      giftQuota: {
-        ...prev.giftQuota,
-        usedToday: data.giftSeedsUsedToday
-      }
+      giftQuota: { ...prev.giftQuota, usedToday: data.giftSeedsUsedToday }
     }));
     setVisitMeta(prev => ({
       ...prev,
@@ -456,25 +473,27 @@ export default function EssayTown({
 
   if (loading) {
     return (
-      <div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-bold text-[#4e342e] dark:text-[#A1A1AA]">
-        Đang tải Thị trấn EssayTown v2...
+      <div className="fixed inset-0 z-40 h-[100dvh] bg-[#a9d674] flex items-center justify-center p-8">
+        <div className="px-6 py-4 rounded-2xl bg-[#fff9ec] border-2 border-[#4e342e] text-sm font-extrabold text-[#4e342e] shadow-[0_4px_0_#4e342e]">
+          Đang tải Thị trấn EssayTown v2...
+        </div>
       </div>
     );
   }
 
   if (lockedForUser) {
     return (
-      <div className="max-w-lg mx-auto px-4 py-16">
-        <div className="rounded-2xl border-2 border-[#4e342e]/25 bg-[#fff8e7] dark:bg-[#18181B] p-8 text-center space-y-4">
-          <Lock className="w-10 h-10 mx-auto text-amber-600" />
-          <h1 className="text-2xl font-extrabold text-[#4e342e] dark:text-[#FAFAFA]">EssayTown - Coming Soon</h1>
-          <p className="text-xs sm:text-sm text-[#6d4c41] dark:text-[#A1A1AA]">
+      <div className="fixed inset-0 z-40 h-[100dvh] bg-[#a9d674] flex items-center justify-center p-4">
+        <div className="max-w-md w-full rounded-2xl border-2 border-[#4e342e] bg-[#fff9ec] p-8 text-center space-y-4 shadow-[0_6px_0_rgba(78,52,46,0.22)]">
+          <Lock className="w-10 h-10 mx-auto text-[#d97706]" />
+          <h1 className="text-2xl font-extrabold text-[#4e342e]">EssayTown - Coming Soon</h1>
+          <p className="text-xs sm:text-sm text-[#6d4c41]">
             Thị trấn đang được Admin &amp; Giáo viên kiểm thử nội bộ trước khi mở cho học sinh.
           </p>
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0369A1] text-white text-xs font-bold"
+            className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0369A1] text-white text-xs font-extrabold border-2 border-[#4e342e]"
           >
             <ChevronLeft className="w-4 h-4" /> Quay lại
           </button>
@@ -485,58 +504,81 @@ export default function EssayTown({
 
   if (errorMsg || !profile) {
     return (
-      <div className="max-w-lg mx-auto px-4 py-16 text-center space-y-3">
-        <p className="text-sm font-bold text-rose-600">{errorMsg || 'Lỗi tải EssayTown.'}</p>
-        <button type="button" onClick={loadState} className="px-4 py-2 rounded-xl bg-[#0369A1] text-white text-xs font-bold">
-          Thử lại
-        </button>
+      <div className="fixed inset-0 z-40 h-[100dvh] bg-[#a9d674] flex flex-col items-center justify-center p-6 gap-3">
+        <div className="px-5 py-4 rounded-2xl bg-[#fff9ec] border-2 border-[#4e342e] text-center space-y-3">
+          <p className="text-sm font-extrabold text-[#be123c]">{errorMsg || 'Lỗi tải EssayTown.'}</p>
+          <button type="button" onClick={loadState} className="px-4 py-2 rounded-xl bg-[#0369A1] text-white text-xs font-extrabold border-2 border-[#4e342e]">
+            Thử lại
+          </button>
+        </div>
       </div>
     );
   }
 
   const mapTownData = visitingTown || profile;
   const zoneModalMeta = ESSAY_TOWN_ZONES.find(z => z.id === zoneModalId) || ESSAY_TOWN_ZONES[1];
+  const pillCls = 'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fff9ec]/95 hover:bg-[#fef0ca] border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e] backdrop-blur-sm transition-colors';
 
   return (
-    <div className="max-w-[1440px] mx-auto px-2 sm:px-4 py-3 sm:py-4 space-y-3">
-      {/* Warm Cozy Top HUD */}
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-[#fff8e7] dark:bg-[#18181B] border-2 border-[#4e342e]/30 shadow-[0_3px_0_rgba(78,52,46,0.12)]">
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={onBack}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#09090B] border-2 border-[#4e342e]/30 text-xs font-extrabold text-[#4e342e] dark:text-[#FAFAFA]"
-          >
-            <ChevronLeft className="w-4 h-4" /> Thoát
+    <div className="fixed inset-0 z-40 w-screen h-[100dvh] overflow-hidden bg-[#99c864] select-none">
+      {/* FULL-SCREEN WATERCOLOR WORLD MAP */}
+      <div className="absolute inset-0">
+        <EssayTownIsoMap
+          town={mapTownData}
+          essays={essays}
+          activeEssayId={activeEssay?.id || ''}
+          canDeliverActive={canDeliverActive}
+          dockOpen={dockOpen && !visitingTown}
+          isVisitMode={Boolean(visitingTown)}
+          onSelectBuilding={(b) => focusEssayInDock(b.essayId)}
+          onSelectResident={(r) => focusEssayInDock(r.essayId)}
+          onSelectShop={(t) => { setShopTab(t || 'seeds'); setActiveModal('shop'); }}
+          onSelectTruck={() => {
+            if (canDeliverActive) handleDeliverOrder(activeEssay.id);
+            else { setShopTab('market'); setActiveModal('shop'); }
+          }}
+          onSelectZoneLock={(zId) => { setZoneModalId(zId); setActiveModal('zone'); }}
+        />
+      </div>
+
+      {/* FLOATING TOP COZY HUD */}
+      <div className="absolute top-2.5 left-3 right-3 z-20 pointer-events-none flex flex-wrap items-start justify-between gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+          <button type="button" onClick={onBack} className={pillCls}>
+            <ChevronLeft className="w-3.5 h-3.5" /> Thoát
           </button>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fef0ca] border-2 border-[#4e342e]/35 text-xs font-extrabold text-[#4e342e] tabular-nums">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fef0ca]/95 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e] tabular-nums">
             <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-400" /> Lv.{stats.townLevel}
           </span>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fef0ca] border-2 border-[#4e342e]/35 text-xs font-extrabold text-[#4e342e] tabular-nums">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fef0ca]/95 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e] tabular-nums">
             <Coins className="w-3.5 h-3.5 text-amber-600" /> {stats.totalCoins} Xu
           </span>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-emerald-100 border-2 border-emerald-700/30 text-xs font-extrabold text-emerald-900 tabular-nums">
-            <Sprout className="w-3.5 h-3.5" /> {stats.totalSeeds} hạt
+          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#dcfce7]/95 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#166534] shadow-[0_2px_0_#4e342e] tabular-nums">
+            <Sprout className="w-3.5 h-3.5" /> {stats.totalSeeds}
           </span>
-          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-sky-100 border-2 border-sky-700/30 text-xs font-extrabold text-sky-900 tabular-nums">
+          <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#e0f2fe]/95 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#075985] shadow-[0_2px_0_#4e342e] tabular-nums">
             <BookOpen className="w-3.5 h-3.5" /> {stats.completedEssaysCount}/12 bài
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button type="button" onClick={() => setActiveModal('book')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fde047] hover:bg-yellow-300 border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e]">
+        <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={() => setActiveModal('book')}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#fde047] hover:bg-yellow-300 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]"
+          >
             <BookOpen className="w-3.5 h-3.5" /> Sổ Bài Luận
           </button>
-          <button type="button" onClick={() => { setShopTab('market'); setActiveModal('shop'); }} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#09090B] border-2 border-[#4e342e]/30 text-xs font-extrabold text-[#4e342e] dark:text-[#FAFAFA]">
+          <button type="button" onClick={() => { setShopTab('market'); setActiveModal('shop'); }} className={pillCls}>
             <ShoppingBag className="w-3.5 h-3.5" /> Cửa Hàng
           </button>
-          <button type="button" onClick={() => setActiveModal('wardrobe')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#09090B] border-2 border-[#4e342e]/30 text-xs font-extrabold text-[#4e342e] dark:text-[#FAFAFA]">
+          <button type="button" onClick={() => setActiveModal('wardrobe')} className={pillCls}>
             <Shirt className="w-3.5 h-3.5" /> Tủ Đồ
           </button>
-          <button type="button" onClick={() => setActiveModal('friends')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#09090B] border-2 border-[#4e342e]/30 text-xs font-extrabold text-[#4e342e] dark:text-[#FAFAFA]">
+          <button type="button" onClick={() => setActiveModal('friends')} className={pillCls}>
             <Users className="w-3.5 h-3.5" /> Bạn Bè
           </button>
-          <button type="button" onClick={() => setActiveModal('event')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white dark:bg-[#09090B] border-2 border-[#4e342e]/30 text-xs font-extrabold text-[#4e342e] dark:text-[#FAFAFA]">
+          <button type="button" onClick={() => setActiveModal('event')} className={pillCls}>
             <Trophy className="w-3.5 h-3.5 text-amber-500" /> Đấu Giải
           </button>
           {isStaff && (
@@ -544,10 +586,10 @@ export default function EssayTown({
               type="button"
               disabled={busy}
               onClick={handleResetTestTown}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 border-2 border-rose-400 text-xs font-extrabold text-rose-800"
-              title="Reset thị trấn test của bạn về Lv.1"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#ffe4e6]/95 hover:bg-rose-200 border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold text-[#9f1239] shadow-[0_2px_0_#4e342e]"
+              title="Reset thị trấn test về Lv.1"
             >
-              <RotateCcw className="w-3.5 h-3.5" /> Reset thị trấn test (về Lv.1)
+              <RotateCcw className="w-3.5 h-3.5" /> Reset Lv.1
             </button>
           )}
           {isSuperAdmin && (
@@ -555,144 +597,172 @@ export default function EssayTown({
               type="button"
               disabled={busy}
               onClick={handleToggleStudentAccess}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border-2 text-xs font-extrabold ${
-                studentAccess
-                  ? 'bg-emerald-100 border-emerald-600 text-emerald-900'
-                  : 'bg-amber-100 border-amber-600 text-amber-900'
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border-2 border-[#4e342e] text-[11px] sm:text-xs font-extrabold shadow-[0_2px_0_#4e342e] ${
+                studentAccess ? 'bg-[#dcfce7] text-[#166534]' : 'bg-[#fef3c7] text-[#92400e]'
               }`}
             >
               <ShieldCheck className="w-3.5 h-3.5" />
-              {studentAccess ? 'Học sinh: Đang MỞ' : 'Học sinh: Đang KHÓA'}
+              {studentAccess ? 'HS: MỞ' : 'HS: KHÓA'}
             </button>
           )}
         </div>
       </div>
 
-      {/* Friend Visit Read-only Banner */}
+      {/* FRIEND VISIT READ-ONLY BANNER (floating inside viewport) */}
       {visitingTown && (
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-sky-50 dark:bg-sky-950/35 border-2 border-sky-400 text-xs">
-          <div className="flex items-center gap-3">
-            <ChibiAvatarSvg avatar={visitingTown.avatar} size={42} />
-            <div>
-              <p className="font-extrabold text-[#0369A1] dark:text-[#38BDF8]">
+        <div className="absolute top-[64px] left-1/2 -translate-x-1/2 z-20 max-w-[94vw] w-[620px] flex flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 rounded-2xl bg-[#fff9ec]/96 border-2 border-[#4e342e] shadow-[0_6px_24px_rgba(45,28,18,0.28)] text-xs">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <ChibiAvatarSvg avatar={visitingTown.avatar} size={38} />
+            <div className="min-w-0">
+              <p className="font-extrabold text-[#075985] truncate">
                 Đang thăm: {visitingTown.displayName} ({visitingTown.friendCode})
               </p>
-              <p className="text-[#475569] dark:text-[#A1A1AA]">
-                Lv.{visitingTown.townLevel} · {visitingTown.completedEssaysCount}/12 bài · {(visitingTown.unlockedFactories || []).length} xưởng · {(visitingTown.unlockedResidents || []).length} cư dân · Chế độ chỉ xem (ẩn toàn bộ bài viết bạn bè)
+              <p className="text-[11px] font-semibold text-[#6d4c41]">
+                Lv.{visitingTown.townLevel} · {visitingTown.completedEssaysCount}/12 bài · {(visitingTown.unlockedFactories || []).length} xưởng · {(visitingTown.unlockedResidents || []).length} cư dân (ẩn bài viết)
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               disabled={busy || !visitMeta?.canGiftSeedToday}
               onClick={handleGiftSeedToFriend}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-45 text-white font-extrabold"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-45 border-2 border-[#14532d] text-white font-extrabold"
             >
-              <Sprout className="w-4 h-4" />
-              {visitMeta?.alreadyGiftedToday ? 'Đã tặng hôm nay' : 'Gửi tặng Hạt giống (+1 cho cả hai)'}
+              <Sprout className="w-3.5 h-3.5" />
+              {visitMeta?.alreadyGiftedToday ? 'Đã tặng hôm nay' : 'Tặng Hạt giống (+1)'}
             </button>
             <button
               type="button"
               onClick={() => { setVisitingTown(null); setVisitMeta(null); }}
-              className="px-3 py-2 rounded-xl bg-white dark:bg-[#18181B] border border-slate-300 font-bold"
+              className="px-2.5 py-1.5 rounded-xl bg-white border-2 border-[#4e342e]/40 text-[#4e342e] font-extrabold"
             >
-              Về thị trấn của tôi
+              Về nhà
             </button>
           </div>
         </div>
       )}
 
-      {/* Single Big Township World Map */}
-      <EssayTownIsoMap
-        town={mapTownData}
-        essays={essays}
-        activeEssayId={activeEssay?.id || ''}
-        isVisitMode={Boolean(visitingTown)}
-        onSelectBuilding={(b) => {
-          setSelectedEssayId(b.essayId);
-          const eObj = essays.find(e => e.id === b.essayId);
-          if (eObj && !eObj.unlocked) setActiveModal('book');
-          else scrollToTranslation();
-        }}
-        onSelectResident={(r) => {
-          setSelectedEssayId(r.essayId);
-          const eObj = essays.find(e => e.id === r.essayId);
-          if (eObj && !eObj.unlocked) setActiveModal('book');
-          else scrollToTranslation();
-        }}
-        onSelectShop={(t) => { setShopTab(t || 'seeds'); setActiveModal('shop'); }}
-        onSelectTruck={() => {
-          if (canDeliverActive) handleDeliverOrder(activeEssay.id);
-          else { setShopTab('market'); setActiveModal('shop'); }
-        }}
-        onSelectZoneLock={(zId) => { setZoneModalId(zId); setActiveModal('zone'); }}
-      />
-
-      {/* Order Delivery Banner + Active Essay Translation Panel */}
-      {!visitingTown && activeEssay && (
-        <div ref={translationRef} className="space-y-3">
-          {canDeliverActive && (
-            <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/35 border-2 border-emerald-500 flex flex-wrap items-center justify-between gap-3">
-              <div className="space-y-0.5 text-xs">
-                <p className="font-extrabold text-sm text-emerald-900 dark:text-emerald-200">
-                  Sẵn sàng giao đơn hàng: {activeEssay.title}!
+      {/* IN-GAME FLOATING TRANSLATION DOCK (NO PAGE SCROLLING!) */}
+      {!visitingTown && profile.onboardingDone && activeEssay && (
+        dockOpen ? (
+          <aside
+            data-testid="essaytown-ingame-dock"
+            className="absolute md:top-[64px] md:right-3 md:bottom-3 md:left-auto md:w-[420px] max-md:left-2.5 max-md:right-2.5 max-md:bottom-2.5 max-md:max-h-[62dvh] max-w-[calc(100vw-20px)] z-20 flex flex-col rounded-2xl border-2 border-[#4e342e] bg-[#fff9ec]/96 backdrop-blur-md shadow-[0_10px_32px_rgba(45,28,18,0.34)] overflow-hidden"
+          >
+            {/* Dock Header */}
+            <div className="shrink-0 flex items-center justify-between gap-2 px-3.5 py-2.5 bg-[#fef0ca] border-b-2 border-[#4e342e]/25">
+              <div className="min-w-0">
+                <p className="text-[11px] font-extrabold text-[#92400e] uppercase tracking-wide">
+                  {activeEssay.shortTitle} · {activeProg.scoredCount}/{activeProg.total} câu
                 </p>
-                <p className="text-emerald-800 dark:text-emerald-300">
-                  Đã hoàn tất {activeProg.scoredCount}/{activeProg.total} câu (TB {activeProg.avgScore}/10). Giao ngay để khánh thành công trình &amp; nhận +{activeEssay.deliverRewardCoins} Xu!
-                </p>
+                <p className="text-xs font-extrabold text-[#4e342e] truncate">{activeEssay.title}</p>
               </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveModal('book')}
+                  className="px-2 py-1 rounded-lg bg-white hover:bg-[#fff8e7] border border-[#4e342e]/35 text-[11px] font-extrabold text-[#4e342e]"
+                  title="Đổi bài luận"
+                >
+                  Đổi bài
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDockOpen(false)}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-[#fff8e7] border border-[#4e342e]/35 text-[11px] font-extrabold text-[#4e342e]"
+                  title="Thu gọn để ngắm bản đồ"
+                >
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Thu gọn</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Ready-to-deliver CTA pinned inside dock */}
+            {canDeliverActive && (
+              <div className="shrink-0 px-3.5 py-2 bg-[#dcfce7] border-b-2 border-[#16a34a]/40 flex items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold text-[#166534]">
+                  Đủ 8/8 câu! Sẵn sàng khánh thành &amp; +{activeEssay.deliverRewardCoins} Xu
+                </span>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => handleDeliverOrder(activeEssay.id)}
+                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white text-[11px] font-extrabold border border-[#14532d]"
+                >
+                  <Truck className="w-3.5 h-3.5" /> Giao ngay
+                </button>
+              </div>
+            )}
+
+            {/* Dock Body (internally scrollable, never scrolls outer page) */}
+            <div className="flex-1 overflow-y-auto p-3">
+              {activeEssay.unlocked ? (
+                <EssayTownTranslationPanel
+                  compactInGame
+                  activeSentence={activeSentence}
+                  chain={activeEssay}
+                  coins={profile.coins}
+                  failCount={Number(profile.failCounts?.[activeSentence?.id] || 0)}
+                  isGrading={busy}
+                  lastGrade={lastGrade}
+                  onBuyHint={handleBuyHint}
+                  onSelectSentence={sid => { setSelectedSentenceId(sid); setLastGrade(null); }}
+                  onSubmitSentence={handleSubmitSentence}
+                  sentenceScores={profile.sentenceScores}
+                  sentenceTexts={profile.sentenceTexts}
+                  unlockedHints={profile.hintsUnlocked?.[activeSentence?.id] || []}
+                />
+              ) : (
+                <div className="p-4 rounded-xl bg-[#fef3c7] border-2 border-[#4e342e]/25 space-y-2.5 text-xs text-[#4e342e]">
+                  <p className="font-extrabold text-sm">{activeEssay.title}</p>
+                  <p className="text-[#6d4c41]">Hoàn thành bài trước đó và trả <strong>{activeEssay.unlockCost} Xu</strong> để mở khóa công trình này.</p>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleUnlockEssay(activeEssay.id)}
+                    className="w-full py-2 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white font-extrabold border-2 border-[#14532d]"
+                  >
+                    Mở khóa ({activeEssay.unlockCost} Xu)
+                  </button>
+                </div>
+              )}
+            </div>
+          </aside>
+        ) : (
+          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-3 py-2 rounded-2xl bg-[#fff9ec]/95 border-2 border-[#4e342e] shadow-[0_4px_0_rgba(78,52,46,0.28)]">
+            <span className="text-xs font-extrabold text-[#4e342e] whitespace-nowrap">
+              {activeEssay.shortTitle} · {activeProg.scoredCount}/{activeProg.total} câu
+            </span>
+            {canDeliverActive && (
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => handleDeliverOrder(activeEssay.id)}
-                className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-xs font-extrabold shadow-sm"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#16a34a] text-white text-xs font-extrabold border border-[#14532d]"
               >
-                <Truck className="w-4 h-4" /> Giao Đơn Hàng &amp; Khánh Thành
+                <Truck className="w-3.5 h-3.5" /> Giao đơn
               </button>
-            </div>
-          )}
-
-          {activeEssay.unlocked ? (
-            <EssayTownTranslationPanel
-              activeSentence={activeSentence}
-              chain={activeEssay}
-              coins={profile.coins}
-              failCount={Number(profile.failCounts?.[activeSentence?.id] || 0)}
-              isGrading={busy}
-              lastGrade={lastGrade}
-              onBuyHint={handleBuyHint}
-              onSelectSentence={sid => { setSelectedSentenceId(sid); setLastGrade(null); }}
-              onSubmitSentence={handleSubmitSentence}
-              sentenceScores={profile.sentenceScores}
-              sentenceTexts={profile.sentenceTexts}
-              unlockedHints={profile.hintsUnlocked?.[activeSentence?.id] || []}
-            />
-          ) : (
-            <div className="p-5 rounded-2xl bg-[#fff8e7] border-2 border-[#4e342e]/25 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div>
-                <p className="font-extrabold text-sm text-[#4e342e]">{activeEssay.title} (Chưa mở khóa)</p>
-                <p className="text-[#6d4c41]">Cần hoàn thành bài trước đó và trả {activeEssay.unlockCost} Xu để mở.</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleUnlockEssay(activeEssay.id)}
-                className="px-4 py-2 rounded-xl bg-[#0F766E] text-white font-extrabold"
-              >
-                Mở khóa ({activeEssay.unlockCost} Xu)
-              </button>
-            </div>
-          )}
-        </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setDockOpen(true)}
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-[#fde047] hover:bg-yellow-300 border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e]"
+            >
+              <Maximize2 className="w-3.5 h-3.5" /> Mở khung dịch
+            </button>
+          </div>
+        )
       )}
 
-      {/* Onboarding Avatar Creation Modal */}
+      {/* ONBOARDING AVATAR MODAL */}
       {!profile.onboardingDone && !visitingTown && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="max-w-md w-full rounded-2xl border-2 border-[#4e342e] bg-[#fff8e7] p-6 space-y-4 text-center shadow-xl">
+          <div className="max-w-md w-full rounded-2xl border-2 border-[#4e342e] bg-[#fff9ec] p-6 space-y-4 text-center shadow-2xl">
             <h2 className="text-xl font-extrabold text-[#4e342e]">Chào mừng đến EssayTown v2!</h2>
             <p className="text-xs text-[#6d4c41]">
-              Không còn treo máy tự sinh tiền! <strong>1 Level = 1 Bài luận IELTS</strong>. Chọn nhân vật của bạn để bắt đầu từ Vùng 1 (12 bài luận, 7 nhà máy &amp; 5 cư dân Animal Crossing).
+              Không còn treo máy tự sinh tiền! <strong>1 Level = 1 Bài luận IELTS</strong>. Chọn nhân vật để bắt đầu xây dựng 7 nhà máy &amp; đón 5 cư dân Animal Crossing.
             </p>
             <div className="flex justify-center">
               <ChibiAvatarSvg avatar={onboardingAvatar} size={108} />
@@ -717,7 +787,7 @@ export default function EssayTown({
               type="button"
               disabled={busy}
               onClick={handleCompleteOnboarding}
-              className="w-full py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-sm font-extrabold"
+              className="w-full py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] border-2 border-[#14532d] text-white text-sm font-extrabold shadow-[0_3px_0_#14532d]"
             >
               Bắt đầu xây dựng thị trấn!
             </button>
@@ -725,18 +795,18 @@ export default function EssayTown({
         </div>
       )}
 
-      {/* Generic Modal Shell */}
+      {/* GENERIC MODAL SHELL (Book, Shop, Wardrobe, Friends, Event, Zone) */}
       {activeModal && (
         <div
           className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
           onClick={() => setActiveModal(null)}
         >
           <div
-            className="w-full max-w-4xl max-h-[86vh] overflow-y-auto rounded-2xl border-2 border-[#4e342e] bg-white dark:bg-[#18181B] p-4 sm:p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-4xl max-h-[86dvh] overflow-y-auto rounded-2xl border-2 border-[#4e342e] bg-[#fff9ec] p-4 sm:p-6 space-y-4 shadow-2xl text-[#4e342e]"
             onClick={e => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#4e342e]/20">
-              <h2 className="text-base sm:text-lg font-extrabold text-[#4e342e] dark:text-[#FAFAFA]">
+            <div className="flex items-center justify-between gap-2 pb-2 border-b-2 border-[#4e342e]/15">
+              <h2 className="text-base sm:text-lg font-extrabold text-[#4e342e]">
                 {activeModal === 'book' && 'Sổ Bài Luận Vùng 1 (12/12 Bài)'}
                 {activeModal === 'shop' && 'Cửa Hàng Nông Trại'}
                 {activeModal === 'wardrobe' && 'Tủ Đồ Nhân Vật'}
@@ -744,7 +814,7 @@ export default function EssayTown({
                 {activeModal === 'event' && 'Đấu Giải Thị Trấn EssayTown'}
                 {activeModal === 'zone' && zoneModalMeta.name}
               </h2>
-              <button type="button" onClick={() => setActiveModal(null)} className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-[#27272A]">
+              <button type="button" onClick={() => setActiveModal(null)} className="p-1.5 rounded-lg hover:bg-[#fef0ca]">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -757,11 +827,8 @@ export default function EssayTown({
                 onDeliverOrder={handleDeliverOrder}
                 onUnlockEssay={handleUnlockEssay}
                 onRewriteSentence={(eid, sid) => {
-                  setSelectedEssayId(eid);
-                  setSelectedSentenceId(sid);
-                  setLastGrade(null);
                   setActiveModal(null);
-                  scrollToTranslation();
+                  focusEssayInDock(eid, sid);
                 }}
               />
             )}
@@ -802,9 +869,9 @@ export default function EssayTown({
               />
             )}
             {activeModal === 'zone' && (
-              <div className="space-y-3 text-xs sm:text-sm text-[#4e342e] dark:text-[#FAFAFA]">
+              <div className="space-y-3 text-xs sm:text-sm text-[#4e342e]">
                 <p>{zoneModalMeta.desc}</p>
-                <div className="p-3.5 rounded-xl bg-[#fff8e7] border border-amber-300 space-y-1 text-xs">
+                <div className="p-3.5 rounded-xl bg-[#fef3c7] border-2 border-[#d97706]/40 space-y-1 text-xs">
                   <p>Điều kiện bài luận: <strong>{stats.completedEssaysCount}/{zoneModalMeta.requiredEssays || 12} bài Vùng 1</strong></p>
                   <p>Chi phí mở rộng: <strong>{zoneModalMeta.unlockCost} Xu</strong> (hiện có {profile.coins} Xu)</p>
                 </div>
@@ -812,7 +879,7 @@ export default function EssayTown({
                   type="button"
                   disabled={busy || profile.unlockedZones.includes(zoneModalMeta.id)}
                   onClick={() => handleUnlockZone(zoneModalMeta.id)}
-                  className="w-full py-2.5 rounded-xl bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-45 text-white text-xs font-extrabold"
+                  className="w-full py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-45 border-2 border-[#14532d] text-white text-xs font-extrabold"
                 >
                   {profile.unlockedZones.includes(zoneModalMeta.id) ? 'Đã mở khóa vùng này' : `Mở khóa ${zoneModalMeta.name}`}
                 </button>

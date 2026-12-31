@@ -4,7 +4,7 @@ import { ArrowUp } from 'lucide-react';
 export default function BackToTopButton({ view = 'HOME' }) {
   const [visible, setVisible] = useState(false);
 
-  const isHiddenView = view === 'AUTH' || view === 'GAME_ARENA';
+  const isHiddenView = view === 'AUTH' || view === 'GAME_ARENA' || view === 'ESSAY_TOWN';
   const isExamView = view === 'EXAM_MODE';
 
   useEffect(() => {
