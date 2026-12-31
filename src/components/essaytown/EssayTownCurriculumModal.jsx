@@ -14,7 +14,7 @@ import {
   Upload,
   XCircle
 } from 'lucide-react';
-import { ESSAY_TOWN_REGIONS_META } from '../../constants/essayTownData';
+import { ESSAY_TOWN_ESSAYS } from '../../constants/essayTownData';
 
 /**
  * Staff-only live Essay & Sentence Curriculum Manager + Grader Tester.
@@ -31,7 +31,7 @@ export default function EssayTownCurriculumModal({
   onTestGrade = null
 }) {
   const [subTab, setSubTab] = useState('manage'); // 'manage' | 'tester'
-  const [selectedChainId, setSelectedChainId] = useState(chains[0]?.id || 'tomato_education');
+  const [selectedChainId, setSelectedChainId] = useState(chains[0]?.id || ESSAY_TOWN_ESSAYS[0]?.id || 'z1_e01_education');
   const [draftSentences, setDraftSentences] = useState([]);
   const [bulkLines, setBulkLines] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -186,7 +186,6 @@ export default function EssayTownCurriculumModal({
       {/* Region Pills */}
       <div className="flex flex-wrap gap-1.5">
         {chains.map(ch => {
-          const meta = ESSAY_TOWN_REGIONS_META[ch.id];
           const active = ch.id === activeChain?.id;
           const modified = customChainIds.includes(ch.id);
           return (
@@ -200,7 +199,7 @@ export default function EssayTownCurriculumModal({
                   : 'bg-white dark:bg-[#18181B] border-[#4e342e]/25 text-[#4e342e] dark:text-[#FAFAFA]'
               }`}
             >
-              <span>{meta?.shortLabel || ch.shortTitle}</span>
+              <span>{ch.shortTitle || ch.title}</span>
               <span className="opacity-80">({(ch.sentences || []).length})</span>
               {modified && (
                 <span className={`px-1.5 py-0.2 rounded-full text-[10px] ${active ? 'bg-[#fde047] text-[#4e342e]' : 'bg-amber-100 text-amber-800'}`}>

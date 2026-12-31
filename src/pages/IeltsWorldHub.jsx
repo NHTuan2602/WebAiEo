@@ -104,15 +104,15 @@ export default function IeltsWorldHub({
 
             <div className="space-y-1">
               <h2 className="text-xl font-extrabold text-[#4e342e] dark:text-[#FAFAFA]">
-                EssayTown - Nông Trại IELTS
+                EssayTown v2 - Thị Trấn IELTS
               </h2>
               <p className="text-xs font-semibold text-[#15803d] dark:text-emerald-400">
-                Dịch câu nhận hạt giống · Tưới nước · Nâng cấp nhà máy · Chinh phục vùng đất mới
+                1 bản đồ lớn kiểu Township · 12 bài luận/vùng · Phong cách Animal Crossing · Tặng hạt giống
               </p>
             </div>
 
             <p className="text-xs sm:text-sm text-[#6d4c41] dark:text-[#A1A1AA] leading-relaxed">
-              Nhập vai nông dân bean-chibi, dịch câu Việt sang Anh thành bài luận hoàn chỉnh để nhận hạt giống, gieo trồng, tưới nước chờ cây lớn theo thời gian thực, nâng cấp nhà máy băng chuyền và thăng cấp mở khóa vùng đất mới.
+              Không tự sinh tiền thụ động: mỗi Level tương ứng 1 bài luận hoàn chỉnh để khánh thành 7 nhà máy cắt mái và đón 5 cư dân Animal Crossing về thị trấn. Hoàn tất 12/12 bài và đủ 1.800 Xu để mở khóa Vùng 2.
             </p>
           </div>
 

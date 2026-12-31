@@ -466,5 +466,5 @@ test('Static contracts: DailyTeamScoreboard mounted & EssayTown V4 pumpkin label
   assert.equal(teacherSrc.includes('open-daily-scoreboard-'), true);
 
   const etDataSrc = fs.readFileSync(path.join(root, 'src/constants/essayTownData.js'), 'utf8');
-  assert.equal(etDataSrc.includes("shortLabel: 'Vùng 4: Bí ngô'"), true);
+  assert.equal(etDataSrc.includes('ESSAY_TOWN_ZONES'), true);
 });

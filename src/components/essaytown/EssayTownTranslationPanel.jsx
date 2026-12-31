@@ -15,10 +15,19 @@ import {
   ESSAY_TOWN_RESCUE_FAIL_THRESHOLD
 } from '../../constants/essayTownData';
 
-/**
- * Translation workflow styled like theieltsdictionary.com:
- * Prior English sentences flow naturally above the highlighted Vietnamese sentence.
- */
+// ==========================================
+// ESSAYTOWN v2 TRANSLATION PANEL
+// Township phases: plant (Mở bài) -> process (Thân bài) -> deliver (Kết bài)
+// Tightened rubric display: 0 / 1-3 / 4-6 / 7-10 Xu (lifetime max 10 Xu/sentence)
+// Zero em-dash policy in UI strings.
+// ==========================================
+
+const PHASE_META = {
+  plant: { label: 'Gieo hạt & Chăm bón', color: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700/60' },
+  process: { label: 'Thu hoạch & Chế biến', color: 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-700/60' },
+  deliver: { label: 'Đóng gói & Giao hàng', color: 'bg-sky-50 dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border-sky-300 dark:border-sky-700/60' }
+};
+
 export default function EssayTownTranslationPanel({
   activeSentence = null,
   chain = null,
@@ -41,7 +50,7 @@ export default function EssayTownTranslationPanel({
   if (!chain || !activeSentence) {
     return (
       <div className="p-5 rounded-xl bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-sm text-[#475569] dark:text-[#A1A1AA]">
-        Chọn một chuỗi bài luận trên bản đồ để bắt đầu dịch câu.
+        Chọn một bài luận trong Sổ Bài Luận hoặc bấm nhà máy trên bản đồ để bắt đầu dịch câu.
       </div>
     );
   }
@@ -60,6 +69,7 @@ export default function EssayTownTranslationPanel({
   const frameUnlocked = unlockedHints.includes('frame');
   const freeRescueReady = failCount >= ESSAY_TOWN_RESCUE_FAIL_THRESHOLD && coins < ESSAY_TOWN_HINT_COSTS.model && !modelUnlocked;
   const blockPaste = isTournamentMode || modelUnlocked;
+  const phaseInfo = PHASE_META[activeSentence.phase] || PHASE_META.process;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -81,35 +91,48 @@ export default function EssayTownTranslationPanel({
   };
 
   return (
-    <div className="bg-white dark:bg-[#18181B] rounded-xl border border-[#E2E8F0] dark:border-[#27272A] p-4 sm:p-5 space-y-4">
+    <div className="bg-white dark:bg-[#18181B] rounded-2xl border-2 border-[#4e342e]/25 dark:border-[#27272A] p-4 sm:p-5 space-y-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0] dark:border-[#27272A]">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/50 border border-sky-200 dark:border-sky-800/60 text-[#0369A1] dark:text-[#38BDF8] text-xs font-bold">
               {activeSentence.section} · Câu {activeSentence.order}/{sentences.length}
             </span>
+            {!isTournamentMode && (
+              <span className={`px-2 py-0.5 rounded border text-xs font-bold ${phaseInfo.color}`}>
+                {phaseInfo.label}
+              </span>
+            )}
             {activeSentence.actionLabel && (
-              <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-xs font-semibold">
+              <span className="px-2 py-0.5 rounded bg-[#fff8e7] dark:bg-[#09090B] border border-[#4e342e]/25 text-[#4e342e] dark:text-[#FAFAFA] text-xs font-semibold">
                 {activeSentence.actionLabel}
               </span>
             )}
           </div>
-          <h3 className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] mt-1.5">
+          <h3 className="text-sm sm:text-base font-extrabold text-[#4e342e] dark:text-[#FAFAFA] mt-1.5">
             {chain.title}
           </h3>
         </div>
-        <div className="px-2.5 py-1 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA] tabular-nums">
-          Điểm hiện tại: {curScore}/10 Xu
+        <div className="px-2.5 py-1 rounded-lg bg-[#fef0ca] dark:bg-[#09090B] border border-[#4e342e]/30 text-xs font-extrabold text-[#4e342e] dark:text-[#FAFAFA] tabular-nums">
+          Cao nhất: {curScore}/10 Xu
         </div>
       </div>
 
-      {/* Prior translated sentences flow */}
+      {/* Rubric pill strip */}
+      <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+        <span className="px-2 py-0.5 rounded bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">0 Xu: Chưa đạt</span>
+        <span className="px-2 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">1-3 Xu: Cơ bản</span>
+        <span className="px-2 py-0.5 rounded bg-sky-50 dark:bg-sky-950/40 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60">4-6 Xu: Khá</span>
+        <span className="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60">7-10 Xu: Band 8-9</span>
+      </div>
+
+      {/* Prior sentences flow */}
       {priorSentences.length > 0 && (
-        <div className="p-3.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-2 max-h-40 overflow-y-auto">
-          <p className="text-xs font-bold uppercase tracking-wide text-[#475569] dark:text-[#A1A1AA]">
-            Mạch bài luận đã dịch (bấm câu chưa 10/10 để viết lại):
+        <div className="p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] space-y-1.5 max-h-36 overflow-y-auto">
+          <p className="text-[11px] font-bold uppercase tracking-wide text-[#475569] dark:text-[#A1A1AA]">
+            Mạch bài luận (bấm câu chưa 10/10 để viết lại cộng bù Xu):
           </p>
-          <div className="space-y-1.5 text-xs leading-relaxed text-[#0F172A] dark:text-[#FAFAFA]">
+          <div className="space-y-1 text-xs leading-relaxed">
             {priorSentences.map(ps => {
               const sc = Number(sentenceScores?.[ps.id] || 0);
               const text = sentenceTexts?.[ps.id];
@@ -118,17 +141,13 @@ export default function EssayTownTranslationPanel({
                   key={ps.id}
                   type="button"
                   onClick={() => onSelectSentence?.(ps.id)}
-                  className="w-full text-left flex items-start justify-between gap-2 px-2 py-1 rounded hover:bg-white dark:hover:bg-[#18181B] transition-colors"
+                  className="w-full text-left flex items-start justify-between gap-2 px-2 py-1 rounded hover:bg-white dark:hover:bg-[#18181B]"
                 >
                   <span className={text ? 'text-[#0F172A] dark:text-[#FAFAFA]' : 'italic text-[#475569] dark:text-[#A1A1AA]'}>
                     {ps.order}. {text || '(Chưa dịch câu này)'}
                   </span>
-                  <span className={`shrink-0 px-1.5 py-0.5 rounded text-xs font-bold tabular-nums border ${
-                    sc >= 9
-                      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
-                      : sc >= 6
-                      ? 'bg-sky-50 dark:bg-sky-950/50 text-[#0369A1] dark:text-[#38BDF8] border-sky-200 dark:border-sky-800/60'
-                      : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
+                  <span className={`shrink-0 px-1.5 py-0.5 rounded text-[11px] font-bold tabular-nums border ${
+                    sc >= 7 ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : sc >= 4 ? 'bg-sky-50 text-[#0369A1] border-sky-300' : 'bg-amber-50 text-amber-800 border-amber-300'
                   }`}>
                     {sc}/10
                   </span>
@@ -139,194 +158,129 @@ export default function EssayTownTranslationPanel({
         </div>
       )}
 
-      {/* Active Vietnamese sentence prompt */}
-      <div className="p-4 rounded-lg bg-amber-50/75 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/60 space-y-1.5">
-        <p className="text-xs font-bold uppercase text-amber-800 dark:text-amber-300">
+      {/* Vietnamese prompt */}
+      <div className="p-4 rounded-xl bg-[#fff8e7] dark:bg-amber-950/25 border-2 border-amber-300/70 dark:border-amber-800/60 space-y-1">
+        <p className="text-[11px] font-extrabold uppercase text-amber-800 dark:text-amber-300">
           Dịch câu sau sang tiếng Anh IELTS:
         </p>
-        <p className="text-sm sm:text-base font-bold text-[#0F172A] dark:text-[#FAFAFA] leading-relaxed">
+        <p className="text-sm sm:text-base font-extrabold text-[#4e342e] dark:text-[#FAFAFA] leading-relaxed">
           {activeSentence.vi}
         </p>
       </div>
 
-      {/* Hint buttons (disabled inside tournament mode) */}
+      {/* Hints (outside tournament) */}
       {!isTournamentMode && (
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={Boolean(buyingHint)}
             onClick={() => handleHintClick('vocab')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] hover:border-[#0369A1]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1]"
           >
             <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
-            <span>{vocabUnlocked ? 'Đã mở Gợi ý từ vựng' : `Gợi ý từ vựng (${ESSAY_TOWN_HINT_COSTS.vocab} Xu)`}</span>
+            <span>{vocabUnlocked ? 'Đã mở từ vựng' : `Từ vựng (${ESSAY_TOWN_HINT_COSTS.vocab} Xu)`}</span>
           </button>
           <button
             type="button"
             disabled={Boolean(buyingHint)}
             onClick={() => handleHintClick('frame')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] hover:border-[#0369A1]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1]"
           >
-            <HelpCircle className="w-3.5 h-3.5 text-[#0369A1] dark:text-[#38BDF8]" />
-            <span>{frameUnlocked ? 'Đã mở Khung câu' : `Khung câu (${ESSAY_TOWN_HINT_COSTS.frame} Xu)`}</span>
+            <HelpCircle className="w-3.5 h-3.5 text-sky-500" />
+            <span>{frameUnlocked ? 'Đã mở khung câu' : `Khung câu (${ESSAY_TOWN_HINT_COSTS.frame} Xu)`}</span>
           </button>
           <button
             type="button"
             disabled={Boolean(buyingHint)}
             onClick={() => handleHintClick('model')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-semibold bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA] hover:border-emerald-600"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] hover:border-[#0369A1]"
           >
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+            <Lock className="w-3.5 h-3.5 text-rose-500" />
             <span>
-              {modelUnlocked
-                ? 'Đã mở Câu mẫu cứu trợ'
-                : freeRescueReady
-                ? 'Câu mẫu cứu trợ (Miễn phí!)'
-                : `Câu mẫu (${ESSAY_TOWN_HINT_COSTS.model} Xu)`}
+              {modelUnlocked ? 'Đã mở câu mẫu' : (freeRescueReady ? 'Cứu trợ miễn phí' : `Câu mẫu (${ESSAY_TOWN_HINT_COSTS.model} Xu)`)}
             </span>
           </button>
         </div>
       )}
 
-      {/* Unlocked hint boxes */}
       {!isTournamentMode && (vocabUnlocked || frameUnlocked || modelUnlocked) && (
-        <div className="space-y-2 text-xs">
-          {vocabUnlocked && (
-            <div className="p-2.5 rounded-md bg-sky-50/70 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-800/60 text-[#0F172A] dark:text-[#FAFAFA]">
-              <strong className="text-[#0369A1] dark:text-[#38BDF8]">Gợi ý từ vựng:</strong> {activeSentence.vocabHint}
-            </div>
-          )}
-          {frameUnlocked && (
-            <div className="p-2.5 rounded-md bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200 dark:border-indigo-800/60 text-[#0F172A] dark:text-[#FAFAFA]">
-              <strong className="text-indigo-700 dark:text-indigo-300">Khung câu:</strong> {activeSentence.frameHint}
-            </div>
-          )}
-          {modelUnlocked && (
-            <div className="p-2.5 rounded-md bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-[#0F172A] dark:text-[#FAFAFA] select-none">
-              <strong className="text-emerald-700 dark:text-emerald-300">Câu mẫu cứu trợ (khóa copy-paste):</strong> {activeSentence.modelEn}
-            </div>
-          )}
+        <div className="p-3 rounded-xl bg-sky-50/70 dark:bg-sky-950/25 border border-sky-200 dark:border-sky-800/60 space-y-1 text-xs">
+          {vocabUnlocked && activeSentence.vocabHint && <p><strong>Từ vựng:</strong> {activeSentence.vocabHint}</p>}
+          {frameUnlocked && activeSentence.frameHint && <p><strong>Khung câu:</strong> {activeSentence.frameHint}</p>}
+          {modelUnlocked && activeSentence.modelEn && <p><strong>Câu mẫu (không được copy-paste):</strong> {activeSentence.modelEn}</p>}
         </div>
       )}
 
-      {/* Translation input form */}
-      {isMastered ? (
-        <div
-          data-testid="sentence-mastered-banner"
-          className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/35 border-2 border-emerald-500/70 flex flex-wrap items-center justify-between gap-3 text-xs"
-        >
-          <div className="space-y-1 text-emerald-900 dark:text-emerald-200">
-            <p className="font-extrabold inline-flex items-center gap-1.5 text-sm">
-              <CheckCircle className="w-4 h-4 text-emerald-600" />
-              <span>Câu này đã đạt tối đa 10/10 Xu!</span>
-            </p>
-            <p className="opacity-90">
-              Hệ thống đã khóa nộp lại để tránh lặp đáp án.
-              {sentenceTexts?.[activeSentence.id] ? ` Bản đạt điểm cao nhất: "${sentenceTexts[activeSentence.id]}"` : ''}
-            </p>
+      {/* Input Form */}
+      <form onSubmit={handleSubmit} className="space-y-2.5">
+        <textarea
+          rows={3}
+          value={draftText}
+          onChange={e => { setDraftText(e.target.value); if (pasteNotice) setPasteNotice(''); }}
+          onPaste={e => {
+            if (blockPaste) {
+              e.preventDefault();
+              setPasteNotice('Đã khóa dán văn bản (paste) để đảm bảo tự gõ luyện viết!');
+            }
+          }}
+          disabled={isMastered || isGrading}
+          placeholder={isMastered ? 'Câu này đã đạt 10/10 Xu!' : 'Nhập câu tiếng Anh của bạn tại đây...'}
+          className="w-full p-3 rounded-xl border-2 border-[#4e342e]/25 dark:border-[#27272A] bg-white dark:bg-[#09090B] text-sm text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:border-[#0369A1]"
+        />
+        {pasteNotice && <p className="text-xs font-semibold text-rose-600">{pasteNotice}</p>}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs text-[#475569] dark:text-[#A1A1AA]">
+            {isSameAsPrev ? 'Hãy chỉnh sửa để câu khác lần nộp trước!' : 'Mỗi câu cộng bù tối đa 10 Xu trọn đời.'}
           </div>
-          {nextUnfinished && (
-            <button
-              type="button"
-              onClick={() => onSelectSentence?.(nextUnfinished.id)}
-              className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shrink-0"
-            >
-              Sang câu chưa xong (#{nextUnfinished.order}) &rarr;
-            </button>
-          )}
-        </div>
-      ) : (
-        <form onSubmit={handleSubmit} className="space-y-2.5">
-          <div className="relative">
-            <textarea
-              rows={3}
-              disabled={isMastered}
-              value={draftText}
-              onChange={e => setDraftText(e.target.value)}
-              onPaste={e => {
-                if (blockPaste) {
-                  e.preventDefault();
-                  setPasteNotice(isTournamentMode ? 'Đấu giải khóa dán văn bản từ bên ngoài.' : 'Đã mở câu mẫu nên khóa dán văn bản để bạn tự gõ nhớ từ.');
-                }
-              }}
-              placeholder={sentenceTexts?.[activeSentence.id]
-                ? `Viết lại câu hay hơn để ăn thêm Xu chênh lệch (bản cũ: "${sentenceTexts[activeSentence.id].slice(0, 60)}...")`
-                : 'Nhập bản dịch tiếng Anh chuẩn IELTS của bạn tại đây...'}
-              className="w-full px-3.5 py-2.5 rounded-lg border border-[#CBD5E1] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] text-sm text-[#0F172A] dark:text-[#FAFAFA] focus:outline-none focus:ring-2 focus:ring-[#0369A1]"
-            />
-            {isSameAsPrev && (
-              <p className="mt-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                Nội dung giống hệt bản cũ: hãy sửa lỗi hoặc nâng cấp câu để nhận thêm Xu chênh lệch.
-              </p>
+          <div className="flex items-center gap-2">
+            {nextUnfinished && (
+              <button
+                type="button"
+                onClick={() => onSelectSentence?.(nextUnfinished.id)}
+                className="px-3 py-2 rounded-xl border border-[#4e342e]/25 text-xs font-bold hover:bg-[#F8FAFC] dark:hover:bg-[#09090B]"
+              >
+                Câu tiếp theo
+              </button>
             )}
-            {blockPaste && (
-              <div className="flex items-center gap-1 mt-1 text-xs text-amber-700 dark:text-amber-300">
-                <Lock className="w-3.5 h-3.5 shrink-0" />
-                <span>{pasteNotice || (isTournamentMode ? 'Chế độ Đấu Giải: Khóa paste từ ngoài.' : 'Đang khóa paste để tự gõ lại câu mẫu.')}</span>
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-[#475569] dark:text-[#A1A1AA]">
-              Tối đa 10 Xu/câu · Mỗi câu chỉ tính thưởng &amp; tăng tốc khi đạt mốc điểm mới cao hơn.
-            </span>
             <button
               type="submit"
               disabled={isGrading || isMastered || isSameAsPrev || !draftText.trim()}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-45 text-white text-xs font-extrabold"
             >
-              {isGrading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              <span>{isGrading ? 'Đang chấm...' : 'Chấm câu & Vận hành máy'}</span>
+              {isGrading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              <span>{isGrading ? 'Đang chấm...' : 'Chấm câu'}</span>
             </button>
           </div>
-        </form>
-      )}
+        </div>
+      </form>
 
-      {/* Grading result card */}
-      {lastGrade && (
-        <div
-          data-testid="essaytown-grade-result"
-          className={`p-3.5 rounded-lg border space-y-2 text-xs ${
-            lastGrade.grade?.score >= 9
-              ? 'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/60'
-              : lastGrade.grade?.score >= 6
-              ? 'bg-sky-50/80 dark:bg-sky-950/30 border-sky-200 dark:border-sky-800/60'
-              : lastGrade.grade?.score >= 1
-              ? 'bg-amber-50/80 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/60'
-              : 'bg-rose-50/80 dark:bg-rose-950/30 border-rose-200 dark:border-rose-800/60'
-          }`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-bold text-sm text-[#0F172A] dark:text-[#FAFAFA] inline-flex items-center gap-1.5">
-              {lastGrade.grade?.passed ? (
-                <CheckCircle className="w-4 h-4 text-emerald-600" />
-              ) : (
-                <XCircle className="w-4 h-4 text-rose-600" />
-              )}
-              Điểm chất lượng: {lastGrade.grade?.score ?? 0}/10 Xu ({lastGrade.grade?.level})
+      {/* Grade Feedback */}
+      {lastGrade?.grade && (
+        <div className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
+          lastGrade.grade.passed
+            ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/60'
+            : 'bg-rose-50 dark:bg-rose-950/30 border-rose-300 dark:border-rose-800/60'
+        }`}>
+          <div className="flex flex-wrap items-center justify-between gap-2 font-extrabold">
+            <span className="inline-flex items-center gap-1.5">
+              {lastGrade.grade.passed ? <CheckCircle className="w-4 h-4 text-emerald-600" /> : <XCircle className="w-4 h-4 text-rose-600" />}
+              {lastGrade.grade.summaryVi}
             </span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] font-bold text-amber-700 dark:text-amber-300 tabular-nums">
-              <Coins className="w-3.5 h-3.5" />
-              +{lastGrade.coinDelta ?? 0} Xu
-              <span className="text-[#475569] dark:text-[#A1A1AA] font-semibold">
-                · {lastGrade.grade?.gradedBy === 'ai' ? 'AI IELTS' : 'Quy tắc'}
-              </span>
-              {lastGrade.grade?.cached ? ' · Cache' : ''}
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white dark:bg-[#18181B] border font-extrabold">
+              <Coins className="w-3.5 h-3.5 text-amber-500" />
+              {lastGrade.coinDelta > 0 ? `+${lastGrade.coinDelta} Xu` : '0 Xu cộng thêm'}
             </span>
           </div>
-          {lastGrade.productAwarded && (
-            <p className="font-semibold text-emerald-700 dark:text-emerald-300">
-              Thu hoạch thêm: +{lastGrade.productAwarded.qty} {lastGrade.productAwarded.label}!
-            </p>
-          )}
-          {Array.isArray(lastGrade.grade?.errors) && lastGrade.grade.errors.length > 0 && (
+          {Array.isArray(lastGrade.grade.errors) && lastGrade.grade.errors.length > 0 && (
             <ul className="list-disc pl-4 space-y-0.5 text-rose-800 dark:text-rose-200">
               {lastGrade.grade.errors.map((err, i) => <li key={i}>{err}</li>)}
             </ul>
           )}
-          {lastGrade.grade?.suggestionVi && (
-            <p className="text-[#0F172A] dark:text-[#FAFAFA]">{lastGrade.grade.suggestionVi}</p>
+          {lastGrade.grade.suggestion && (
+            <p className="inline-flex items-center gap-1 text-[#0F172A] dark:text-[#FAFAFA]">
+              <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+              <span>{lastGrade.grade.suggestion}</span>
+            </p>
           )}
         </div>
       )}

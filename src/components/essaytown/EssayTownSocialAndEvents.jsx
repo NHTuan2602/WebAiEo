@@ -8,17 +8,16 @@ import {
   Pause,
   Play,
   Plus,
-  ShoppingBag,
   Sparkles,
+  Sprout,
   Star,
   Trophy,
-  Truck,
   UserPlus,
   Users
 } from 'lucide-react';
 import {
-  ESSAY_TOWN_CHAINS,
-  ESSAY_TOWN_PRODUCTS,
+  ESSAY_TOWN_ESSAYS,
+  ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY,
   ESSAY_TOWN_WARDROBE
 } from '../../constants/essayTownData';
 import { ChibiAvatarSvg } from './EssayTownIsoMap';
@@ -51,7 +50,7 @@ export function EssayTownWardrobePanel({ profile, onSaveAvatar, busy }) {
 
   const renderChoices = (title, group, field, list) => (
     <div className="space-y-1.5">
-      <p className="text-xs font-bold text-[#0F172A] dark:text-[#FAFAFA]">{title}</p>
+      <p className="text-xs font-bold text-[#4e342e] dark:text-[#FAFAFA]">{title}</p>
       <div className="flex flex-wrap gap-1.5">
         {list.map(item => {
           const isOwned = !item.cost || owned.includes(`${group}:${item.id}`);
@@ -61,9 +60,9 @@ export function EssayTownWardrobePanel({ profile, onSaveAvatar, busy }) {
               key={item.id}
               type="button"
               onClick={() => setDraft(prev => ({ ...prev, [field]: item.id }))}
-              className={`px-2.5 py-1.5 rounded-md border text-xs font-semibold transition-colors inline-flex items-center gap-1.5 ${
+              className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors inline-flex items-center gap-1.5 ${
                 active
-                  ? 'bg-sky-50 dark:bg-sky-950/50 border-[#0369A1] dark:border-[#38BDF8] text-[#0369A1] dark:text-[#38BDF8]'
+                  ? 'bg-[#fef0ca] dark:bg-sky-950/50 border-[#4e342e] dark:border-[#38BDF8] text-[#4e342e] dark:text-[#38BDF8]'
                   : 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] text-[#0F172A] dark:text-[#FAFAFA]'
               }`}
             >
@@ -78,8 +77,8 @@ export function EssayTownWardrobePanel({ profile, onSaveAvatar, busy }) {
   );
 
   return (
-    <div className="bg-white dark:bg-[#18181B] rounded-xl border border-[#E2E8F0] dark:border-[#27272A] p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-5">
-      <div className="md:col-span-4 flex flex-col items-center justify-center gap-3 p-4 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A]">
+    <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+      <div className="md:col-span-4 flex flex-col items-center justify-center gap-3 p-4 rounded-xl bg-[#fff8e7] dark:bg-[#09090B] border border-[#4e342e]/20 dark:border-[#27272A]">
         <ChibiAvatarSvg avatar={draft} size={116} />
         <div className="flex gap-2">
           {['female', 'male'].map(g => (
@@ -87,7 +86,7 @@ export function EssayTownWardrobePanel({ profile, onSaveAvatar, busy }) {
               key={g}
               type="button"
               onClick={() => setDraft(prev => ({ ...prev, gender: g }))}
-              className={`px-3 py-1 rounded-md text-xs font-bold border ${
+              className={`px-3 py-1 rounded-lg text-xs font-bold border ${
                 draft.gender === g
                   ? 'bg-[#0369A1] text-white border-[#0369A1]'
                   : 'bg-white dark:bg-[#18181B] text-[#0F172A] dark:text-[#FAFAFA] border-[#E2E8F0] dark:border-[#27272A]'
@@ -101,7 +100,7 @@ export function EssayTownWardrobePanel({ profile, onSaveAvatar, busy }) {
           type="button"
           disabled={busy || profile.coins < totalCost}
           onClick={() => onSaveAvatar(draft)}
-          className="w-full py-2 px-3 rounded-md bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-50 text-white text-xs font-bold"
+          className="w-full py-2 px-3 rounded-lg bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-50 text-white text-xs font-bold"
         >
           {totalCost > 0 ? `Mua & Mặc (${totalCost} Xu)` : 'Lưu tạo hình nhân vật'}
         </button>
@@ -117,120 +116,119 @@ export function EssayTownWardrobePanel({ profile, onSaveAvatar, busy }) {
   );
 }
 
-export function EssayTownMarketPanel({ profile, onSellProduct, onUnlockChain, busy }) {
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      {/* Sell produce at delivery truck */}
-      <div className="bg-white dark:bg-[#18181B] rounded-xl border border-[#E2E8F0] dark:border-[#27272A] p-4 space-y-3">
-        <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
-          <Truck className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
-          Xe tải giao hàng - Bán nông sản kiếm Xu
-        </h3>
-        <div className="space-y-2">
-          {Object.values(ESSAY_TOWN_PRODUCTS).map(prod => {
-            const qty = Number(profile.inventory?.[prod.id] || 0);
-            return (
-              <div key={prod.id} className="flex items-center justify-between gap-2 p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs">
-                <div>
-                  <p className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{prod.label}</p>
-                  <p className="text-[#475569] dark:text-[#A1A1AA]">Tồn kho: <strong>{qty}</strong> · Giá: {prod.sellPrice} Xu/món</p>
-                </div>
-                <button
-                  type="button"
-                  disabled={busy || qty < 1}
-                  onClick={() => onSellProduct(prod.id, 1)}
-                  className="px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 disabled:opacity-45 text-white font-bold"
-                >
-                  Bán 1 (+{prod.sellPrice} Xu)
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+export function EssayTownEssayBookPanel({
+  busy = false,
+  chains = ESSAY_TOWN_ESSAYS,
+  onDeliverOrder = null,
+  onRewriteSentence = null,
+  onUnlockEssay = null,
+  profile = null
+}) {
+  const effectiveEssays = Array.isArray(chains) && chains.length > 0 ? chains : ESSAY_TOWN_ESSAYS;
+  const unlockedSet = new Set(profile?.unlockedEssays || ['z1_e01_education']);
+  const completedSet = new Set(profile?.completedEssays || []);
 
-      {/* Unlock new factory chains */}
-      <div className="bg-white dark:bg-[#18181B] rounded-xl border border-[#E2E8F0] dark:border-[#27272A] p-4 space-y-3">
-        <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
-          <ShoppingBag className="w-4 h-4 text-emerald-600" />
-          Mở khóa Chuỗi nhà máy &amp; Bài luận mới
-        </h3>
-        <div className="space-y-2.5">
-          {ESSAY_TOWN_CHAINS.map(ch => {
-            const unlocked = profile.unlockedChains.includes(ch.id);
-            return (
-              <div key={ch.id} className="p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] flex items-center justify-between gap-2 text-xs">
-                <div className="min-w-0">
-                  <p className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">{ch.shortTitle}</p>
-                  <p className="text-[#475569] dark:text-[#A1A1AA]">{ch.sentences.length} câu dịch IELTS · {ch.topic}</p>
+  return (
+    <div className="space-y-3.5">
+      <div className="p-3 rounded-xl bg-[#fff8e7] dark:bg-amber-950/20 border border-amber-300/70 text-xs text-[#4e342e] dark:text-[#FAFAFA]">
+        <strong>Vùng 1 (12/12 Bài Luận):</strong> Mỗi bài luận mở khóa 1 Nhà máy (Bài 1-7) hoặc 1 Cư dân Animal Crossing (Bài 8-12). Hoàn tất 12/12 bài và đủ <strong>1.800 Xu</strong> để mở Vùng 2.
+      </div>
+      {effectiveEssays.map(essay => {
+        const isUnlocked = unlockedSet.has(essay.id);
+        const isDelivered = completedSet.has(essay.id);
+        const prog = essay.progress || {
+          scoredCount: (essay.sentences || []).filter(s => Number(profile?.sentenceScores?.[s.id] || 0) > 0).length,
+          total: (essay.sentences || []).length,
+          allDone: false
+        };
+        const canDeliver = isUnlocked && !isDelivered && prog.scoredCount === prog.total && prog.total > 0;
+
+        return (
+          <div
+            key={essay.id}
+            className={`rounded-xl border p-4 space-y-2.5 text-xs ${
+              isDelivered
+                ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300 dark:border-emerald-800/60'
+                : isUnlocked
+                ? 'bg-white dark:bg-[#18181B] border-[#4e342e]/25 dark:border-[#27272A]'
+                : 'bg-[#F8FAFC] dark:bg-[#09090B] border-[#E2E8F0] dark:border-[#27272A] opacity-85'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2 font-extrabold text-sm text-[#4e342e] dark:text-[#FAFAFA]">
+                  <BookOpen className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
+                  <span>{essay.title}</span>
                 </div>
-                {unlocked ? (
-                  <span className="px-2.5 py-1 rounded bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 font-bold shrink-0">
-                    Đã mở khóa
+                <p className="text-[#475569] dark:text-[#A1A1AA]">
+                  Tiến độ: <strong>{prog.scoredCount}/{prog.total}</strong> câu · Thưởng giao hàng: <strong>+{essay.deliverRewardCoins} Xu</strong>
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {isDelivered ? (
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-100 border border-emerald-400 text-emerald-800 font-extrabold">
+                    Đã khánh thành
                   </span>
+                ) : canDeliver ? (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => onDeliverOrder?.(essay.id)}
+                    className="px-3 py-1.5 rounded-lg bg-[#16a34a] hover:bg-[#15803d] text-white font-extrabold"
+                  >
+                    Giao Đơn Hàng &amp; Lên Lv.{essay.level}
+                  </button>
+                ) : !isUnlocked ? (
+                  <button
+                    type="button"
+                    disabled={busy || Number(profile?.coins || 0) < essay.unlockCost}
+                    onClick={() => onUnlockEssay?.(essay.id)}
+                    className="px-3 py-1.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-45 text-white font-extrabold"
+                  >
+                    Mở ({essay.unlockCost} Xu)
+                  </button>
                 ) : (
                   <button
                     type="button"
-                    disabled={busy || profile.coins < ch.unlockCost}
-                    onClick={() => onUnlockChain(ch.id)}
-                    className="px-3 py-1.5 rounded-md bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-45 text-white font-bold shrink-0"
+                    onClick={() => {
+                      const nextS = (essay.sentences || []).find(s => Number(profile?.sentenceScores?.[s.id] || 0) < 10) || essay.sentences?.[0];
+                      if (nextS) onRewriteSentence?.(essay.id, nextS.id);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#0369A1] hover:bg-[#075985] text-white font-bold"
                   >
-                    Mở ({ch.unlockCost} Xu)
+                    Tiếp tục dịch
                   </button>
                 )}
               </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
-  );
-}
+            </div>
 
-export function EssayTownEssayBookPanel({ chains = ESSAY_TOWN_CHAINS, profile, onRewriteSentence }) {
-  const effectiveChains = Array.isArray(chains) && chains.length > 0 ? chains : ESSAY_TOWN_CHAINS;
-  return (
-    <div className="space-y-4">
-      {effectiveChains.filter(c => profile.unlockedChains.includes(c.id)).map(chain => (
-        <div key={chain.id} className="bg-white dark:bg-[#18181B] rounded-xl border border-[#E2E8F0] dark:border-[#27272A] p-4 space-y-3">
-          <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-[#0369A1] dark:text-[#38BDF8]" />
-            {chain.title}
-          </h3>
-          <div className="space-y-2 text-xs">
-            {chain.sentences.map(s => {
-              const sc = Number(profile.sentenceScores?.[s.id] || 0);
-              const txt = profile.sentenceTexts?.[s.id] || '';
-              return (
-                <div key={s.id} className="p-2.5 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="min-w-0 space-y-0.5">
-                    <p className="font-semibold text-[#475569] dark:text-[#A1A1AA]">
-                      {s.section} · Câu {s.order}: {s.vi}
-                    </p>
-                    <p className="text-[#0F172A] dark:text-[#FAFAFA]">
-                      {txt || <span className="italic text-[#475569] dark:text-[#A1A1AA]">(Chưa dịch)</span>}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="px-2 py-0.5 rounded bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] font-bold tabular-nums text-[#0F172A] dark:text-[#FAFAFA]">
-                      {sc}/10 Xu
-                    </span>
-                    {sc < 10 && (
-                      <button
-                        type="button"
-                        onClick={() => onRewriteSentence(chain.id, s.id)}
-                        className="px-2.5 py-1 rounded-md bg-[#0369A1] hover:bg-[#075985] text-white font-semibold"
-                      >
-                        {sc === 0 ? 'Dịch ngay' : 'Viết lại'}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+            {isUnlocked && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5 pt-2 border-t border-[#E2E8F0] dark:border-[#27272A]">
+                {(essay.sentences || []).map(s => {
+                  const sc = Number(profile?.sentenceScores?.[s.id] || 0);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => onRewriteSentence?.(essay.id, s.id)}
+                      className="text-left p-2 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] hover:bg-[#fff8e7] border border-[#E2E8F0] dark:border-[#27272A] flex items-center justify-between gap-2"
+                    >
+                      <span className="truncate text-[#0F172A] dark:text-[#FAFAFA]">
+                        {s.order}. {s.vi}
+                      </span>
+                      <span className={`shrink-0 px-1.5 py-0.5 rounded font-bold tabular-nums border ${
+                        sc >= 7 ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : sc >= 4 ? 'bg-sky-50 text-[#0369A1] border-sky-300' : sc > 0 ? 'bg-amber-50 text-amber-800 border-amber-300' : 'bg-white text-slate-500 border-slate-200'
+                      }`}>
+                        {sc}/10
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -238,6 +236,7 @@ export function EssayTownEssayBookPanel({ chains = ESSAY_TOWN_CHAINS, profile, o
 export function EssayTownFriendsPanel({
   busy,
   friends = [],
+  giftQuota = null,
   onAddFriend,
   onCopyCode,
   onVisitTown,
@@ -253,16 +252,16 @@ export function EssayTownFriendsPanel({
   };
 
   return (
-    <div className="bg-white dark:bg-[#18181B] rounded-xl border border-[#E2E8F0] dark:border-[#27272A] p-4 sm:p-5 space-y-4">
+    <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E2E8F0] dark:border-[#27272A]">
         <div>
           <p className="text-xs font-semibold text-[#475569] dark:text-[#A1A1AA]">Mã kết bạn thị trấn của bạn</p>
           <div className="flex items-center gap-2 mt-1">
-            <span className="text-lg font-bold font-mono text-[#0369A1] dark:text-[#38BDF8]">{profile.friendCode}</span>
+            <span className="text-lg font-extrabold font-mono text-[#0369A1] dark:text-[#38BDF8]">{profile.friendCode}</span>
             <button
               type="button"
               onClick={() => onCopyCode(profile.friendCode)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold text-[#0F172A] dark:text-[#FAFAFA]"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold"
             >
               <Copy className="w-3.5 h-3.5" /> Sao chép
             </button>
@@ -273,13 +272,13 @@ export function EssayTownFriendsPanel({
             type="text"
             value={friendCodeInput}
             onChange={e => setFriendCodeInput(e.target.value.toUpperCase())}
-            placeholder="Nhập mã VD: ET-7K9P"
-            className="px-3 py-2 rounded-md border border-[#CBD5E1] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] text-xs font-mono text-[#0F172A] dark:text-[#FAFAFA]"
+            placeholder="Nhập mã VD: ET-DEMO1"
+            className="px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] text-xs font-mono"
           />
           <button
             type="submit"
             disabled={busy || !friendCodeInput.trim()}
-            className="inline-flex items-center gap-1 px-3 py-2 rounded-md bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-50 text-white text-xs font-bold shrink-0"
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-50 text-white text-xs font-bold shrink-0"
           >
             <UserPlus className="w-3.5 h-3.5" /> Kết bạn
           </button>
@@ -288,14 +287,12 @@ export function EssayTownFriendsPanel({
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {friends.map(fr => (
-          <div key={fr.friendCode} className="p-3 rounded-lg bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] flex items-center justify-between gap-3">
+          <div key={fr.friendCode} className="p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <ChibiAvatarSvg avatar={fr.avatar} size={46} className="shrink-0" />
               <div className="min-w-0 text-xs space-y-0.5">
-                <p className="font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">
-                  {fr.displayName} {fr.isNpc ? '' : ''}
-                </p>
-                <p className="font-mono text-[#0369A1] dark:text-[#38BDF8]">{fr.friendCode} · Lv.{fr.townLevel}</p>
+                <p className="font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">{fr.displayName}</p>
+                <p className="font-mono text-[#0369A1] dark:text-[#38BDF8]">{fr.friendCode} · Lv.{fr.townLevel} ({fr.completedEssaysCount || 0}/12 bài)</p>
                 <p className="text-[#475569] dark:text-[#A1A1AA] inline-flex flex-wrap items-center gap-x-2">
                   <span className="inline-flex items-center gap-0.5"><Factory className="w-3 h-3" /> {fr.factoriesCount} xưởng</span>
                   <span className="inline-flex items-center gap-0.5"><Coins className="w-3 h-3" /> {fr.totalCoins}</span>
@@ -306,16 +303,23 @@ export function EssayTownFriendsPanel({
             <button
               type="button"
               onClick={() => onVisitTown(fr.friendCode)}
-              className="px-3 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] text-white text-xs font-bold shrink-0"
+              className="px-3 py-1.5 rounded-lg bg-[#0369A1] hover:bg-[#075985] text-white text-xs font-bold shrink-0"
             >
               Đi thăm
             </button>
           </div>
         ))}
       </div>
-      <p className="text-xs text-[#475569] dark:text-[#A1A1AA] flex items-center gap-1.5">
+
+      <div className="p-3 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/25 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-900 dark:text-emerald-200 flex items-center gap-2">
+        <Sprout className="w-4 h-4 shrink-0" />
+        <span>
+          <strong>Chế độ thăm riêng tư:</strong> Chỉ xem toàn cảnh thị trấn bạn bè (không lộ bài viết/câu dịch). Bấm <strong>Gửi tặng Hạt giống</strong> để tặng 1 hạt giống cho bạn &amp; nhận lại 1 hạt giống cảm ơn (0 Xu, đã dùng {giftQuota?.usedToday || 0}/{giftQuota?.maxPerDay || ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY} lượt hôm nay).
+        </span>
+      </div>
+      <p className="text-[11px] text-[#475569] dark:text-[#A1A1AA] flex items-center gap-1.5">
         <Users className="w-3.5 h-3.5 shrink-0" />
-        <span>Tích hợp sẵn 2 nông trại mẫu NPC (ET-DEMO1, ET-DEMO2). Ghé thăm &amp; tặng sao nhận +5 Xu/bạn/ngày (tối đa 5 bạn/ngày).</span>
+        <span>Tích hợp sẵn 2 thị trấn mẫu NPC: ET-DEMO1 (Lv.2 sơ cấp) và ET-DEMO2 (Lv.12 full 7 nhà máy + 5 cư dân).</span>
       </p>
     </div>
   );
@@ -323,7 +327,7 @@ export function EssayTownFriendsPanel({
 
 export function EssayTownTournamentPanel({
   busy,
-  chains = ESSAY_TOWN_CHAINS,
+  chains = ESSAY_TOWN_ESSAYS,
   isStaff,
   onCreateTournament,
   onFinalizeTournament,
@@ -332,11 +336,11 @@ export function EssayTownTournamentPanel({
   onSubmitTournamentSentence,
   tournaments = []
 }) {
-  const effectiveChains = Array.isArray(chains) && chains.length > 0 ? chains : ESSAY_TOWN_CHAINS;
+  const effectiveEssays = Array.isArray(chains) && chains.length > 0 ? chains : ESSAY_TOWN_ESSAYS;
   const [selectedId, setSelectedId] = useState(tournaments[0]?.id || '');
   const [showCreate, setShowCreate] = useState(false);
   const [newTitle, setNewTitle] = useState('Đấu Giải Mùa Thu Hoạch - Tuần 1');
-  const [newChainId, setNewChainId] = useState('tomato_education');
+  const [newChainId, setNewChainId] = useState(effectiveEssays[0]?.id || 'z1_e01_education');
   const [newDuration, setNewDuration] = useState(7);
   const [rank1Prize, setRank1Prize] = useState(200);
   const [rank2Prize, setRank2Prize] = useState(120);
@@ -356,6 +360,7 @@ export function EssayTownTournamentPanel({
     e.preventDefault();
     const ok = await onCreateTournament({
       title: newTitle,
+      essayId: newChainId,
       chainId: newChainId,
       durationDays: Number(newDuration) || 7,
       customEssayText: customEssay.trim(),
@@ -371,62 +376,62 @@ export function EssayTownTournamentPanel({
   return (
     <div className="space-y-4">
       {isStaff && (
-        <div className="bg-white dark:bg-[#18181B] rounded-xl border border-[#E2E8F0] dark:border-[#27272A] p-4 space-y-3">
+        <div className="bg-[#fff8e7] dark:bg-[#09090B] rounded-xl border border-[#4e342e]/20 dark:border-[#27272A] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-bold text-[#0F172A] dark:text-[#FAFAFA] flex items-center gap-2">
+              <h3 className="text-sm font-bold text-[#4e342e] dark:text-[#FAFAFA] flex items-center gap-2">
                 <Trophy className="w-4 h-4 text-amber-500" />
                 Bảng điều khiển Hội trưởng (Admin / Giáo viên)
               </h3>
-              <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
-                Mở giải 1-2 tuần/lần · Server ghi nhận thời gian bắt đầu · Yêu cầu TB ≥ 7.0/10 Xu &amp; khóa paste.
+              <p className="text-xs text-[#6d4c41] dark:text-[#A1A1AA]">
+                Mở giải 1-2 tuần/lần · Server ghi nhận thời gian bắt đầu · Yêu cầu TB &gt;= 7.0/10 Xu &amp; khóa paste.
               </p>
             </div>
             <button
               type="button"
               onClick={() => setShowCreate(v => !v)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-[#0369A1] hover:bg-[#075985] text-white text-xs font-bold"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0369A1] hover:bg-[#075985] text-white text-xs font-bold"
             >
               <Plus className="w-3.5 h-3.5" /> {showCreate ? 'Đóng form' : 'Tạo Giải Đấu Mới'}
             </button>
           </div>
 
           {showCreate && (
-            <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-[#E2E8F0] dark:border-[#27272A] text-xs">
+            <form onSubmit={handleCreate} className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-[#4e342e]/15 text-xs">
               <div className="space-y-1">
-                <label className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">Tên giải đấu</label>
-                <input value={newTitle} onChange={e => setNewTitle(e.target.value)} className="w-full px-3 py-2 rounded-md border border-[#CBD5E1] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA]" />
+                <label className="font-bold">Tên giải đấu</label>
+                <input value={newTitle} onChange={e => setNewTitle(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#27272A] bg-white dark:bg-[#18181B]" />
               </div>
               <div className="space-y-1">
-                <label className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">Chuỗi bài luận có sẵn</label>
-                <select value={newChainId} onChange={e => setNewChainId(e.target.value)} className="w-full px-3 py-2 rounded-md border border-[#CBD5E1] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B] text-[#0F172A] dark:text-[#FAFAFA]">
-                  {effectiveChains.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
+                <label className="font-bold">Bài luận có sẵn</label>
+                <select value={newChainId} onChange={e => setNewChainId(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] dark:border-[#27272A] bg-white dark:bg-[#18181B]">
+                  {effectiveEssays.map(c => <option key={c.id} value={c.id}>{c.title}</option>)}
                 </select>
               </div>
               <div className="grid grid-cols-4 gap-2 md:col-span-2">
                 <div>
                   <label className="font-bold block mb-1">Số ngày</label>
-                  <input type="number" min={1} max={60} value={newDuration} onChange={e => setNewDuration(e.target.value)} className="w-full px-2 py-1.5 rounded border border-[#CBD5E1] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B]" />
+                  <input type="number" min={1} max={60} value={newDuration} onChange={e => setNewDuration(e.target.value)} className="w-full px-2 py-1.5 rounded border border-[#CBD5E1] bg-white dark:bg-[#18181B]" />
                 </div>
                 <div>
                   <label className="font-bold block mb-1">Hạng 1 (Xu)</label>
-                  <input type="number" min={0} value={rank1Prize} onChange={e => setRank1Prize(e.target.value)} className="w-full px-2 py-1.5 rounded border border-[#CBD5E1] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B]" />
+                  <input type="number" min={0} value={rank1Prize} onChange={e => setRank1Prize(e.target.value)} className="w-full px-2 py-1.5 rounded border border-[#CBD5E1] bg-white dark:bg-[#18181B]" />
                 </div>
                 <div>
                   <label className="font-bold block mb-1">Hạng 2 (Xu)</label>
-                  <input type="number" min={0} value={rank2Prize} onChange={e => setRank2Prize(e.target.value)} className="w-full px-2 py-1.5 rounded border border-[#CBD5E1] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B]" />
+                  <input type="number" min={0} value={rank2Prize} onChange={e => setRank2Prize(e.target.value)} className="w-full px-2 py-1.5 rounded border border-[#CBD5E1] bg-white dark:bg-[#18181B]" />
                 </div>
                 <div>
                   <label className="font-bold block mb-1">Hạng 3 (Xu)</label>
-                  <input type="number" min={0} value={rank3Prize} onChange={e => setRank3Prize(e.target.value)} className="w-full px-2 py-1.5 rounded border border-[#CBD5E1] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B]" />
+                  <input type="number" min={0} value={rank3Prize} onChange={e => setRank3Prize(e.target.value)} className="w-full px-2 py-1.5 rounded border border-[#CBD5E1] bg-white dark:bg-[#18181B]" />
                 </div>
               </div>
               <div className="md:col-span-2 space-y-1">
-                <label className="font-bold text-[#0F172A] dark:text-[#FAFAFA]">Hoặc dán bài luận mới (mỗi dòng: Câu Việt | Câu mẫu Anh)</label>
-                <textarea rows={2} value={customEssay} onChange={e => setCustomEssay(e.target.value)} placeholder="Để trống nếu dùng chuỗi bài luận có sẵn ở trên..." className="w-full px-3 py-2 rounded-md border border-[#CBD5E1] dark:border-[#27272A] bg-[#F8FAFC] dark:bg-[#09090B]" />
+                <label className="font-bold">Hoặc dán bài luận mới (mỗi dòng: Câu Việt | Câu mẫu Anh)</label>
+                <textarea rows={2} value={customEssay} onChange={e => setCustomEssay(e.target.value)} placeholder="Để trống nếu dùng bài luận ở trên..." className="w-full px-3 py-2 rounded-lg border border-[#CBD5E1] bg-white dark:bg-[#18181B]" />
               </div>
               <div className="md:col-span-2 flex justify-end">
-                <button type="submit" disabled={busy} className="px-4 py-2 rounded-md bg-[#0F766E] hover:bg-[#115E59] text-white font-bold">
+                <button type="submit" disabled={busy} className="px-4 py-2 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white font-bold">
                   Phát động Giải Đấu Ngay
                 </button>
               </div>
@@ -436,7 +441,7 @@ export function EssayTownTournamentPanel({
       )}
 
       {tournaments.length === 0 ? (
-        <div className="p-6 rounded-xl bg-white dark:bg-[#18181B] border border-[#E2E8F0] dark:border-[#27272A] text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
+        <div className="p-6 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] text-center text-xs text-[#475569] dark:text-[#A1A1AA]">
           Chưa có giải đấu nào được mở. {isStaff ? 'Bấm "Tạo Giải Đấu Mới" ở trên để chạy thử!' : 'Hãy chờ Hội trưởng phát động giải tiếp theo.'}
         </div>
       ) : (
@@ -447,10 +452,10 @@ export function EssayTownTournamentPanel({
                 key={t.id}
                 type="button"
                 onClick={() => { setSelectedId(t.id); setActiveSentenceId(''); setLastGrade(null); }}
-                className={`px-3 py-1.5 rounded-md border text-xs font-bold ${
+                className={`px-3 py-1.5 rounded-lg border text-xs font-bold ${
                   activeT?.id === t.id
                     ? 'bg-[#0369A1] text-white border-[#0369A1]'
-                    : 'bg-white dark:bg-[#18181B] text-[#0F172A] dark:text-[#FAFAFA] border-[#E2E8F0] dark:border-[#27272A]'
+                    : 'bg-white dark:bg-[#18181B] border-[#E2E8F0] dark:border-[#27272A]'
                 }`}
               >
                 {t.title} ({t.status})
@@ -462,7 +467,7 @@ export function EssayTownTournamentPanel({
             <div className="bg-white dark:bg-[#18181B] rounded-xl border border-[#E2E8F0] dark:border-[#27272A] p-4 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0] dark:border-[#27272A]">
                 <div>
-                  <h4 className="text-base font-bold text-[#0F172A] dark:text-[#FAFAFA]">{activeT.title}</h4>
+                  <h4 className="text-base font-bold">{activeT.title}</h4>
                   <p className="text-xs text-[#475569] dark:text-[#A1A1AA]">
                     Thưởng: Hạng 1 ({activeT.prizes?.rank1} Xu) · Hạng 2 ({activeT.prizes?.rank2} Xu) · Hạng 3 ({activeT.prizes?.rank3} Xu) · Hoàn thành ({activeT.prizes?.participation} Xu)
                   </p>
@@ -473,7 +478,7 @@ export function EssayTownTournamentPanel({
                       <button
                         type="button"
                         onClick={() => onSetStatus(activeT.id, activeT.status === 'active' ? 'paused' : 'active')}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-[#E2E8F0] dark:border-[#27272A] text-xs font-semibold"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E2E8F0] text-xs font-semibold"
                       >
                         {activeT.status === 'active' ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                         <span>{activeT.status === 'active' ? 'Tạm dừng' : 'Mở lại'}</span>
@@ -482,7 +487,7 @@ export function EssayTownTournamentPanel({
                         type="button"
                         disabled={busy}
                         onClick={() => onFinalizeTournament(activeT.id)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold"
                       >
                         <Award className="w-3.5 h-3.5" /> Tổng kết &amp; Phát thưởng
                       </button>
@@ -493,7 +498,7 @@ export function EssayTownTournamentPanel({
                       type="button"
                       disabled={busy}
                       onClick={() => onStartTournament(activeT.id)}
-                      className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-md bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-bold"
+                      className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white text-xs font-bold"
                     >
                       <Sparkles className="w-3.5 h-3.5" /> Vào Đấu Giải
                     </button>
@@ -519,14 +524,13 @@ export function EssayTownTournamentPanel({
                 />
               )}
 
-              {/* Live Tournament Leaderboard */}
               <div className="space-y-2">
                 <p className="text-xs font-bold uppercase text-[#475569] dark:text-[#A1A1AA] flex items-center gap-1.5">
                   <Star className="w-3.5 h-3.5 text-amber-500" />
-                  Bảng Xếp Hạng trực tiếp (cần hoàn thành 100% &amp; TB ≥ {activeT.minAvgScore}/10)
+                  Bảng Xếp Hạng trực tiếp (cần hoàn thành 100% &amp; TB &gt;= {activeT.minAvgScore}/10)
                 </p>
                 {activeT.leaderboard.length === 0 ? (
-                  <p className="text-xs text-[#475569] dark:text-[#A1A1AA] italic">Chưa có thí sinh tham gia.</p>
+                  <p className="text-xs text-[#475569] italic">Chưa có thí sinh tham gia.</p>
                 ) : (
                   <div className="overflow-x-auto border border-[#E2E8F0] dark:border-[#27272A] rounded-lg">
                     <table className="w-full text-xs">
