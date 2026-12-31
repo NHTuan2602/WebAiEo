@@ -99,6 +99,13 @@ export const ESSAY_TOWN_SPRITES = {
   zone3_cargo_ship: '/assets/essaytown/zone3_cargo_ship.webp',
   zone3_harbor_market: '/assets/essaytown/zone3_harbor_market.webp',
 
+  // Zone 3 Pier Fishing Minigame watercolor assets
+  fishing_scene_bg: '/assets/essaytown/fishing_scene_bg.webp',
+  fish_mackerel: '/assets/essaytown/fish_mackerel.webp',
+  fish_salmon: '/assets/essaytown/fish_salmon.webp',
+  fish_tuna: '/assets/essaytown/fish_tuna.webp',
+  fish_lobster: '/assets/essaytown/fish_lobster.webp',
+
   // Chibi workers (reusing crisp existing watercolor sprites)
   worker_farmer: '/assets/essaytown/worker_farmer.webp',
   worker_chef: '/assets/essaytown/worker_chef.webp',

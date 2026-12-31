@@ -60,12 +60,15 @@ const RESIDENT_THUMB = {
 };
 
 const PROD_ICON_BADGE = {
-  fish_mackerel: { emoji: '🐟', bg: '#e0f2fe' },
-  fish_salmon: { emoji: '🐠', bg: '#ffe4e6' },
-  fish_tuna: { emoji: '🐟', bg: '#dbeafe' },
-  fish_lobster: { emoji: '🦞', bg: '#ffedd5' },
   sushi_platter: { emoji: '🍣', bg: '#ffe4e6' },
   export_crate: { emoji: '📦', bg: '#e0f2fe' }
+};
+
+const FISH_THUMB = {
+  fish_mackerel: ESSAY_TOWN_SPRITES.fish_mackerel,
+  fish_salmon: ESSAY_TOWN_SPRITES.fish_salmon,
+  fish_tuna: ESSAY_TOWN_SPRITES.fish_tuna,
+  fish_lobster: ESSAY_TOWN_SPRITES.fish_lobster
 };
 
 function SpriteThumb({ src, alt, badge = null, size = 54 }) {
@@ -163,7 +166,7 @@ export default function EssayTownShopPanel({
             {Object.values(ESSAY_TOWN_PRODUCTS).map(prod => {
               const qty = Number(inventory[prod.id] || 0);
               const badge = PROD_ICON_BADGE[prod.id] || null;
-              const thumb = prod.factoryId ? BUILDING_THUMB[prod.factoryId] : (SEED_THUMB[prod.id] || (prod.id === 'egg' ? PASTURE_THUMB.chicken : prod.id === 'milk' ? PASTURE_THUMB.cow : prod.id === 'wool' ? PASTURE_THUMB.sheep : null));
+              const thumb = FISH_THUMB[prod.id] || (prod.factoryId ? BUILDING_THUMB[prod.factoryId] : (SEED_THUMB[prod.id] || (prod.id === 'egg' ? PASTURE_THUMB.chicken : prod.id === 'milk' ? PASTURE_THUMB.cow : prod.id === 'wool' ? PASTURE_THUMB.sheep : null)));
               return (
                 <div key={prod.id} className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-[#fffdf7] border-2 border-[#4e342e]/20">
                   <div className="flex items-center gap-2.5 min-w-0">

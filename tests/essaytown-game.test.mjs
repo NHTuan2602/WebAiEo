@@ -16,6 +16,7 @@ import {
   ESSAY_TOWN_BUILDINGS,
   ESSAY_TOWN_DECORATIONS,
   ESSAY_TOWN_ESSAYS,
+  ESSAY_TOWN_FISH_TYPES,
   ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY,
   ESSAY_TOWN_NPC_TOWNS,
   ESSAY_TOWN_PLOT_ITEM,
@@ -548,6 +549,14 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
   assert.ok(mapSrc.includes('WORKSHOP_ACTIVITY_BADGE'), 'Map must display NPC activity badge while crafting');
   assert.ok(mapSrc.includes('essaytown-fishing-pier'), 'Zone 3 must render interactive fishing pier hotspot');
   assert.ok(pageSrc.includes('EssayTownFishingModal'), 'EssayTown.jsx must wire EssayTownFishingModal');
+  const fishModalSrc = fs.readFileSync(path.resolve('src/components/essaytown/EssayTownFishingModal.jsx'), 'utf8');
+  assert.ok(fishModalSrc.includes('fishing_scene_bg'), 'Fishing modal must use watercolor backdrop sprite');
+  assert.ok(fishModalSrc.includes('5000'), 'Fishing modal must include 5-10s wait delay');
+  assert.ok(fishModalSrc.includes('hitsNeeded'), 'Fishing modal must implement multi-hit reeling');
+  assert.ok(ESSAY_TOWN_FISH_TYPES.fish_mackerel.hitsNeeded < ESSAY_TOWN_FISH_TYPES.fish_salmon.hitsNeeded);
+  assert.ok(ESSAY_TOWN_FISH_TYPES.fish_salmon.hitsNeeded < ESSAY_TOWN_FISH_TYPES.fish_tuna.hitsNeeded);
+  assert.ok(ESSAY_TOWN_FISH_TYPES.fish_tuna.hitsNeeded < ESSAY_TOWN_FISH_TYPES.fish_lobster.hitsNeeded);
+  assert.ok(ESSAY_TOWN_FISH_TYPES.fish_mackerel.speed < ESSAY_TOWN_FISH_TYPES.fish_lobster.speed);
   assert.ok(mapSrc.includes('BeltItemSprite'), 'Map must render bespoke watercolor product sprites on conveyors');
   assert.ok(mapSrc.includes('ConstructionSiteFx'), 'Map must render animated construction crew while building');
   assert.ok(mapSrc.includes('et-belt-scroll'), 'Map CSS must define et-belt-scroll animation');
@@ -573,7 +582,7 @@ test('EssayTown v2 static contracts: zero em-dash, lazy chunk & no passive polli
 
   const spritesSrc = fs.readFileSync(path.resolve('src/components/essaytown/essayTownSprites.js'), 'utf8');
   const spriteMatches = [...spritesSrc.matchAll(/['"]\/assets\/essaytown\/([^'"]+\.webp)['"]/g)];
-  assert.ok(spriteMatches.length >= 36, `Expected >= 36 registered EssayTown sprites, got ${spriteMatches.length}`);
+  assert.ok(spriteMatches.length >= 41, `Expected >= 41 registered EssayTown sprites, got ${spriteMatches.length}`);
   for (const m of spriteMatches) {
     assert.ok(fs.existsSync(path.resolve('public/assets/essaytown', m[1])), `Missing sprite file: ${m[1]}`);
   }

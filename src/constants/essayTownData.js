@@ -22,10 +22,10 @@ export const ESSAY_TOWN_MAX_FISH_PER_DAY = 30;
 export const ESSAY_TOWN_TOURNAMENT_MIN_AVG = 7.0;
 
 export const ESSAY_TOWN_FISH_TYPES = {
-  fish_mackerel: { id: 'fish_mackerel', label: 'Cá Thu Tươi', rarity: 'common', rarityLabel: 'Phổ thông', sellPrice: 14, color: '#38bdf8', weight: 50, zoneWidth: 0.34, speed: 0.85 },
-  fish_salmon: { id: 'fish_salmon', label: 'Cá Hồi Đại Dương', rarity: 'uncommon', rarityLabel: 'Tươi ngon', sellPrice: 24, color: '#fb7185', weight: 32, zoneWidth: 0.27, speed: 1.08 },
-  fish_tuna: { id: 'fish_tuna', label: 'Cá Ngừ Vây Xanh', rarity: 'rare', rarityLabel: 'Quý hiếm', sellPrice: 40, color: '#2563eb', weight: 14, zoneWidth: 0.21, speed: 1.32 },
-  fish_lobster: { id: 'fish_lobster', label: 'Tôm Hùm Hoàng Kim', rarity: 'epic', rarityLabel: 'Cực phẩm', sellPrice: 65, color: '#ea580c', weight: 4, zoneWidth: 0.16, speed: 1.55 }
+  fish_mackerel: { id: 'fish_mackerel', label: 'Cá Thu Tươi', rarity: 'common', rarityLabel: 'Phổ thông', difficultyLabel: 'Dễ', sellPrice: 14, color: '#38bdf8', weight: 50, zoneWidth: 0.34, speed: 0.72, hitsNeeded: 2, maxMisses: 2 },
+  fish_salmon: { id: 'fish_salmon', label: 'Cá Hồi Đại Dương', rarity: 'uncommon', rarityLabel: 'Tươi ngon', difficultyLabel: 'Trung bình', sellPrice: 24, color: '#fb7185', weight: 32, zoneWidth: 0.27, speed: 1.05, hitsNeeded: 3, maxMisses: 2 },
+  fish_tuna: { id: 'fish_tuna', label: 'Cá Ngừ Vây Xanh', rarity: 'rare', rarityLabel: 'Quý hiếm', difficultyLabel: 'Khó', sellPrice: 40, color: '#2563eb', weight: 14, zoneWidth: 0.21, speed: 1.42, hitsNeeded: 4, maxMisses: 1 },
+  fish_lobster: { id: 'fish_lobster', label: 'Tôm Hùm Hoàng Kim', rarity: 'epic', rarityLabel: 'Cực phẩm', difficultyLabel: 'Rất khó', sellPrice: 65, color: '#ea580c', weight: 4, zoneWidth: 0.16, speed: 1.72, hitsNeeded: 5, maxMisses: 1 }
 };
 export const ESSAY_TOWN_QUALITY_BONUS_COINS = 40;
 export const ESSAY_TOWN_QUALITY_BONUS_MIN_AVG = 8.0;
@@ -197,7 +197,7 @@ export const ESSAY_TOWN_ZONE_STARTER_PLOTS = {
 export const ESSAY_TOWN_STARTER_HOUSES = {
   zone_1: { id: 'starter_house_z1', zoneId: 'zone_1', label: 'Nhà Chính Nông Trại', desc: 'Ngôi nhà khởi đầu của Vùng 1. Bấm để mở bài luận hiện tại.', sprite: 'starter_house_z1', x: 745, y: 315, w: 175, h: 170 },
   zone_2: { id: 'starter_house_z2', zoneId: 'zone_2', label: 'Nhà Gỗ Đồi Thu', desc: 'Ngôi nhà khởi đầu của Vùng 2. Bấm để mở bài luận Đồi Thu.', sprite: 'starter_house_z2', x: 790, y: 330, w: 178, h: 172 },
-  zone_3: { id: 'starter_house_z3', zoneId: 'zone_3', label: 'Nhà Cảng Biển', desc: 'Ngôi nhà khởi đầu của Vùng 3. Bấm để mở bài luận Bến Cảng.', sprite: 'starter_house_z3', x: 820, y: 370, w: 178, h: 172 }
+  zone_3: { id: 'starter_house_z3', zoneId: 'zone_3', label: 'Nhà Cảng Biển', desc: 'Ngôi nhà khởi đầu của Vùng 3. Bấm để mở bài luận Bến Cảng.', sprite: 'starter_house_z3', x: 1410, y: 655, w: 178, h: 172 }
 };
 
 // Shared placement bounds, canonical rects & collision validation (Client + Server match 100%)
@@ -234,8 +234,8 @@ export const ESSAY_TOWN_DEFAULT_LAYOUT_RECTS = {
   // Zone 2 & 3 landmarks
   zone2_tea_house: { zoneId: 'zone_2', x: 350, y: 315, w: 295, h: 276 },
   zone2_jam_house: { zoneId: 'zone_2', x: 1055, y: 365, w: 295, h: 275 },
-  zone3_cargo_ship: { zoneId: 'zone_3', x: 490, y: 155, w: 320, h: 335 },
-  zone3_harbor_market: { zoneId: 'zone_3', x: 1090, y: 475, w: 296, h: 290 },
+  zone3_cargo_ship: { zoneId: 'zone_3', x: 430, y: 185, w: 320, h: 335 },
+  zone3_harbor_market: { zoneId: 'zone_3', x: 1095, y: 515, w: 296, h: 290 },
   // Residents (zone_1)
   res_milo: { zoneId: 'zone_1', x: 525, y: 808, w: 152, h: 169 },
   res_pip: { zoneId: 'zone_1', x: 1088, y: 742, w: 148, h: 141 },

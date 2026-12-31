@@ -1287,11 +1287,14 @@ export async function handleEssayTownRequest({
             { uid: 'qa_z2_flow', itemId: 'deco_flower_bed', zoneId: 'zone_2', x: 540, y: 672, readyBuildAtMs: 0 },
             { uid: 'qa_z2_lamp', itemId: 'deco_street_lamp', zoneId: 'zone_2', x: 838, y: 548, readyBuildAtMs: 0 },
             { uid: 'qa_z2_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_2', x: 918, y: 668, readyBuildAtMs: 0 },
-            { uid: 'qa_z3_fount', itemId: 'deco_fountain', zoneId: 'zone_3', x: 765, y: 558, readyBuildAtMs: 0 },
-            { uid: 'qa_z3_gaz', itemId: 'deco_picnic_gazebo', zoneId: 'zone_3', x: 365, y: 585, readyBuildAtMs: 0 },
-            { uid: 'qa_z3_lamp', itemId: 'deco_street_lamp', zoneId: 'zone_3', x: 928, y: 502, readyBuildAtMs: 0 },
-            { uid: 'qa_z3_pond', itemId: 'deco_pond', zoneId: 'zone_3', x: 1255, y: 745, readyBuildAtMs: 0 }
+            { uid: 'qa_z3_gaz', itemId: 'deco_picnic_gazebo', zoneId: 'zone_3', x: 240, y: 740, readyBuildAtMs: 0 },
+            { uid: 'qa_z3_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_3', x: 520, y: 825, readyBuildAtMs: 0 },
+            { uid: 'qa_z3_lamp', itemId: 'deco_street_lamp', zoneId: 'zone_3', x: 965, y: 765, readyBuildAtMs: 0 },
+            { uid: 'qa_z3_fount', itemId: 'deco_fountain', zoneId: 'zone_3', x: 1320, y: 815, readyBuildAtMs: 0 }
           ];
+        }
+        if (profile.customPositions && profile.customPositions.starter_house_z3) {
+          delete profile.customPositions.starter_house_z3;
         }
         const now = Date.now();
         for (const pl of profile.plots) pl.readyBuildAtMs = 0;
@@ -2802,7 +2805,7 @@ export async function handleEssayTownRequest({
         castId,
         fishId: picked.id,
         createdAtMs: now,
-        expiresAtMs: now + 30000
+        expiresAtMs: now + 60000
       });
       sendJsonResponse(res, 200, {
         ok: true,

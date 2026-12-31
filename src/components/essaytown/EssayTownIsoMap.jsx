@@ -195,8 +195,8 @@ const ZONE2_LANDMARKS = {
 };
 
 const ZONE3_LANDMARKS = {
-  zone3_cargo_ship: { x: 490, y: 155, w: 320, h: 335, sprite: 'zone3_cargo_ship', worker: 'worker_engineer', wx: 256, wy: 210, isBoat: true },
-  zone3_harbor_market: { x: 1090, y: 475, w: 296, h: 290, sprite: 'zone3_harbor_market', worker: 'worker_basket', wx: 234, wy: 184 }
+  zone3_cargo_ship: { x: 430, y: 185, w: 320, h: 335, sprite: 'zone3_cargo_ship', worker: 'worker_engineer', wx: 256, wy: 210, isBoat: true },
+  zone3_harbor_market: { x: 1095, y: 515, w: 296, h: 290, sprite: 'zone3_harbor_market', worker: 'worker_basket', wx: 234, wy: 184 }
 };
 
 const RESIDENT_LAYOUT = {
@@ -222,17 +222,21 @@ const AMBIENT_PATHS = {
 function StatusBubble({ cx, cy, variant }) {
   if (variant === 'ready') {
     return (
-      <g transform={`translate(${cx}, ${cy})`} className="et-bubble-bounce" style={{ pointerEvents: 'none' }}>
-        <circle cx="0" cy="0" r="16" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
-        <text x="0" y="6" textAnchor="middle" fontSize="16" fontWeight="900" fill={P.outline}>!</text>
+      <g transform={`translate(${cx}, ${cy})`} style={{ pointerEvents: 'none' }}>
+        <g className="et-bubble-bounce">
+          <circle cx="0" cy="0" r="16" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
+          <text x="0" y="6" textAnchor="middle" fontSize="16" fontWeight="900" fill={P.outline}>!</text>
+        </g>
       </g>
     );
   }
   if (variant === 'collect') {
     return (
-      <g transform={`translate(${cx}, ${cy - 8})`} className="et-bubble-bounce" style={{ pointerEvents: 'none' }}>
-        <rect x="-46" y="-15" width="92" height="28" rx="14" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
-        <text x="0" y="4" textAnchor="middle" fontSize="11.5" fontWeight="900" fill={P.outline}>Thu hoạch!</text>
+      <g transform={`translate(${cx}, ${cy - 8})`} style={{ pointerEvents: 'none' }}>
+        <g className="et-bubble-bounce">
+          <rect x="-46" y="-15" width="92" height="28" rx="14" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
+          <text x="0" y="4" textAnchor="middle" fontSize="11.5" fontWeight="900" fill={P.outline}>Thu hoạch!</text>
+        </g>
       </g>
     );
   }
@@ -246,9 +250,11 @@ function StatusBubble({ cx, cy, variant }) {
   }
   if (variant === 'deliver') {
     return (
-      <g transform={`translate(${cx}, ${cy})`} className="et-bubble-bounce" style={{ pointerEvents: 'none' }}>
-        <circle cx="0" cy="0" r="19" fill="#4ade80" stroke={P.outline} strokeWidth="2.8" />
-        <path d="M-6 2 L-1 7 L7 -5" fill="none" stroke="#ffffff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+      <g transform={`translate(${cx}, ${cy})`} style={{ pointerEvents: 'none' }}>
+        <g className="et-bubble-bounce">
+          <circle cx="0" cy="0" r="19" fill="#4ade80" stroke={P.outline} strokeWidth="2.8" />
+          <path d="M-6 2 L-1 7 L7 -5" fill="none" stroke="#ffffff" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" />
+        </g>
       </g>
     );
   }
@@ -504,10 +510,12 @@ function BuilderWorker({ x, y, flip = false }) {
         {/* Yellow hard hat */}
         <path d="M5 10 Q14 0 23 10 Z" fill="#facc15" stroke={P.outline} strokeWidth="1.8" />
         <rect x="4" y="9" width="20" height="3.5" rx="1.6" fill="#eab308" stroke={P.outline} strokeWidth="1.3" />
-        {/* Swinging hammer arm */}
-        <g transform="translate(21, 21)" className="et-hammer-swing">
-          <rect x="-1.5" y="-10" width="3" height="12" rx="1" fill="#a16207" stroke={P.outline} strokeWidth="1.1" />
-          <rect x="-5" y="-13" width="10" height="5" rx="1.2" fill="#94a3b8" stroke={P.outline} strokeWidth="1.2" />
+        {/* Swinging hammer arm (nested transform avoids CSS override) */}
+        <g transform="translate(21, 21)">
+          <g className="et-hammer-swing">
+            <rect x="-1.5" y="-10" width="3" height="12" rx="1" fill="#a16207" stroke={P.outline} strokeWidth="1.1" />
+            <rect x="-5" y="-13" width="10" height="5" rx="1.2" fill="#94a3b8" stroke={P.outline} strokeWidth="1.2" />
+          </g>
         </g>
       </g>
     </g>
@@ -555,17 +563,21 @@ function CropWateringActionFx({ x, y }) {
       <ellipse cx="22" cy="54" rx="17" ry="5.5" fill={P.shadow} />
       <g className="et-gather-lean">
         <IsoSpriteOrFallback spriteKey="worker_farmer" x={0} y={0} width={50} height={58} />
-        <g transform="translate(38, 28)" className="et-water-tilt">
-          <rect x="-6" y="-4" width="12" height="10" rx="2.5" fill="#38bdf8" stroke={P.outline} strokeWidth="1.6" />
-          <path d="M-3 -4 Q0 -11 5 -4" fill="none" stroke={P.outline} strokeWidth="1.5" />
-          <line x1="6" y1="0" x2="14" y2="4" stroke={P.outline} strokeWidth="2.4" strokeLinecap="round" />
+        <g transform="translate(38, 28)">
+          <g className="et-water-tilt">
+            <rect x="-6" y="-4" width="12" height="10" rx="2.5" fill="#38bdf8" stroke={P.outline} strokeWidth="1.6" />
+            <path d="M-3 -4 Q0 -11 5 -4" fill="none" stroke={P.outline} strokeWidth="1.5" />
+            <line x1="6" y1="0" x2="14" y2="4" stroke={P.outline} strokeWidth="2.4" strokeLinecap="round" />
+          </g>
         </g>
       </g>
       <circle cx="52" cy="40" r="2.8" fill="#38bdf8" className="et-drop-1" />
       <circle cx="57" cy="42" r="2.5" fill="#7dd3fc" className="et-drop-2" />
       <circle cx="54" cy="39" r="2.4" fill="#0ea5e9" className="et-drop-3" />
-      <g transform="translate(56, 54)" className="et-sprout-pop">
-        <path d="M0 0 Q-5 -6 -8 -2 Q-4 2 0 0 M0 0 Q5 -6 8 -2 Q4 2 0 0" fill="#4ade80" stroke={P.outline} strokeWidth="1.2" />
+      <g transform="translate(56, 54)">
+        <g className="et-sprout-pop">
+          <path d="M0 0 Q-5 -6 -8 -2 Q-4 2 0 0 M0 0 Q5 -6 8 -2 Q4 2 0 0" fill="#4ade80" stroke={P.outline} strokeWidth="1.2" />
+        </g>
       </g>
     </g>
   );
@@ -578,9 +590,11 @@ function EggCollectActionFx({ x, y }) {
       <g className="et-gather-lean">
         <IsoSpriteOrFallback spriteKey="worker_basket" x={0} y={0} width={48} height={56} />
       </g>
-      <g transform="translate(-8, 36)" className="et-egg-arc">
-        <ellipse cx="0" cy="0" rx="5.5" ry="7" fill="#fffdf7" stroke={P.outline} strokeWidth="1.6" />
-        <ellipse cx="-1.8" cy="-2" rx="1.6" ry="2.4" fill="#fde68a" opacity="0.6" />
+      <g transform="translate(-8, 36)">
+        <g className="et-egg-arc">
+          <ellipse cx="0" cy="0" rx="5.5" ry="7" fill="#fffdf7" stroke={P.outline} strokeWidth="1.6" />
+          <ellipse cx="-1.8" cy="-2" rx="1.6" ry="2.4" fill="#fde68a" opacity="0.6" />
+        </g>
       </g>
     </g>
   );
@@ -665,11 +679,13 @@ function ActionBurst({ actionFx, activeZoneId }) {
     }
   }
   return (
-    <g transform={`translate(${cx}, ${cy})`} className="et-burst-rise" style={{ pointerEvents: 'none' }}>
-      <rect x="-86" y="-20" width="172" height="32" rx="16" fill="#fef08a" stroke={P.outline} strokeWidth="2.6" />
-      <text x="0" y="1" textAnchor="middle" fontSize="13" fontWeight="900" fill={P.outline}>
-        {actionFx.label}
-      </text>
+    <g transform={`translate(${cx}, ${cy})`} style={{ pointerEvents: 'none' }}>
+      <g className="et-burst-rise">
+        <rect x="-86" y="-20" width="172" height="32" rx="16" fill="#fef08a" stroke={P.outline} strokeWidth="2.6" />
+        <text x="0" y="1" textAnchor="middle" fontSize="13" fontWeight="900" fill={P.outline}>
+          {actionFx.label}
+        </text>
+      </g>
     </g>
   );
 }
@@ -1068,9 +1084,11 @@ export default function EssayTownIsoMap({
           <IsoSpriteOrFallback spriteKey={sh.sprite} x={pos.x} y={pos.y} width={sh.w} height={sh.h} />
         </FlipWrap>
         {isTut && (
-          <g transform={`translate(${pos.x + sh.w / 2}, ${pos.y - 26})`} className="et-bubble-bounce" style={{ pointerEvents: 'none' }}>
-            <rect x="-66" y="-18" width="132" height="28" rx="14" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
-            <text x="0" y="1" textAnchor="middle" fontSize="12" fontWeight="900" fill={P.outline}>Bấm vào đây!</text>
+          <g transform={`translate(${pos.x + sh.w / 2}, ${pos.y - 26})`} style={{ pointerEvents: 'none' }}>
+            <g className="et-bubble-bounce">
+              <rect x="-66" y="-18" width="132" height="28" rx="14" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
+              <text x="0" y="1" textAnchor="middle" fontSize="12" fontWeight="900" fill={P.outline}>Bấm vào đây!</text>
+            </g>
           </g>
         )}
       </g>
@@ -1160,11 +1178,15 @@ export default function EssayTownIsoMap({
                 <FactoryCogwheel cx={lay.x + 28} cy={lay.y + lay.h - 26} />
               </>
             )}
-            <g transform={`translate(${lay.x + lay.wx}, ${lay.y + lay.wy})`} className="et-work-arm">
-              <IsoSpriteOrFallback spriteKey={lay.worker} x={0} y={0} width={52} height={58} />
-              <g transform="translate(26, -6)" className="et-bubble-bounce">
-                <circle cx="0" cy="0" r="12.5" fill="#fff9ec" stroke={P.outline} strokeWidth="2" />
-                <text x="0" y="4.5" textAnchor="middle" fontSize="12">{WORKSHOP_ACTIVITY_BADGE[b.id] || '⚙'}</text>
+            <g transform={`translate(${lay.x + lay.wx}, ${lay.y + lay.wy})`}>
+              <g className="et-work-arm">
+                <IsoSpriteOrFallback spriteKey={lay.worker} x={0} y={0} width={52} height={58} />
+                <g transform="translate(26, -6)">
+                  <g className="et-bubble-bounce">
+                    <circle cx="0" cy="0" r="12.5" fill="#fff9ec" stroke={P.outline} strokeWidth="2" />
+                    <text x="0" y="4.5" textAnchor="middle" fontSize="12">{WORKSHOP_ACTIVITY_BADGE[b.id] || '⚙'}</text>
+                  </g>
+                </g>
               </g>
             </g>
           </g>
@@ -1604,28 +1626,36 @@ export default function EssayTownIsoMap({
               onMouseEnter={e => showTip('Cầu Cảng Câu Cá', 'Bấm để câu Cá Thu, Cá Hồi, Cá Ngừ & Tôm Hùm làm Sushi!', e)}
               onMouseLeave={hideTip}
             >
-              <ellipse cx="935" cy="430" rx="22" ry="8.5" fill="none" stroke="#ffffff" strokeWidth="2.2" className="et-ripple" style={{ pointerEvents: 'none' }} />
-              <ellipse cx="935" cy="430" rx="16" ry="6" fill="none" stroke="#bae6fd" strokeWidth="1.8" className="et-ripple-delay" style={{ pointerEvents: 'none' }} />
+              <ellipse cx="875" cy="455" rx="22" ry="8.5" fill="none" stroke="#ffffff" strokeWidth="2.2" className="et-ripple" style={{ pointerEvents: 'none' }} />
+              <ellipse cx="875" cy="455" rx="16" ry="6" fill="none" stroke="#bae6fd" strokeWidth="1.8" className="et-ripple-delay" style={{ pointerEvents: 'none' }} />
               {/* Fishing line & bobbing red-white float */}
-              <line x1="1018" y1="392" x2="935" y2="428" stroke="#fffdf7" strokeWidth="1.8" style={{ pointerEvents: 'none' }} />
-              <g transform="translate(935, 428)" className="et-bob-slow" style={{ pointerEvents: 'none' }}>
-                <circle cx="0" cy="0" r="6" fill="#ef4444" stroke={P.outline} strokeWidth="1.6" />
-                <path d="M-6 0 A6 6 0 0 0 6 0 Z" fill="#fffdf7" stroke={P.outline} strokeWidth="1.6" />
+              <line x1="986" y1="418" x2="875" y2="453" stroke="#fffdf7" strokeWidth="1.8" style={{ pointerEvents: 'none' }} />
+              <g transform="translate(875, 453)" style={{ pointerEvents: 'none' }}>
+                <g className="et-bob-slow">
+                  <circle cx="0" cy="0" r="6.5" fill="#ef4444" stroke={P.outline} strokeWidth="1.6" />
+                  <path d="M-6.5 0 A6.5 6.5 0 0 0 6.5 0 Z" fill="#fffdf7" stroke={P.outline} strokeWidth="1.6" />
+                </g>
               </g>
               {/* Jumping fish glint */}
-              <g transform="translate(895, 412)" className="et-egg-arc" style={{ pointerEvents: 'none' }}>
-                <ellipse cx="0" cy="0" rx="7" ry="3.5" fill="#7dd3fc" stroke={P.outline} strokeWidth="1.2" />
-                <polygon points="-6,0 -11,-3 -11,3" fill="#38bdf8" stroke={P.outline} strokeWidth="1" />
+              <g transform="translate(835, 435)" style={{ pointerEvents: 'none' }}>
+                <g className="et-egg-arc">
+                  <ellipse cx="0" cy="0" rx="7.5" ry="3.8" fill="#7dd3fc" stroke={P.outline} strokeWidth="1.2" />
+                  <polygon points="-6.5,0 -11.5,-3.2 -11.5,3.2" fill="#38bdf8" stroke={P.outline} strokeWidth="1" />
+                </g>
               </g>
               {/* Chibi angler standing on pier */}
-              <g transform="translate(1010, 368)" className="et-work-arm">
-                <IsoSpriteOrFallback spriteKey="worker_farmer" x={0} y={0} width={56} height={64} />
+              <g transform="translate(975, 395)">
+                <g className="et-work-arm">
+                  <IsoSpriteOrFallback spriteKey="worker_farmer" x={0} y={0} width={58} height={66} />
+                </g>
               </g>
               {/* Bouncy call-to-action pill */}
               {!isVisitMode && (
-                <g transform="translate(1038, 344)" className="et-bubble-bounce" style={{ pointerEvents: 'none' }}>
-                  <rect x="-48" y="-15" width="96" height="28" rx="14" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
-                  <text x="0" y="4" textAnchor="middle" fontSize="12" fontWeight="900" fill={P.outline}>🎣 Câu cá!</text>
+                <g transform="translate(1005, 368)" style={{ pointerEvents: 'none' }}>
+                  <g className="et-bubble-bounce">
+                    <rect x="-52" y="-16" width="104" height="30" rx="15" fill="#fde047" stroke={P.outline} strokeWidth="2.6" />
+                    <text x="0" y="4.5" textAnchor="middle" fontSize="12.5" fontWeight="900" fill={P.outline}>🎣 Câu cá!</text>
+                  </g>
                 </g>
               )}
             </g>
@@ -2014,6 +2044,16 @@ export default function EssayTownIsoMap({
         <button type="button" onClick={resetCamera} className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-[#fff9ec]/95 border-2 border-[#4e342e] text-[#4e342e] hover:bg-[#fef0ca] text-xs font-extrabold shadow-[0_2px_0_#4e342e]" title="Đưa về trung tâm">
           <LocateFixed className="w-3.5 h-3.5" /> Căn giữa
         </button>
+        {!isVisitMode && !isViewedZoneLocked && viewedZoneId === 'zone_3' && (
+          <button
+            type="button"
+            onClick={() => onOpenFishing?.()}
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-[#fde047] hover:bg-yellow-300 border-2 border-[#4e342e] text-xs font-extrabold text-[#4e342e] shadow-[0_2px_0_#4e342e]"
+            title="Mở mini game Câu Cá Cầu Cảng"
+          >
+            🎣 Câu Cá
+          </button>
+        )}
         {!isVisitMode && !isViewedZoneLocked && (
           <button
             type="button"

@@ -1,41 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Anchor, ShoppingBag } from 'lucide-react';
+import { Anchor, Heart, ShoppingBag } from 'lucide-react';
 import { ESSAY_TOWN_FISH_TYPES, ESSAY_TOWN_MAX_FISH_PER_DAY } from '../../constants/essayTownData';
+import { ESSAY_TOWN_SPRITES } from './essayTownSprites';
 
 // ==========================================
-// ESSAYTOWN v2 ZONE 3 PIER FISHING MINIGAME
-// - Uses requestAnimationFrame (zero setInterval)
-// - Server-authoritative weighted cast + single-use reel token
-// - Feeds fresh catches directly into Quán Sushi & Hải Sản and Tàu Hàng Xuất Khẩu
-// - Zero passive coins (sell fish or craft sushi to earn Xu)
+// ESSAYTOWN v2 WATERCOLOR PIER FISHING MINIGAME
+// - Hand-painted watercolor backdrop + real fish .webp sprites
+// - 5-10s suspense wait with subtle fake nibbles before bite
+// - Multi-hit tug-of-war scaled by species (Mackerel 2 hits -> Lobster 5 hits)
+// - Uses requestAnimationFrame + setTimeout (zero setInterval)
+// - Server-authoritative cast token & 0 passive coins
 // Zero em-dash policy in all strings.
 // ==========================================
 
-function FishIcon({ fishId, size = 48 }) {
-  const color = ESSAY_TOWN_FISH_TYPES[fishId]?.color || '#38bdf8';
-  if (fishId === 'fish_lobster') {
-    return (
-      <svg viewBox="0 0 64 40" width={size} height={Math.round(size * 0.625)} aria-hidden="true">
-        <ellipse cx="32" cy="22" rx="18" ry="10" fill={color} stroke="#4e342e" strokeWidth="2.4" />
-        <path d="M14 22 L4 15 L6 22 L4 29 Z" fill="#f97316" stroke="#4e342e" strokeWidth="2.2" strokeLinejoin="round" />
-        <path d="M46 17 Q56 8 59 15 Q54 20 48 20 Z" fill="#fb923c" stroke="#4e342e" strokeWidth="2" />
-        <path d="M46 27 Q56 36 59 29 Q54 24 48 24 Z" fill="#fb923c" stroke="#4e342e" strokeWidth="2" />
-        <line x1="25" y1="13" x2="25" y2="31" stroke="#9a3412" strokeWidth="2" />
-        <line x1="33" y1="12" x2="33" y2="32" stroke="#9a3412" strokeWidth="2" />
-        <circle cx="42" cy="19" r="2.2" fill="#4e342e" />
-      </svg>
-    );
-  }
+function FishSprite({ fishId, size = 44, className = '' }) {
+  const src = ESSAY_TOWN_SPRITES[fishId];
+  const alt = ESSAY_TOWN_FISH_TYPES[fishId]?.label || fishId;
   return (
-    <svg viewBox="0 0 64 40" width={size} height={Math.round(size * 0.625)} aria-hidden="true">
-      <polygon points="18,20 4,10 8,20 4,30" fill={color} stroke="#4e342e" strokeWidth="2.4" strokeLinejoin="round" />
-      <ellipse cx="34" cy="20" rx="20" ry="12" fill={color} stroke="#4e342e" strokeWidth="2.5" />
-      <path d="M28 8 Q35 2 41 9 Z" fill="#fde68a" stroke="#4e342e" strokeWidth="1.8" strokeLinejoin="round" />
-      <ellipse cx="36" cy="24" rx="12" ry="5" fill="#fffdf7" opacity="0.45" />
-      <path d="M42 13 Q37 20 42 27" fill="none" stroke="#4e342e" strokeWidth="1.6" />
-      <circle cx="46" cy="17.5" r="2.5" fill="#ffffff" stroke="#4e342e" strokeWidth="1.4" />
-      <circle cx="46.8" cy="17.5" r="1.2" fill="#4e342e" />
-    </svg>
+    <img
+      src={src}
+      alt={alt}
+      className={`object-contain shrink-0 ${className}`}
+      style={{ width: size, height: Math.round(size * 0.72) }}
+    />
   );
 }
 
@@ -46,19 +33,33 @@ export default function EssayTownFishingModal({
   onReel = null,
   profile = null
 }) {
-  const [phase, setPhase] = useState('idle'); // 'idle' | 'waiting' | 'biting' | 'result'
+  const [phase, setPhase] = useState('idle'); // 'idle' | 'casting' | 'waiting' | 'biting' | 'result'
   const [activeCast, setActiveCast] = useState(null); // { castId, fish }
   const [cursor, setCursor] = useState(0.5);
   const [zoneStart, setZoneStart] = useState(0.35);
+  const [hits, setHits] = useState(0);
+  const [misses, setMisses] = useState(0);
+  const [nibbleActive, setNibbleActive] = useState(false);
+  const [waitSecLabel, setWaitSecLabel] = useState(0);
+  const [feedback, setFeedback] = useState(''); // '' | 'early' | 'perfect' | 'good' | 'miss'
+  const [splashKey, setSplashKey] = useState(0);
   const [result, setResult] = useState(null);
   const [errMsg, setErrMsg] = useState('');
   const [today] = useState(() => new Date().toISOString().slice(0, 10));
 
+  const castTimerRef = useRef(null);
   const waitTimerRef = useRef(null);
+  const nibbleTimersRef = useRef([]);
+  const waitTickRef = useRef(null);
+  const feedbackTimerRef = useRef(null);
   const rafRef = useRef(null);
-  const cursorRef = useRef(0.5);
+  const cursorRef = useRef(0.05);
   const dirRef = useRef(1);
   const lastFrameRef = useRef(0);
+  const hitsRef = useRef(0);
+  const missesRef = useRef(0);
+  const perfectHitsRef = useRef(0);
+  const speedMultRef = useRef(1);
 
   const inventory = profile?.inventory || {};
   const catchesToday = profile?.fishingLog?.date === today ? Number(profile.fishingLog.count || 0) : 0;
@@ -66,26 +67,39 @@ export default function EssayTownFishingModal({
   const fishList = Object.values(ESSAY_TOWN_FISH_TYPES);
 
   const stopLoops = useCallback(() => {
-    if (waitTimerRef.current) {
-      clearTimeout(waitTimerRef.current);
-      waitTimerRef.current = null;
-    }
-    if (rafRef.current) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
+    if (castTimerRef.current) { clearTimeout(castTimerRef.current); castTimerRef.current = null; }
+    if (waitTimerRef.current) { clearTimeout(waitTimerRef.current); waitTimerRef.current = null; }
+    if (waitTickRef.current) { clearTimeout(waitTickRef.current); waitTickRef.current = null; }
+    if (feedbackTimerRef.current) { clearTimeout(feedbackTimerRef.current); feedbackTimerRef.current = null; }
+    for (const t of nibbleTimersRef.current) clearTimeout(t);
+    nibbleTimersRef.current = [];
+    if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
   }, []);
 
   useEffect(() => () => stopLoops(), [stopLoops]);
 
+  const flashFeedback = useCallback((kind, ms = 750) => {
+    setFeedback(kind);
+    if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
+    feedbackTimerRef.current = setTimeout(() => setFeedback(''), ms);
+  }, []);
+
+  const pickNextZoneStart = useCallback((zw) => {
+    const min = 0.08;
+    const max = Math.max(min, 0.92 - zw);
+    return min + Math.random() * (max - min);
+  }, []);
+
+  // 60fps oscillating hook cursor during multi-hit tug-of-war
   useEffect(() => {
     if (phase !== 'biting' || !activeCast?.fish) return undefined;
-    const speed = Number(activeCast.fish.speed || 1.0);
+    const baseSpeed = Number(activeCast.fish.speed || 0.9);
     lastFrameRef.current = performance.now();
     const tick = (now) => {
       const dt = Math.min(0.05, Math.max(0, (now - lastFrameRef.current) / 1000));
       lastFrameRef.current = now;
-      let next = cursorRef.current + dirRef.current * speed * dt;
+      const effSpeed = baseSpeed * speedMultRef.current;
+      let next = cursorRef.current + dirRef.current * effSpeed * dt;
       if (next >= 1) {
         next = 1;
         dirRef.current = -1;
@@ -99,51 +113,88 @@ export default function EssayTownFishingModal({
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => {
-      if (rafRef.current) {
-        cancelAnimationFrame(rafRef.current);
-        rafRef.current = null;
-      }
+      if (rafRef.current) { cancelAnimationFrame(rafRef.current); rafRef.current = null; }
     };
   }, [phase, activeCast]);
 
+  const scheduleWaitCountdown = useCallback((endMs) => {
+    const tickWait = () => {
+      const remain = Math.max(0, Math.ceil((endMs - Date.now()) / 1000));
+      setWaitSecLabel(remain);
+      if (remain > 0) {
+        waitTickRef.current = setTimeout(tickWait, 400);
+      }
+    };
+    tickWait();
+  }, []);
+
   const startCast = useCallback(async () => {
-    if (busy || phase === 'waiting' || phase === 'biting') return;
+    if (busy || phase === 'casting' || phase === 'waiting' || phase === 'biting') return;
     setErrMsg('');
     setResult(null);
+    setFeedback('');
+    setNibbleActive(false);
     stopLoops();
+
     const data = await onCast?.();
     if (!data?.ok || !data?.castId || !data?.fish) {
       setErrMsg(data?.error || 'Không thể thả câu lúc này.');
       setPhase('idle');
       return;
     }
+
     const zw = Number(data.fish.zoneWidth || 0.28);
-    const start = Math.max(0.08, Math.min(0.92 - zw, 0.14 + Math.random() * (0.72 - zw)));
-    setZoneStart(start);
+    setZoneStart(pickNextZoneStart(zw));
     setActiveCast({ castId: data.castId, fish: data.fish });
+    hitsRef.current = 0;
+    missesRef.current = 0;
+    perfectHitsRef.current = 0;
+    speedMultRef.current = 1;
+    setHits(0);
+    setMisses(0);
     cursorRef.current = 0.05;
     dirRef.current = 1;
     setCursor(0.05);
-    setPhase('waiting');
-    const delayMs = 900 + Math.floor(Math.random() * 700);
-    waitTimerRef.current = setTimeout(() => {
-      setPhase('biting');
-    }, delayMs);
-  }, [busy, phase, onCast, stopLoops]);
 
-  const doReel = useCallback(async () => {
-    if (phase !== 'biting' || !activeCast?.castId) return;
+    // Phase 1: 450ms casting arc into the turquoise sea
+    setPhase('casting');
+    castTimerRef.current = setTimeout(() => {
+      // Phase 2: 5.0s - 10.0s suspense wait with 1-2 subtle fake nibbles
+      const waitMs = 5000 + Math.floor(Math.random() * 5000);
+      setPhase('waiting');
+      scheduleWaitCountdown(Date.now() + waitMs);
+
+      const n1 = Math.max(1200, Math.floor(waitMs * 0.36));
+      nibbleTimersRef.current.push(setTimeout(() => {
+        setNibbleActive(true);
+        nibbleTimersRef.current.push(setTimeout(() => setNibbleActive(false), 550));
+      }, n1));
+
+      if (waitMs >= 7200) {
+        const n2 = Math.floor(waitMs * 0.68);
+        nibbleTimersRef.current.push(setTimeout(() => {
+          setNibbleActive(true);
+          nibbleTimersRef.current.push(setTimeout(() => setNibbleActive(false), 550));
+        }, n2));
+      }
+
+      waitTimerRef.current = setTimeout(() => {
+        setNibbleActive(false);
+        setWaitSecLabel(0);
+        setSplashKey(k => k + 1);
+        setPhase('biting');
+      }, waitMs);
+    }, 450);
+  }, [busy, phase, onCast, stopLoops, pickNextZoneStart, scheduleWaitCountdown]);
+
+  const handleEarlyPull = useCallback(() => {
+    if (phase !== 'waiting') return;
+    flashFeedback('early', 1100);
+  }, [phase, flashFeedback]);
+
+  const finishFishing = useCallback(async (castId, finalQuality) => {
     stopLoops();
-    const zw = Number(activeCast.fish.zoneWidth || 0.28);
-    const zoneEnd = zoneStart + zw;
-    const center = zoneStart + zw / 2;
-    const perfectHalf = zw * 0.18;
-    const pos = cursorRef.current;
-    let hitQuality = 'miss';
-    if (Math.abs(pos - center) <= perfectHalf) hitQuality = 'perfect';
-    else if (pos >= zoneStart && pos <= zoneEnd) hitQuality = 'good';
-
-    const data = await onReel?.(activeCast.castId, hitQuality);
+    const data = await onReel?.(castId, finalQuality);
     if (!data?.ok) {
       setErrMsg(data?.error || 'Lượt câu bị gián đoạn.');
       setActiveCast(null);
@@ -153,86 +204,232 @@ export default function EssayTownFishingModal({
     setResult(data);
     setActiveCast(null);
     setPhase('result');
-  }, [phase, activeCast, zoneStart, onReel, stopLoops]);
+  }, [onReel, stopLoops]);
+
+  const doPullHit = useCallback(() => {
+    if (phase !== 'biting' || !activeCast?.fish) return;
+    const fish = activeCast.fish;
+    const zw = Number(fish.zoneWidth || 0.28);
+    const hitsNeeded = Math.max(1, Number(fish.hitsNeeded || 2));
+    const maxMisses = Math.max(1, Number(fish.maxMisses || 2));
+    const zoneEnd = zoneStart + zw;
+    const center = zoneStart + zw / 2;
+    const perfectHalf = zw * 0.18;
+    const pos = cursorRef.current;
+
+    let hitKind = 'miss';
+    if (Math.abs(pos - center) <= perfectHalf) hitKind = 'perfect';
+    else if (pos >= zoneStart && pos <= zoneEnd) hitKind = 'good';
+
+    setSplashKey(k => k + 1);
+
+    if (hitKind === 'miss') {
+      missesRef.current += 1;
+      setMisses(missesRef.current);
+      flashFeedback('miss', 750);
+      if (missesRef.current > maxMisses) {
+        finishFishing(activeCast.castId, 'miss');
+        return;
+      }
+      setZoneStart(pickNextZoneStart(zw));
+      return;
+    }
+
+    hitsRef.current += 1;
+    setHits(hitsRef.current);
+    if (hitKind === 'perfect') {
+      perfectHitsRef.current += 1;
+    }
+    flashFeedback(hitKind, 650);
+
+    if (hitsRef.current >= hitsNeeded) {
+      const quality = perfectHitsRef.current >= Math.ceil(hitsNeeded / 2) ? 'perfect' : 'good';
+      finishFishing(activeCast.castId, quality);
+      return;
+    }
+
+    // Move catch zone & ramp tug-of-war speed slightly for the next hit
+    speedMultRef.current = Math.min(1.45, speedMultRef.current + 0.06);
+    setZoneStart(pickNextZoneStart(zw));
+  }, [phase, activeCast, zoneStart, flashFeedback, finishFishing, pickNextZoneStart]);
 
   useEffect(() => {
     const onKey = (e) => {
       if (e.code === 'Space') {
         e.preventDefault();
         if (phase === 'idle' || phase === 'result') startCast();
-        else if (phase === 'biting') doReel();
+        else if (phase === 'waiting') handleEarlyPull();
+        else if (phase === 'biting') doPullHit();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [phase, startCast, doReel]);
+  }, [phase, startCast, handleEarlyPull, doPullHit]);
 
-  const zw = Number(activeCast?.fish?.zoneWidth || 0.28);
+  const fishMeta = activeCast?.fish || null;
+  const zw = Number(fishMeta?.zoneWidth || 0.28);
+  const hitsNeeded = Math.max(1, Number(fishMeta?.hitsNeeded || 2));
+  const maxMisses = Math.max(1, Number(fishMeta?.maxMisses || 2));
+  const heartsLeft = Math.max(0, maxMisses + 1 - misses);
+  const maxHearts = maxMisses + 1;
   const perfectStart = zoneStart + zw * 0.32;
   const perfectWidth = zw * 0.36;
 
+  // Dynamic bobber coordinates on the 900x360 watercolor backdrop
+  const bobX = phase === 'casting' ? 405 : (phase === 'biting' ? 492 + (hits % 2 === 0 ? -6 : 6) : 495);
+  const bobY = phase === 'casting' ? 148 : (phase === 'biting' ? 236 : (nibbleActive ? 228 : 216));
+  const rodTipY = phase === 'biting' ? 88 : (phase === 'casting' ? 62 : 72);
+
   return (
-    <div className="space-y-4 text-xs text-[#4e342e]">
-      {/* Basket & Daily Quota */}
+    <div className="space-y-3 text-xs text-[#4e342e]">
+      <style>{`
+        @keyframes etFishFloat { 0%, 100% { transform: translateY(0px); } 50% { transform: translateY(-4px); } }
+        @keyframes etFishSwim { 0%, 100% { transform: translateX(0px); } 50% { transform: translateX(-18px); } }
+        @keyframes etSplashRing { 0% { opacity: 0.9; transform: scale(0.5); } 100% { opacity: 0; transform: scale(2.1); } }
+        .et-fish-bob { animation: etFishFloat 1.5s ease-in-out infinite; }
+        .et-fish-swim { animation: etFishSwim 2.2s ease-in-out infinite; }
+        .et-splash-ring { animation: etSplashRing 0.7s ease-out forwards; transform-box: fill-box; transform-origin: center; }
+      `}</style>
+
+      {/* Watercolor Fish Basket & Daily Quota */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {fishList.map(f => (
             <span
               key={f.id}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border-2 border-[#4e342e]/20 font-extrabold"
+              className="inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-0.5 rounded-full bg-white border-2 border-[#4e342e]/20 font-extrabold shadow-sm"
             >
-              <FishIcon fishId={f.id} size={22} />
+              <FishSprite fishId={f.id} size={28} />
               <span>{f.label.split(' ').slice(0, 2).join(' ')}:</span>
               <strong className="text-[#0369a1] tabular-nums">{Number(inventory[f.id] || 0)}</strong>
             </span>
           ))}
         </div>
-        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#e0f2fe] border border-[#0369a1] font-extrabold text-[#0c4a6e] tabular-nums">
+        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#e0f2fe] border-2 border-[#0369a1]/40 font-extrabold text-[#0c4a6e] tabular-nums">
           <Anchor className="w-3.5 h-3.5" /> {catchesToday}/{maxCatches} lượt hôm nay
         </span>
       </div>
 
-      {/* Illustrated Pier Water Scene */}
-      <div className="relative rounded-2xl overflow-hidden border-2 border-[#4e342e] bg-[#bae6fd] shadow-inner">
-        <svg viewBox="0 0 600 185" className="block w-full h-auto" aria-label="Cầu cảng câu cá EssayTown">
-          <rect x="0" y="0" width="600" height="72" fill="#e0f2fe" />
-          <circle cx="520" cy="36" r="22" fill="#fef08a" stroke="#f59e0b" strokeWidth="2" />
-          <rect x="0" y="68" width="600" height="117" fill="#38bdf8" />
-          <path d="M0 78 Q75 68 150 78 T300 78 T450 78 T600 78 V185 H0 Z" fill="#0ea5e9" opacity="0.45" />
-          <path d="M0 105 Q90 95 180 105 T360 105 T600 105 V185 H0 Z" fill="#0284c7" opacity="0.32" />
-          {/* Wooden pier edge */}
-          <rect x="0" y="54" width="142" height="18" rx="4" fill="#b45309" stroke="#4e342e" strokeWidth="2.5" />
-          <rect x="108" y="68" width="14" height="54" rx="2" fill="#78350f" stroke="#4e342e" strokeWidth="2" />
-          {/* Fishing rod & line */}
-          <line x1="118" y1="54" x2="295" y2="16" stroke="#78350f" strokeWidth="4.5" strokeLinecap="round" />
-          <line
-            x1="295"
-            y1="16"
-            x2="310"
-            y2={phase === 'biting' ? 116 : phase === 'waiting' ? 92 : 76}
-            stroke="#fffdf7"
-            strokeWidth="1.8"
+      {/* Hand-Painted Watercolor Seaside Pier Scene */}
+      <div className="relative rounded-2xl overflow-hidden border-[3px] border-[#4e342e] shadow-[0_6px_18px_rgba(78,52,46,0.25)] bg-[#bae6fd]">
+        <svg viewBox="0 0 900 360" className="block w-full h-auto" aria-label="Cầu cảng câu cá EssayTown">
+          <image
+            href={ESSAY_TOWN_SPRITES.fishing_scene_bg}
+            x="0"
+            y="0"
+            width="900"
+            height="360"
+            preserveAspectRatio="xMidYMid slice"
           />
-          {/* Water ripples & bobber */}
-          <ellipse cx="310" cy="108" rx={phase === 'biting' ? 42 : 24} ry={phase === 'biting' ? 11 : 6} fill="none" stroke="#ffffff" strokeWidth="2.2" opacity="0.8" />
-          <g transform={`translate(310, ${phase === 'biting' ? 116 : phase === 'waiting' ? 94 : 78})`}>
-            <circle cx="0" cy="0" r="10" fill="#ef4444" stroke="#4e342e" strokeWidth="2.2" />
-            <path d="M-10 0 A10 10 0 0 0 10 0 Z" fill="#fffdf7" stroke="#4e342e" strokeWidth="2" />
-          </g>
-          {/* Fish silhouette underwater */}
+
+          {/* Flexible Wooden Fishing Rod */}
+          <path
+            d={`M 238 192 Q 355 ${phase === 'biting' ? 54 : 84} 465 ${rodTipY}`}
+            fill="none"
+            stroke="#5d4037"
+            strokeWidth="7"
+            strokeLinecap="round"
+          />
+          <path
+            d={`M 238 192 Q 355 ${phase === 'biting' ? 54 : 84} 465 ${rodTipY}`}
+            fill="none"
+            stroke="#d97706"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            opacity="0.7"
+          />
+
+          {/* Casting Arc / Taut Line */}
+          {phase !== 'idle' && phase !== 'result' && (
+            <path
+              d={phase === 'biting'
+                ? `M 465 ${rodTipY} L ${bobX} ${bobY}`
+                : `M 465 ${rodTipY} Q ${(465 + bobX) / 2 + 12} ${(rodTipY + bobY) / 2 + 18} ${bobX} ${bobY}`
+              }
+              fill="none"
+              stroke="#fffdf7"
+              strokeWidth={phase === 'biting' ? '2.4' : '1.9'}
+              opacity="0.95"
+            />
+          )}
+
+          {/* Faint Underwater Fish Shadow */}
           {(phase === 'waiting' || phase === 'biting') && (
-            <g transform={`translate(${phase === 'biting' ? 316 : 395}, ${phase === 'biting' ? 128 : 138}) scale(-1, 1)`} opacity={phase === 'biting' ? 0.92 : 0.45}>
-              <ellipse cx="0" cy="0" rx="28" ry="12" fill="#0c4a6e" />
-              <polygon points="-24,0 -40,-10 -36,0 -40,10" fill="#0c4a6e" />
+            <g transform={`translate(${phase === 'biting' ? bobX + 14 : 585}, ${phase === 'biting' ? 248 : 262})`}>
+              <g className={phase === 'biting' ? '' : 'et-fish-swim'} opacity={phase === 'biting' ? 0.78 : 0.36}>
+                <ellipse cx="0" cy="0" rx="44" ry="16" fill="#0c4a6e" />
+                <polygon points="36,0 60,-14 54,0 60,14" fill="#0c4a6e" />
+              </g>
             </g>
           )}
+
+          {/* Water Ripples & Splash Rings */}
+          {(phase === 'waiting' || phase === 'biting') && (
+            <g style={{ pointerEvents: 'none' }}>
+              <ellipse
+                cx={bobX}
+                cy={bobY + 4}
+                rx={phase === 'biting' ? 52 : (nibbleActive ? 38 : 28)}
+                ry={phase === 'biting' ? 14 : (nibbleActive ? 10 : 7)}
+                fill="none"
+                stroke="#ffffff"
+                strokeWidth="2.8"
+                opacity="0.85"
+              />
+              {splashKey > 0 && phase === 'biting' && (
+                <ellipse
+                  key={splashKey}
+                  cx={bobX}
+                  cy={bobY + 4}
+                  rx="36"
+                  ry="11"
+                  fill="none"
+                  stroke="#fef08a"
+                  strokeWidth="4"
+                  className="et-splash-ring"
+                />
+              )}
+            </g>
+          )}
+
+          {/* Bobbing Red & White Float */}
+          {phase !== 'idle' && phase !== 'result' && (
+            <g transform={`translate(${bobX}, ${bobY})`}>
+              <g className={phase === 'waiting' && !nibbleActive ? 'et-fish-bob' : ''}>
+                <circle cx="0" cy="0" r="11" fill="#ef4444" stroke="#4e342e" strokeWidth="2.6" />
+                <path d="M-11 0 A11 11 0 0 0 11 0 Z" fill="#fffdf7" stroke="#4e342e" strokeWidth="2.6" />
+                <rect x="-2" y="-18" width="4" height="8" rx="1.5" fill="#fde047" stroke="#4e342e" strokeWidth="1.5" />
+              </g>
+            </g>
+          )}
+
+          {/* Subtle Nibble Hint */}
+          {phase === 'waiting' && nibbleActive && (
+            <g transform={`translate(${bobX}, ${bobY - 40})`}>
+              <rect x="-46" y="-14" width="92" height="24" rx="12" fill="#e0f2fe" stroke="#0369a1" strokeWidth="2" />
+              <text x="0" y="3" textAnchor="middle" fontSize="11.5" fontWeight="900" fill="#0c4a6e">...táp nhẹ...</text>
+            </g>
+          )}
+
+          {/* Bite Callout */}
           {phase === 'biting' && (
-            <g transform="translate(310, 56)">
-              <rect x="-56" y="-17" width="112" height="32" rx="16" fill="#fde047" stroke="#4e342e" strokeWidth="2.5" />
-              <text x="0" y="4" textAnchor="middle" fontSize="14" fontWeight="900" fill="#4e342e">CẮN CÂU! KÉO!</text>
+            <g transform={`translate(${bobX}, 148)`}>
+              <rect x="-86" y="-22" width="172" height="38" rx="19" fill="#fde047" stroke="#4e342e" strokeWidth="3" />
+              <text x="0" y="3" textAnchor="middle" fontSize="16" fontWeight="900" fill="#4e342e">
+                {feedback === 'perfect' ? 'HOÀN HẢO!' : feedback === 'good' ? 'TRÚNG NHỊP!' : feedback === 'miss' ? 'DÂY CĂNG!' : 'CẮN CÂU! GIẬT!'}
+              </text>
             </g>
           )}
         </svg>
+
+        {/* Subtle Waiting Overlay Pill */}
+        {phase === 'waiting' && (
+          <div className="absolute top-3 left-3 px-3 py-1.5 rounded-full bg-[#fff9ec]/95 border-2 border-[#4e342e] text-xs font-extrabold shadow-sm">
+            {feedback === 'early'
+              ? 'Chưa cắn câu! Đợi phao chìm hẳn rồi hãy giật!'
+              : `Đang chờ cá cắn câu... (~${waitSecLabel}s)`}
+          </div>
+        )}
       </div>
 
       {errMsg && (
@@ -241,38 +438,67 @@ export default function EssayTownFishingModal({
         </div>
       )}
 
-      {/* Timing Bar while biting */}
-      {phase === 'biting' && activeCast?.fish && (
-        <div className="space-y-2.5">
-          <div className="relative h-9 rounded-full bg-slate-800 border-[3px] border-[#4e342e] overflow-hidden">
-            {/* Green catch zone */}
+      {/* Multi-Hit Tug-of-War Controls */}
+      {phase === 'biting' && fishMeta && (
+        <div className="p-3 rounded-2xl bg-[#fffdf7] border-2 border-[#4e342e]/30 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold">
+            <div className="flex items-center gap-2">
+              <span>Tiến độ kéo:</span>
+              <div className="flex items-center gap-1">
+                {Array.from({ length: hitsNeeded }).map((_, idx) => (
+                  <span
+                    key={idx}
+                    className={`w-5 h-2.5 rounded-full border border-[#4e342e] ${
+                      idx < hits ? 'bg-[#22c55e]' : 'bg-[#e5dcc5]'
+                    }`}
+                  />
+                ))}
+              </div>
+              <span className="tabular-nums text-[#166534]">{hits}/{hitsNeeded}</span>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <span className="px-2 py-0.5 rounded-full bg-[#fef0ca] border border-[#4e342e]/30 text-[11px]">
+                Độ giằng: <strong>{fishMeta.difficultyLabel || 'Vừa'}</strong>
+              </span>
+              <span className="inline-flex items-center gap-0.5" title="Độ bền dây câu">
+                {Array.from({ length: maxHearts }).map((_, idx) => (
+                  <Heart
+                    key={idx}
+                    className={`w-4 h-4 ${idx < heartsLeft ? 'text-rose-500 fill-rose-500' : 'text-stone-300'}`}
+                  />
+                ))}
+              </span>
+            </div>
+          </div>
+
+          <div className="relative h-9 rounded-full bg-slate-800 border-[3px] border-[#4e342e] overflow-hidden shadow-inner">
             <div
               className="absolute top-0 bottom-0 bg-emerald-400/90 border-x-2 border-emerald-900"
               style={{ left: `${zoneStart * 100}%`, width: `${zw * 100}%` }}
             />
-            {/* Gold perfect center */}
             <div
               className="absolute top-0 bottom-0 bg-yellow-300"
               style={{ left: `${perfectStart * 100}%`, width: `${perfectWidth * 100}%` }}
             />
-            {/* Moving hook cursor */}
             <div
-              className="absolute top-[-2px] bottom-[-2px] w-3 -ml-1.5 rounded-full bg-white border-[2.5px] border-[#4e342e] shadow-md"
+              className="absolute top-[-2px] bottom-[-2px] w-3.5 -ml-[7px] rounded-full bg-white border-[2.5px] border-[#4e342e] shadow-md"
               style={{ left: `${cursor * 100}%` }}
             />
           </div>
+
           <button
             type="button"
             disabled={busy}
-            onClick={doReel}
+            onClick={doPullHit}
             className="w-full py-3 rounded-2xl bg-[#f59e0b] hover:bg-amber-600 border-2 border-[#4e342e] text-white text-sm font-extrabold shadow-[0_3px_0_#4e342e]"
           >
-            Kéo cần ngay! (Phím Space)
+            Giật cần! ({hits}/{hitsNeeded}) · Phím Space
           </button>
         </div>
       )}
 
-      {/* Idle / Waiting CTA */}
+      {/* Idle / Casting / Waiting Actions */}
       {phase === 'idle' && (
         <button
           type="button"
@@ -280,40 +506,49 @@ export default function EssayTownFishingModal({
           onClick={startCast}
           className="w-full py-3 rounded-2xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-45 border-2 border-[#14532d] text-white text-sm font-extrabold shadow-[0_3px_0_#14532d]"
         >
-          {catchesToday >= maxCatches ? 'Hết lượt câu hôm nay' : 'Thả câu! (Phím Space)'}
+          {catchesToday >= maxCatches ? 'Hết lượt câu hôm nay' : 'Ném cần câu! (Phím Space)'}
         </button>
       )}
-      {phase === 'waiting' && (
-        <div className="py-3 rounded-2xl bg-[#fef0ca] border-2 border-[#4e342e]/30 text-center font-extrabold text-sm">
-          Đang chờ cá cắn câu... chuẩn bị bấm Space / Kéo cần!
+      {phase === 'casting' && (
+        <div className="py-3 rounded-2xl bg-[#e0f2fe] border-2 border-[#0369a1]/40 text-center font-extrabold text-sm text-[#0c4a6e]">
+          Đang ném dây câu ra giữa biển...
         </div>
       )}
+      {phase === 'waiting' && (
+        <button
+          type="button"
+          onClick={handleEarlyPull}
+          className="w-full py-3 rounded-2xl bg-[#fef0ca] hover:bg-[#fde68a] border-2 border-[#4e342e]/40 text-sm font-extrabold text-[#4e342e]"
+        >
+          Đợi phao chìm (5-10 giây)... đừng giật sớm!
+        </button>
+      )}
 
-      {/* Result Card */}
+      {/* Result Card with Watercolor Fish Sprite */}
       {phase === 'result' && result && (
         <div className={`p-4 rounded-2xl border-2 space-y-3 ${result.caught ? 'bg-[#dcfce7] border-[#16a34a]' : 'bg-[#fef3c7] border-[#d97706]'}`}>
           {result.caught ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-xl bg-white border-2 border-[#4e342e]/20">
-                  <FishIcon fishId={result.fish.id} size={58} />
+                <div className="p-2 rounded-2xl bg-white border-2 border-[#4e342e]/20 shadow-sm">
+                  <FishSprite fishId={result.fish.id} size={86} />
                 </div>
                 <div>
-                  <p className="font-extrabold text-sm text-[#14532d]">
-                    {result.hitQuality === 'perfect' ? 'XUẤT SẮC!' : 'TRÚNG RỒI!'} +{result.caughtQty} {result.fish.label}
+                  <p className="font-extrabold text-base text-[#14532d]">
+                    {result.hitQuality === 'perfect' ? 'XUẤT SẮC!' : 'BẮT ĐƯỢC RỒI!'} +{result.caughtQty} {result.fish.label}
                   </p>
                   <p className="text-[11px] font-bold text-[#166534]">
-                    {result.fish.rarityLabel} · Bán ngay: {result.fish.sellPrice} Xu/con (0 Xu tự động)
+                    {result.fish.rarityLabel} · Giá bán: {result.fish.sellPrice} Xu/con (0 Xu tự động)
                   </p>
                   <p className="text-[11px] text-[#5d4037]">
-                    Dùng làm nguyên liệu cho <strong>Quán Sushi &amp; Hải Sản</strong> hoặc <strong>Tàu Hàng Xuất Khẩu</strong>!
+                    Chế biến tại <strong>Quán Sushi &amp; Hải Sản</strong> hoặc <strong>Tàu Hàng Xuất Khẩu</strong>!
                   </p>
                 </div>
               </div>
             </div>
           ) : (
             <p className="font-extrabold text-sm text-[#92400e] text-center">
-              Trượt nhịp rồi! {result.fish.label} đã vùng khỏi lưỡi câu. Thử lại nhé!
+              Đứt dây rồi! {result.fish.label} khỏe quá đã thoát mất. Thử ném cần lại nhé!
             </p>
           )}
           <div className="flex flex-wrap gap-2">
@@ -323,7 +558,7 @@ export default function EssayTownFishingModal({
               onClick={startCast}
               className="flex-1 py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] disabled:opacity-45 border-2 border-[#14532d] text-white font-extrabold"
             >
-              Câu tiếp (Space)
+              Ném cần tiếp (Space)
             </button>
             {onOpenShop && (
               <button
@@ -338,7 +573,7 @@ export default function EssayTownFishingModal({
         </div>
       )}
 
-      {/* Recipe Hint */}
+      {/* Recipe Footer */}
       <div className="p-2.5 rounded-xl bg-[#fffdf7] border border-[#4e342e]/20 text-[11px] font-semibold text-[#5d4037] flex flex-wrap gap-x-4 gap-y-1">
         <span><strong>Tàu Hàng Xuất Khẩu:</strong> 2x Cá Thu Tươi → Thùng Cá Xuất Khẩu (72 Xu)</span>
         <span><strong>Quán Sushi &amp; Hải Sản:</strong> 2x Cá Hồi Đại Dương → Khay Sushi Cá Hồi (88 Xu)</span>
