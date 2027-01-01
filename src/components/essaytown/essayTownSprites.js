@@ -35,7 +35,7 @@ export const ESSAY_TOWN_PALETTE = {
   shadow: 'rgba(78, 52, 46, 0.24)'
 };
 
-export const ESSAY_TOWN_ASSET_VER = '20260420v4';
+export const ESSAY_TOWN_ASSET_VER = '20260420v5';
 
 const RAW_ESSAY_TOWN_SPRITES = {
   // Full-bleed sunlit watercolor themed zone map backdrops

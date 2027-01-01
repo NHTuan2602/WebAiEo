@@ -26,7 +26,9 @@ import {
   ESSAY_TOWN_RESIDENTS,
   ESSAY_TOWN_STARTER_HOUSES,
   ESSAY_TOWN_ZONES,
-  formatBuildDuration
+  formatBuildDuration,
+  snapEssayTownCoord,
+  validateEssayTownPlacement
 } from '../src/constants/essayTownData.js';
 
 function makeScryptHash(rawPassword) {
@@ -1202,6 +1204,19 @@ test('EssayTown v3: 50 Energy regen, gathering, Cafe items, tiered crop timers, 
     assert.equal(lib.json.stats.totalTown1Essays, 15);
     assert.ok(lib.json.stats.translatedSentencesCount >= 1);
     assert.ok(lib.json.stats.totalWordsWritten > 5);
+    const e1Lib = lib.json.essays.find(e => e.id === 'z1_e01_education');
+    const s1Lib = e1Lib.sentences.find(s => s.id === 'e01_s1');
+    const s2Lib = e1Lib.sentences.find(s => s.id === 'e01_s2');
+    assert.equal(s1Lib.modelUnlocked, true, 'Scored >= 7/10 sentence should unlock its modelEn');
+    assert.ok(s1Lib.modelEn.length > 10);
+    assert.equal(s2Lib.modelUnlocked, false, 'Unanswered sentence must NOT unlock modelEn');
+    assert.equal(s2Lib.modelEn, '', 'Unanswered sentence modelEn must be masked');
+    assert.equal(e1Lib.paragraphs[0].modelText.includes(ESSAY_TOWN_ESSAYS[0].sentences[1].modelEn), false, 'Paragraph modelText must NOT leak unanswered sentence');
+    const e2Lib = lib.json.essays.find(e => e.id === 'z1_e02_environment');
+    if (e2Lib && !e2Lib.unlocked) {
+      assert.equal(e2Lib.sentences[0].modelEn, '');
+      assert.equal(e2Lib.sentences[0].vi, '');
+    }
 
     const travelBlocked = await httpJson(srv.baseUrl, '/api/sync/essaytown/travel', {
       method: 'POST', cookie: staffCookie, body: { targetZoneId: 'zone_2' }
@@ -1507,6 +1522,54 @@ test('EssayTown lock sync: admin config toggle bumps liveVersion/ETag immediatel
     assert.match(essayTownSrc, /data-testid="essaytown-reset-lv1-btn"/);
     assert.match(essayTownSrc, /bottom-\[56px\] left-3/);
     assert.match(essayTownSrc, /ESSAYTOWN_LOCKED[\s\S]{0,120}onStudentAccessChangedRef\.current\?\.\(false\)/);
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test('EssayTown isometric plot lattice snapping & seamless 4x3 unlock_all grid', async () => {
+  const anchor = { x: 272, y: 484 };
+  const flushSE = snapEssayTownCoord(272 + 56 + 10, 484 + 30 - 6, true, anchor);
+  assert.deepEqual(flushSE, { x: 328, y: 514 });
+  const flushSW = snapEssayTownCoord(272 - 56 - 8, 484 + 30 + 5, true, anchor);
+  assert.deepEqual(flushSW, { x: 216, y: 514 });
+  const flushNE = snapEssayTownCoord(272 + 56 + 5, 484 - 30 + 4, true, anchor);
+  assert.deepEqual(flushNE, { x: 328, y: 454 });
+  const flushNW = snapEssayTownCoord(272 - 56 - 5, 484 - 30 - 4, true, anchor);
+  assert.deepEqual(flushNW, { x: 216, y: 454 });
+
+  const srv = await createTestServer({ studentAccess: false });
+  try {
+    const adminCookie = await loginAs(srv.baseUrl, 'tuanpro123s', 'adminpass123');
+    const res = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/sandbox', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { action: 'unlock_all' }
+    });
+    assert.equal(res.status, 200);
+    const z1Plots = (res.json.profile.plots || []).filter(p => (p.zoneId || 'zone_1') === 'zone_1');
+    assert.equal(z1Plots.length, 12);
+    for (const p of z1Plots) {
+      const dx = p.x - anchor.x;
+      const dy = p.y - anchor.y;
+      assert.equal(Math.abs(dx % 56), 0, `Plot ${p.id} x=${p.x} off 56px lattice`);
+      assert.equal(Math.abs(dy % 30), 0, `Plot ${p.id} y=${p.y} off 30px lattice`);
+      const ux = dx / 56;
+      const uy = dy / 30;
+      assert.equal(Math.abs((ux + uy) % 2), 0, `Plot ${p.id} (${p.x},${p.y}) not flush on diamond lattice`);
+      const check = validateEssayTownPlacement({
+        zoneId: 'zone_1',
+        kind: 'plot',
+        id: ESSAY_TOWN_PLOT_ITEM.id,
+        x: p.x,
+        y: p.y,
+        w: ESSAY_TOWN_PLOT_ITEM.w,
+        h: ESSAY_TOWN_PLOT_ITEM.h,
+        profile: res.json.profile,
+        excludeKey: p.id
+      });
+      assert.equal(check.ok, true, `Plot ${p.id} failed validation: ${check.reason}`);
+    }
   } finally {
     await srv.cleanup();
   }

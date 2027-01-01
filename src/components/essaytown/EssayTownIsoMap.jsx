@@ -1376,7 +1376,7 @@ export default function EssayTownIsoMap({
       if (!pl.seedId || Number(pl.readyAtMs || 0) > effectiveNow || Number(pl.readyBuildAtMs || 0) > effectiveNow) continue;
       const cx = pl.x + pw / 2;
       const cy = pl.y + ph / 2;
-      if (Math.abs(worldX - cx) / 68 + Math.abs(worldY - cy) / 44 <= 1.05) {
+      if (Math.abs(worldX - cx) / 60 + Math.abs(worldY - cy) / 34 <= 1.05) {
         harvestedInSweepRef.current.add(pl.id);
         onHarvestPlot?.(pl.id, cx, pl.y - 6);
         triggerSickleSlashFx(cx, cy - 8);
@@ -1427,11 +1427,21 @@ export default function EssayTownIsoMap({
   const isPlacingFactory = Boolean(placingMeta?.isFactory);
   const isPlacingResident = Boolean(placingMeta?.isResident);
 
+  const getPlotSnapAnchor = useCallback((excludePlotId = '') => {
+    const firstOther = zonePlots.find(p => p.id !== excludePlotId);
+    if (firstOther && Number.isFinite(Number(firstOther.x)) && Number.isFinite(Number(firstOther.y))) {
+      return { x: Number(firstOther.x), y: Number(firstOther.y) };
+    }
+    return { x: 272, y: 484 };
+  }, [zonePlots]);
+
   const placingPlacement = useMemo(() => {
     if (!placingItemId || !placingMeta) return null;
     const rawX = Math.round(ghostWorldPos.x - (placingMeta.w || 120) / 2);
     const rawY = Math.round(ghostWorldPos.y - (placingMeta.h || 90) / 2);
-    const coords = snapEnabled ? snapEssayTownCoord(rawX, rawY, isPlacingPlot) : { x: rawX, y: rawY };
+    const coords = snapEnabled
+      ? snapEssayTownCoord(rawX, rawY, isPlacingPlot, isPlacingPlot ? getPlotSnapAnchor() : null)
+      : { x: rawX, y: rawY };
     const check = validateEssayTownPlacement({
       zoneId: viewedZoneId,
       kind: isPlacingPlot ? 'plot' : isPlacingFactory ? 'building' : isPlacingResident ? 'resident' : 'placed',
@@ -1443,7 +1453,7 @@ export default function EssayTownIsoMap({
       profile: town
     });
     return { ...coords, w: placingMeta.w || 120, h: placingMeta.h || 90, ...check };
-  }, [placingItemId, placingMeta, ghostWorldPos, snapEnabled, isPlacingPlot, isPlacingFactory, isPlacingResident, viewedZoneId, town]);
+  }, [placingItemId, placingMeta, ghostWorldPos, snapEnabled, isPlacingPlot, isPlacingFactory, isPlacingResident, viewedZoneId, town, getPlotSnapAnchor]);
 
   const startMovingEntity = (e, kind, id, w, h, curX, curY, itemId = '', label = '') => {
     if (!moveMode || isVisitMode || isViewedZoneLocked) return false;
@@ -1518,7 +1528,9 @@ export default function EssayTownIsoMap({
       const world = clientToWorld(e.clientX, e.clientY);
       const rawX = Math.round(world.x - cur.w / 2);
       const rawY = Math.round(world.y - cur.h / 2);
-      const coords = snapEnabled ? snapEssayTownCoord(rawX, rawY, cur.kind === 'plot') : { x: rawX, y: rawY };
+      const coords = snapEnabled
+        ? snapEssayTownCoord(rawX, rawY, cur.kind === 'plot', cur.kind === 'plot' ? getPlotSnapAnchor(cur.id) : null)
+        : { x: rawX, y: rawY };
       const check = validateEssayTownPlacement({
         zoneId: viewedZoneId,
         kind: cur.kind,
@@ -1806,40 +1818,34 @@ export default function EssayTownIsoMap({
         onMouseLeave={hideTip}
       >
         {moveMode && (
-          <rect
-            x={px - 2}
-            y={py - 2}
-            width={pw + 4}
-            height={ph + 4}
-            rx="12"
+          <polygon
+            points={`${px + pw / 2},${py} ${px + pw},${py + ph / 2} ${px + pw / 2},${py + ph} ${px},${py + ph / 2}`}
             fill={isMovingThis && !movingTarget.valid ? '#ef4444' : (selectedEdit?.id === plot.id ? '#fde047' : '#38bdf8')}
             opacity={selectedEdit?.id === plot.id ? 0.34 : 0.22}
             stroke={isMovingThis && !movingTarget.valid ? '#dc2626' : (selectedEdit?.id === plot.id ? '#d97706' : '#0284c7')}
             strokeWidth={selectedEdit?.id === plot.id ? 4 : 3}
             strokeDasharray="6 4"
+            strokeLinejoin="round"
           />
         )}
         {tutorialTarget === plot.id && !moveMode && (
-          <rect
-            x={px - 6}
-            y={py - 6}
-            width={pw + 12}
-            height={ph + 12}
-            rx="14"
+          <polygon
+            points={`${px + pw / 2},${py - 4} ${px + pw + 6},${py + ph / 2} ${px + pw / 2},${py + ph + 4} ${px - 6},${py + ph / 2}`}
             fill="#fde047"
             opacity="0.32"
             stroke="#d97706"
             strokeWidth="4"
+            strokeLinejoin="round"
             className="et-pulse-ring"
           />
         )}
         <FlipWrap flipped={Boolean(plot.flip)} cx={px + pw / 2}>
           <IsoSpriteOrFallback
             spriteKey={sprite}
-            x={px - 2}
-            y={py - 18}
-            width={pw + 4}
-            height={ph + 19}
+            x={px - 1}
+            y={py - 12.2}
+            width={pw + 2}
+            height={73.5}
             opacity={isBuilding ? 0.65 : 1}
             preserveAspectRatio="none"
           />
@@ -2215,10 +2221,18 @@ export default function EssayTownIsoMap({
             );
           })}
 
-          {/* Crop Plots */}
-          {zoneManifest.allowsPlots !== false && zonePlots.map(renderInteractivePlot)}
+          {/* Crop Plots (sorted back-to-front so tall crops layer cleanly behind front plots) */}
+          {zoneManifest.allowsPlots !== false && [...zonePlots]
+            .sort((a, b) => {
+              const ay = movingTarget && movingTarget.kind === 'plot' && movingTarget.id === a.id ? movingTarget.y : a.y;
+              const by = movingTarget && movingTarget.kind === 'plot' && movingTarget.id === b.id ? movingTarget.y : b.y;
+              const ax = movingTarget && movingTarget.kind === 'plot' && movingTarget.id === a.id ? movingTarget.x : a.x;
+              const bx = movingTarget && movingTarget.kind === 'plot' && movingTarget.id === b.id ? movingTarget.x : b.x;
+              return (ay - by) || (ax - bx);
+            })
+            .map(renderInteractivePlot)}
           {zoneManifest.allowsPlots !== false && (zonePlots.some(p => Boolean(p.seedId)) || unlockedFactories.size > 0) && zonePlots.length > 0 && (
-            <CropWateringActionFx x={Math.min(485, zonePlots[0].x + 175)} y={zonePlots[0].y + 4} />
+            <CropWateringActionFx x={Math.min(475, zonePlots[0].x + 150)} y={zonePlots[0].y - 12} />
           )}
 
           {/* Animal Farms / Pastures */}
@@ -2384,26 +2398,80 @@ export default function EssayTownIsoMap({
         <g data-layer="PlacementGhostLayer" style={{ pointerEvents: 'none' }}>
           {placingItemId && placingPlacement && !isViewedZoneLocked && (
             <g>
-              <rect
-                x={placingPlacement.x - 4}
-                y={placingPlacement.y - 4}
-                width={placingPlacement.w + 8}
-                height={placingPlacement.h + 8}
-                rx="14"
-                fill={placingPlacement.ok ? '#22c55e' : '#ef4444'}
-                opacity="0.28"
-                stroke={placingPlacement.ok ? '#15803d' : '#b91c1c'}
-                strokeWidth="3.5"
-                strokeDasharray="10 6"
-              />
+              {isPlacingPlot && snapEnabled && (() => {
+                const pw = ESSAY_TOWN_PLOT_ITEM.w;
+                const ph = ESSAY_TOWN_PLOT_ITEM.h;
+                const seen = new Set();
+                const guides = [];
+                const dirs = [[56, 30], [-56, 30], [56, -30], [-56, -30]];
+                for (const pl of zonePlots) {
+                  for (const [dx, dy] of dirs) {
+                    const gx = pl.x + dx;
+                    const gy = pl.y + dy;
+                    const key = `${gx},${gy}`;
+                    if (seen.has(key)) continue;
+                    seen.add(key);
+                    if (gx === placingPlacement.x && gy === placingPlacement.y) continue;
+                    const check = validateEssayTownPlacement({
+                      zoneId: viewedZoneId,
+                      kind: 'plot',
+                      id: ESSAY_TOWN_PLOT_ITEM.id,
+                      x: gx,
+                      y: gy,
+                      w: pw,
+                      h: ph,
+                      profile: town
+                    });
+                    if (!check.ok) continue;
+                    guides.push({ key, x: gx, y: gy });
+                  }
+                }
+                return guides.map(g => (
+                  <polygon
+                    key={g.key}
+                    points={`${g.x + pw / 2},${g.y} ${g.x + pw},${g.y + ph / 2} ${g.x + pw / 2},${g.y + ph} ${g.x},${g.y + ph / 2}`}
+                    fill="#fef08a"
+                    fillOpacity="0.16"
+                    stroke="#fef08a"
+                    strokeWidth="2"
+                    strokeDasharray="6 4"
+                    strokeLinejoin="round"
+                  />
+                ));
+              })()}
+              {isPlacingPlot ? (
+                <polygon
+                  points={`${placingPlacement.x + placingPlacement.w / 2},${placingPlacement.y} ${placingPlacement.x + placingPlacement.w},${placingPlacement.y + placingPlacement.h / 2} ${placingPlacement.x + placingPlacement.w / 2},${placingPlacement.y + placingPlacement.h} ${placingPlacement.x},${placingPlacement.y + placingPlacement.h / 2}`}
+                  fill={placingPlacement.ok ? '#22c55e' : '#ef4444'}
+                  opacity="0.28"
+                  stroke={placingPlacement.ok ? '#15803d' : '#b91c1c'}
+                  strokeWidth="3.5"
+                  strokeDasharray="8 5"
+                  strokeLinejoin="round"
+                />
+              ) : (
+                <rect
+                  x={placingPlacement.x - 4}
+                  y={placingPlacement.y - 4}
+                  width={placingPlacement.w + 8}
+                  height={placingPlacement.h + 8}
+                  rx="14"
+                  fill={placingPlacement.ok ? '#22c55e' : '#ef4444'}
+                  opacity="0.28"
+                  stroke={placingPlacement.ok ? '#15803d' : '#b91c1c'}
+                  strokeWidth="3.5"
+                  strokeDasharray="10 6"
+                />
+              )}
               <FlipWrap flipped={placeFlipped} cx={placingPlacement.x + placingPlacement.w / 2}>
                 <IsoSpriteOrFallback
                   spriteKey={placingMeta?.sprite || placingItemId}
-                  x={placingPlacement.x}
-                  y={placingPlacement.y}
-                  width={placingPlacement.w}
-                  height={placingPlacement.h}
+                  x={isPlacingPlot ? placingPlacement.x - 1 : placingPlacement.x}
+                  y={isPlacingPlot ? placingPlacement.y - 12.2 : placingPlacement.y}
+                  width={isPlacingPlot ? placingPlacement.w + 2 : placingPlacement.w}
+                  height={isPlacingPlot ? 73.5 : placingPlacement.h}
                   opacity={placingPlacement.ok ? 0.85 : 0.45}
+                  preserveAspectRatio={isPlacingPlot ? 'none' : 'xMidYMid meet'}
                 />
               </FlipWrap>
             </g>
@@ -2518,7 +2586,7 @@ export default function EssayTownIsoMap({
             }}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#fff9ec] hover:bg-amber-200 border border-[#92400e] text-[11px]"
           >
-            Xong
+            Done
           </button>
         </div>
       )}
@@ -2547,7 +2615,7 @@ export default function EssayTownIsoMap({
             }`}
             title="Flip left / right (R key)"
           >
-            <RotateCw className="w-3 h-3" /> Xoay
+            <RotateCw className="w-3 h-3" /> Flip
           </button>
           <button
             type="button"
@@ -2582,7 +2650,7 @@ export default function EssayTownIsoMap({
             }`}
             title="Flip left / right (R key)"
           >
-            <RotateCw className="w-3 h-3" /> Xoay
+            <RotateCw className="w-3 h-3" /> Flip
           </button>
           <button
             type="button"
@@ -2619,7 +2687,7 @@ export default function EssayTownIsoMap({
             onClick={onToggleMoveMode}
             className="px-2.5 py-1 rounded-xl bg-white border border-[#0369a1]"
           >
-            Xong
+            Done
           </button>
         </div>
       )}
@@ -2895,7 +2963,7 @@ export default function EssayTownIsoMap({
             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#fef08a] hover:bg-yellow-300 border border-[#4e342e]"
             title="Flip horizontally (R key)"
           >
-            <RotateCw className="w-3.5 h-3.5" /> Xoay
+            <RotateCw className="w-3.5 h-3.5" /> Flip
           </button>
           {(selectedEdit.kind === 'plot' || selectedEdit.kind === 'placed' || selectedEdit.kind === 'building' || selectedEdit.kind === 'resident') && (
             <button

@@ -778,15 +778,25 @@ function buildLibraryPayload(essays, profile) {
 
   const essayItems = essays.map(essay => {
     const sectionsMap = new Map();
+    const rawSentences = essay.sentences || [];
+    const unlocked = unlockedSet.has(essay.id);
     let scoredCount = 0;
     let essayScoreSum = 0;
     let essayWords = 0;
-    const sentenceRows = (essay.sentences || []).map(s => {
+    for (const s of rawSentences) {
+      const sc = Number(profile?.sentenceScores?.[s.id] || 0);
+      if (sc > 0) scoredCount += 1;
+    }
+    const completed = completedSet.has(essay.id) || (rawSentences.length > 0 && scoredCount === rawSentences.length);
+    const sentenceRows = rawSentences.map(s => {
       const score = Number(profile?.sentenceScores?.[s.id] || 0);
       const studentText = String(profile?.sentenceTexts?.[s.id] || '').trim();
       const words = studentText ? studentText.split(/\s+/).filter(Boolean).length : 0;
+      const hints = Array.isArray(profile?.hintsUnlocked?.[s.id]) ? profile.hintsUnlocked[s.id] : [];
+      const modelUnlocked = unlocked && (completed || score >= 7 || hints.includes('model'));
+      const safeModelEn = modelUnlocked ? s.modelEn : '';
+      const safeVi = unlocked ? s.vi : '';
       if (score > 0) {
-        scoredCount += 1;
         essayScoreSum += score;
         translatedSentencesCount += 1;
         scoreSum += score;
@@ -807,25 +817,29 @@ function buildLibraryPayload(essays, profile) {
         order: s.order,
         score,
         studentText,
-        modelEn: s.modelEn,
-        vi: s.vi
+        modelEn: safeModelEn,
+        modelUnlocked,
+        vi: safeVi
       });
       return {
         id: s.id,
         order: s.order,
         section: secKey,
-        vi: s.vi,
+        vi: safeVi,
         studentText,
-        modelEn: s.modelEn,
+        modelEn: safeModelEn,
+        modelUnlocked,
         score,
-        canPolish: score < 10
+        canPolish: unlocked && score < 10
       };
     });
 
     const paragraphs = Array.from(sectionsMap.entries()).map(([section, items]) => ({
       section,
       studentText: items.map(it => it.studentText).filter(Boolean).join(' '),
-      modelText: items.map(it => it.modelEn).filter(Boolean).join(' ')
+      modelText: items.filter(it => it.modelUnlocked).map(it => it.modelEn).filter(Boolean).join(' '),
+      modelUnlockedCount: items.filter(it => it.modelUnlocked).length,
+      totalCount: items.length
     }));
 
     return {
@@ -835,9 +849,10 @@ function buildLibraryPayload(essays, profile) {
       topic: essay.topic,
       title: essay.title,
       shortTitle: essay.shortTitle,
-      unlocked: unlockedSet.has(essay.id),
-      completed: completedSet.has(essay.id) || (sentenceRows.length > 0 && scoredCount === sentenceRows.length),
+      unlocked,
+      completed,
       scoredCount,
+      modelUnlockedCount: sentenceRows.filter(r => r.modelUnlocked).length,
       totalSentences: sentenceRows.length,
       avgScore: scoredCount > 0 ? Number((essayScoreSum / scoredCount).toFixed(1)) : 0,
       wordCount: essayWords,
@@ -1530,24 +1545,24 @@ export async function handleEssayTownRequest({
         ensureZoneStarterPlots(profile, 'zone_2');
         ensureZoneStarterPlots(profile, 'zone_4');
         const now = Date.now();
-        // Clean 3x4 isometric crop diamond centered strictly inside the dirt-road farm loop
+        // Exact seamless 4x3 isometric diamond grid matched to map road angle (basis +56,+30 and -56,+30, anchored on (272,484))
         const showcaseZ1Plots = [
-          { id: 'plot_1', zoneId: 'zone_1', x: 248, y: 398, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_2', zoneId: 'zone_1', x: 312, y: 434, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_3', zoneId: 'zone_1', x: 376, y: 470, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_4', zoneId: 'zone_1', x: 186, y: 434, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_5', zoneId: 'zone_1', x: 250, y: 470, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_6', zoneId: 'zone_1', x: 314, y: 506, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_7', zoneId: 'zone_1', x: 124, y: 470, seedId: 'tomato', plantedAtMs: now - 200000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_8', zoneId: 'zone_1', x: 188, y: 506, seedId: 'tomato', plantedAtMs: now - 200000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_9', zoneId: 'zone_1', x: 252, y: 542, seedId: 'carrot', plantedAtMs: now - 350000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_10', zoneId: 'zone_1', x: 62, y: 506, seedId: 'carrot', plantedAtMs: now - 350000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_11', zoneId: 'zone_1', x: 126, y: 542, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-          { id: 'plot_12', zoneId: 'zone_1', x: 190, y: 578, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+          { id: 'plot_1', zoneId: 'zone_1', x: 272, y: 424, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_2', zoneId: 'zone_1', x: 328, y: 454, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_3', zoneId: 'zone_1', x: 384, y: 484, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_4', zoneId: 'zone_1', x: 440, y: 514, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_5', zoneId: 'zone_1', x: 216, y: 454, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_6', zoneId: 'zone_1', x: 272, y: 484, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_7', zoneId: 'zone_1', x: 328, y: 514, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_8', zoneId: 'zone_1', x: 384, y: 544, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_9', zoneId: 'zone_1', x: 160, y: 484, seedId: 'tomato', plantedAtMs: now - 200000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_10', zoneId: 'zone_1', x: 216, y: 514, seedId: 'tomato', plantedAtMs: now - 200000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_11', zoneId: 'zone_1', x: 272, y: 544, seedId: 'carrot', plantedAtMs: now - 350000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_12', zoneId: 'zone_1', x: 328, y: 574, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
         ];
         const z2Plots = (profile.plots || []).filter(p => (p.zoneId || 'zone_1') === 'zone_2');
         if (!z2Plots.some(p => p.id === 'z2_plot_2')) {
-          z2Plots.push({ id: 'z2_plot_2', zoneId: 'zone_2', x: 312, y: 434, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 });
+          z2Plots.push({ id: 'z2_plot_2', zoneId: 'zone_2', x: 328, y: 514, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 });
         }
         profile.plots = [...showcaseZ1Plots, ...z2Plots].slice(0, 24);
         profile.pastureJobs = {
@@ -1560,7 +1575,7 @@ export async function handleEssayTownRequest({
         const qaShowcaseItems = [
           { uid: 'qa_z1_wind', itemId: 'deco_windmill', zoneId: 'zone_1', x: 1410, y: 792, readyBuildAtMs: 0 },
           { uid: 'qa_z1_fount', itemId: 'deco_fountain', zoneId: 'zone_1', x: 485, y: 695, readyBuildAtMs: 0 },
-          { uid: 'qa_z1_flow', itemId: 'deco_flower_bed', zoneId: 'zone_1', x: 730, y: 245, readyBuildAtMs: 0 },
+          { uid: 'qa_z1_flow', itemId: 'deco_flower_bed', zoneId: 'zone_1', x: 405, y: 695, readyBuildAtMs: 0 },
           { uid: 'qa_z1_bench', itemId: 'deco_wooden_bench', zoneId: 'zone_1', x: 1225, y: 652, readyBuildAtMs: 0 },
           { uid: 'qa_z2_wind', itemId: 'deco_windmill', zoneId: 'zone_2', x: 1410, y: 792, readyBuildAtMs: 0 },
           { uid: 'qa_z2_gaz', itemId: 'deco_picnic_gazebo', zoneId: 'zone_2', x: 640, y: 555, readyBuildAtMs: 0 },
@@ -3826,18 +3841,18 @@ export async function handleEssayTownRequest({
         profile.inventory.sugarcane = Math.max(Number(profile.inventory.sugarcane || 0), 20);
         profile.inventory.cacao = Math.max(Number(profile.inventory.cacao || 0), 20);
         profile.plots = [
-          { id: 'plot_1', zoneId: 'zone_1', x: 256, y: 620, seedId: 'tomato', plantedAtMs: now - 200000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_2', zoneId: 'zone_1', x: 320, y: 420, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_3', zoneId: 'zone_1', x: 384, y: 460, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_4', zoneId: 'zone_1', x: 256, y: 460, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_5', zoneId: 'zone_1', x: 320, y: 500, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_6', zoneId: 'zone_1', x: 192, y: 500, seedId: 'carrot', plantedAtMs: now - 350000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_7', zoneId: 'zone_1', x: 256, y: 540, seedId: 'carrot', plantedAtMs: now - 350000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_8', zoneId: 'zone_1', x: 320, y: 580, seedId: 'sugarcane', plantedAtMs: now - 950000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_9', zoneId: 'zone_1', x: 128, y: 540, seedId: 'tomato', plantedAtMs: now - 200000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_10', zoneId: 'zone_1', x: 192, y: 580, seedId: 'tomato', plantedAtMs: now - 200000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
-          { id: 'plot_11', zoneId: 'zone_1', x: 192, y: 660, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
-          { id: 'plot_12', zoneId: 'zone_1', x: 256, y: 700, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+          { id: 'plot_1', zoneId: 'zone_1', x: 272, y: 424, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_2', zoneId: 'zone_1', x: 328, y: 454, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_3', zoneId: 'zone_1', x: 384, y: 484, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_4', zoneId: 'zone_1', x: 440, y: 514, seedId: 'wheat', plantedAtMs: now - 60000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_5', zoneId: 'zone_1', x: 216, y: 454, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_6', zoneId: 'zone_1', x: 272, y: 484, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_7', zoneId: 'zone_1', x: 328, y: 514, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_8', zoneId: 'zone_1', x: 384, y: 544, seedId: 'corn', plantedAtMs: now - 90000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_9', zoneId: 'zone_1', x: 160, y: 484, seedId: 'tomato', plantedAtMs: now - 200000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_10', zoneId: 'zone_1', x: 216, y: 514, seedId: 'tomato', plantedAtMs: now - 200000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_11', zoneId: 'zone_1', x: 272, y: 544, seedId: 'carrot', plantedAtMs: now - 350000, readyAtMs: now - 1000, readyBuildAtMs: 0 },
+          { id: 'plot_12', zoneId: 'zone_1', x: 328, y: 574, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
         ];
         profile.consumables = { ...(profile.consumables || {}), energy_drink: 3, berry_snack: 3, speed_fertilizer: 5, expansion_coupon: 2 };
         for (const b of ESSAY_TOWN_BUILDINGS) {

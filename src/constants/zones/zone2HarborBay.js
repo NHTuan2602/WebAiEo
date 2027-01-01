@@ -73,7 +73,7 @@ export const ZONE_2_HARBOR_BAY = {
       h: 140
     },
     plots: [
-      { id: 'z2_plot_1', zoneId: 'zone_2', x: 256, y: 480, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+      { id: 'z2_plot_1', zoneId: 'zone_2', x: 272, y: 484, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
     ]
   },
   landmarks: [

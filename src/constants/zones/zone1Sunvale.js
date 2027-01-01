@@ -90,7 +90,7 @@ export const ZONE_1_SUNVALE = {
       h: 140
     },
     plots: [
-      { id: 'plot_1', zoneId: 'zone_1', x: 256, y: 480, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+      { id: 'plot_1', zoneId: 'zone_1', x: 272, y: 484, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
     ]
   },
   landmarks: [

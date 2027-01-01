@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Award, BookOpen, CheckCircle2, FileText, Loader2, PenLine, Sparkles, X } from 'lucide-react';
+import { Award, BookOpen, CheckCircle2, FileText, Loader2, Lock, PenLine, Sparkles, X } from 'lucide-react';
 
 // ==========================================
 // ESSAYTOWN v3 TOWN LIBRARY MODAL (100% ENGLISH UI)
@@ -181,71 +181,103 @@ export default function EssayTownLibraryModal({
                     </div>
 
                     {/* Side-by-Side Assembled Essay */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="p-3 rounded-2xl bg-white border-2 border-[#4e342e]/20 space-y-2">
-                        <p className="text-xs font-extrabold text-[#075985] flex items-center gap-1">
-                          <PenLine className="w-3.5 h-3.5" /> Your Assembled Essay
+                    {!active.unlocked ? (
+                      <div className="p-6 rounded-2xl bg-[#fef3c7]/60 border-2 border-dashed border-[#d97706]/50 text-center space-y-2">
+                        <Lock className="w-6 h-6 mx-auto text-[#92400e]" />
+                        <p className="text-xs font-extrabold text-[#92400e]">Essay Locked</p>
+                        <p className="text-xs text-[#6d4c41]">
+                          Unlock this essay in EssayTown to view prompts and review your writing.
                         </p>
-                        {active.paragraphs.map(p => (
-                          <div key={p.section} className="space-y-0.5">
-                            <p className="text-[10px] font-extrabold uppercase text-[#92400e]">{p.section}</p>
-                            <p className="text-xs leading-relaxed text-[#4e342e]">
-                              {p.studentText || <span className="italic text-[#a8a29e]">Not translated yet.</span>}
-                            </p>
-                          </div>
-                        ))}
                       </div>
-                      <div className="p-3 rounded-2xl bg-[#f0fdf4] border-2 border-[#16a34a]/30 space-y-2">
-                        <p className="text-xs font-extrabold text-[#166534] flex items-center gap-1">
-                          <Sparkles className="w-3.5 h-3.5" /> Model Band 9.0 Essay
-                        </p>
-                        {active.paragraphs.map(p => (
-                          <div key={p.section} className="space-y-0.5">
-                            <p className="text-[10px] font-extrabold uppercase text-[#166534]">{p.section}</p>
-                            <p className="text-xs leading-relaxed text-[#14532d]">{p.modelText}</p>
-                          </div>
-                        ))}
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="p-3 rounded-2xl bg-white border-2 border-[#4e342e]/20 space-y-2">
+                          <p className="text-xs font-extrabold text-[#075985] flex items-center gap-1">
+                            <PenLine className="w-3.5 h-3.5" /> Your Assembled Essay
+                          </p>
+                          {active.paragraphs.map(p => (
+                            <div key={p.section} className="space-y-0.5">
+                              <p className="text-[10px] font-extrabold uppercase text-[#92400e]">{p.section}</p>
+                              <p className="text-xs leading-relaxed text-[#4e342e]">
+                                {p.studentText || <span className="italic text-[#a8a29e]">Not translated yet.</span>}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="p-3 rounded-2xl bg-[#f0fdf4] border-2 border-[#16a34a]/30 space-y-2">
+                          <p className="text-xs font-extrabold text-[#166534] flex items-center gap-1">
+                            <Sparkles className="w-3.5 h-3.5" /> Model Band 9.0 Essay
+                          </p>
+                          {active.modelUnlockedCount === 0 ? (
+                            <div className="p-3 rounded-xl bg-white/80 border border-dashed border-[#16a34a]/40 text-xs text-[#6d4c41] flex items-start gap-2">
+                              <Lock className="w-4 h-4 text-[#166534] shrink-0 mt-0.5" />
+                              <span>Complete this essay (or score 7+/10 on a sentence) to unlock the Band 9.0 model reference.</span>
+                            </div>
+                          ) : (
+                            active.paragraphs.map(p => (
+                              <div key={p.section} className="space-y-0.5">
+                                <p className="text-[10px] font-extrabold uppercase text-[#166534]">{p.section}</p>
+                                {p.modelText ? (
+                                  <>
+                                    <p className="text-xs leading-relaxed text-[#14532d]">{p.modelText}</p>
+                                    {p.modelUnlockedCount < p.totalCount && (
+                                      <p className="text-[10px] italic text-[#6d4c41]">
+                                        {p.totalCount - p.modelUnlockedCount} sentence(s) in this section still locked.
+                                      </p>
+                                    )}
+                                  </>
+                                ) : (
+                                  <p className="text-xs italic text-[#6d4c41] inline-flex items-center gap-1">
+                                    <Lock className="w-3 h-3 shrink-0" /> Complete sentences (7+/10) to unlock model.
+                                  </p>
+                                )}
+                              </div>
+                            ))
+                          )}
+                        </div>
                       </div>
-                    </div>
+                    )}
 
                     {/* Per-Sentence Polish List */}
-                    <div className="space-y-2">
-                      <h4 className="text-xs font-extrabold uppercase tracking-wide text-[#6d4c41]">Sentence Breakdown &amp; Polish</h4>
-                      {active.sentences.map(s => (
-                        <div
-                          key={s.id}
-                          className="p-2.5 rounded-xl bg-white border border-[#4e342e]/20 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0 flex-1 space-y-0.5">
-                            <p className="text-[11px] font-bold text-[#6d4c41]">
-                              #{s.order} ({s.section}) - {s.vi}
-                            </p>
-                            <p className="text-xs font-semibold text-[#4e342e] truncate">
-                              {s.studentText || 'No submission yet'}
-                            </p>
+                    {active.unlocked && (
+                      <div className="space-y-2">
+                        <h4 className="text-xs font-extrabold uppercase tracking-wide text-[#6d4c41]">Sentence Breakdown &amp; Polish</h4>
+                        {active.sentences.map(s => (
+                          <div
+                            key={s.id}
+                            className="p-2.5 rounded-xl bg-white border border-[#4e342e]/20 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2"
+                          >
+                            <div className="min-w-0 flex-1 space-y-0.5">
+                              <p className="text-[11px] font-bold text-[#6d4c41]">
+                                #{s.order} ({s.section}) - {s.vi}
+                              </p>
+                              <p className="text-xs font-semibold text-[#4e342e] truncate">
+                                {s.studentText || 'No submission yet'}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold tabular-nums border ${
+                                s.score >= 9 ? 'bg-[#dcfce7] border-[#16a34a]/40 text-[#166534]' :
+                                s.score >= 6 ? 'bg-[#e0f2fe] border-[#0284c7]/40 text-[#075985]' :
+                                s.score > 0 ? 'bg-[#fef3c7] border-[#d97706]/40 text-[#92400e]' :
+                                'bg-stone-100 border-stone-300 text-stone-500'
+                              }`}>
+                                {s.score}/10
+                              </span>
+                              {s.canPolish && onPolishSentence && (
+                                <button
+                                  type="button"
+                                  onClick={() => onPolishSentence(active.id, s.id)}
+                                  className="px-2.5 py-1 rounded-lg bg-[#0369A1] hover:bg-[#075985] text-white text-[11px] font-extrabold"
+                                >
+                                  Polish Sentence
+                                </button>
+                              )}
+                            </div>
                           </div>
-                          <div className="flex items-center gap-2 shrink-0">
-                            <span className={`px-2 py-0.5 rounded-lg text-[11px] font-extrabold tabular-nums border ${
-                              s.score >= 9 ? 'bg-[#dcfce7] border-[#16a34a]/40 text-[#166534]' :
-                              s.score >= 6 ? 'bg-[#e0f2fe] border-[#0284c7]/40 text-[#075985]' :
-                              s.score > 0 ? 'bg-[#fef3c7] border-[#d97706]/40 text-[#92400e]' :
-                              'bg-stone-100 border-stone-300 text-stone-500'
-                            }`}>
-                              {s.score}/10
-                            </span>
-                            {s.canPolish && onPolishSentence && (
-                              <button
-                                type="button"
-                                onClick={() => onPolishSentence(active.id, s.id)}
-                                className="px-2.5 py-1 rounded-lg bg-[#0369A1] hover:bg-[#075985] text-white text-[11px] font-extrabold"
-                              >
-                                Polish Sentence
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
               </div>

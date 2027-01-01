@@ -90,7 +90,7 @@ export const ZONE_4_SAKURA = {
       h: 140
     },
     plots: [
-      { id: 'z4_plot_1', zoneId: 'zone_4', x: 256, y: 480, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+      { id: 'z4_plot_1', zoneId: 'zone_4', x: 272, y: 484, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
     ]
   },
   landmarks: [

@@ -240,8 +240,8 @@ export const ESSAY_TOWN_PLOT_ITEM = {
   maxExtraPlots: 23,
   desc: 'Expand your farmland soil.',
   sprite: 'plot_soil_empty',
-  w: 128,
-  h: 80
+  w: 112,
+  h: 60
 };
 
 export const ESSAY_TOWN_DEFAULT_PLOTS = getZoneManifest('zone_1').starterEntities.plots.map(p => ({ ...p }));
@@ -281,11 +281,17 @@ export function getEssayTownItemFootprint(kind, id) {
   return { w: 110, h: 90, padX: 12, padY: 12 };
 }
 
-export function snapEssayTownCoord(x, y, isPlot = false) {
+export function snapEssayTownCoord(x, y, isPlot = false, anchor = null) {
   if (isPlot) {
+    const ax = Number.isFinite(Number(anchor?.x)) ? Number(anchor.x) : 272;
+    const ay = Number.isFinite(Number(anchor?.y)) ? Number(anchor.y) : 484;
+    const dx = Number(x) - ax;
+    const dy = Number(y) - ay;
+    const u = Math.round((dx / 56 + dy / 30) / 2);
+    const v = Math.round((dy / 30 - dx / 56) / 2);
     return {
-      x: Math.round(Number(x) / 32) * 32,
-      y: Math.round(Number(y) / 20) * 20
+      x: Math.round(ax + (u - v) * 56),
+      y: Math.round(ay + (u + v) * 30)
     };
   }
   return {
@@ -372,7 +378,7 @@ export function validateEssayTownPlacement({ zoneId = 'zone_1', kind = 'placed',
       const cy1 = numY + numH / 2;
       const cx2 = pl.x + pfp.w / 2;
       const cy2 = pl.y + pfp.h / 2;
-      if (Math.abs(cx1 - cx2) / 60 + Math.abs(cy1 - cy2) / 37 < 1.85) {
+      if (Math.abs(cx1 - cx2) / 56 + Math.abs(cy1 - cy2) / 30 < 1.92) {
         return { ok: false, reason: 'Overlaps with another farm plot!' };
       }
     } else if (rectsOverlap(box, toInnerBox(pl.x, pl.y, pfp.w, pfp.h, pfp.padX, pfp.padY))) {
