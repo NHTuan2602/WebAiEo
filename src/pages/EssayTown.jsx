@@ -555,7 +555,7 @@ export default function EssayTown({
 
   const handleResetTestTown = async () => {
     if (!isStaff) return;
-    if (!window.confirm('Reset your test town to Lv.1 (20 Coins, 2 tomato seeds, 0/21 essays)?')) return;
+    if (!window.confirm('Reset your test town to Lv.1 (20 Coins, 2 wheat & 2 tomato seeds, 50/50 energy, 0/21 essays)?')) return;
     setBusy(true);
     const { ok, data } = await fetchJson('/api/sync/essaytown/admin/reset-test', { method: 'POST' });
     setBusy(false);
@@ -564,8 +564,14 @@ export default function EssayTown({
       return;
     }
     setNowMs(Date.now() + clockOffsetRef.current);
+    syncEnergyFromResp(data);
     setState(data);
     setVisitingTown(null);
+    setVisitMeta(null);
+    setActiveModal(null);
+    setPlacingItemId(null);
+    setMoveMode(false);
+    setCutsceneMode(null);
     setSelectedEssayId('z1_e01_education');
     setSelectedSentenceId(data.essays?.[0]?.sentences?.[0]?.id || '');
     setViewedZoneId('zone_1');
@@ -1299,10 +1305,10 @@ export default function EssayTown({
       {isStaff && !visitingTown && (
         <div
           data-testid="essaytown-admin-qa-bar"
-          className="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-[#1e1b4b]/90 border-2 border-[#818cf8] text-[10px] sm:text-[11px] font-extrabold text-white shadow-lg"
+          className="absolute bottom-[56px] left-3 z-20 flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-[#1e1b4b]/90 border-2 border-[#818cf8] text-[10px] sm:text-[11px] font-extrabold text-white shadow-lg max-w-[calc(100vw-24px)]"
         >
           <span className="text-[#c7d2fe] px-1">QA:</span>
-          <button type="button" disabled={busy} onClick={handleResetTestTown} className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500">
+          <button type="button" data-testid="essaytown-reset-lv1-btn" disabled={busy} onClick={handleResetTestTown} className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50">
             <RotateCcw className="w-3 h-3 inline mr-0.5" /> Reset Lv.1
           </button>
           <button type="button" disabled={busy} onClick={() => handleAdminQaAction('instant_harvest')} className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500">

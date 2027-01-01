@@ -1500,8 +1500,12 @@ test('EssayTown lock sync: admin config toggle bumps liveVersion/ETag immediatel
     const essayTownSrc = fs.readFileSync(path.join(process.cwd(), 'src/pages/EssayTown.jsx'), 'utf8');
     assert.match(navbarSrc, /id:\s*'GAME_ARENA'[\s\S]{0,220}id:\s*'ESSAY_TOWN'/);
     assert.match(teacherDashSrc, /data-testid="teacher-open-essaytown-btn"/);
+    assert.match(teacherDashSrc, /data-testid="teacher-reset-essaytown-btn"/);
+    assert.match(teacherDashSrc, /\/api\/sync\/essaytown\/admin\/reset-test/);
     assert.match(teacherDashSrc, /GV \/ Admin Test/);
     assert.match(studentHomeSrc, /EssayTown · Coming Soon/);
+    assert.match(essayTownSrc, /data-testid="essaytown-reset-lv1-btn"/);
+    assert.match(essayTownSrc, /bottom-\[56px\] left-3/);
     assert.match(essayTownSrc, /ESSAYTOWN_LOCKED[\s\S]{0,120}onStudentAccessChangedRef\.current\?\.\(false\)/);
   } finally {
     await srv.cleanup();

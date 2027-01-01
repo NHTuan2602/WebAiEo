@@ -40,6 +40,7 @@ import {
   QrCode,
   RefreshCw,
   Rocket,
+  RotateCcw,
   Search,
   Send,
   Share2,
@@ -228,6 +229,30 @@ export default function TeacherDashboard({
   const [batchNotifyStudents, setBatchNotifyStudents] = useState(true);
   const [testsPage, setTestsPage] = useState(1);
   const [exercisesPage, setExercisesPage] = useState(1);
+  const [resettingEssayTown, setResettingEssayTown] = useState(false);
+
+  const handleResetEssayTownLv1 = async () => {
+    if (resettingEssayTown) return;
+    if (!window.confirm('Reset thị trấn EssayTown test của bạn về Lv.1 (20 Xu, 2 hạt lúa mì, 2 hạt cà chua, 50/50 năng lượng, 0/21 bài)?')) return;
+    setResettingEssayTown(true);
+    try {
+      const res = await fetch('/api/sync/essaytown/admin/reset-test', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        showToast?.(data?.error || 'Không thể reset EssayTown về Lv.1.', 'error');
+        return;
+      }
+      showToast?.('Đã reset thị trấn EssayTown test của bạn về Lv.1! Bấm "EssayTown" để kiểm tra.', 'success');
+    } catch {
+      showToast?.('Lỗi kết nối khi reset EssayTown về Lv.1.', 'error');
+    } finally {
+      setResettingEssayTown(false);
+    }
+  };
   const [gradingPage, setGradingPage] = useState(1);
   const [accountsPage, setAccountsPage] = useState(1);
   const [showNotifyModal, setShowNotifyModal] = useState(false);
@@ -1426,16 +1451,29 @@ export default function TeacherDashboard({
               </button>
             )}
             {onOpenEssayTown && (
-              <button
-                type="button"
-                data-testid="teacher-open-essaytown-btn"
-                onClick={onOpenEssayTown}
-                className="px-3 py-1.5 rounded-md text-xs font-semibold border inline-flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300"
-              >
-                <span>
-                  EssayTown ({essayTownStudentAccess ? 'Open' : 'GV / Admin Test'})
-                </span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  data-testid="teacher-open-essaytown-btn"
+                  onClick={onOpenEssayTown}
+                  className="px-3 py-1.5 rounded-md text-xs font-semibold border inline-flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300"
+                >
+                  <span>
+                    EssayTown ({essayTownStudentAccess ? 'Open' : 'GV / Admin Test'})
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="teacher-reset-essaytown-btn"
+                  disabled={resettingEssayTown}
+                  onClick={handleResetEssayTownLv1}
+                  title="Reset thị trấn EssayTown test của riêng bạn về Lv.1 để kiểm tra vận hành từ đầu"
+                  className="px-3 py-1.5 rounded-md text-xs font-semibold border inline-flex items-center gap-1.5 bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/50 disabled:opacity-50"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                  <span>{resettingEssayTown ? 'Đang reset...' : 'Reset Lv.1'}</span>
+                </button>
+              </>
             )}
             {!isViewerSuperAdmin && onOpenVipCheckout && (() => {
               const teacherHasVip = hasActiveAieoVip(currentUser);
