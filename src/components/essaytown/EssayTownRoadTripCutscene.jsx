@@ -1,5 +1,4 @@
 import { ArrowRight, Sparkles, X } from 'lucide-react';
-import { ChibiAvatarSvg } from './EssayTownIsoMap';
 import { ESSAY_TOWN_SPRITES } from './essayTownSprites';
 
 // ==========================================
@@ -63,9 +62,6 @@ export default function EssayTownRoadTripCutscene({
                 alt="Sunvale Express Tour Bus"
                 className="w-full h-auto drop-shadow-[0_10px_14px_rgba(30,20,10,0.35)]"
               />
-              <div className="absolute -top-6 right-5 bg-white/95 border-2 border-[#4e342e] rounded-full p-0.5 shadow">
-                <ChibiAvatarSvg avatar={avatar} size={42} />
-              </div>
             </div>
           </div>
         </div>

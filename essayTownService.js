@@ -703,9 +703,35 @@ export function normalizeEssayTownProfile(raw, friendCodeFallback) {
     fresh.townLevel = 1;
   }
 
+  // Auto-realign legacy non-(56,30) multi-plot clusters onto the seamless diamond lattice
+  realignLegacyZonePlots(fresh.plots);
+
   // Always auto-migrate chunk unlocks AFTER plots, placedItems, customPositions & unlockedFactories are populated
   fresh.unlockedChunksByZone = normalizeUnlockedChunksByZone(raw.unlockedChunksByZone, fresh);
   return fresh;
+}
+
+function realignLegacyZonePlots(plots) {
+  if (!Array.isArray(plots)) return;
+  const z1 = plots.filter(p => (p?.zoneId || 'zone_1') === 'zone_1');
+  if (z1.length < 6) return;
+  const x0 = Number(z1[0].x);
+  const y0 = Number(z1[0].y);
+  const alreadyAligned = z1.every(p => {
+    const dx = Number(p.x) - x0;
+    const dy = Number(p.y) - y0;
+    if (Math.abs(dx % 56) !== 0 || Math.abs(dy % 30) !== 0) return false;
+    const ux = dx / 56;
+    const uy = dy / 30;
+    return Math.abs((ux + uy) % 2) === 0;
+  });
+  if (alreadyAligned) return;
+  z1.forEach((p, idx) => {
+    const col = idx % 4;
+    const row = Math.floor(idx / 4);
+    p.x = 272 + (col - row) * 56;
+    p.y = 424 + (col + row) * 30;
+  });
 }
 
 function ensureUserEssayTownProfile(store, username) {

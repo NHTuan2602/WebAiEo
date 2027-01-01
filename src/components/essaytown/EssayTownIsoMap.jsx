@@ -480,9 +480,7 @@ function ConstructionSiteFx({ x, y, w, h, big = false }) {
         <rect x="0" y="0" width={Math.max(46, sw * 0.72)} height="8" rx="3" fill="#facc15" stroke={P.outline} strokeWidth="1.6" />
         <line x1="6" y1="4" x2={Math.max(40, sw * 0.72 - 6)} y2="4" stroke="#1e293b" strokeWidth="4.5" strokeDasharray="8 8" />
       </g>
-      {/* Chibi construction crew */}
-      <BuilderWorker x={sx - 6} y={sy + sh - 30} />
-      {big && <BuilderWorker x={sx + sw - 22} y={sy + sh - 32} flip />}
+      {/* Construction crew NPCs removed per user request */}
       {/* Gold spark stars */}
       <text x={sx + sw * 0.42} y={sy + 12} fontSize="13" fill="#facc15" stroke={P.outline} strokeWidth="0.6" className="et-sprout-pop">✦</text>
       {big && <text x={sx + sw * 0.68} y={sy + sh * 0.45} fontSize="12" fill="#fde047" stroke={P.outline} strokeWidth="0.6" className="et-sprout-pop" style={{ animationDelay: '0.5s' }}>✦</text>}
@@ -490,40 +488,14 @@ function ConstructionSiteFx({ x, y, w, h, big = false }) {
   );
 }
 
-function CropWateringActionFx({ x, y }) {
-  return (
-    <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
-      <ellipse cx="22" cy="54" rx="17" ry="5.5" fill={P.shadow} />
-      <g className="et-gather-lean">
-        <IsoSpriteOrFallback spriteKey="worker_farmer" x={0} y={0} width={50} height={58} />
-        <g transform="translate(38, 28)">
-          <g className="et-water-tilt">
-            <rect x="-6" y="-4" width="12" height="10" rx="2.5" fill="#38bdf8" stroke={P.outline} strokeWidth="1.6" />
-            <path d="M-3 -4 Q0 -11 5 -4" fill="none" stroke={P.outline} strokeWidth="1.5" />
-            <line x1="6" y1="0" x2="14" y2="4" stroke={P.outline} strokeWidth="2.4" strokeLinecap="round" />
-          </g>
-        </g>
-      </g>
-      <circle cx="52" cy="40" r="2.8" fill="#38bdf8" className="et-drop-1" />
-      <circle cx="57" cy="42" r="2.5" fill="#7dd3fc" className="et-drop-2" />
-      <circle cx="54" cy="39" r="2.4" fill="#0ea5e9" className="et-drop-3" />
-      <g transform="translate(56, 54)">
-        <g className="et-sprout-pop">
-          <path d="M0 0 Q-5 -6 -8 -2 Q-4 2 0 0 M0 0 Q5 -6 8 -2 Q4 2 0 0" fill="#4ade80" stroke={P.outline} strokeWidth="1.2" />
-        </g>
-      </g>
-    </g>
-  );
+function CropWateringActionFx() {
+  return null;
 }
 
 function EggCollectActionFx({ x, y }) {
   return (
     <g transform={`translate(${x}, ${y})`} style={{ pointerEvents: 'none' }}>
-      <ellipse cx="22" cy="54" rx="16" ry="5" fill={P.shadow} />
-      <g className="et-gather-lean">
-        <IsoSpriteOrFallback spriteKey="worker_basket" x={0} y={0} width={48} height={56} />
-      </g>
-      <g transform="translate(-8, 36)">
+      <g transform="translate(0, 20)">
         <g className="et-egg-arc">
           <ellipse cx="0" cy="0" rx="5.5" ry="7" fill="#fffdf7" stroke={P.outline} strokeWidth="1.6" />
           <ellipse cx="-1.8" cy="-2" rx="1.6" ry="2.4" fill="#fde68a" opacity="0.6" />
@@ -1748,15 +1720,10 @@ export default function EssayTownIsoMap({
                 <FactoryCogwheel cx={lay.x + 28} cy={lay.y + lay.h - 26} />
               </>
             )}
-            <g transform={`translate(${lay.x + lay.wx}, ${lay.y + lay.wy})`}>
-              <g className="et-work-arm">
-                <IsoSpriteOrFallback spriteKey={lay.worker} x={0} y={0} width={52} height={58} />
-                <g transform="translate(26, -6)">
-                  <g className="et-bubble-bounce">
-                    <circle cx="0" cy="0" r="12.5" fill="#fff9ec" stroke={P.outline} strokeWidth="2" />
-                    <text x="0" y="4.5" textAnchor="middle" fontSize="12">{WORKSHOP_ACTIVITY_BADGE[b.id] || '⚙'}</text>
-                  </g>
-                </g>
+            <g transform={`translate(${lay.x + lay.wx + 26}, ${lay.y + lay.wy - 6})`}>
+              <g className="et-bubble-bounce">
+                <circle cx="0" cy="0" r="12.5" fill="#fff9ec" stroke={P.outline} strokeWidth="2" />
+                <text x="0" y="4.5" textAnchor="middle" fontSize="12">{WORKSHOP_ACTIVITY_BADGE[b.id] || '⚙'}</text>
               </g>
             </g>
           </g>
@@ -1842,10 +1809,10 @@ export default function EssayTownIsoMap({
         <FlipWrap flipped={Boolean(plot.flip)} cx={px + pw / 2}>
           <IsoSpriteOrFallback
             spriteKey={sprite}
-            x={px - 1}
-            y={py - 12.2}
-            width={pw + 2}
-            height={73.5}
+            x={px - 3}
+            y={py - 13.5}
+            width={pw + 6}
+            height={77}
             opacity={isBuilding ? 0.65 : 1}
             preserveAspectRatio="none"
           />
@@ -2154,7 +2121,6 @@ export default function EssayTownIsoMap({
                 >
                   <ellipse cx={lm.x} cy={lm.y} rx="22" ry="8.5" fill="none" stroke="#ffffff" strokeWidth="2.2" className="et-ripple" style={{ pointerEvents: 'none' }} />
                   <ellipse cx={lm.x} cy={lm.y} rx="16" ry="6" fill="none" stroke="#bae6fd" strokeWidth="1.8" className="et-ripple-delay" style={{ pointerEvents: 'none' }} />
-                  <line x1={lm.anglerX + 11} y1={lm.anglerY + 23} x2={lm.x} y2={lm.y - 2} stroke="#fffdf7" strokeWidth="1.8" style={{ pointerEvents: 'none' }} />
                   <g transform={`translate(${lm.x}, ${lm.y - 2})`} style={{ pointerEvents: 'none' }}>
                     <g className="et-bob-slow">
                       <circle cx="0" cy="0" r="6.5" fill="#ef4444" stroke={P.outline} strokeWidth="1.6" />
@@ -2165,11 +2131,6 @@ export default function EssayTownIsoMap({
                     <g className="et-egg-arc">
                       <ellipse cx="0" cy="0" rx="7.5" ry="3.8" fill="#7dd3fc" stroke={P.outline} strokeWidth="1.2" />
                       <polygon points="-6.5,0 -11.5,-3.2 -11.5,3.2" fill="#38bdf8" stroke={P.outline} strokeWidth="1" />
-                    </g>
-                  </g>
-                  <g transform={`translate(${lm.anglerX}, ${lm.anglerY})`}>
-                    <g className="et-work-arm">
-                      <IsoSpriteOrFallback spriteKey="worker_farmer" x={0} y={0} width={58} height={66} />
                     </g>
                   </g>
                   {!isVisitMode && (
@@ -2466,10 +2427,10 @@ export default function EssayTownIsoMap({
               <FlipWrap flipped={placeFlipped} cx={placingPlacement.x + placingPlacement.w / 2}>
                 <IsoSpriteOrFallback
                   spriteKey={placingMeta?.sprite || placingItemId}
-                  x={isPlacingPlot ? placingPlacement.x - 1 : placingPlacement.x}
-                  y={isPlacingPlot ? placingPlacement.y - 12.2 : placingPlacement.y}
-                  width={isPlacingPlot ? placingPlacement.w + 2 : placingPlacement.w}
-                  height={isPlacingPlot ? 73.5 : placingPlacement.h}
+                  x={isPlacingPlot ? placingPlacement.x - 3 : placingPlacement.x}
+                  y={isPlacingPlot ? placingPlacement.y - 13.5 : placingPlacement.y}
+                  width={isPlacingPlot ? placingPlacement.w + 6 : placingPlacement.w}
+                  height={isPlacingPlot ? 77 : placingPlacement.h}
                   opacity={placingPlacement.ok ? 0.85 : 0.45}
                   preserveAspectRatio={isPlacingPlot ? 'none' : 'xMidYMid meet'}
                 />

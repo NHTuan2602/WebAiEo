@@ -1573,4 +1573,42 @@ test('EssayTown isometric plot lattice snapping & seamless 4x3 unlock_all grid',
   } finally {
     await srv.cleanup();
   }
+
+  // Legacy 12-plot (64,36) cluster must auto-realign onto exact (56,30) lattice on load
+  const legacyPlots = Array.from({ length: 12 }, (_, i) => ({
+    id: `plot_${i + 1}`,
+    zoneId: 'zone_1',
+    x: 248 + (i % 4) * 64,
+    y: 400 + Math.floor(i / 4) * 36,
+    seedId: 'wheat',
+    plantedAtMs: 0,
+    readyAtMs: 0,
+    readyBuildAtMs: 0
+  }));
+  const realigned = normalizeEssayTownProfile({ schemaVersion: 3, plots: legacyPlots }, 'ET-RLG1');
+  const rz1 = realigned.plots.filter(p => (p.zoneId || 'zone_1') === 'zone_1');
+  assert.equal(rz1.length, 12);
+  for (const p of rz1) {
+    const dx = p.x - 272;
+    const dy = p.y - 424;
+    assert.equal(Math.abs(dx % 56), 0);
+    assert.equal(Math.abs(dy % 30), 0);
+    assert.equal(Math.abs((dx / 56 + dy / 30) % 2), 0);
+  }
+
+  // Small 1-2 plot custom test setup must remain untouched
+  const smallProfile = normalizeEssayTownProfile({
+    schemaVersion: 3,
+    plots: [
+      { id: 'plot_1', zoneId: 'zone_1', x: 256, y: 620, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 },
+      { id: 'plot_2', zoneId: 'zone_1', x: 320, y: 660, seedId: null, plantedAtMs: 0, readyAtMs: 0, readyBuildAtMs: 0 }
+    ]
+  }, 'ET-SML1');
+  assert.equal(smallProfile.plots[0].x, 256);
+  assert.equal(smallProfile.plots[0].y, 620);
+
+  const cutsceneSrc = fs.readFileSync(path.resolve('src/components/essaytown/EssayTownRoadTripCutscene.jsx'), 'utf8');
+  assert.equal(cutsceneSrc.includes('ChibiAvatarSvg'), false, 'Road trip cutscene must NOT render ChibiAvatarSvg NPC badge');
+  const socialSrc = fs.readFileSync(path.resolve('src/components/essaytown/EssayTownSocialAndEvents.jsx'), 'utf8');
+  assert.equal(socialSrc.includes('ChibiAvatarSvg'), false, 'Social panel must NOT render ChibiAvatarSvg NPC badges');
 });

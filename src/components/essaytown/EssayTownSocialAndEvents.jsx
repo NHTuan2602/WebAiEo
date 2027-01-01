@@ -20,7 +20,6 @@ import {
   ESSAY_TOWN_MAX_GIFT_SEEDS_PER_DAY,
   ESSAY_TOWN_WARDROBE
 } from '../../constants/essayTownData';
-import { ChibiAvatarSvg } from './EssayTownIsoMap';
 import EssayTownTranslationPanel from './EssayTownTranslationPanel';
 
 function formatElapsedMs(ms) {
@@ -79,7 +78,9 @@ export function EssayTownWardrobePanel({ profile, onSaveAvatar, busy }) {
   return (
     <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
       <div className="md:col-span-4 flex flex-col items-center justify-center gap-3 p-4 rounded-xl bg-[#fff8e7] dark:bg-[#09090B] border border-[#4e342e]/20 dark:border-[#27272A]">
-        <ChibiAvatarSvg avatar={draft} size={116} />
+        <div className="w-24 h-24 rounded-2xl bg-[#fef0ca] border-2 border-[#4e342e]/30 flex items-center justify-center text-[#92400e] font-extrabold text-3xl">
+          T
+        </div>
         <div className="flex gap-2">
           {['female', 'male'].map(g => (
             <button
@@ -289,7 +290,9 @@ export function EssayTownFriendsPanel({
         {friends.map(fr => (
           <div key={fr.friendCode} className="p-3 rounded-xl bg-[#F8FAFC] dark:bg-[#09090B] border border-[#E2E8F0] dark:border-[#27272A] flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <ChibiAvatarSvg avatar={fr.avatar} size={46} className="shrink-0" />
+              <div className="w-11 h-11 rounded-xl bg-[#fef0ca] border-2 border-[#4e342e]/30 flex items-center justify-center shrink-0 text-[#92400e] font-extrabold text-sm">
+                {(fr.displayName || 'T').slice(0, 1).toUpperCase()}
+              </div>
               <div className="min-w-0 text-xs space-y-0.5">
                 <p className="font-bold text-[#0F172A] dark:text-[#FAFAFA] truncate">{fr.displayName}</p>
                 <p className="font-mono text-[#0369A1] dark:text-[#38BDF8]">{fr.friendCode} · Lv.{fr.townLevel} ({fr.completedEssaysCount || 0}/21 essays)</p>
