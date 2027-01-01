@@ -129,6 +129,7 @@ export default function EssayTown({
     setErrorMsg('');
     const { status, ok, data } = await fetchJson('/api/sync/essaytown/state', { method: 'GET' });
     if (status === 403 && data?.code === 'ESSAYTOWN_LOCKED') {
+      onStudentAccessChangedRef.current?.(false);
       setLockedForUser(true);
       setLoading(false);
       return;

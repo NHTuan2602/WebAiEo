@@ -16,8 +16,8 @@ export default function IeltsWorldHub({
   onBack = null,
   onOpenEssayTown = null
 }) {
-  const isStaff = currentUser?.role === 'teacher' || Boolean(currentUser?.isSuperAdmin);
-  const canEnterEssayTown = Boolean(currentUser?.isSuperAdmin) || Boolean(essayTownStudentAccess);
+  const isSuperAdmin = Boolean(currentUser?.isSuperAdmin || currentUser?.username === 'tuanpro123s');
+  const canEnterEssayTown = isSuperAdmin || Boolean(essayTownStudentAccess);
 
   // Strict lock screen for students / guests while staff-only testing is enabled
   if (!canEnterEssayTown) {
@@ -37,7 +37,7 @@ export default function IeltsWorldHub({
             Thế Giới Mô Phỏng IELTS
           </h1>
           <p className="text-xs sm:text-sm text-[#6d4c41] dark:text-[#A1A1AA] leading-relaxed">
-            Khu vực này hiện chỉ mở riêng cho Quản trị viên &amp; Giáo viên kiểm thử trước khi phát hành chính thức cho học viên. Vui lòng quay lại sau!
+            Khu vực này hiện chỉ mở riêng cho Quản trị viên kiểm thử trước khi phát hành chính thức. Vui lòng quay lại sau!
           </p>
           <button
             type="button"
@@ -67,9 +67,9 @@ export default function IeltsWorldHub({
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
               <Compass className="w-3.5 h-3.5" /> Khu Mô Phỏng Đời Sống
             </span>
-            {isStaff && !essayTownStudentAccess && (
+            {isSuperAdmin && !essayTownStudentAccess && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300 text-xs font-bold">
-                Chế độ thử nghiệm GV / Admin
+                Chế độ thử nghiệm Admin
               </span>
             )}
           </div>
@@ -97,7 +97,7 @@ export default function IeltsWorldHub({
                   : 'bg-amber-100 dark:bg-amber-950/50 border-amber-300 dark:border-amber-700/60 text-amber-800 dark:text-amber-300'
               }`}>
                 {canEnterEssayTown
-                  ? (isStaff && !essayTownStudentAccess ? 'GV / Admin' : 'Đã mở')
+                  ? (isSuperAdmin && !essayTownStudentAccess ? 'Admin Only' : 'Đã mở')
                   : <><Lock className="w-3 h-3" /> Coming Soon</>}
               </span>
             </div>

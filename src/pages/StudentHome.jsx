@@ -294,7 +294,7 @@ export default function StudentHome({
                     <span>Đấu Trường Từ Vựng</span>
                   </button>
                 )}
-                {!currentUser?.isGuest && (Boolean(currentUser?.isSuperAdmin) || Boolean(essayTownStudentAccess)) && (
+                {!currentUser?.isGuest && (Boolean(currentUser?.isSuperAdmin || currentUser?.username === 'tuanpro123s') || Boolean(essayTownStudentAccess)) && (
                   <button
                     type="button"
                     data-testid="open-ielts-world-hub-btn"

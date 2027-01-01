@@ -137,7 +137,7 @@ export default function Navbar({
             icon: <Gamepad2 className="w-3.5 h-3.5 shrink-0" />,
             onClick: openStudentGamePortal
           },
-          ...((Boolean(currentUser?.isSuperAdmin) || Boolean(essayTownStudentAccess))
+          ...((isSuperAdmin || Boolean(essayTownStudentAccess))
             ? [
                 {
                   id: 'ESSAY_TOWN',
@@ -501,7 +501,7 @@ export default function Navbar({
             <Gamepad2 className="w-3.5 h-3.5" /> Đấu Trường
           </button>
         )}
-        {!isGuest && (Boolean(currentUser?.isSuperAdmin) || Boolean(essayTownStudentAccess)) && (
+        {!isGuest && (isSuperAdmin || Boolean(essayTownStudentAccess)) && (
           <button
             type="button"
             onClick={() => (onOpenEssayTown ? onOpenEssayTown() : (onOpenWorldHub ? onOpenWorldHub() : setView('ESSAY_TOWN')))}

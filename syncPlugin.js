@@ -8009,7 +8009,6 @@ function buildSingleRoomSnapshotForViewer(store, viewer, cleanPin) {
     bootId: store._bootId || '',
     buildId: store._buildId || '',
     version: store.version,
-    essayTownStudentAccess: Boolean(store.essayTownConfig?.studentAccess),
     catalogVersion: Number(store.catalogVersion) || 1,
     liveVersion: Number(store.liveVersion) || Math.max(1, Number(store.version) || 1),
     gameVersion: Number(store.gameVersion) || 1,
@@ -8042,7 +8041,6 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
     bootId: store._bootId || '',
     buildId: store._buildId || '',
     version: store.version,
-    essayTownStudentAccess: Boolean(store.essayTownConfig?.studentAccess),
     catalogVersion: Number(store.catalogVersion) || 1,
     liveVersion: Number(store.liveVersion) || Math.max(1, Number(store.version) || 1),
     gameVersion: Number(store.gameVersion) || 1,
@@ -8051,6 +8049,7 @@ function getSnapshotForViewer(store, viewer = null, { scope = 'full' } = {}) {
     serverTime: nowMs,
     ...(includeLive
       ? {
+          essayTownStudentAccess: Boolean(store.essayTownConfig?.studentAccess),
           knightGachaConfig: normalizeKnightGachaConfig(store.knightGachaConfig, nowMs),
           aiConfigured: Boolean(getEffectiveGeminiKey(store)),
           aiConfigSummary: { configured: Boolean(getEffectiveGeminiKey(store)), provider: null, maskedKey: '' },
@@ -15883,9 +15882,10 @@ export function attachSyncMiddleware(
     const gameVer = Number(store.gameVersion) || 1;
     const aiFlag = getEffectiveGeminiKey(store) ? '1' : '0';
     const mailFlag = getEffectiveMailConfig(store).configured ? '1' : '0';
+    const etFlag = store.essayTownConfig?.studentAccess ? '1' : '0';
 
     let versionSig = `${store.version}:${catVer}:${liveVer}`;
-    let extraSig = `${aiFlag}|${mailFlag}`;
+    let extraSig = `${aiFlag}|${mailFlag}|${etFlag}`;
     if ((cleanScope === 'catalog' || cleanScope === 'full') && viewerUser && viewerUser.role !== 'teacher') {
       const nowEtagMs = Date.now();
       const submittedIds = (store.attempts || [])
@@ -15997,7 +15997,15 @@ export function attachSyncMiddleware(
       return;
     }
 
-    const cacheKey = `${contentEtag}:${cleanScope}:${cleanPin}:${enc || 'raw'}`;
+    const scopeVerTag =
+      cleanScope === 'catalog'
+        ? Number(store.catalogVersion) || 1
+        : cleanScope === 'game'
+        ? Number(store.gameVersion) || 1
+        : cleanScope === 'live'
+        ? Number(store.liveVersion) || Math.max(1, Number(store.version) || 1)
+        : store.version;
+    const cacheKey = `${contentEtag}:${cleanScope}:${cleanPin}:${scopeVerTag}:${enc || 'raw'}`;
     let entry = stateCompressedCache.get(cacheKey);
     if (!entry) {
       const jsonStr = JSON.stringify(snapObj);
@@ -20695,9 +20703,13 @@ export function attachSyncMiddleware(
         store,
         viewer,
         persistStore: () => {
+          const isConfigToggle = reqUrl === '/essaytown/admin/config' && req.method === 'POST';
+          if (isConfigToggle) {
+            bumpStoreScopeVersions({ live: true });
+          }
           if (onChanged) onChanged(store);
           else if (onFlush) onFlush(store);
-          if (reqUrl === '/essaytown/admin/config' && req.method === 'POST') {
+          if (isConfigToggle) {
             scheduleBroadcast(50, { scopes: ['live'], broadcastAll: true });
           }
         },

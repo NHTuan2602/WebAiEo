@@ -35,11 +35,11 @@ function makeScryptHash(rawPassword) {
   return `scrypt$${salt}$${derived}`;
 }
 
-function httpJson(baseUrl, reqPath, { method = 'GET', cookie = '', body = null } = {}) {
+function httpJson(baseUrl, reqPath, { method = 'GET', cookie = '', body = null, headers: extraHeaders = null } = {}) {
   return new Promise((resolve, reject) => {
     const u = new URL(reqPath, baseUrl);
     const payload = body !== null ? JSON.stringify(body) : null;
-    const headers = {};
+    const headers = { ...(extraHeaders && typeof extraHeaders === 'object' ? extraHeaders : {}) };
     if (cookie) headers.Cookie = cookie;
     if (payload !== null) {
       headers['Content-Type'] = 'application/json';
@@ -1395,6 +1395,92 @@ test('EssayTown Town Name onboarding, ExpansionChunks gating, coupon unlock & le
     assert.equal(unlockCoupon.json.profile.coins, coinsBeforeCoupon);
     assert.equal(unlockCoupon.json.profile.consumables.expansion_coupon, undefined);
     assert.ok(unlockCoupon.json.profile.unlockedChunksByZone.zone_1.includes('z1_south_meadow'));
+  } finally {
+    await srv.cleanup();
+  }
+});
+
+test('EssayTown lock sync: admin config toggle bumps liveVersion/ETag immediately for student & teacher and never leaks via catalog scope', async () => {
+  const srv = await createTestServer({ studentAccess: false });
+  try {
+    const adminCookie = await loginAs(srv.baseUrl, 'tuanpro123s', 'adminpass123');
+    const teacherCookie = await loginAs(srv.baseUrl, 'teacher1', 'teacherpass123');
+    const studentCookie = await loginAs(srv.baseUrl, 'student1', 'studentpass123');
+
+    // 1. Locked by default: both teacher & student receive essayTownStudentAccess=false on live,
+    //    and catalog scope MUST NOT carry essayTownStudentAccess (prevents stale catalog overwrite on F5)
+    const sLive0 = await httpJson(srv.baseUrl, '/api/sync/state?scope=live', { cookie: studentCookie });
+    const tLive0 = await httpJson(srv.baseUrl, '/api/sync/state?scope=live', { cookie: teacherCookie });
+    const sCat0 = await httpJson(srv.baseUrl, '/api/sync/state?scope=catalog', { cookie: studentCookie });
+    assert.equal(sLive0.status, 200);
+    assert.equal(tLive0.status, 200);
+    assert.equal(sCat0.status, 200);
+    assert.equal(sLive0.json.essayTownStudentAccess, false);
+    assert.equal(tLive0.json.essayTownStudentAccess, false);
+    assert.equal(sCat0.json.essayTownStudentAccess, undefined, 'catalog scope must not overwrite live essayTownStudentAccess');
+
+    const sEtag0 = sLive0.headers.etag || '';
+    const sLiveVer0 = sLive0.json.liveVersion;
+    const sBoot0 = sLive0.json.bootId;
+    const sDate0 = sLive0.json.dateKey;
+
+    // 2. Super Admin opens EssayTown -> MUST bump liveVersion & invalidate ETag/sinceVersion 304 cache
+    const openRes = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/config', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { studentAccess: true }
+    });
+    assert.equal(openRes.status, 200);
+    assert.equal(openRes.json.config.studentAccess, true);
+
+    const sLiveOpen = await httpJson(
+      srv.baseUrl,
+      `/api/sync/state?scope=live&sinceVersion=${sLiveVer0}&bootId=${encodeURIComponent(sBoot0)}&dateKey=${encodeURIComponent(sDate0)}&user=student1`,
+      { cookie: studentCookie, headers: sEtag0 ? { 'If-None-Match': sEtag0 } : null }
+    );
+    assert.equal(sLiveOpen.status, 200, 'Student must NOT receive stale 304 after admin opens EssayTown');
+    assert.equal(sLiveOpen.json.essayTownStudentAccess, true);
+    assert.ok(sLiveOpen.json.liveVersion > sLiveVer0, 'liveVersion must increment when EssayTown access toggles ON');
+
+    const tLiveOpen = await httpJson(
+      srv.baseUrl,
+      `/api/sync/state?scope=live&sinceVersion=${tLive0.json.liveVersion}&bootId=${encodeURIComponent(tLive0.json.bootId)}&dateKey=${encodeURIComponent(tLive0.json.dateKey)}&user=teacher1`,
+      { cookie: teacherCookie, headers: tLive0.headers.etag ? { 'If-None-Match': tLive0.headers.etag } : null }
+    );
+    assert.equal(tLiveOpen.status, 200, 'Teacher must NOT receive stale 304 after admin opens EssayTown');
+    assert.equal(tLiveOpen.json.essayTownStudentAccess, true);
+
+    // 3. Super Admin closes EssayTown again -> student & teacher MUST immediately receive essayTownStudentAccess=false (no stale button -> Coming Soon!)
+    const closeRes = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/config', {
+      method: 'POST',
+      cookie: adminCookie,
+      body: { studentAccess: false }
+    });
+    assert.equal(closeRes.status, 200);
+    assert.equal(closeRes.json.config.studentAccess, false);
+
+    const sLiveClosed = await httpJson(
+      srv.baseUrl,
+      `/api/sync/state?scope=live&sinceVersion=${sLiveOpen.json.liveVersion}&bootId=${encodeURIComponent(sLiveOpen.json.bootId)}&dateKey=${encodeURIComponent(sLiveOpen.json.dateKey)}&user=student1`,
+      { cookie: studentCookie, headers: sLiveOpen.headers.etag ? { 'If-None-Match': sLiveOpen.headers.etag } : null }
+    );
+    assert.equal(sLiveClosed.status, 200, 'Student must NOT receive stale 304 after admin locks EssayTown');
+    assert.equal(sLiveClosed.json.essayTownStudentAccess, false);
+    assert.ok(sLiveClosed.json.liveVersion > sLiveOpen.json.liveVersion, 'liveVersion must increment when EssayTown access toggles OFF');
+
+    const tLiveClosed = await httpJson(
+      srv.baseUrl,
+      `/api/sync/state?scope=live&sinceVersion=${tLiveOpen.json.liveVersion}&bootId=${encodeURIComponent(tLiveOpen.json.bootId)}&dateKey=${encodeURIComponent(tLiveOpen.json.dateKey)}&user=teacher1`,
+      { cookie: teacherCookie, headers: tLiveOpen.headers.etag ? { 'If-None-Match': tLiveOpen.headers.etag } : null }
+    );
+    assert.equal(tLiveClosed.status, 200, 'Teacher must NOT receive stale 304 after admin locks EssayTown');
+    assert.equal(tLiveClosed.json.essayTownStudentAccess, false);
+
+    // 4. Static UI guard checks: EssayTown syncs lock back to App.jsx & App.jsx guards view/logout cleanly
+    const essayTownSrc = fs.readFileSync(path.join(process.cwd(), 'src/pages/EssayTown.jsx'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/App.jsx'), 'utf8');
+    assert.match(essayTownSrc, /ESSAYTOWN_LOCKED[\s\S]{0,120}onStudentAccessChangedRef\.current\?\.\(false\)/);
+    assert.match(appSrc, /!isViewerAdmin && !essayTownStudentAccess && \(view === 'ESSAY_TOWN' \|\| view === 'IELTS_WORLD_HUB'\)/);
   } finally {
     await srv.cleanup();
   }
