@@ -63,6 +63,7 @@ import {
 
 export default function EssayTown({
   currentUser = null,
+  essayTownStudentAccess = false,
   onBack = null,
   onStudentAccessChanged = null,
   showToast = null
@@ -164,7 +165,7 @@ export default function EssayTown({
   useEffect(() => {
     const t = setTimeout(() => { loadState(); }, 0);
     return () => clearTimeout(t);
-  }, [loadState, currentUser?.username]);
+  }, [loadState, currentUser?.username, essayTownStudentAccess]);
 
   // Prevent outer document body scrollbar while inside full-viewport game
   useEffect(() => {

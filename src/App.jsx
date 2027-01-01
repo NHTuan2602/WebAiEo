@@ -2718,7 +2718,7 @@ export default function App() {
     }
   }, [currentRoomPin]);
 
-  // Enforce strict role, Guest & EssayTown lock isolation across views
+  // Enforce strict role & Guest isolation across views
   useEffect(() => {
     if (!currentUser) return;
     if (currentUser.role !== 'teacher' && ['TEACHER_DASHBOARD', 'EXAM_BUILDER'].includes(view)) {
@@ -2728,14 +2728,9 @@ export default function App() {
     if (currentUser.isGuest && currentUser.role !== 'teacher') {
       if (['SKILL_HUB', 'GAME_ARENA', 'SPEAKING_MODE', 'TEACHER_DASHBOARD', 'EXAM_BUILDER', 'ESSAY_TOWN', 'IELTS_WORLD_HUB'].includes(view)) {
         setView('HOME');
-        return;
       }
     }
-    const isViewerAdmin = Boolean(currentUser.isSuperAdmin || currentUser.username === 'tuanpro123s');
-    if (syncHydrated && !isViewerAdmin && !essayTownStudentAccess && (view === 'ESSAY_TOWN' || view === 'IELTS_WORLD_HUB')) {
-      setView(currentUser.role === 'teacher' ? 'TEACHER_DASHBOARD' : 'HOME');
-    }
-  }, [currentUser, view, syncHydrated, essayTownStudentAccess]);
+  }, [currentUser, view]);
 
   // Persist active navigation view & context so F5 / browser lag restores the exact page
   useEffect(() => {
@@ -11021,6 +11016,7 @@ export default function App() {
         <Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center p-8 text-sm font-semibold text-[#475569] dark:text-[#A1A1AA]">Loading EssayTown...</div>}>
           <EssayTown
             currentUser={currentUser}
+            essayTownStudentAccess={essayTownStudentAccess}
             onBack={() => {
               const targetBack = ['IELTS_WORLD_HUB', 'TEACHER_DASHBOARD', 'HOME'].includes(previousView)
                 ? previousView

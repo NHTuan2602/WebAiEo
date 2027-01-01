@@ -1476,11 +1476,17 @@ test('EssayTown lock sync: admin config toggle bumps liveVersion/ETag immediatel
     assert.equal(tLiveClosed.status, 200, 'Teacher must NOT receive stale 304 after admin locks EssayTown');
     assert.equal(tLiveClosed.json.essayTownStudentAccess, false);
 
-    // 4. Static UI guard checks: EssayTown syncs lock back to App.jsx & App.jsx guards view/logout cleanly
+    // 4. Static UI checks: EssayTown stays visible next to Đấu Trường for both Teacher & Student
+    //    (showing Coming Soon when locked by Super Admin) and syncs lock state cleanly
+    const navbarSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/common/Navbar.jsx'), 'utf8');
+    const teacherDashSrc = fs.readFileSync(path.join(process.cwd(), 'src/pages/TeacherDashboard.jsx'), 'utf8');
+    const studentHomeSrc = fs.readFileSync(path.join(process.cwd(), 'src/pages/StudentHome.jsx'), 'utf8');
     const essayTownSrc = fs.readFileSync(path.join(process.cwd(), 'src/pages/EssayTown.jsx'), 'utf8');
-    const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/App.jsx'), 'utf8');
+    assert.match(navbarSrc, /id:\s*'GAME_ARENA'[\s\S]{0,220}id:\s*'ESSAY_TOWN'/);
+    assert.match(teacherDashSrc, /data-testid="teacher-open-essaytown-btn"/);
+    assert.match(teacherDashSrc, /Coming Soon/);
+    assert.match(studentHomeSrc, /EssayTown · Coming Soon/);
     assert.match(essayTownSrc, /ESSAYTOWN_LOCKED[\s\S]{0,120}onStudentAccessChangedRef\.current\?\.\(false\)/);
-    assert.match(appSrc, /!isViewerAdmin && !essayTownStudentAccess && \(view === 'ESSAY_TOWN' \|\| view === 'IELTS_WORLD_HUB'\)/);
   } finally {
     await srv.cleanup();
   }

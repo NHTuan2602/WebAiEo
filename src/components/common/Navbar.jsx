@@ -137,16 +137,13 @@ export default function Navbar({
             icon: <Gamepad2 className="w-3.5 h-3.5 shrink-0" />,
             onClick: openStudentGamePortal
           },
-          ...((isSuperAdmin || Boolean(essayTownStudentAccess))
-            ? [
-                {
-                  id: 'ESSAY_TOWN',
-                  label: 'EssayTown',
-                  icon: <Sprout className="w-3.5 h-3.5 shrink-0" />,
-                  onClick: () => (onOpenEssayTown ? onOpenEssayTown() : (onOpenWorldHub ? onOpenWorldHub() : setView('ESSAY_TOWN')))
-                }
-              ]
-            : []),
+          {
+            id: 'ESSAY_TOWN',
+            label: 'EssayTown',
+            title: isSuperAdmin || essayTownStudentAccess ? 'EssayTown' : 'EssayTown · Coming Soon',
+            icon: <Sprout className="w-3.5 h-3.5 shrink-0" />,
+            onClick: () => (onOpenEssayTown ? onOpenEssayTown() : (onOpenWorldHub ? onOpenWorldHub() : setView('ESSAY_TOWN')))
+          },
           {
             id: 'CASE_CLOSED',
             label: 'Case Closed 9.0',
@@ -501,7 +498,7 @@ export default function Navbar({
             <Gamepad2 className="w-3.5 h-3.5" /> Đấu Trường
           </button>
         )}
-        {!isGuest && (isSuperAdmin || Boolean(essayTownStudentAccess)) && (
+        {!isGuest && (
           <button
             type="button"
             onClick={() => (onOpenEssayTown ? onOpenEssayTown() : (onOpenWorldHub ? onOpenWorldHub() : setView('ESSAY_TOWN')))}
