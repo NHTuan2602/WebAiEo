@@ -1078,7 +1078,7 @@ export default function EssayTown({
           <Lock className="w-10 h-10 mx-auto text-[#d97706]" />
           <h1 className="text-2xl font-extrabold text-[#4e342e]">EssayTown - Coming Soon</h1>
           <p className="text-xs sm:text-sm text-[#6d4c41]">
-            EssayTown is currently closed for maintenance. Only Super Admin has access right now.
+            EssayTown is currently in internal testing for Admins &amp; Teachers. Coming soon for students!
           </p>
           <button
             type="button"

@@ -140,7 +140,7 @@ export default function Navbar({
           {
             id: 'ESSAY_TOWN',
             label: 'EssayTown',
-            title: isSuperAdmin || essayTownStudentAccess ? 'EssayTown' : 'EssayTown · Coming Soon',
+            title: isTeacher || isSuperAdmin || essayTownStudentAccess ? 'EssayTown' : 'EssayTown · Coming Soon',
             icon: <Sprout className="w-3.5 h-3.5 shrink-0" />,
             onClick: () => (onOpenEssayTown ? onOpenEssayTown() : (onOpenWorldHub ? onOpenWorldHub() : setView('ESSAY_TOWN')))
           },

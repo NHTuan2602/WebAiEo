@@ -1417,12 +1417,12 @@ export async function handleEssayTownRequest({
   const isStaff = isStaffViewer(viewer);
   const studentAccess = Boolean(store.essayTownConfig.studentAccess);
 
-  // 2. Strict LIVE lock for students, guests, and plain teachers
-  if (!isSuperAdmin && !studentAccess) {
+  // 2. Strict LIVE lock for students & guests (Admins & Teachers always have testing access)
+  if (!isStaff && !studentAccess) {
     sendJsonResponse(res, 403, {
       ok: false,
       code: 'ESSAYTOWN_LOCKED',
-      error: 'EssayTown is currently closed for maintenance.'
+      error: 'EssayTown is currently in internal testing for Admins & Teachers.'
     });
     return true;
   }

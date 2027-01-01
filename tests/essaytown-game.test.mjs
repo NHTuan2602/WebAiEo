@@ -199,16 +199,32 @@ test('EssayTown v2 LIVE RBAC lock, super-admin toggle & reset-test', async () =>
     const teacherCookie = await loginAs(srv.baseUrl, 'teacher1', 'teacherpass123');
     const studentCookie = await loginAs(srv.baseUrl, 'student1', 'studentpass123');
 
-    // Student AND plain teacher blocked on state & endpoints -> 403 ESSAYTOWN_LOCKED
+    // Student blocked on state & endpoints -> 403 ESSAYTOWN_LOCKED
     const sRes = await httpJson(srv.baseUrl, '/api/sync/essaytown/state', { cookie: studentCookie });
     assert.equal(sRes.status, 403);
     assert.equal(sRes.json?.code, 'ESSAYTOWN_LOCKED');
     const sVisit = await httpJson(srv.baseUrl, '/api/sync/essaytown/visit/ET-DEMO1', { cookie: studentCookie });
     assert.equal(sVisit.status, 403);
 
-    const tLocked = await httpJson(srv.baseUrl, '/api/sync/essaytown/state', { cookie: teacherCookie });
-    assert.equal(tLocked.status, 403);
-    assert.equal(tLocked.json?.code, 'ESSAYTOWN_LOCKED');
+    // Plain teacher ALLOWED to test EssayTown even while studentAccess === false,
+    // still BLOCKED from toggling studentAccess & unlock_all sandbox
+    const tStateWhileLocked = await httpJson(srv.baseUrl, '/api/sync/essaytown/state', { cookie: teacherCookie });
+    assert.equal(tStateWhileLocked.status, 200);
+    assert.equal(tStateWhileLocked.json.profile.schemaVersion, 3);
+    const tToggleWhileLocked = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/config', {
+      method: 'POST',
+      cookie: teacherCookie,
+      body: { studentAccess: true }
+    });
+    assert.equal(tToggleWhileLocked.status, 403);
+    assert.equal(tToggleWhileLocked.json?.code, 'SUPER_ADMIN_ONLY');
+    const tSandboxWhileLocked = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/sandbox', {
+      method: 'POST',
+      cookie: teacherCookie,
+      body: { action: 'unlock_all' }
+    });
+    assert.equal(tSandboxWhileLocked.status, 403);
+    assert.equal(tSandboxWhileLocked.json?.code, 'SUPER_ADMIN_ONLY');
 
     // Super-admin CAN unlock all Lv.21 via sandbox and reset back to Lv.1
     const aUnlockAll = await httpJson(srv.baseUrl, '/api/sync/essaytown/admin/sandbox', {
@@ -1122,9 +1138,9 @@ test('EssayTown v3: 50 Energy regen, gathering, Cafe items, tiered crop timers, 
     ]) {
       const r = await httpJson(srv.baseUrl, p, { method: m, cookie: stuCookie, body: b });
       assert.equal(r.status, 403, `Expected 403 for student on ${m} ${p}, got ${r.status}`);
-      const rt = await httpJson(srv.baseUrl, p, { method: m, cookie: teacherCookie, body: b });
-      assert.equal(rt.status, 403, `Expected 403 for teacher on ${m} ${p}, got ${rt.status}`);
     }
+    const tStateCheck = await httpJson(srv.baseUrl, '/api/sync/essaytown/state', { cookie: teacherCookie });
+    assert.equal(tStateCheck.status, 200, 'Plain teacher must be allowed to enter & test EssayTown while locked for students');
 
     const st = await httpJson(srv.baseUrl, '/api/sync/essaytown/state', { cookie: staffCookie });
     assert.equal(st.status, 200);
@@ -1484,7 +1500,7 @@ test('EssayTown lock sync: admin config toggle bumps liveVersion/ETag immediatel
     const essayTownSrc = fs.readFileSync(path.join(process.cwd(), 'src/pages/EssayTown.jsx'), 'utf8');
     assert.match(navbarSrc, /id:\s*'GAME_ARENA'[\s\S]{0,220}id:\s*'ESSAY_TOWN'/);
     assert.match(teacherDashSrc, /data-testid="teacher-open-essaytown-btn"/);
-    assert.match(teacherDashSrc, /Coming Soon/);
+    assert.match(teacherDashSrc, /GV \/ Admin Test/);
     assert.match(studentHomeSrc, /EssayTown · Coming Soon/);
     assert.match(essayTownSrc, /ESSAYTOWN_LOCKED[\s\S]{0,120}onStudentAccessChangedRef\.current\?\.\(false\)/);
   } finally {

@@ -295,7 +295,7 @@ export default function StudentHome({
                   </button>
                 )}
                 {!currentUser?.isGuest && (() => {
-                  const canEnterTown = Boolean(currentUser?.isSuperAdmin || currentUser?.username === 'tuanpro123s') || Boolean(essayTownStudentAccess);
+                  const canEnterTown = currentUser?.role === 'teacher' || Boolean(currentUser?.isSuperAdmin || currentUser?.username === 'tuanpro123s') || Boolean(essayTownStudentAccess);
                   return (
                     <button
                       type="button"

@@ -1430,14 +1430,10 @@ export default function TeacherDashboard({
                 type="button"
                 data-testid="teacher-open-essaytown-btn"
                 onClick={onOpenEssayTown}
-                className={`px-3 py-1.5 rounded-md text-xs font-semibold border inline-flex items-center gap-1.5 ${
-                  isViewerSuperAdmin || essayTownStudentAccess
-                    ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300'
-                    : 'bg-amber-50 dark:bg-amber-950/35 border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300'
-                }`}
+                className="px-3 py-1.5 rounded-md text-xs font-semibold border inline-flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/60 text-emerald-800 dark:text-emerald-300"
               >
                 <span>
-                  EssayTown ({essayTownStudentAccess ? 'Open' : isViewerSuperAdmin ? 'Admin Only' : 'Coming Soon'})
+                  EssayTown ({essayTownStudentAccess ? 'Open' : 'GV / Admin Test'})
                 </span>
               </button>
             )}
